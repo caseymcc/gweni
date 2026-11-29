@@ -156,7 +156,8 @@ void Demo::init(const String &name)
     // The list's rows are 113 wide beside its scroll bar (12 in Tokyo Night).
     leftDock->setWidth(155);
     
-    m_textOutput=bottomDock->newChild<controls::ListBox>();
+    m_textOutput=bottomDock->newChild<controls::LogView>();
+    m_textOutput->setMaxRows(OutputLines);
 
     bottomDock->getTabControl()->addPage("Output", m_textOutput);
     bottomDock->setSizeFlags({SizeFlag::Expand, SizeFlag::Fixed});
@@ -423,14 +424,25 @@ void Demo::onCategorySelect(event::Info info)
     m_center->showPage(pageIndex);
 
     // The Output pane: the page shown and, for a showcase page, the states it
-    // sets in its constructor.
-    if(controls::Button *button=gweni_cast<controls::Button>(m_pages[pageIndex]))
-        printText("Showing "+button->getText());
+    // sets in its constructor; nothing for a pick of the page it logged last
+    // (the page the shell is built showing is logged at its first pick).
+    const bool newPage=m_names[pageIndex] != m_loggedDemo;
+
+    m_loggedDemo=m_names[pageIndex];
+
+    if(newPage)
+    {
+        if(controls::Button *button=gweni_cast<controls::Button>(m_pages[pageIndex]))
+            printText("Showing "+button->getText());
+    }
 
     if(ShowcaseNotes *notes=dynamic_cast<ShowcaseNotes *>(m_demoControls[pageIndex]))
     {
-        for(const String &line : notes->showcaseNotes())
-            printText("  "+line);
+        if(newPage)
+        {
+            for(const String &line : notes->showcaseNotes())
+                printText("  "+line);
+        }
 
         notes->showcaseShown();
     }
@@ -516,8 +528,8 @@ std::vector<Demo::ListEntryFit> Demo::listEntryFits()
 
 void Demo::printText(const String &str)
 {
-    m_textOutput->addItem(str);
-    m_textOutput->scrollToBottom();
+    // the log follows its end, so the newest line is in view
+    m_textOutput->append(controls::LogRow(str));
 }
 
 void Demo::render(skin::Base *skin)

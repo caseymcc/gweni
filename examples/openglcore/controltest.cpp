@@ -332,12 +332,18 @@
  *                 control (ChangeStats::created), and after it the live
  *                 controls (liveControlCount()), primitive ids and text ids
  *                 must be what they were before it: showing a page again
- *                 makes nothing. One line
+ *                 makes nothing. Then the Output pane: the last page picked
+ *                 again adds no line, and rounds until more than
+ *                 Demo::OutputLines lines were added leave it holding that
+ *                 many, the newest on screen, with the live controls as they
+ *                 were. One line
  *                   demo-cycle pages=N created=N controls=A->B
- *                              prim_ids=A->B text_ids=A->B
+ *                              prim_ids=A->B text_ids=A->B output_lines=N
+ *                              added=N controls_capped=N
  *                 (created is the second round's), and one stderr line per
- *                 frame that created controls, naming the page and the frame.
- *                 Exits non-zero if anything was created or a count moved.
+ *                 frame that created controls, naming the page and the frame,
+ *                 and per Output pane check that failed. Exits non-zero if
+ *                 anything was created, a count moved or a check failed.
  *    scroll       the five overflowing demos, idle and after a scripted scroll
  *    interaction  hover, press, disabled and focus have to repaint, checked on
  *                 the pixels inside the control's own bounds, and one line
@@ -3834,18 +3840,74 @@ static bool runDemoCycleScenario(Session &s, const std::string &shotDir, bool &p
     const size_t controlsAfter=gweni::controls::liveControlCount();
     const size_t primitivesAfter=livePrimitives();
     const size_t textsAfter=liveTexts();
+
+    // The Output pane: a pick of the page already shown adds no line, and
+    // rounds past its cap keep Demo::OutputLines lines, the newest on screen.
+    gweni::controls::LogView *output=demo->outputLog();
+    bool outputOk=true;
+
+    if(!names.empty())
+    {
+        const size_t lines=output->getRowCount();
+        const gweni::controls::LogView::RowId last=output->lastRowId();
+
+        demo->showDemo(names.back());
+        renderFrames(s, s.frames);
+        if(output->getRowCount() != lines || output->lastRowId() != last)
+        {
+            std::cerr<<"ControlTest: demo-cycle: showing "<<names.back()
+                     <<" again, already shown, added an Output line\n";
+            outputOk=false;
+        }
+
+        for(int round=0; round < 8 && output->lastRowId() < static_cast<int64_t>(gweni::Demo::OutputLines); ++round)
+        {
+            for(const gweni::String &name : names)
+            {
+                demo->showDemo(name);
+                renderFrames(s, 1);
+            }
+        }
+        renderFrames(s, s.frames);
+
+        gweni::controls::Base *newest=output->rowControl(output->lastRowId());
+
+        if(output->lastRowId() < static_cast<int64_t>(gweni::Demo::OutputLines)
+            || output->getRowCount() != gweni::Demo::OutputLines)
+        {
+            std::cerr<<"ControlTest: demo-cycle: the Output pane holds "<<output->getRowCount()
+                     <<" lines after "<<(output->lastRowId()+1)<<" were added, want "
+                     <<gweni::Demo::OutputLines<<"\n";
+            outputOk=false;
+        }
+        if(!output->isFollowing() || !newest || !newest->visible())
+        {
+            std::cerr<<"ControlTest: demo-cycle: the Output pane's newest line is not on screen\n";
+            outputOk=false;
+        }
+    }
+
+    const size_t controlsCapped=gweni::controls::liveControlCount();
     const bool ok=shoot(s, shotDir+"/demo-cycle.png");
 
     std::cout<<"demo-cycle pages="<<names.size()<<" created="<<created
              <<" controls="<<controlsBefore<<"->"<<controlsAfter
              <<" prim_ids="<<primitivesBefore<<"->"<<primitivesAfter
-             <<" text_ids="<<textsBefore<<"->"<<textsAfter<<"\n";
+             <<" text_ids="<<textsBefore<<"->"<<textsAfter
+             <<" output_lines="<<output->getRowCount()<<" added="<<(output->lastRowId()+1)
+             <<" controls_capped="<<controlsCapped<<"\n";
     if(controlsAfter != controlsBefore || primitivesAfter != primitivesBefore || textsAfter != textsBefore)
         std::cerr<<"ControlTest: demo-cycle: a second round of the shell's pages left the live"
                    " controls or ids changed (see the demo-cycle line)\n";
+    if(controlsCapped != controlsAfter)
+    {
+        std::cerr<<"ControlTest: demo-cycle: the rounds past the Output pane's cap changed the"
+                   " live controls from "<<controlsAfter<<" to "<<controlsCapped<<"\n";
+        outputOk=false;
+    }
 
     passed=shown && !names.empty() && created == 0 && controlsAfter == controlsBefore
-        && primitivesAfter == primitivesBefore && textsAfter == textsBefore;
+        && primitivesAfter == primitivesBefore && textsAfter == textsBefore && outputOk;
     dropControl(s, control);
     return ok;
 }

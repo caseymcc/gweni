@@ -12,6 +12,7 @@
 #include "gweni/controls/windowControl.h"
 #include "gweni/controls/tabControl.h"
 #include "gweni/controls/listBox.h"
+#include "gweni/controls/logView.h"
 #include "gweni/controls/dockBase.h"
 #include "gweni/controls/statusBar.h"
 #include "gweni/controls/collapsibleList.h"
@@ -56,6 +57,10 @@ public:
     //! What the status bar's link opens (platform::openUrl: a new tab on the
     //! web, the system's browser elsewhere).
     static const char *const LinkUrl;
+    //! The most lines the Output pane keeps: the oldest go first.
+    static constexpr size_t OutputLines=500;
+    //! The Output pane's log.
+    controls::LogView *outputLog() const { return m_textOutput; }
     //! The status bar's link, at its left end.
     controls::Button *link() const { return m_link; }
 
@@ -123,13 +128,17 @@ private:
     void onLinkPress(event::Info info);
 
     controls::TabControl *m_tabControl;
-    controls::ListBox *m_textOutput;
+    //! The Output pane: a log of the pages shown, capped at OutputLines, so
+    //! its controls are its pool of rows however long the shell runs.
+    controls::LogView *m_textOutput;
     controls::StatusBar *m_statusBar;
     controls::Button *m_statsButton=nullptr;
     controls::Button *m_depthButton=nullptr;
     controls::Button *m_link=nullptr;
     PageShownHandler m_pageShown;
     String m_shownDemo;
+    //! The page the Output pane last logged: a pick of it again logs nothing.
+    String m_loggedDemo;
     //! showDemo() is pressing a list entry: the page is not the user's pick
     bool m_showingByName=false;
     //! the canvas the Stats and Depth buttons and the overlay's bottom reserve
