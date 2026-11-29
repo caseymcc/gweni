@@ -176,7 +176,8 @@ public:
     //! It used to only detach the content, which then lived on off the tree,
     //! its slots still drawn; a control to keep is taken off the inner panel
     //! (setParent()) first. A subclass whose own parts are in its inner panel
-    //! overrides it (VirtualList, MarkdownView, ListBox).
+    //! overrides it (VirtualList, MarkdownView, MarkdownCodeScroll, ListBox,
+    //! SearchComboBoxList, ChartLegend).
     virtual void clear();
 
 protected:

@@ -10,6 +10,7 @@
 
 #include <gweni/controls/base.h>
 #include <gweni/controls/chartAxis.h>
+#include <gweni/controls/scrollControl.h>
 #include <gweni/controls/selectable.h>
 
 #include <cstddef>
@@ -75,6 +76,21 @@ private:
     // what updateColors() last set the look for
     bool m_drawnShown=false;
     int m_drawnColorIndex=-1;
+};
+
+//! A Chart's legend: the ScrollControl its ChartLegendRows are in.
+class GWENI_EXPORT ChartLegend: public ScrollControl
+{
+public:
+
+    GWENI_CONTROL(ChartLegend, ScrollControl);
+
+public:
+    GWENI_DRAWS_NOTHING
+
+    //! Nothing: its rows are the chart's (one per series, Chart::syncLegend),
+    //! which it points to, so they go with the series.
+    void clear() override {}
 };
 }
 

@@ -64,7 +64,7 @@ GWENI_CONTROL_CONSTRUCTOR(Chart)
     m_utcOffset=axis::localUtcOffset();
 
     // the legend's rows scroll up and down, never sideways
-    m_legend=newChild<ScrollControl>();
+    m_legend=newChild<internal::ChartLegend>();
     m_legend->setPlacement(Placement::Owner);
     m_legend->setScroll(false, true);
     m_legend->setAutoHideBars(true);
@@ -725,6 +725,10 @@ void Chart::placeMarkerCaptions()
 
 namespace internal
 {
+
+GWENI_CONTROL_CONSTRUCTOR(ChartLegend)
+{
+}
 
 GWENI_CONTROL_CONSTRUCTOR(ChartLegendRow)
 {

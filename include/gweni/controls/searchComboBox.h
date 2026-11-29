@@ -59,6 +59,10 @@ public:
     //! or its field, so a click picks with the field still focused.
     bool pressKeepsKeyboardFocus() override { return true; }
 
+    //! Nothing: its one child is its box's SearchComboBoxOptions, which the
+    //! box points to; the box's options are cleared through the box.
+    void clear() override {}
+
     //! Next to its box, as wide as the box's canvas rect, in each axis's
     //! arrange: the box was arranged before it in the pass (the list comes
     //! after the box's top-level ancestor among the canvas's children), its

@@ -8,8 +8,9 @@
  *  StubRenderer: a VirtualList's, a LogView's, a source-mode DataTable
  *  body's and a CodeEditor's pooled rows, a MarkdownView's document, a
  *  MarkdownCodeScroll's code text and a reorderable ScrollControl's drop
- *  indicator are still alive after clear() and the delayed deletes, and each
- *  control then takes new content, lays it out and draws it. A row-mode
+ *  indicator, a SearchComboBox list's options list and a Chart legend's rows
+ *  are still alive after clear() and the delayed deletes, and each control
+ *  then takes new content, lays it out and draws it. A row-mode
  *  DataTable body's clear() deletes the rows, which leave the table's list
  *  as they go (rowCount() 0, nothing selected); a ListBox's, a Menu's, a
  *  CollapsibleList's and a Board's delete their content. ScrollControl::clear() deleting everything in the inner panel
@@ -22,6 +23,7 @@
 #include <gweni/controls/boardColumn.h>
 #include <gweni/controls/button.h>
 #include <gweni/controls/canvas.h>
+#include <gweni/controls/chart.h>
 #include <gweni/controls/codeEditor.h>
 #include <gweni/controls/collapsibleCategory.h>
 #include <gweni/controls/collapsibleList.h>
@@ -34,6 +36,7 @@
 #include <gweni/controls/menu.h>
 #include <gweni/controls/reorderable.h>
 #include <gweni/controls/scrollControl.h>
+#include <gweni/controls/searchComboBox.h>
 #include <gweni/controls/virtualList.h>
 #include <gweni/dragAndDrop.h>
 #include <gweni/inputHandler.h>
@@ -514,4 +517,76 @@ TEST_CASE("clear keeps parts: a reorderable ScrollControl keeps its drop indicat
     scene.settle();
     CHECK(dragAndCancel(cards[0]));
     CHECK(reorder->getIndicator() == indicator);
+}
+
+TEST_CASE("clear keeps parts: a SearchComboBox's list keeps its options list")
+{
+    Scene scene;
+    controls::SearchComboBox *box=scene.canvas->newChild<controls::SearchComboBox>();
+
+    box->setBounds(10, 10, 200, 24);
+    for(int i=0; i < 30; ++i)
+        box->addOption("option "+std::to_string(i));
+    box->openList();
+    scene.settle();
+
+    controls::internal::SearchComboBoxOptions *options=box->getOptionsList();
+
+    REQUIRE(options);
+    REQUIRE(box->getList());
+    const size_t optionsId=options->getControlId();
+    const std::vector<size_t> pool=idsOf(options->getRows());
+
+    REQUIRE(!pool.empty());
+
+    box->getList()->clear();
+    scene.settle();
+    CHECK(controls::Base::getControlById(optionsId) == options);
+    CHECK(box->getOptionsList() == options);
+    CHECK(alive(pool) == pool.size());
+
+    // the list still lays its options out and shows them, opened again
+    box->closeList();
+    scene.settle();
+    box->setOptions({{"one", ""}, {"two", ""}, {"three", ""}});
+    box->openList();
+    scene.settle();
+    CHECK(box->isListOpen());
+    CHECK(options->getItemCount() == 3);
+    CHECK(shownRows(options) == 3);
+}
+
+TEST_CASE("clear keeps parts: a Chart's legend keeps its rows")
+{
+    Scene scene;
+    controls::Chart *chart=scene.canvas->newChild<controls::Chart>();
+
+    chart->setBounds(10, 10, 500, 300);
+    const size_t low=chart->addSeries("low", controls::ChartSeriesType::Line);
+    const size_t high=chart->addSeries("high", controls::ChartSeriesType::Line);
+
+    chart->setSeriesPoints(low, {{0, 1}, {1, 2}});
+    chart->setSeriesPoints(high, {{0, 3}, {1, 4}});
+    scene.settle();
+
+    REQUIRE(chart->getLegend());
+    REQUIRE(chart->getLegendRow(1));
+    const std::vector<size_t> rows{chart->getLegendRow(0)->getControlId(),
+                                   chart->getLegendRow(1)->getControlId()};
+
+    chart->getLegend()->clear();
+    scene.settle();
+    CHECK(alive(rows) == rows.size());
+    CHECK(chart->getLegendRow(0)->getText() == "low");
+
+    // a new series gets a row of its own, the old ones renamed with theirs
+    const size_t third=chart->addSeries("third", controls::ChartSeriesType::Line);
+
+    chart->setSeriesPoints(third, {{0, 5}, {1, 6}});
+    chart->setSeriesName(low, "renamed");
+    scene.settle();
+    REQUIRE(chart->getLegendRow(2));
+    CHECK(chart->getLegendRow(2)->getText() == "third");
+    CHECK(chart->getLegendRow(0)->getText() == "renamed");
+    CHECK(alive(rows) == rows.size());
 }

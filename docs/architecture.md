@@ -242,7 +242,9 @@ they were (`tests/clearGhost.cpp`, `tests/unit/clearDeletes.cpp`). A subclass wh
 parts are in its inner panel keeps them (`tests/unit/clearKeepsParts.cpp`):
 `VirtualList::clear()` is `setItemCount(0)` (the pooled rows kept), `CodeEditor`'s
 `setText("")`, `HexView`'s `setSource(0, {})`, `LogView`'s its rows, `MarkdownView`'s
-`setMarkdown("")`, a `MarkdownCodeScroll`'s nothing, and `ScrollControl::clear()` skips a
+`setMarkdown("")`, a `MarkdownCodeScroll`'s, a `SearchComboBox` list's
+(`internal::SearchComboBoxList`, its options list the box's) and a `Chart` legend's
+(`internal::ChartLegend`, its rows the chart's) nothing, and `ScrollControl::clear()` skips a
 `Reorderable`'s drop indicator and veil; a row-mode `DataTable`'s rows leave its list as
 they are deleted (`DataTable::rowDeleted`). `controls::liveControlCount()` is the controls
 alive, on a canvas or not, which is how ControlTest's `--check-teardown` and
