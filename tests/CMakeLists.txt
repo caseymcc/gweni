@@ -832,11 +832,6 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/curve_editor@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
-    # SwitchDemo, the clock stepping: a hover writes the track's slot alone,
-    # each frame of a toggle's slide the thumb's alone with no layout, a
-    # settled switch runs no animation, the label and Space toggle it as a
-    # click does, a disabled one changes nothing, and hidden mid-slide it
-    # runs no animation from the next frame on
     # LazyPagesDemo, the clock stepping: each lazy page's first frame draws
     # it as the same page built eagerly, in one pass; Kept keeps its
     # controls, a releasing page gives every id back in the update after its
@@ -850,6 +845,11 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/lazy_pages@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
+    # SwitchDemo, the clock stepping: a hover writes the track's slot alone,
+    # each frame of a toggle's slide the thumb's alone with no layout, a
+    # settled switch runs no animation, the label and Space toggle it as a
+    # click does, a disabled one changes nothing, and hidden mid-slide it
+    # runs no animation from the next frame on
     gweni_whole_app_test(controltest_switch 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario switch --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/switch@VARIANT@
