@@ -291,18 +291,18 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # copy and edit, the gradient editor's drags, typed colour, added stop
     # and picker, the curve editor's key and tangent drags, zoom, pan and
     # added key, the sequencer's drags, scrub, zoom, pan and deletes, a
-    # finger's taps, drag-scrolls and pans, and an input method's
-    # compositions
+    # finger's taps, drag-scrolls and pans, an input method's
+    # compositions, and lazy pages built, kept and released
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch spinner navigation-rail board field-validation segmented
             tree-table tree-table-live split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
-            gradient-editor curve-editor sequencer touch ime)
+            gradient-editor curve-editor sequencer touch ime lazy-pages)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
-            OR verify_scenario STREQUAL "sequencer")
+            OR verify_scenario STREQUAL "sequencer" OR verify_scenario STREQUAL "lazy-pages")
             list(APPEND verify_flags --require-one-pass)
         endif()
         if(verify_scenario STREQUAL "markdown" OR verify_scenario STREQUAL "markdown-images")
@@ -837,6 +837,19 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     # settled switch runs no animation, the label and Space toggle it as a
     # click does, a disabled one changes nothing, and hidden mid-slide it
     # runs no animation from the next frame on
+    # LazyPagesDemo, the clock stepping: each lazy page's first frame draws
+    # it as the same page built eagerly, in one pass; Kept keeps its
+    # controls, a releasing page gives every id back in the update after its
+    # hide (a Delayed one once hidden 2 s, not when shown again before), is
+    # built again as it was, releases under a hidden ancestor, drops a focus
+    # and a context menu inside it, and may be released by its own button; a
+    # closed tab releases nothing; prints the z labels a one-control insert
+    # changes in a lazily and an eagerly built page
+    gweni_whole_app_test(controltest_lazy_pages 120
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario lazy-pages --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/lazy_pages@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
     gweni_whole_app_test(controltest_switch 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario switch --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/switch@VARIANT@

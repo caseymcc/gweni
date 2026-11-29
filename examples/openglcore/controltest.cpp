@@ -191,7 +191,7 @@
  *                       search-combo | command-palette |
  *                       reorder |
  *                       calendar | date-time | translucency |
- *                       gradient-editor | curve-editor (see below)
+ *                       gradient-editor | curve-editor | lazy-pages (see below)
  *    --dump-bounds [<path>]
  *                       print the laid-out control tree as text: one line per
  *                       control, depth-first in child order, indented by depth,
@@ -1238,6 +1238,36 @@
  *                 the hide runs no animation, the thumb at its end; settled
  *                 frames write nothing; the demo gives every id back. Exits
  *                 non-zero if any check is no.
+ *    lazy-pages   LazyPagesDemo, the clock stepping (lazy-pages.png): first
+ *                 an eager LazyPagesDemo (LazyPagesDemo::eager(true)) on a
+ *                 canvas of its own, each page selected, as the reference;
+ *                 then the lazy one: Released shown, Kept, Released again,
+ *                 Delayed, Kept for half the delay, Delayed, Kept past the
+ *                 delay, Nested and its second inner tab, Kept, Released
+ *                 with its TextBox focused and its context menu open, Kept,
+ *                 Switch away and a click on its own button, Delayed and
+ *                 Kept and Delayed's tab closed. One line
+ *                   lazy-pages unbuilt=yes|no ... ids_back=yes|no
+ *                   nested_controls=<n> eager_nested_controls=<n>
+ *                   insert_z_changed_lazy=<n> insert_z_changed_eager=<n>
+ *                 reports the checks: only the shown page is built at
+ *                 first, the others holding no child and no id; each page's
+ *                 first frame has its shown controls' listing, shown slots
+ *                 by owner and pixels as the eager page's, in one pass;
+ *                 Kept builds once; a release at delay 0 comes in the
+ *                 update after the hide with every id back, and the page
+ *                 built again is the first build; Delayed keeps its
+ *                 controls until hidden its whole delay, a show before it
+ *                 keeping them; Nested builds its first inner tab in its own
+ *                 frame, and its releasing inner tab is released when Nested
+ *                 is hidden; a release drops the focus and the context menu
+ *                 inside the page; Switch away's own button releases it,
+ *                 with no hover or mouse focus left in it; a closed tab's
+ *                 page releases nothing; settled frames, hidden pages'
+ *                 included, write nothing; the demo gives every id back. The
+ *                 counts are the z labels a Label inserted at the front of
+ *                 the Nested page changes in its frame, built lazily and
+ *                 eagerly. Exits non-zero if any check is no.
  *    spinner      SpinnerDemo, the clock stepping and the mouse off the
  *                 canvas between clicks (spinner.png, spinner-stopped.png):
  *                 20 frames of every spinner turning; a click on Stop and 10
@@ -2257,7 +2287,7 @@ static void printUsage(std::ostream &out)
          "                     | toolbar | range-slider | stepper | code-view\n"
          "                     | rich-text\n"
          "                     | search-combo | command-palette | reorder | calendar | date-time\n"
-         "                     | translucency | gradient-editor | curve-editor;\n"
+         "                     | translucency | gradient-editor | curve-editor | lazy-pages;\n"
          "                     resize prints listing_settled, mirror_settled,\n"
          "                     shrink_settled and fresh_matches, interaction one\n"
          "                     yes/no per repaint check, typing its keyboard\n"
@@ -3221,7 +3251,7 @@ enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typ
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView,
     ChipBadge, NavigationRail, Flow, Board, Switch, Spinner, FieldValidation, ImageGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
-    OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime };
+    OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages };
 
 static bool parseScenario(const std::string &name, Scenario &scenario)
 {
@@ -3275,6 +3305,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "board") scenario=Scenario::Board;
     else if(name == "reorder") scenario=Scenario::Reorder;
     else if(name == "switch") scenario=Scenario::Switch;
+    else if(name == "lazy-pages") scenario=Scenario::LazyPages;
     else if(name == "spinner") scenario=Scenario::Spinner;
     else if(name == "field-validation") scenario=Scenario::FieldValidation;
     else if(name == "image-grid") scenario=Scenario::ImageGrid;
@@ -16435,6 +16466,511 @@ static bool runSwitchScenario(Session &s, const std::string &shotDir, bool &pass
 }
 
 //-----------------------------------------------------------------------------
+// --scenario lazy-pages: LazyPagesDemo's lazy tabs, the clock stepping
+//
+// A LazyPage builds its controls in the frame that first shows it, before that
+// frame's layout, so the frame draws them; Keep (the default) keeps them, and
+// Release::WhenHidden deletes them in the update after the page has been
+// hidden for its delay, every id given back. Each page's first frame is held
+// to the same page in an eager LazyPagesDemo (LazyPagesDemo::eager(true)), its
+// shown controls' listing, its shown slots by owner and its pixels.
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+// A page as drawn: its shown controls' lines, their shown slots by owner (a
+// hidden slot, and so an unbuilt control's, left out) and the pixels inside it.
+struct LazyPageState
+{
+    std::string listing;
+    std::map<std::string, std::vector<uint8_t>> slots;
+    std::vector<uint8_t> pixels;
+};
+
+void lazyListing(std::ostream &out, gweni::controls::Base *control, int depth)
+{
+    const gweni::Rect &bounds=control->getBounds();
+    const gweni::Size &preferred=control->getPreferredSize();
+
+    // a LazyPage lists as the plain page it stands for
+    const char *type=gweni::gweni_cast<gweni::controls::LazyPage>(control) ? "Base" : control->getTypeName();
+
+    out<<std::string(static_cast<size_t>(depth)*2, ' ')<<type
+       <<" bounds=("<<bounds.x<<", "<<bounds.y<<", "<<bounds.w<<", "<<bounds.h<<")"
+       <<" pref=("<<preferred.width<<", "<<preferred.height<<")"
+       <<" visible="<<(control->visible() ? "yes" : "no")<<"\n";
+    if(!control->visible())
+        return;
+    for(auto &&child : control->getActualChildren())
+        lazyListing(out, child, depth+1);
+}
+
+}//namespace
+
+static void collectMirrorByOwner(gweni::controls::Base *control, const std::string &path,
+    const gweni::renderer::SlotRenderer::MirrorSnapshot &mirror,
+    std::map<std::string, std::vector<uint8_t>> &slots, bool shownOnly);
+
+static LazyPageState lazyPageState(Session &s, gweni::controls::Base *page)
+{
+    LazyPageState state;
+    std::ostringstream listing;
+
+    // its children's: the page itself is a LazyPage in one and a Base in the
+    // other
+    for(auto &&child : page->getActualChildren())
+        lazyListing(listing, child, 0);
+    state.listing=listing.str();
+
+    gweni::renderer::SlotRenderer::MirrorSnapshot mirror=s.renderer->snapshotMirror();
+
+    rankMirrorDepths(mirror);
+    blankHiddenSlots(mirror);
+
+    std::map<std::string, std::vector<uint8_t>> slots;
+
+    collectMirrorByOwner(page, "page", mirror, slots, true);
+    for(auto &entry : slots)
+    {
+        if(entry.second.empty() || entry.second == std::vector<uint8_t>(1, 0))
+            continue;
+
+        // a LazyPage keyed as the plain page it stands for
+        std::string key=entry.first;
+
+        for(size_t at=key.find("LazyPage["); at != std::string::npos; at=key.find("LazyPage[", at))
+            key.replace(at, 8, "Base");
+        state.slots[key]=entry.second;
+    }
+
+    const std::vector<uint8_t> pixels=framePixels(s);
+    const gweni::Rect rect=page->getCanvasBounds();
+    const gweni::Point from=devicePixels(gweni::Point(rect.x, rect.y), s.scale);
+    const gweni::Point to=devicePixels(gweni::Point(rect.x+rect.w, rect.y+rect.h), s.scale);
+
+    for(int y=std::max(0, from.y); y < std::min(s.pixels.y, to.y); ++y)
+        for(int x=std::max(0, from.x); x < std::min(s.pixels.x, to.x); ++x)
+        {
+            const size_t at=(static_cast<size_t>(y)*s.pixels.x+x)*4;
+
+            state.pixels.insert(state.pixels.end(), pixels.begin()+at, pixels.begin()+at+4);
+        }
+    return state;
+}
+
+// What differs between two states of a page, or "" when none does.
+static std::string lazyPageDifference(const LazyPageState &a, const LazyPageState &b)
+{
+    std::string why;
+
+    if(a.listing != b.listing)
+        why+=" the listing differs:\n"+a.listing+"against\n"+b.listing;
+    if(a.slots != b.slots)
+    {
+        size_t differing=0;
+
+        for(const auto &entry : a.slots)
+        {
+            const auto other=b.slots.find(entry.first);
+
+            if(other == b.slots.end() || other->second != entry.second)
+            {
+                if(differing++ < 4)
+                    why+=" "+entry.first+(other == b.slots.end() ? " only in the first," : " differs,");
+            }
+        }
+        for(const auto &entry : b.slots)
+            if(a.slots.find(entry.first) == a.slots.end() && differing++ < 4)
+                why+=" "+entry.first+" only in the second,";
+        why+=" "+std::to_string(differing)+" slots differ by owner;";
+    }
+    if(a.pixels != b.pixels)
+    {
+        size_t differing=0;
+
+        for(size_t i=0; i+3 < a.pixels.size() && i+3 < b.pixels.size(); i+=4)
+            if(std::memcmp(&a.pixels[i], &b.pixels[i], 4) != 0)
+                ++differing;
+        why+=" "+std::to_string(differing)+" pixels differ"
+            +(a.pixels.size() == b.pixels.size() ? "" : " (and the page's size)")+";";
+    }
+    return why;
+}
+
+// One frame of the session after `select`ing a tab: the tab's doAction(), as
+// a click on it does.
+static void selectLazyTab(Session &s, gweni::controls::TabControl *tabs, int index)
+{
+    tabs->getTab(index)->doAction();
+    renderFrames(s, 1);
+}
+
+// The z labels one control inserted at the front of `page` changes, the
+// frame it is added in.
+static size_t lazyInsertZChanged(Session &s, gweni::controls::Base *page)
+{
+    gweni::controls::Label *label=page->newChild<gweni::controls::Label>();
+
+    label->setText("Inserted");
+    label->setDock(gweni::DockPosition::Top);
+    label->sendToBack();
+    renderFrames(s, 1);
+
+    const size_t changed=s.canvas->getUpdateStats().zChanged;
+
+    label->delayedDelete();
+    renderFrames(s, s.frames);
+    return changed;
+}
+
+static bool runLazyPagesScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    using gweni::LazyPagesDemo;
+
+    s.freezeClock=false;
+    s.statsClockSteps=true;
+
+    InteractionChecks checks;
+    checks.scenario="lazy-pages";
+
+    const int pages[]={LazyPagesDemo::Kept, LazyPagesDemo::Released, LazyPagesDemo::Delayed,
+        LazyPagesDemo::Nested, LazyPagesDemo::SwitchAway};
+
+    // the eager reference, on a canvas of its own, each page selected in turn
+    std::map<int, LazyPageState> eager;
+    size_t eagerZ=0;
+    size_t eagerNestedControls=0;
+
+    replaceCanvas(s);
+    LazyPagesDemo::eager(true);
+
+    auto *reference=gweni::gweni_cast<LazyPagesDemo>(addControl(s, "LazyPagesDemo"));
+
+    LazyPagesDemo::eager(false);
+    if(!reference)
+    {
+        std::cerr<<"ControlTest: lazy-pages: LazyPagesDemo was not built\n";
+        return false;
+    }
+    s.label="lazy-pages";
+    renderFrames(s, s.frames);
+    for(int page : pages)
+    {
+        selectLazyTab(s, reference->tabs(), page);
+        renderFrames(s, s.frames);
+        eager[page]=lazyPageState(s, reference->tabs()->getTab(page)->getPage());
+    }
+    {
+        gweni::controls::Base *nested=reference->tabs()->getTab(LazyPagesDemo::Nested)->getPage();
+
+        selectLazyTab(s, reference->tabs(), LazyPagesDemo::Nested);
+        renderFrames(s, s.frames);
+        eagerNestedControls=subtreeControls(nested);
+        eagerZ=lazyInsertZChanged(s, nested);
+    }
+    dropControl(s, reference);
+
+    // the lazy demo, on a new canvas as the reference's was
+    replaceCanvas(s);
+
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    auto *demo=gweni::gweni_cast<LazyPagesDemo>(addControl(s, "LazyPagesDemo"));
+
+    if(!demo)
+    {
+        std::cerr<<"ControlTest: lazy-pages: LazyPagesDemo was not built\n";
+        return false;
+    }
+    s.label="lazy-pages";
+    renderFrames(s, s.frames);
+
+    bool ok=shoot(s, shotDir+"/lazy-pages.png");
+    std::vector<uint8_t> keptLook;
+    size_t idleWork=settleCodeEditor(s, keptLook);
+    const LazyPageState keptFirst=lazyPageState(s, demo->page(LazyPagesDemo::Kept));
+    gweni::controls::TabControl *tabs=demo->tabs();
+
+    // (1) only the shown page is built; the others hold no child and no id
+    bool unbuilt=demo->builds(LazyPagesDemo::Kept) == 1;
+    std::string unbuiltReport;
+
+    for(int page : {LazyPagesDemo::Released, LazyPagesDemo::Delayed, LazyPagesDemo::Nested,
+        LazyPagesDemo::SwitchAway})
+    {
+        gweni::controls::LazyPage *lazy=demo->page(static_cast<LazyPagesDemo::Page>(page));
+        std::set<size_t> prims, texts;
+        std::vector<size_t> ownPrims, ownTexts;
+
+        // beyond its own: a plain page's skin Control, as an eager page holds
+        subtreeIds(lazy, prims, texts);
+        if(const gweni::skin::Control *own=lazy->getSkinControl())
+            own->appendIds(ownPrims, ownTexts);
+        for(size_t id : ownPrims)
+            prims.erase(id);
+        for(size_t id : ownTexts)
+            texts.erase(id);
+        if(demo->builds(static_cast<LazyPagesDemo::Page>(page)) != 0 || lazy->isBuilt()
+            || !lazy->getChildren().empty() || !prims.empty() || !texts.empty())
+        {
+            unbuilt=false;
+            unbuiltReport+=" page "+std::to_string(page)+": "+std::to_string(lazy->getChildren().size())
+                +" children, "+std::to_string(prims.size()+texts.size())+" ids;";
+        }
+    }
+    checks.check("unbuilt", unbuilt, "Kept built "+std::to_string(demo->builds(LazyPagesDemo::Kept))
+        +" times (1 wanted);"+unbuiltReport);
+    checks.check("kept_first", lazyPageDifference(eager[LazyPagesDemo::Kept],
+        lazyPageState(s, demo->page(LazyPagesDemo::Kept))).empty(),
+        "Kept unlike its eager page:"+lazyPageDifference(eager[LazyPagesDemo::Kept],
+            lazyPageState(s, demo->page(LazyPagesDemo::Kept))));
+
+    const size_t idsUnbuilt=livePrimitiveIds()+liveTextIds();
+
+    // (2) the frame that first shows Released builds it, drawn as eager
+    selectLazyTab(s, tabs, LazyPagesDemo::Released);
+
+    const LazyPageState releasedFirst=lazyPageState(s, demo->page(LazyPagesDemo::Released));
+    const int releasedPasses=s.canvas->getLayoutStats().passes;
+    const std::string releasedDiff=lazyPageDifference(eager[LazyPagesDemo::Released], releasedFirst);
+
+    checks.check("first_show", demo->builds(LazyPagesDemo::Released) == 1 && releasedDiff.empty()
+        && releasedPasses == 1,
+        "built "+std::to_string(demo->builds(LazyPagesDemo::Released))+" times, "
+        +std::to_string(releasedPasses)+" layout passes (1 wanted);"+releasedDiff);
+    idleWork+=settleCodeEditor(s, keptLook);
+
+    // (3) back to Kept: Kept builds nothing, Released goes in that update,
+    // every id back
+    selectLazyTab(s, tabs, LazyPagesDemo::Kept);
+
+    std::vector<uint8_t> keptAgain;
+
+    idleWork+=settleCodeEditor(s, keptAgain);
+
+    const size_t idsReleased=livePrimitiveIds()+liveTextIds();
+
+    checks.check("release_0", demo->releases(LazyPagesDemo::Released) == 1
+        && demo->page(LazyPagesDemo::Released)->getChildren().empty() && idsReleased == idsUnbuilt
+        && demo->builds(LazyPagesDemo::Kept) == 1 && demo->page(LazyPagesDemo::Kept)->isBuilt(),
+        "Released released "+std::to_string(demo->releases(LazyPagesDemo::Released))+" times, has "
+        +std::to_string(demo->page(LazyPagesDemo::Released)->getChildren().size())+" children; live ids "
+        +std::to_string(idsUnbuilt)+" -> "+std::to_string(idsReleased)+"; Kept built "
+        +std::to_string(demo->builds(LazyPagesDemo::Kept))+" times");
+
+    // (4) Released shown again: built again, the first build's state
+    selectLazyTab(s, tabs, LazyPagesDemo::Released);
+
+    const std::string rebuildDiff=lazyPageDifference(releasedFirst,
+        lazyPageState(s, demo->page(LazyPagesDemo::Released)));
+
+    checks.check("rebuild", demo->builds(LazyPagesDemo::Released) == 2 && rebuildDiff.empty(),
+        "built "+std::to_string(demo->builds(LazyPagesDemo::Released))+" times (2 wanted);"+rebuildDiff);
+    idleWork+=settleCodeEditor(s, keptAgain);
+
+    // (5) Delayed: built as eager; hidden, kept until its delay; shown before
+    // it, kept; hidden past it, released
+    selectLazyTab(s, tabs, LazyPagesDemo::Delayed);
+
+    const std::string delayedDiff=lazyPageDifference(eager[LazyPagesDemo::Delayed],
+        lazyPageState(s, demo->page(LazyPagesDemo::Delayed)));
+
+    checks.check("delayed_first_show", demo->builds(LazyPagesDemo::Delayed) == 1 && delayedDiff.empty()
+        && demo->releases(LazyPagesDemo::Released) == 2, "built "
+        +std::to_string(demo->builds(LazyPagesDemo::Delayed))+" times, Released released "
+        +std::to_string(demo->releases(LazyPagesDemo::Released))+" times (2 wanted);"+delayedDiff);
+    idleWork+=settleCodeEditor(s, keptAgain);
+
+    const int half=static_cast<int>(LazyPagesDemo::ReleaseDelay*30.0);
+
+    selectLazyTab(s, tabs, LazyPagesDemo::Kept);
+    renderFrames(s, half);
+
+    std::vector<uint8_t> hiddenLook;
+    const size_t hiddenWork=settleCodeEditor(s, hiddenLook);
+    const bool keptBeforeDelay=demo->releases(LazyPagesDemo::Delayed) == 0
+        && demo->page(LazyPagesDemo::Delayed)->isBuilt();
+
+    selectLazyTab(s, tabs, LazyPagesDemo::Delayed);
+    renderFrames(s, s.frames);
+    selectLazyTab(s, tabs, LazyPagesDemo::Kept);
+    renderFrames(s, half);
+
+    const bool showRestarted=demo->releases(LazyPagesDemo::Delayed) == 0
+        && demo->builds(LazyPagesDemo::Delayed) == 1;
+
+    renderFrames(s, half+10);
+
+    const bool releasedAfterDelay=demo->releases(LazyPagesDemo::Delayed) == 1
+        && demo->page(LazyPagesDemo::Delayed)->getChildren().empty();
+
+    checks.check("delay", keptBeforeDelay && showRestarted && releasedAfterDelay && hiddenWork == 0,
+        std::string("kept before the delay: ")+(keptBeforeDelay?"yes":"no")+", a show before it kept it: "
+        +(showRestarted?"yes":"no")+", released after it: "+(releasedAfterDelay?"yes":"no")
+        +", hidden settled frames wrote or changed "+std::to_string(hiddenWork));
+
+    // (6) Nested: both it and its first inner tab built in the frame that
+    // shows it; its releasing inner tab released when Nested is hidden with
+    // it shown (a hidden ancestor), Nested itself kept
+    selectLazyTab(s, tabs, LazyPagesDemo::Nested);
+
+    gweni::controls::Base *nestedPage=demo->page(LazyPagesDemo::Nested);
+    const std::string nestedDiff=lazyPageDifference(eager[LazyPagesDemo::Nested],
+        lazyPageState(s, nestedPage));
+    const bool innerBuilt=demo->nestedTabs()
+        && !demo->nestedTabs()->getTab(0)->getPage()->getChildren().empty();
+
+    checks.check("nested", demo->builds(LazyPagesDemo::Nested) == 1 && innerBuilt && nestedDiff.empty()
+        && demo->builds(LazyPagesDemo::NestedReleased) == 0,
+        "Nested built "+std::to_string(demo->builds(LazyPagesDemo::Nested))+" times, its first inner tab "
+        +(innerBuilt?"built":"not built")+", its second built "
+        +std::to_string(demo->builds(LazyPagesDemo::NestedReleased))+" times;"+nestedDiff);
+    idleWork+=settleCodeEditor(s, keptAgain);
+
+    // the z labels a one-control insert at the front of the lazily built page
+    // changes, against the eager one's
+    const size_t nestedControls=subtreeControls(nestedPage);
+    const size_t lazyZ=lazyInsertZChanged(s, nestedPage);
+
+    if(demo->nestedTabs())
+    {
+        selectLazyTab(s, demo->nestedTabs(), 1);
+        renderFrames(s, s.frames);
+    }
+
+    const bool innerShown=demo->builds(LazyPagesDemo::NestedReleased) == 1;
+
+    selectLazyTab(s, tabs, LazyPagesDemo::Kept);
+    renderFrames(s, s.frames);
+    checks.check("ancestor_release", innerShown && demo->releases(LazyPagesDemo::NestedReleased) == 1
+        && demo->releases(LazyPagesDemo::Nested) == 0 && demo->page(LazyPagesDemo::Nested)->isBuilt(),
+        std::string("the inner releasing tab ")+(innerShown?"built":"not built")+", released "
+        +std::to_string(demo->releases(LazyPagesDemo::NestedReleased))+" times (1 wanted) with Nested "
+        "hidden; Nested released "+std::to_string(demo->releases(LazyPagesDemo::Nested))+" times");
+    idleWork+=settleCodeEditor(s, keptAgain);
+
+    // (7) Released, with its TextBox focused, its context menu open
+    // and the mouse on it, then Kept selected: the release drops them all
+    selectLazyTab(s, tabs, LazyPagesDemo::Released);
+    renderFrames(s, s.frames);
+
+    gweni::controls::LazyPage *released=demo->page(LazyPagesDemo::Released);
+    gweni::controls::Base *textBox=released->getChildren().empty() ? nullptr : released->getChildren().back();
+    const gweni::Rect boxRect=textBox ? textBox->getCanvasBounds() : gweni::Rect();
+
+    if(textBox)
+        textBox->createContextMenu()->addItem("Item");
+    clickMouse(s, boxRect.x+boxRect.w/2, boxRect.y+boxRect.h/2);
+    renderFrames(s, 1);
+    clickMouse(s, boxRect.x+boxRect.w/2, boxRect.y+boxRect.h/2, GLFW_MOUSE_BUTTON_RIGHT);
+    renderFrames(s, 1);
+
+    const bool menuBefore=s.canvas->shownContextMenu() != nullptr;
+    const bool focusBefore=textBox && gweni::KeyboardFocus == textBox;
+    const bool heldBefore=focusBefore && menuBefore;
+
+    tabs->getTab(LazyPagesDemo::Kept)->doAction();
+    renderFrames(s, 1);
+
+    const bool dropped=demo->releases(LazyPagesDemo::Released) == 3
+        && s.canvas->shownContextMenu() == nullptr
+        && (!gweni::KeyboardFocus || !isUnder(gweni::KeyboardFocus, released))
+        && (!gweni::HoveredControl || !isUnder(gweni::HoveredControl, released))
+        && (!gweni::MouseFocus || !isUnder(gweni::MouseFocus, released));
+
+    checks.check("release_drops", heldBefore && dropped,
+        std::string("held before: focus ")+(focusBefore?"yes":"no")+", menu "
+        +(menuBefore?"yes":"no")+"; after the release, "
+        +std::to_string(demo->releases(LazyPagesDemo::Released))+" releases (3 wanted), the menu "
+        +(s.canvas->shownContextMenu()?"open":"closed")+", the focus "
+        +(gweni::KeyboardFocus && isUnder(gweni::KeyboardFocus, released)?"inside it":"not inside it"));
+    forgetMouse(s);
+    idleWork+=settleCodeEditor(s, keptAgain);
+
+    // (8) Switch away: built as eager; its own button selects Kept, and the
+    // page goes in the next update, after the click
+    selectLazyTab(s, tabs, LazyPagesDemo::SwitchAway);
+
+    gweni::controls::LazyPage *switchAway=demo->page(LazyPagesDemo::SwitchAway);
+    const std::string switchDiff=lazyPageDifference(eager[LazyPagesDemo::SwitchAway],
+        lazyPageState(s, switchAway));
+
+    renderFrames(s, s.frames);
+
+    gweni::controls::Base *button=nullptr;
+
+    for(gweni::controls::Base *child : switchAway->getChildren())
+        if(!child->getChildren().empty())
+            if(auto *found=gweni::gweni_cast<gweni::controls::Button>(child->getChildren().front()))
+                button=found;
+
+    bool switched=false;
+    bool hoveredBefore=false;
+    bool hoverDropped=false;
+
+    if(button)
+    {
+        const gweni::Rect rect=button->getCanvasBounds();
+
+        moveMouse(s, rect.x+rect.w/2, rect.y+rect.h/2);
+        renderFrames(s, 1);
+        hoveredBefore=gweni::HoveredControl == button;
+        clickMouse(s, rect.x+rect.w/2, rect.y+rect.h/2);
+        renderFrames(s, s.frames);
+        hoverDropped=hoveredBefore && (!gweni::HoveredControl || !isUnder(gweni::HoveredControl, switchAway))
+            && (!gweni::MouseFocus || !isUnder(gweni::MouseFocus, switchAway));
+        switched=tabs->getCurrentButton() == tabs->getTab(LazyPagesDemo::Kept)
+            && demo->releases(LazyPagesDemo::SwitchAway) == 1 && switchAway->getChildren().empty();
+    }
+    checks.check("switch_away", switchDiff.empty() && switched && hoverDropped,
+        std::string(button?"":"no Show Kept button; ")+"the button hovered before the click: "
+        +(hoveredBefore?"yes":"no")+", the hover and the mouse focus out of the page after it: "
+        +(hoverDropped?"yes":"no")+"; after its own button, Kept "
+        +(tabs->getCurrentButton() == tabs->getTab(LazyPagesDemo::Kept)?"selected":"not selected")+", Switch away released "
+        +std::to_string(demo->releases(LazyPagesDemo::SwitchAway))+" times (1 wanted);"+switchDiff);
+    forgetMouse(s);
+    renderFrames(s, 1);
+
+    std::vector<uint8_t> last;
+
+    idleWork+=settleCodeEditor(s, last);
+
+    const std::string keptDiff=lazyPageDifference(keptFirst, lazyPageState(s, demo->page(LazyPagesDemo::Kept)));
+
+    checks.check("kept_look", keptDiff.empty() && demo->builds(LazyPagesDemo::Kept) == 1,
+        "Kept, shown again after every other page, built "+std::to_string(demo->builds(LazyPagesDemo::Kept))
+        +" times;"+keptDiff);
+    checks.check("settled", idleWork == 0, "settled frames wrote or changed "+std::to_string(idleWork));
+
+    // (9) a built Delayed page waiting for its release, closed: no release
+    selectLazyTab(s, tabs, LazyPagesDemo::Delayed);
+    selectLazyTab(s, tabs, LazyPagesDemo::Kept);
+
+    const int delayedReleases=demo->releases(LazyPagesDemo::Delayed);
+
+    tabs->closeTab(tabs->getTab(LazyPagesDemo::Delayed));
+    renderFrames(s, static_cast<int>(LazyPagesDemo::ReleaseDelay*60.0)+10);
+    checks.check("close_calls_nothing", demo->releases(LazyPagesDemo::Delayed) == delayedReleases,
+        "the closed tab's page released "+std::to_string(demo->releases(LazyPagesDemo::Delayed)-delayedReleases)
+        +" times");
+
+    dropControl(s, demo);
+    renderFrames(s, 1);
+
+    const size_t idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+
+    checks.check("ids_back", idsLeft == 0, std::to_string(idsLeft)+" ids not given back");
+
+    passed=checks.allPassed();
+    std::cout<<"lazy-pages";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
+    std::cout<<" nested_controls="<<nestedControls<<" eager_nested_controls="<<eagerNestedControls
+             <<" insert_z_changed_lazy="<<lazyZ<<" insert_z_changed_eager="<<eagerZ<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
 // --scenario range-slider: RangeSliderDemo's sliders, the clock frozen
 //
 // A RangeSlider's thumbs are drawn, and hit, at their rects (getThumbRect),
@@ -28572,6 +29108,15 @@ int main(int argc, char *argv[])
             ok=runSwitchScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a hover, a slide or a disabled switch did more than its part
+            break;
+        }
+
+        case Scenario::LazyPages:
+        {
+            bool passed=false;
+            ok=runLazyPagesScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a lazy page built, kept or released otherwise than its options say
             break;
         }
 
