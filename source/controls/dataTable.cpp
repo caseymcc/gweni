@@ -448,7 +448,6 @@ GWENI_CONTROL_CONSTRUCTOR(DataTable)
     m_header->setPlacement(Placement::Owner);
 
     m_rowBody=newChild<internal::DataTableBody>();
-    m_rowBody->m_table=this;
     m_rowBody->setPlacement(Placement::Owner);
     m_body=m_rowBody;
 
@@ -824,12 +823,6 @@ void DataTable::removeRow(DataTableRow *row)
     m_selection.remove(row);
     dropPart(row);
     restripe();
-}
-
-void internal::DataTableBody::clear()
-{
-    if(m_table)
-        m_table->clear();
 }
 
 void DataTable::clear()
