@@ -10,6 +10,7 @@
 
 #include <gweni/controls/base.h>
 #include <gweni/controls/button.h>
+#include <gweni/controls/lazyPage.h>
 #include <gweni/controls/tabButton.h>
 #include <gweni/controls/tabStrip.h>
 #include <gweni/controls/tabTitleBar.h>
@@ -59,6 +60,12 @@ public:
     static constexpr int ColumnInset=2;
 
     virtual TabButton *addPage(const String text, controls::Base *page=nullptr);
+    //! A tab whose page is a LazyPage: \p builder makes its controls the
+    //! first time it is shown (the first tab at once), and \p options say
+    //! whether it releases them when hidden (docs/architecture.md → "Lazy
+    //! pages"). The page is the tab's getPage().
+    TabButton *addPage(const String &text, LazyPage::Callback builder,
+        LazyPage::Options options=LazyPage::Options());
 
     virtual void addPage(TabButton *button);
     virtual void removePage(TabButton *button);

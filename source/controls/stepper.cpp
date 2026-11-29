@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <string>
+#include <utility>
 
 namespace gweni
 {
@@ -374,6 +375,23 @@ Stepper::~Stepper()
 
 Base *Stepper::addStep(const String &title, const String &subtitle)
 {
+    return addStepAndPage(title, subtitle, false);
+}
+
+LazyPage *Stepper::addStep(const String &title, const String &subtitle, LazyPage::Callback builder,
+    LazyPage::Options options)
+{
+    LazyPage *page=gweni_cast<LazyPage>(addStepAndPage(title, subtitle, true));
+
+    page->setOptions(std::move(options));
+    // once placed: the current step's page builds now, a hidden one when
+    // shown
+    page->setBuilder(std::move(builder));
+    return page;
+}
+
+Base *Stepper::addStepAndPage(const String &title, const String &subtitle, bool lazy)
+{
     const int index=getStepCount();
 
     if(index > 0)
@@ -400,7 +418,10 @@ Base *Stepper::addStep(const String &title, const String &subtitle)
 
     Step data;
 
-    data.page=m_pageArea->newChild<Base>();
+    if(lazy)
+        data.page=m_pageArea->newChild<LazyPage>();
+    else
+        data.page=m_pageArea->newChild<Base>();
     data.page->setDock(DockPosition::Center);
     // hidden before the app adds anything to it (Base::addChild)
     if(index != m_current)

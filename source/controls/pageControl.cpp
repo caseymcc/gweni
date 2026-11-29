@@ -12,6 +12,8 @@
 #include <gweni/controls/pageControl.h>
 #include <gweni/anim.h>
 
+#include <utility>
+
 namespace gweni
 {
 namespace controls
@@ -89,6 +91,23 @@ Base *PageControl::addPage(std::string name)
 {
     Base *page=m_pageContainer->newChild<Base>(name);
 
+    placePage(page);
+    return page;
+}
+
+LazyPage *PageControl::addPage(LazyPage::Callback builder, LazyPage::Options options)
+{
+    LazyPage *page=m_pageContainer->newChild<LazyPage>();
+
+    page->setOptions(std::move(options));
+    placePage(page);
+    // once placed: the current page builds now, a hidden one when shown
+    page->setBuilder(std::move(builder));
+    return page;
+}
+
+void PageControl::placePage(Base *page)
+{
     page->setDock(DockPosition::Center);
 
     // Only the current page is visible; hide the rest. Hiding before content is
@@ -97,8 +116,6 @@ Base *PageControl::addPage(std::string name)
         page->hide();
 
     m_pages.push_back(page);
-
-    return page;
 }
 
 std::vector<Base *> PageControl::addPages(size_t count)

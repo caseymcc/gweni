@@ -34,14 +34,28 @@
  *                 both in one call.
  *    release()    on a shown page it hides and deletes the children, leaves
  *                 the page unbuilt until build() or its next show.
+ *
+ *  And the containers' builder overloads (TabControl::addPage(text, builder),
+ *  PageControl::addPage(builder), Stepper::addStep(title, subtitle,
+ *  builder)): the shown page builds at once and another when selected, a
+ *  releasing tab releases once another is selected, the old overloads
+ *  (addPage(text, nullptr), addPage("name"), addPage(), addStep(title,
+ *  subtitle)) still make plain pages, closeTab() on a lazy tab calls no
+ *  releaser, a lazy tab's TabControl with a lazy first tab builds both in one
+ *  call, and a built releasing tab moved to another TabControl keeps its
+ *  controls.
  */
 #include "headlessFixture.h"
 
 #include <gweni/controls/lazyPage.h>
+#include <gweni/controls/pageControl.h>
+#include <gweni/controls/stepper.h>
+#include <gweni/controls/tabControl.h>
 #include <gweni/platforms/platform.h>
 
 #include <doctest/doctest.h>
 
+#include <type_traits>
 #include <vector>
 
 using namespace gweni;
@@ -515,4 +529,230 @@ TEST_CASE("LazyPage: release() of a shown page leaves it unbuilt until build()")
     CHECK(p->build());
     CHECK(scene.builds == 2);
     CHECK(p->getChildren().size() == 2);
+}
+
+// The containers' builder overloads.
+
+namespace
+{
+
+//! A builder counting into \p count and making one StubText.
+LazyPage::Callback counting(int &count)
+{
+    return [&count](LazyPage *page)
+        {
+            ++count;
+            page->newChild<test::StubText>()->setSize(20, 10);
+        };
+}
+
+} // namespace
+
+TEST_CASE("LazyPage: TabControl::addPage(text, builder) builds the first tab at once and another when it is selected")
+{
+    Scene scene;
+    controls::TabControl *tabs=scene.host->newChild<controls::TabControl>();
+    int first=0;
+    int second=0;
+    int third=0;
+    int thirdReleases=0;
+
+    tabs->setSize(200, 200);
+
+    controls::TabButton *a=tabs->addPage("A", counting(first));
+    controls::TabButton *b=tabs->addPage("B", counting(second));
+    LazyPage::Options releasing;
+
+    releasing.release=LazyPage::Release::WhenHidden;
+    releasing.releaser=[&thirdReleases](LazyPage *) { ++thirdReleases; };
+
+    controls::TabButton *c=tabs->addPage("C", counting(third), releasing);
+
+    REQUIRE(gweni_cast<LazyPage>(a->getPage()));
+    CHECK(first == 1);
+    CHECK(second == 0);
+    CHECK(third == 0);
+    CHECK(gweni_cast<LazyPage>(c->getPage())->getRelease() == LazyPage::Release::WhenHidden);
+    scene.step();
+
+    b->onPress(event::Info(b));
+    CHECK(second == 1);
+    CHECK(b->getPage()->getChildren().size() == 1);
+    c->onPress(event::Info(c));
+    CHECK(third == 1);
+    a->onPress(event::Info(a));
+    scene.step();
+    // A and B keep, C releases
+    CHECK(first == 1);
+    CHECK(a->getPage()->getChildren().size() == 1);
+    CHECK(b->getPage()->getChildren().size() == 1);
+    CHECK(thirdReleases == 1);
+    CHECK(c->getPage()->getChildren().empty());
+}
+
+TEST_CASE("LazyPage: PageControl::addPage(builder) builds the current page at once and another when it is shown")
+{
+    Scene scene;
+    controls::PageControl *pages=scene.host->newChild<controls::PageControl>();
+    int first=0;
+    int second=0;
+
+    pages->setSize(200, 200);
+
+    LazyPage *p0=pages->addPage(counting(first));
+    LazyPage *p1=pages->addPage(counting(second));
+
+    CHECK(pages->getPage(0) == p0);
+    CHECK(p0->isBuilt());
+    CHECK(first == 1);
+    CHECK(second == 0);
+    pages->showPage(1);
+    CHECK(second == 1);
+    CHECK(p1->getChildren().size() == 1);
+    pages->showPage(0);
+    scene.step();
+    CHECK(first == 1);
+    CHECK(p1->getChildren().size() == 1);
+}
+
+TEST_CASE("LazyPage: Stepper::addStep(title, subtitle, builder) builds the current step's page at once and another when it is current")
+{
+    Scene scene;
+    controls::Stepper *stepper=scene.host->newChild<controls::Stepper>();
+    int first=0;
+    int second=0;
+
+    stepper->setSize(300, 200);
+
+    LazyPage *p0=stepper->addStep("One", "", counting(first));
+    LazyPage *p1=stepper->addStep("Two", "", counting(second));
+
+    CHECK(stepper->getStepCount() == 2);
+    CHECK(p0->isBuilt());
+    CHECK(first == 1);
+    CHECK(second == 0);
+    stepper->setCurrentStep(1);
+    CHECK(second == 1);
+    CHECK(p1->getChildren().size() == 1);
+    stepper->setCurrentStep(0);
+    scene.step();
+    CHECK(first == 1);
+    CHECK(p1->isBuilt());
+}
+
+TEST_CASE("LazyPage: the containers' old overloads still make plain pages")
+{
+    Scene scene;
+    controls::TabControl *tabs=scene.host->newChild<controls::TabControl>();
+    controls::PageControl *pages=scene.host->newChild<controls::PageControl>();
+    controls::Stepper *stepper=scene.host->newChild<controls::Stepper>();
+    const String text="Tab";
+
+    // a null page is the Base * overload's: a standard conversion beats
+    // std::function's user-defined one
+    CHECK_FALSE(gweni_cast<LazyPage>(tabs->addPage(text, nullptr)->getPage()));
+    CHECK_FALSE(gweni_cast<LazyPage>(tabs->addPage(text)->getPage()));
+
+    controls::Base *own=tabs->newChild<controls::Base>();
+
+    CHECK(tabs->addPage(text, own)->getPage() == own);
+
+    static_assert(std::is_same<decltype(pages->addPage("name")), controls::Base *>::value,
+        "addPage(\"name\") is the string overload");
+    static_assert(std::is_same<decltype(pages->addPage()), controls::Base *>::value,
+        "addPage() is the string overload");
+    static_assert(std::is_same<decltype(pages->addPage(LazyPage::Callback())), LazyPage *>::value,
+        "addPage(builder) is the builder overload");
+    static_assert(std::is_same<decltype(stepper->addStep("a", "b")), controls::Base *>::value,
+        "addStep(title, subtitle) is the plain overload");
+
+    controls::Base *named=pages->addPage("name");
+
+    CHECK_FALSE(gweni_cast<LazyPage>(named));
+    CHECK(named->getName() == "name");
+    CHECK_FALSE(gweni_cast<LazyPage>(pages->addPage()));
+    CHECK_FALSE(gweni_cast<LazyPage>(stepper->addStep("a", "b")));
+    CHECK_FALSE(gweni_cast<LazyPage>(stepper->addStep("c")));
+}
+
+TEST_CASE("LazyPage: a lazy tab closed with closeTab calls no releaser")
+{
+    Scene scene;
+    controls::TabControl *tabs=scene.host->newChild<controls::TabControl>();
+    int builds=0;
+    int releases=0;
+    LazyPage::Options releasing;
+
+    tabs->setSize(200, 200);
+    releasing.release=LazyPage::Release::WhenHidden;
+    releasing.releaser=[&releases](LazyPage *) { ++releases; };
+    tabs->addPage("A", counting(builds));
+
+    controls::TabButton *b=tabs->addPage("B", counting(builds), releasing);
+    controls::TabButton *c=tabs->addPage("C", counting(builds), releasing);
+
+    b->onPress(event::Info(b));
+    scene.step();
+    REQUIRE(builds == 2);
+    // the selected one, and one never built
+    tabs->closeTab(b);
+    tabs->closeTab(c);
+    for(int i=0; i < 5; ++i)
+        scene.step();
+    CHECK(releases == 0);
+    CHECK(tabs->tabCount() == 1);
+}
+
+TEST_CASE("LazyPage: a lazy tab whose builder makes a TabControl with a lazy first tab builds both in one call")
+{
+    Scene scene;
+    controls::TabControl *tabs=scene.host->newChild<controls::TabControl>();
+    int inner=0;
+    controls::TabControl *nested=nullptr;
+
+    tabs->setSize(200, 200);
+    tabs->addPage("Outer", [&inner, &nested](LazyPage *page)
+        {
+            nested=page->newChild<controls::TabControl>();
+            nested->addPage("Inner", counting(inner));
+            nested->addPage("Other", counting(inner));
+        });
+    REQUIRE(nested);
+    CHECK(inner == 1);
+    CHECK(nested->getTab(0)->getPage()->getChildren().size() == 1);
+    CHECK(nested->getTab(1)->getPage()->getChildren().empty());
+}
+
+TEST_CASE("LazyPage: a built releasing tab moved to another TabControl, where it is shown, keeps its controls")
+{
+    Scene scene;
+    controls::TabControl *from=scene.host->newChild<controls::TabControl>();
+    controls::TabControl *to=scene.host->newChild<controls::TabControl>();
+    int builds=0;
+    int releases=0;
+    LazyPage::Options releasing;
+
+    from->setSize(200, 200);
+    to->setSize(200, 200);
+    releasing.release=LazyPage::Release::WhenHidden;
+    releasing.releaser=[&releases](LazyPage *) { ++releases; };
+
+    controls::TabButton *moved=from->addPage("Moved", counting(builds), releasing);
+
+    from->addPage("Stays", counting(builds));
+    scene.step();
+    REQUIRE(builds == 1);
+
+    const std::vector<controls::Base *> built=children(moved->getPage());
+
+    // as a DockedTabControl's drop does: the tab leaves its strip and joins
+    // the other, whose only tab it becomes (so shown, in the same call)
+    from->removePage(moved);
+    to->addPage(moved);
+    CHECK(moved->getPage()->visible());
+    for(int i=0; i < 5; ++i)
+        scene.step();
+    CHECK(children(moved->getPage()) == built);
+    CHECK(releases == 0);
+    CHECK(builds == 1);
 }

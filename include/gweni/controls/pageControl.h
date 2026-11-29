@@ -11,6 +11,7 @@
 
 #include <gweni/controls/base.h>
 #include <gweni/controls/button.h>
+#include <gweni/controls/lazyPage.h>
 
 namespace gweni
 {
@@ -24,6 +25,11 @@ class GWENI_EXPORT PageControl: public Base
 
 public:
     Base *addPage(std::string name="");
+    //! A page that is a LazyPage: \p builder makes its controls the first
+    //! time it is shown (the current page at once), and \p options say
+    //! whether it releases them when hidden (docs/architecture.md → "Lazy
+    //! pages").
+    LazyPage *addPage(LazyPage::Callback builder, LazyPage::Options options=LazyPage::Options());
     std::vector<Base *> addPages(size_t count);
 
 //    virtual void setPageCount(unsigned int i);
@@ -88,6 +94,9 @@ protected:
     virtual void finish(event::Info);
 
     virtual void hideAll();
+
+    //! Docks a new page and hides it unless it is the current one.
+    void placePage(Base *page);
 
     size_t m_currentPage;
 //    unsigned int m_pageCount;

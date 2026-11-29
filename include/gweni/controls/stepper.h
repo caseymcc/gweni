@@ -10,6 +10,7 @@
 
 #include <gweni/controls/base.h>
 #include <gweni/controls/button.h>
+#include <gweni/controls/lazyPage.h>
 
 #include <vector>
 
@@ -251,6 +252,12 @@ public:
     //! its page, hidden unless it is the current step (the first step added
     //! is).
     Base *addStep(const String &title, const String &subtitle=String());
+    //! A new step whose page is a LazyPage: \p builder makes its controls
+    //! the first time it is shown (the first step's at once), and \p options
+    //! say whether it releases them when hidden (docs/architecture.md →
+    //! "Lazy pages").
+    LazyPage *addStep(const String &title, const String &subtitle, LazyPage::Callback builder,
+        LazyPage::Options options=LazyPage::Options());
 
     int getStepCount() const { return static_cast<int>(m_steps.size()); }
     int getCurrentStep() const { return m_current; }
@@ -328,6 +335,10 @@ public:
 protected:
 
     void arrange(skin::Base *skin, Dim dim) override;
+
+    //! addStep()'s work: the step, and its page in the page area, a
+    //! LazyPage if \p lazy.
+    Base *addStepAndPage(const String &title, const String &subtitle, bool lazy);
 
     //! Every step's look and every connector's colour from the states and
     //! the current step, and Next's text; only what changed is marked.

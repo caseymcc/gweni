@@ -42,9 +42,9 @@ namespace controls
 //!   Shown again before then, nothing is released. Shown after, the builder
 //!   runs again. A release waits for a canvas: a hidden page on none keeps
 //!   its controls.
-//! - Deleting the page (its tab closed, its container or canvas deleted)
-//!   deletes its controls with it and calls neither the releaser nor the
-//!   builder.
+//! - Deleting the page (its tab closed, its container or canvas deleted,
+//!   outright or delayed) deletes its controls with it and calls neither the
+//!   releaser nor the builder.
 //!
 //! A builder or releaser may hide or show the page or select another one:
 //! neither runs inside the other, nor inside itself. A page shown inside a
@@ -119,6 +119,9 @@ private:
     //! Starts the release timer, or starts it again from now.
     void scheduleRelease();
     void cancelRelease();
+    //! Whether the page or an ancestor waits for its delayed delete (a closed
+    //! tab's page is hidden as it is closed): deletion releases nothing.
+    bool deletePending();
     //! What follows a builder's or releaser's run: a release if the page is
     //! hidden now and releases, a build if it is shown now and unbuilt.
     void settle();

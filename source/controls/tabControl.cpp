@@ -82,6 +82,20 @@ TabButton *TabControl::addPage(String text, controls::Base *page)
     return button;
 }
 
+TabButton *TabControl::addPage(const String &text, LazyPage::Callback builder,
+    LazyPage::Options options)
+{
+    LazyPage *page=newChild<LazyPage>();
+
+    page->setOptions(std::move(options));
+
+    TabButton *button=addPage(text, page);
+
+    // once placed and, for the first tab, shown: a shown page builds now
+    page->setBuilder(std::move(builder));
+    return button;
+}
+
 void TabControl::removePage(TabButton *button)
 {
     button->setParent(getCanvas());

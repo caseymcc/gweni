@@ -161,9 +161,23 @@ void LazyPage::scheduleRelease()
                 return;
             m_releaseCanvas=nullptr;
             m_releaseTimer=TimerHandle();
-            if(m_built && (m_release == Release::WhenHidden) && !visible())
+            if(m_built && (m_release == Release::WhenHidden) && !visible() && !deletePending())
                 release();
         }, this);
+}
+
+bool LazyPage::deletePending()
+{
+    Canvas *canvas=getCanvas();
+
+    if(!canvas)
+        return false;
+    for(const Base *control=this; control; control=control->getActualParent())
+    {
+        if(canvas->isPendingDelete(control))
+            return true;
+    }
+    return false;
 }
 
 void LazyPage::cancelRelease()
