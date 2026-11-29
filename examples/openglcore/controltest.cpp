@@ -161,7 +161,8 @@
  *                       and that the live controls (liveControlCount(), the
  *                       canvas's ToolTip box, toast host and modal scrim left
  *                       out) are as many as before: a control detached and
- *                       never deleted draws nothing but is counted.
+ *                       never deleted whose slots are gone draws nothing
+ *                       but is still counted.
  *                       Exits non-zero on a mismatch and writes
  *                       teardown-reference.png and teardown-after.png to
  *                       --shot-dir, so the ghost can be looked at.
