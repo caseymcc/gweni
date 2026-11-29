@@ -8471,6 +8471,122 @@ static void checkWindowModal(Session &s, const std::string &shotDir, Interaction
         +"live primitive ids "+std::to_string(idsBefore)+" before, "+std::to_string(idsAfter)+" after");
 }
 
+static gweni::Rect canvasRectOf(gweni::controls::Base *control);
+
+// WindowDemo's normal windows are its own (#923): two opened lie inside the
+// demo and none is a canvas child, deleting the demo gives back every control
+// and id they held, and in the shell, with them open, another page draws as it
+// does when none was opened.
+static void checkWindowOwnership(Session &s, const std::string &shotDir, InteractionChecks &checks, bool &ok)
+{
+    const auto liveTexts=[]() { return gweni::textIdCount()-gweni::releasedTextIdCount(); };
+    const size_t controlsBefore=gweni::controls::liveControlCount();
+    const size_t primitivesBefore=livePrimitiveIds();
+    const size_t textsBefore=liveTexts();
+
+    {
+        gweni::controls::Base *demo=addControl(s, "WindowDemo");
+        renderFrames(s, s.frames);
+
+        gweni::controls::Base *normal=findControl(demo, "Button", 0);
+        if(!normal)
+        {
+            checks.check("window_owned", false, "WindowDemo has no visible Button");
+            dropControl(s, demo);
+            return;
+        }
+
+        const gweni::Point openAt=centreOf(normal);
+        clickMouse(s, openAt.x, openAt.y);
+        renderFrames(s, s.frames);
+        clickMouse(s, openAt.x, openAt.y);
+        renderFrames(s, s.frames);
+        forgetMouse(s);
+        renderFrames(s, s.frames);
+
+        const gweni::Rect area=canvasRectOf(demo);
+        size_t windows=0;
+        std::string outside;
+        for(int i=0; gweni::controls::Base *window=findControl(demo, "WindowControl", i); ++i)
+        {
+            ++windows;
+            const gweni::Rect rect=canvasRectOf(window);
+            if(!insideRect(rect, area))
+                outside+=" WindowControl#"+std::to_string(window->getControlId())+" at "+rectText(rect)+";";
+        }
+        size_t onCanvas=0;
+        for(auto &&child : s.canvas->getChildren())
+            if(gweni::gweni_cast<gweni::controls::WindowControl>(child))
+                ++onCanvas;
+
+        dropControl(s, demo);
+        renderFrames(s, s.frames);
+
+        checks.check("window_owned", windows == 2 && onCanvas == 0,
+            std::to_string(windows)+" windows under WindowDemo after two clicks on \"Normal Window\" (want 2), "
+            +std::to_string(onCanvas)+" on the canvas (want 0)");
+        checks.check("window_inside", windows == 2 && outside.empty(),
+            "the demo at "+rectText(area)+" does not hold its windows:"+outside);
+        checks.check("window_demo_ids", gweni::controls::liveControlCount() == controlsBefore
+            && livePrimitiveIds() == primitivesBefore && liveTexts() == textsBefore,
+            "deleting WindowDemo with two windows open: live controls "+std::to_string(controlsBefore)
+            +" -> "+std::to_string(gweni::controls::liveControlCount())+", primitive ids "
+            +std::to_string(primitivesBefore)+" -> "+std::to_string(livePrimitiveIds())+", text ids "
+            +std::to_string(textsBefore)+" -> "+std::to_string(liveTexts()));
+    }
+
+    // The shell: WindowDemo's page shown, windows opened (or not), then
+    // ButtonDemo's page shown; the frame read back.
+    const auto shellFrame=[&](bool openWindows, std::vector<uint8_t> &pixels)
+    {
+        gweni::controls::Base *control=addControl(s, g_dockedControlName);
+        gweni::Demo *demo=gweni::gweni_cast<gweni::Demo>(control);
+        bool shown=demo && demo->showDemo("WindowDemo");
+
+        renderFrames(s, s.frames);
+        if(shown && openWindows)
+        {
+            gweni::controls::Base *page=findControl(control, "WindowDemo");
+            gweni::controls::Base *normal=page?findControl(page, "Button", 0):nullptr;
+
+            shown=normal != nullptr;
+            if(normal)
+            {
+                const gweni::Point openAt=centreOf(normal);
+                clickMouse(s, openAt.x, openAt.y);
+                renderFrames(s, s.frames);
+                clickMouse(s, openAt.x, openAt.y);
+                renderFrames(s, s.frames);
+                shown=findControl(page, "WindowControl", 1) != nullptr;
+            }
+        }
+        forgetMouse(s);
+        shown=shown && demo->showDemo("ButtonDemo");
+        renderFrames(s, s.frames);
+        s.renderer->readPixels(s.pixels.x, s.pixels.y, pixels);
+        if(!shoot(s, shotDir+(openWindows ? "/interaction-window-other-page.png"
+            : "/interaction-window-other-page-none.png")))
+            ok=false;
+        dropControl(s, control);
+        return shown;
+    };
+
+    std::vector<uint8_t> withWindows;
+    std::vector<uint8_t> without;
+    const bool opened=shellFrame(true, withWindows);
+    const bool reference=shellFrame(false, without);
+    size_t differing=0;
+    for(size_t i=0; i < withWindows.size() && i < without.size(); ++i)
+        if(withWindows[i] != without[i])
+            ++differing;
+
+    checks.check("window_other_page", opened && reference && withWindows.size() == without.size()
+        && differing == 0,
+        std::string(opened && reference ? "" : "the shell could not show WindowDemo and ButtonDemo or open two"
+            " windows; ")+"ButtonDemo's page with WindowDemo's windows open differs from it with none"
+            " opened in "+std::to_string(differing)+" bytes");
+}
+
 // SliderDemo: dragging the first slider's thumb, a unit at a time along the
 // track and then in larger steps along it and off it, changes the thumb alone
 // on every drag frame (the mouse is held, so the controls it crosses get no
@@ -11032,6 +11148,7 @@ static bool runInteractionScenario(Session &s, const std::string &shotDir, bool 
     checkCheckBox(s, shotDir, checks, ok);
     checkWindowClose(s, shotDir, checks, ok);
     checkWindowModal(s, shotDir, checks, ok);
+    checkWindowOwnership(s, shotDir, checks, ok);
     checkSliderDrag(s, shotDir, checks, ok);
     checkSliderText(s, shotDir, checks, ok);
     checkTabClose(s, shotDir, checks, ok);

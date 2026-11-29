@@ -4,6 +4,7 @@
 #include "gweni/controls/button.h"
 #include "gweni/controls/windowControl.h"
 
+#include <algorithm>
 #include <random>
 
 namespace gweni
@@ -23,33 +24,45 @@ int pick(int range)
 
 GWENI_CONTROL_CONSTRUCTOR(WindowDemo)
 {
-    setLayout(new controls::VerticalLayout());
+    // Docked, so it fills the shell's page: its normal windows are its own
+    // children, placed inside it, so they show only with its page and go with
+    // it. The buttons are a column of their own, so its layout is theirs and
+    // never takes a window as one of its items.
+    setDock(DockPosition::Center);
 
+    controls::Base *buttons=newChild<controls::Base>();
+
+    buttons->setDock(DockPosition::Left);
+    buttons->setLayout(new controls::VerticalLayout());
     {
-        controls::Button *button=newChild<controls::Button>();
+        controls::Button *button=buttons->newChild<controls::Button>();
         button->setText("Normal Window");
         button->onPressCaller.add(this, &ThisClass::openWindow);
-        button->setPos(0, 0);
     }
     {
-        controls::Button *button=newChild<controls::Button>();
+        controls::Button *button=buttons->newChild<controls::Button>();
         button->setText("Modal Window");
         button->onPressCaller.add(this, &ThisClass::openModalWindow);
-        button->setPos(0, 32);
     }
     m_windowCount=1;
 }
 
 void WindowDemo::openWindow(event::Info info)
 {
-    controls::WindowControl *window=getCanvas()->newChild<controls::WindowControl>();
+    controls::WindowControl *window=newChild<controls::WindowControl>();
+    const int width=200 + pick(100);
+    const int height=200 + pick(100);
+
     window->setTitle(format("Window %i", m_windowCount));
-    window->setSize(200 + pick(100), 200 + pick(100));
-    window->setPos(pick(700), pick(400));
+    window->setSize(width, height);
+    // anywhere inside the demo that holds it whole
+    window->setPos(pick(std::max(getWidth()-width, 1)), pick(std::max(getHeight()-height, 1)));
     window->setDeleteOnClose(true);
     m_windowCount++;
 }
 
+// The modal window is the canvas's: the modal stack takes canvas children,
+// and it blocks the whole shell while it is open, then deletes itself.
 void WindowDemo::openModalWindow(event::Info info)
 {
     controls::WindowControl *window=getCanvas()->newChild<controls::WindowControl>();
