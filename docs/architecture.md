@@ -250,6 +250,67 @@ they are deleted (`DataTable::rowDeleted`). `controls::liveControlCount()` is th
 alive, on a canvas or not, which is how ControlTest's `--check-teardown` and
 `--scenario demo-cycle` find a control that outlives its owner.
 
+#### Lazy pages
+
+A `controls::LazyPage` (`controls/lazyPage.h`) is a page whose controls are made when it
+is first shown: `setBuilder(fn)` gives it a `std::function<void(LazyPage *)>` that adds
+them (`newChild()`s on the page). `TabControl::addPage(text, builder, options)`,
+`PageControl::addPage(builder, options)` and `Stepper::addStep(title, subtitle, builder,
+options)` make their page one, placed (and hidden unless it is the current page) before
+the builder is set; any other container takes one as its page or content, since all a
+LazyPage reacts to is its own `visible()`. The old overloads are unchanged:
+`addPage(text, nullptr)` still takes `Base *` (a null-pointer conversion is a standard
+one, `std::function`'s from `nullptr` user-defined).
+
+- **Build.** The builder runs once in `onVisibleChanged()` as `visible()` turns true, or in
+  `setBuilder()` on a page visible already (a first tab, page 0: a control visible from
+  construction gets no `onVisibleChanged()`). A page shown from input, a post, a timer or
+  an animation builds before that frame's layout and z renumber, so the frame that shows
+  it lays it out in its one pass and draws it: there is no blank frame. A page under a
+  hidden ancestor builds only once its own `visible()` is true; a builder making a
+  TabControl with a lazy first tab builds both in one call. A page on no canvas builds
+  on the same rule, as an eager page filled before it is attached. A guard keeps the
+  builder and the releaser from running inside each other or themselves; what the page
+  is once one returns (shown, hidden) is acted on then.
+- **Keep** (`Release::Never`, the default): built once, the controls stay, hidden or
+  shown, until the page is deleted.
+- **Release when hidden** (`Release::WhenHidden`, `setReleaseDelay(seconds)`, 0 by
+  default): the hide starts a `Canvas::after()` timer the page owns; when it fires the page
+  is checked again, and if it is still not `visible()` (its own hide or an ancestor's)
+  the releaser runs, every child is `delayedDelete()`d and the page is unbuilt. Timers
+  run after the posts and before `doThink()`'s delayed deletes, so the controls go in that
+  update, before its layout, and every id they held is back. Delay 0 releases in the
+  update after the hide: a button on the page whose click selects another page finishes
+  its handler on a live control. A show before the timer fires cancels it, and a second
+  hide starts the delay again (a serial makes a stale timer, one left on a canvas the
+  page moved from, do nothing). Shown after a release, the builder runs again. A
+  `release()` of a shown page hides each child before its delayed delete, so nothing
+  draws it or hits it meanwhile. A release waits for a canvas: a hidden page on none
+  keeps its controls. Focus, hover, mouse capture, popups and context menus of the
+  released controls go as for any deleted control.
+- **Deletion calls nothing.** A page deleted (its tab closed, its container or canvas
+  deleted) takes its controls with it and runs neither its builder nor its releaser: the
+  timer is owned by the page (`~Base` cancels it), and one firing for a page that or whose
+  ancestor waits for its delayed delete does nothing (`closeTab()` hides the closed tab's
+  page as it selects the next one, and the update's timers run before its deletes).
+- **In a layout pass.** A page shown inside a layout pass would build in the pass and
+  dirty it again. No page container shows a page from its layout (the ToolBar, the
+  Breadcrumb and `TabControl::handleOverflow` show their own parts that way, not pages),
+  and `--verify-layout` would report one that did.
+- **z labels.** A page built after the canvas's first numbering is an insert, so its
+  controls take packed labels (above, "Gapped z labels"), and an insert inside it later
+  cascades through the rest of the page instead of stopping at the next gap. Measured by
+  `--scenario lazy-pages` on LazyPagesDemo's Nested page (20 controls; 24 in its eager
+  build, whose hidden inner page is built too): a Label inserted at the front of the page
+  changes 24 z labels when it was built lazily, 2 when it was built eagerly. An app adding
+  a large subtree mid-tree has the same cost today; gaps for an inserted subtree are
+  later work in the z numbering.
+
+`tests/unit/lazyPage.cpp` pins the call counts and the id deltas, and `--scenario
+lazy-pages` (`controltest_lazy_pages`) holds each page's first frame to the same page in
+an eager LazyPagesDemo (`LazyPagesDemo::eager(true)`): its shown controls' listing, its
+shown slots by owner and its pixels.
+
 #### Hover and mouse capture
 
 `HoveredControl` is the control under the mouse, kept by `input::onMouseMoved`
