@@ -65,6 +65,7 @@
 #include <gweni/controls/layout/position.h>
 #include <gweni/controls/layout/table.h>
 #include <gweni/controls/layout/tile.h>
+#include <gweni/controls/lazyPage.h>
 #include <gweni/controls/listBox.h>
 #include <gweni/controls/logView.h>
 #include <gweni/controls/markdownDocument.h>

@@ -334,6 +334,8 @@ set(GWENI_CONTROL_SOURCES
     source/controls/sequencer.cpp
     include/gweni/controls/sequencer.h
     source/controls/laneView.cpp
+    include/gweni/controls/lazyPage.h
+    source/controls/lazyPage.cpp
     include/gweni/controls/labelClickable.h
     source/controls/labelClickable.cpp
     include/gweni/controls/toolTip.h
