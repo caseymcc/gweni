@@ -122,6 +122,11 @@ public:
     //! at INT_MAX: items past that cannot be scrolled to.
     void setItemCount(size_t count);
     size_t getItemCount() const { return m_itemCount; }
+    //! setItemCount(0): the pooled rows, which are in the inner panel, are
+    //! kept for the next items (ScrollControl::clear() would delete them). A
+    //! subclass whose items follow a model of its own clears that instead
+    //! (CodeEditor its document, HexView its source, LogView its rows).
+    void clear() override;
     //! Adds count items before item at (at == getItemCount() appends), or
     //! removes the count items from at on (clipped to the end). A row
     //! showing an item that moved shows it at its new index without being

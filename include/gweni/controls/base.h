@@ -284,11 +284,17 @@ public:
     static Base *getControlById(size_t id);
 
 //Control hierarchy
+    //! Moves this control under \p parent; null detaches it. A detached
+    //! control is not deleted: the caller owns it (it keeps its ids, and its
+    //! slots as last drawn, until it is deleted or attached again).
     virtual void setParent(controls::Base *parent);
     virtual controls::Base *getParent() const
     {
         return m_parent;
     }
+    //! Detaches every child (removeChild()), deleting none: the caller owns
+    //! what it detached. To delete the children, delayedDelete() each one
+    //! (ScrollControl::clear() does, for its content).
     virtual void removeAllChildren();
 
     virtual Base::List &getChildren()
@@ -391,6 +397,7 @@ protected:
     virtual void addChild(controls::Base *child);
     //used to add a child that is part of a layout not directly attached to parent
     virtual void addChildOfLayout(Base *child);
+    //! Detaches \p child, deleting nothing: the caller owns it.
     virtual void removeChild(controls::Base *parent);
     virtual void onChildAdded(controls::Base *child);
     virtual void onChildRemoved(controls::Base *child);

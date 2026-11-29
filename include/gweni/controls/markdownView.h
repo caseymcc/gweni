@@ -51,6 +51,8 @@ public:
     //! the same text again doing nothing
     void setMarkdown(const gweni::String &markdown) { m_document->setMarkdown(markdown); }
     const gweni::String &getMarkdown() const { return m_document->getMarkdown(); }
+    //! setMarkdown(""): the document, which is in the inner panel, is kept
+    void clear() override { setMarkdown(""); }
     void setCodeWrap(bool wrap) { m_document->setCodeWrap(wrap); }
     bool getCodeWrap() const { return m_document->getCodeWrap(); }
     void setCodeHighlighter(MarkdownHighlighter highlighter)

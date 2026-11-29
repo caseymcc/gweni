@@ -89,7 +89,7 @@ void CategoryInner::remove(const String &name)
 
         if(child->getName() == name)
         {
-            removeChild(child);
+            child->delayedDelete();
             break;
         }
     }
@@ -97,7 +97,9 @@ void CategoryInner::remove(const String &name)
 
 void CategoryInner::remove(CategoryButton *category)
 {
-    removeChild(category);
+    // only an entry of this category's
+    if(category && (category->getParent() == this))
+        category->delayedDelete();
 }
 
 void CategoryInner::unselectAll()

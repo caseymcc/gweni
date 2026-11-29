@@ -229,6 +229,8 @@ public:
     //! size. No read callback means an empty view. No write means read-only.
     //! The app owns the data and keeps it alive until the source is replaced.
     void setSource(size_t size, Read read, Write write={});
+    //! setSource(0, {}): an empty view, the pool of rows kept
+    void clear() override;
     size_t getDataSize() const { return m_size; }
     bool isReadOnly() const { return !m_write; }
 

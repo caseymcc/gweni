@@ -334,6 +334,8 @@ public:
     //! Replaces the whole text (the document's setText: "\r\n" is read as
     //! "\n"), every row bound again.
     void setText(const String &text);
+    //! setText(""): one empty line, the pool of rows kept
+    void clear() override;
     //! The lines joined with '\n'.
     String getText() const { return m_document.text(); }
 

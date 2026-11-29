@@ -290,6 +290,10 @@ public:
 public:
     GWENI_DRAWS_NOTHING
 
+    //! Nothing: its content is its code block's text (MarkdownCodeBlock),
+    //! which the document sets
+    void clear() override {}
+
     bool onMouseWheeled(int delta) override;
 };
 

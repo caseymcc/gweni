@@ -791,7 +791,26 @@ void ScrollControl::scrollToRight()
 
 void ScrollControl::clear()
 {
-    m_innerPanel->removeAllChildren();
+    Base *indicator=nullptr;
+    Base *veil=nullptr;
+
+    if(m_reorderable)
+    {
+        indicator=m_reorderable->getIndicator();
+        veil=m_reorderable->getSourceVeil();
+    }
+
+    // A copy: off a canvas delayedDelete() deletes the child at once, out of
+    // the list being walked.
+    Base::List children=m_innerPanel->getChildren();
+
+    for(auto &&child : children)
+    {
+        if(!child || (child == indicator) || (child == veil))
+            continue;
+
+        child->delayedDelete();
+    }
 }
 
 }//namespace controls

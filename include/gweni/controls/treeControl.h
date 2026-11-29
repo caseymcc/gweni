@@ -31,6 +31,8 @@ public:
         return m_scrollControl;
     }
 
+    //! Deletes every node (ScrollControl::clear() on the tree's ScrollControl):
+    //! delayedDelete()d, their ids given back with them.
     virtual void clear();
 
     void layout(skin::Base *skin) override;

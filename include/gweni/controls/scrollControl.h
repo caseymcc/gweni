@@ -170,6 +170,13 @@ public:
     virtual void scrollToLeft();
     virtual void scrollToRight();
 
+    //! Deletes the content: every child of the inner panel is
+    //! delayedDelete()d (at once off a canvas), its ids given back with it,
+    //! but setReorderable()'s drop indicator and veil, which the list keeps.
+    //! It used to only detach the content, which then lived on off the tree,
+    //! its slots still drawn; a control to keep is taken off the inner panel
+    //! (setParent()) first. A subclass whose own parts are in its inner panel
+    //! overrides it (VirtualList, MarkdownView, ListBox).
     virtual void clear();
 
 protected:

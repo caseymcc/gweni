@@ -73,6 +73,10 @@ public:
     virtual void setText(const String &text);
 
     virtual CategoryButton *add(const String &name);
+    //! Deletes the entry named \p name (the first, if several are), or
+    //! \p category if it is one of this category's: delayedDelete(), its ids
+    //! given back with it. They used to only detach it, leaving it alive off
+    //! the tree with its slots still drawn.
     virtual void remove(const String &name);
     virtual void remove(CategoryButton *category);
 

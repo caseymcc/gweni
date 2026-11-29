@@ -490,6 +490,11 @@ CodeEditor::~CodeEditor()
         platform::setTextInputRect(false, Rect());
 }
 
+void CodeEditor::clear()
+{
+    setText("");
+}
+
 void CodeEditor::setText(const String &text)
 {
     m_document.setText(text);

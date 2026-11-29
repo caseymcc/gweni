@@ -445,6 +445,11 @@ void HexView::setSource(size_t size, Read read, Write write)
     updatePreview();
 }
 
+void HexView::clear()
+{
+    setSource(0, {});
+}
+
 void HexView::setBaseAddress(uint64_t address)
 {
     if(m_baseAddress == address)

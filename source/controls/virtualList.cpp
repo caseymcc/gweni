@@ -99,6 +99,11 @@ void VirtualList::setRowHeight(int height)
     invalidate();
 }
 
+void VirtualList::clear()
+{
+    setItemCount(0);
+}
+
 void VirtualList::setItemCount(size_t count)
 {
     if(m_itemCount == count)

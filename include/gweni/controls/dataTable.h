@@ -154,6 +154,14 @@ public:
 public:
     //! A container, as a ScrollControl: its rows and its bars draw.
     GWENI_DRAWS_NOTHING
+
+    //! The table's clear(): its rows are the table's (DataTable::getRows()).
+    void clear() override;
+
+private:
+    friend class controls::DataTable;
+
+    DataTable *m_table=nullptr;
 };
 
 //! The body of a DataTable in source mode: a VirtualList of pooled
