@@ -106,6 +106,10 @@ std::string getFullName(Base *base)
 // a control deleted during static destruction still writes its entry.
 ObjectIdBank<Base *, nullptr> &g_controls=*new ObjectIdBank<Base *, nullptr>;
 
+// The controls alive now (liveControlCount()): raised in Base's constructor,
+// lowered in its destructor.
+size_t g_liveControls=0;
+
 namespace
 {
 // What attachTo() gave an attached control (m_attached), and the z its
@@ -241,6 +245,7 @@ Base::Base(const String &name)
 {
 
     m_id=g_controls.getNextId(this);
+    ++g_liveControls;
 
     m_parent=nullptr;
     m_actualParent=nullptr;
@@ -300,6 +305,7 @@ Base::~Base()
     noteRenderWalkMutation(this, "~Base");
     // getControlById() no longer finds it (the id is not released: never reused)
     g_controls.ids[m_id]=nullptr;
+    --g_liveControls;
 
     Canvas *canvas=getCanvas();
     // no longer a root statsExcluded() looks for
@@ -2186,6 +2192,11 @@ static std::set<std::string> &typesReportedWithoutRenderer()
 {
     static std::set<std::string> types;
     return types;
+}
+
+size_t liveControlCount()
+{
+    return g_liveControls;
 }
 
 std::vector<std::string> typesWithoutSkinRenderer()

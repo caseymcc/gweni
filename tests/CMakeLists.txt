@@ -1068,6 +1068,18 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
         LABELS gpu
         TIMEOUT 60)
 
+    # every shell page shown once and then again at 1024x768: the second round
+    # makes no control and leaves the live controls and ids as they were, so
+    # nothing a pick in the demo list does piles up (#923). GL only, as
+    # demo_labels: it counts controls and ids, which the backend does not touch
+    add_test(NAME controltest_demo_cycle
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario demo-cycle --size 1024x768
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/demo_cycle
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+    set_tests_properties(controltest_demo_cycle PROPERTIES
+        LABELS gpu
+        TIMEOUT 120)
+
     # the resources/ next to the exe are found from a directory that has none
     add_test(NAME controltest_any_cwd
         COMMAND $<TARGET_FILE:ControlTest> --headless --control ButtonDemo

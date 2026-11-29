@@ -114,6 +114,12 @@ GWENI_EXPORT size_t queuedRenderCount(Canvas *canvas);
 //! harness to fail on.
 GWENI_EXPORT std::vector<std::string> typesWithoutSkinRenderer();
 
+//! The controls alive now, on a canvas or not: one more as a Base is
+//! constructed, one fewer as it is deleted. A control detached from the tree
+//! and never deleted is found by this count alone, for a harness to compare
+//! before and after work that should give back what it made.
+GWENI_EXPORT size_t liveControlCount();
+
 //! The renderer::Base::measureText(), lineHeight(), measureCarets() and
 //! fontMetrics() calls the controls made since the process started, every one
 //! going through Base::measureText(), Base::measureLineHeight(),

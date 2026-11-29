@@ -172,6 +172,7 @@
  *                       virtual-list | hex-view |
  *                       virtual-list-variable |
  *                       data-table-virtual | hide-show | demo-labels |
+ *                       demo-cycle |
  *                       plot-histogram | plot-lines | knob | sequencer |
  *                       chart | timeline |
  *                       inspector |
@@ -324,6 +325,19 @@
  *                   ControlTest: demo list label clipped: <key> ("<label>"
  *                   <width> wide, <room> room)
  *                 Exits non-zero if any entry is clipped.
+ *    demo-cycle   the whole Demo at 1024x768, the clock frozen and the mouse
+ *                 off the canvas: every page of Demo::getDemoNames() shown in
+ *                 turn through Demo::showDemo(), --frames frames each, then
+ *                 every page again. In the second round no frame may create a
+ *                 control (ChangeStats::created), and after it the live
+ *                 controls (liveControlCount()), primitive ids and text ids
+ *                 must be what they were before it: showing a page again
+ *                 makes nothing. One line
+ *                   demo-cycle pages=N created=N controls=A->B
+ *                              prim_ids=A->B text_ids=A->B
+ *                 (created is the second round's), and one stderr line per
+ *                 frame that created controls, naming the page and the frame.
+ *                 Exits non-zero if anything was created or a count moved.
  *    scroll       the five overflowing demos, idle and after a scripted scroll
  *    interaction  hover, press, disabled and focus have to repaint, checked on
  *                 the pixels inside the control's own bounds, and one line
@@ -2220,7 +2234,7 @@ static void printUsage(std::ostream &out)
          "                     | data-table-virtual | tree-table | tree-table-live\n"
          "                     | hide-show\n"
          "                     | opacity-round-trip | opacity\n"
-         "                     | demo-labels\n"
+         "                     | demo-labels | demo-cycle\n"
          "                     | plot-histogram | plot-lines | knob | sequencer | chart | timeline\n"
          "                     | inspector\n"
          "                     | stats-overlay | depth-view | zoom-panel\n"
@@ -2258,6 +2272,8 @@ static void printUsage(std::ostream &out)
          "                     built at 0.5 (and one set to it hidden and shown)\n"
          "                     and set back to 1 the one before,\n"
          "                     demo-labels whether every demo-list label fits,\n"
+         "                     demo-cycle whether showing every shell page a\n"
+         "                     second time makes no control and takes no id,\n"
          "                     plot-histogram whether a changed sample wrote its\n"
          "                     bar's slot alone, plot-lines whether it wrote the\n"
          "                     four segments around it, inspector whether the\n"
@@ -3188,7 +3204,7 @@ static bool runSteps(Session &s, const std::vector<Step> &steps, const std::stri
 // Scenarios
 //-----------------------------------------------------------------------------
 enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typing, Clip, TextSize, Scale,
-    ToolTip, ContextMenu, Popup, Dialog, Toast, VirtualList, VirtualListVariable, DataTableVirtual, TreeTable, TreeTableLive, HideShow, DemoLabels, PlotHistogram,
+    ToolTip, ContextMenu, Popup, Dialog, Toast, VirtualList, VirtualListVariable, DataTableVirtual, TreeTable, TreeTableLive, HideShow, DemoLabels, DemoCycle, PlotHistogram,
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView,
     ChipBadge, NavigationRail, Flow, Board, Switch, Spinner, FieldValidation, ImageGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
@@ -3224,6 +3240,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "touch") scenario=Scenario::Touch;
     else if(name == "ime") scenario=Scenario::Ime;
     else if(name == "demo-labels") scenario=Scenario::DemoLabels;
+    else if(name == "demo-cycle") scenario=Scenario::DemoCycle;
     else if(name == "plot-histogram") scenario=Scenario::PlotHistogram;
     else if(name == "plot-lines") scenario=Scenario::PlotLines;
     else if(name == "knob") scenario=Scenario::Knob;
@@ -3748,6 +3765,87 @@ static bool runDemoLabelsScenario(Session &s, const std::string &shotDir, bool &
 
     std::cout<<"demo-labels entries="<<entries<<" clipped="<<clipped<<"\n";
     passed=demo && entries > 0 && clipped == 0;
+    dropControl(s, control);
+    return ok;
+}
+
+// The shell's pages shown once each and then again: the second round has to
+// make no control and take no id, so nothing a page shows (the Output pane's
+// line included) piles up as the user goes through the list (#923).
+static bool runDemoCycleScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    passed=false;
+    s.freezeClock=true;
+    if(!resizeSession(s, 1024, 768))
+        return false;
+
+    gweni::controls::Base *control=addControl(s, g_dockedControlName);
+    renderFrames(s, s.frames);
+
+    gweni::Demo *demo=gweni::gweni_cast<gweni::Demo>(control);
+    if(!demo)
+    {
+        std::cerr<<"ControlTest: demo-cycle: the "<<g_dockedControlName<<" control is not a gweni::Demo\n";
+        dropControl(s, control);
+        return true;
+    }
+
+    const std::vector<gweni::String> names=demo->getDemoNames();
+    const auto livePrimitives=[]() { return gweni::primitiveIdCount()-gweni::releasedPrimitiveIdCount(); };
+    const auto liveTexts=[]() { return gweni::textIdCount()-gweni::releasedTextIdCount(); };
+    bool shown=true;
+
+    for(const gweni::String &name : names)
+    {
+        s.label=name;
+        if(!demo->showDemo(name))
+        {
+            std::cerr<<"ControlTest: demo-cycle: the shell has no page "<<name<<"\n";
+            shown=false;
+        }
+        renderFrames(s, s.frames);
+    }
+
+    const size_t controlsBefore=gweni::controls::liveControlCount();
+    const size_t primitivesBefore=livePrimitives();
+    const size_t textsBefore=liveTexts();
+    size_t created=0;
+
+    for(const gweni::String &name : names)
+    {
+        s.label=name;
+        if(!demo->showDemo(name))
+            shown=false;
+        for(int i=0; i < s.frames; ++i)
+        {
+            const int frame=s.frame;
+
+            renderFrames(s, 1);
+
+            const size_t made=gweni::controls::getChangeStats().created;
+            if(made == 0)
+                continue;
+            created+=made;
+            std::cerr<<"ControlTest: demo-cycle: page "<<name<<" frame "<<frame
+                     <<" created "<<made<<" controls, shown a second time\n";
+        }
+    }
+
+    const size_t controlsAfter=gweni::controls::liveControlCount();
+    const size_t primitivesAfter=livePrimitives();
+    const size_t textsAfter=liveTexts();
+    const bool ok=shoot(s, shotDir+"/demo-cycle.png");
+
+    std::cout<<"demo-cycle pages="<<names.size()<<" created="<<created
+             <<" controls="<<controlsBefore<<"->"<<controlsAfter
+             <<" prim_ids="<<primitivesBefore<<"->"<<primitivesAfter
+             <<" text_ids="<<textsBefore<<"->"<<textsAfter<<"\n";
+    if(controlsAfter != controlsBefore || primitivesAfter != primitivesBefore || textsAfter != textsBefore)
+        std::cerr<<"ControlTest: demo-cycle: a second round of the shell's pages left the live"
+                   " controls or ids changed (see the demo-cycle line)\n";
+
+    passed=shown && !names.empty() && created == 0 && controlsAfter == controlsBefore
+        && primitivesAfter == primitivesBefore && textsAfter == textsBefore;
     dropControl(s, control);
     return ok;
 }
@@ -28594,6 +28692,15 @@ int main(int argc, char *argv[])
             ok=runDemoLabelsScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a demo-list label is clipped: a failing assertion
+            break;
+        }
+
+        case Scenario::DemoCycle:
+        {
+            bool passed=false;
+            ok=runDemoCycleScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // showing a page again made controls or took ids
             break;
         }
 
