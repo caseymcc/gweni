@@ -157,7 +157,11 @@
  *                       GWENI_IDLE_VERIFY=1 is (which turns both on).
  *    --check-teardown   build, render and destroy every control (or only
  *                       --control's), then check that the canvas renders
- *                       byte-identical to the empty canvas it started as.
+ *                       byte-identical to the empty canvas it started as,
+ *                       and that the live controls (liveControlCount(), the
+ *                       canvas's ToolTip box, toast host and modal scrim left
+ *                       out) are as many as before: a control detached and
+ *                       never deleted draws nothing but is counted.
  *                       Exits non-zero on a mismatch and writes
  *                       teardown-reference.png and teardown-after.png to
  *                       --shot-dir, so the ghost can be looked at.
@@ -2229,8 +2233,9 @@ static void printUsage(std::ostream &out)
          "                     (also GWENI_LAYOUT_VERIFY=1)\n"
          "  --verify-idle      fail a frame an idle loop would skip that draws anything\n"
          "                     (also GWENI_IDLE_VERIFY=1)\n"
-         "  --check-teardown   check the canvas renders empty again once every\n"
-         "                     control has been destroyed; --control narrows it\n"
+         "  --check-teardown   check the canvas renders empty again, and as many\n"
+         "                     controls are alive, once every control has been\n"
+         "                     destroyed; --control narrows it\n"
          "  --trace            log each scripted input on stderr\n"
          "  --scenario <name>  per-control | resize | docked | scroll | interaction\n"
          "                     | typing | clip | text-size | scale | tooltip\n"
@@ -26298,6 +26303,29 @@ static void renderEmptyCanvas(Session &s, std::vector<uint8_t> &pixels)
     s.renderer->readPixels(s.pixels.x, s.pixels.y, pixels);
 }
 
+// The controls in \p control's subtree, itself included.
+static size_t subtreeControlCount(gweni::controls::Base *control)
+{
+    size_t count=1;
+    for(auto &&child : control->getActualChildren())
+        count+=subtreeControlCount(child);
+    return count;
+}
+
+// The live controls less the canvas's parts that stay once made (the ToolTip
+// box, the toast host, the modal scrim): what the teardown has to give back.
+static size_t teardownControlCount(Session &s)
+{
+    size_t kept=0;
+    for(auto &&child : s.canvas->getActualChildren())
+    {
+        const std::string type=child->getTypeName();
+        if(type == "ToolTip" || type == "ToastHost" || type == "ModalScrim")
+            kept+=subtreeControlCount(child);
+    }
+    return gweni::controls::liveControlCount()-kept;
+}
+
 static bool checkTeardown(Session &s, const std::vector<std::string> &controls,
     const std::string &shotDir)
 {
@@ -26307,6 +26335,7 @@ static bool checkTeardown(Session &s, const std::vector<std::string> &controls,
 
     std::vector<uint8_t> reference;
     renderEmptyCanvas(s, reference);
+    const size_t controlsBefore=teardownControlCount(s);
 
     for(const std::string &name : controls)
     {
@@ -26317,23 +26346,34 @@ static bool checkTeardown(Session &s, const std::vector<std::string> &controls,
 
     std::vector<uint8_t> after;
     renderEmptyCanvas(s, after);
+    const size_t controlsAfter=teardownControlCount(s);
 
     size_t differing=0;
     for(size_t i=0; i<reference.size(); ++i)
         if(reference[i] != after[i])
             ++differing;
 
+    // A control detached and never deleted draws nothing once its slots are
+    // gone, but outlives the teardown: only the live count finds it.
+    const bool controlsBack=(controlsAfter == controlsBefore);
+    if(!controlsBack)
+        std::cerr<<"ControlTest: "<<controlsAfter<<" controls are alive after every control was"
+                   " destroyed, "<<controlsBefore<<" before them (the canvas's ToolTip box, toast"
+                   " host and modal scrim left out): something made outlives its control\n";
+
     if(differing == 0)
     {
-        std::cout<<"teardown controls="<<set<<" identical=yes\n";
-        return true;
+        std::cout<<"teardown controls="<<set<<" identical=yes live_controls="<<controlsBefore
+                 <<"->"<<controlsAfter<<"\n";
+        return controlsBack;
     }
 
     const std::string referencePath=shotDir+"/teardown-reference.png";
     const std::string afterPath=shotDir+"/teardown-after.png";
 
     std::cout<<"teardown controls="<<set<<" identical=no"
-             <<" differing_bytes="<<differing<<" of "<<reference.size()<<"\n";
+             <<" differing_bytes="<<differing<<" of "<<reference.size()
+             <<" live_controls="<<controlsBefore<<"->"<<controlsAfter<<"\n";
     std::cerr<<"ControlTest: the canvas does not render empty after every control"
                " was destroyed: "<<differing<<" of "<<reference.size()
              <<" bytes differ, so something is still drawing. Compare "

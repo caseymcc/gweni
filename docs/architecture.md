@@ -228,6 +228,26 @@ show; code that must follow an ancestor's, as the context menu, the popup and th
 do, reads its owner's `visible()` in the update phase. `tests/unit/hiddenState.cpp` pins
 it.
 
+#### Detaching and deleting
+
+Detaching a control (`setParent(nullptr)`, `removeChild()`, `removeAllChildren()`)
+deletes nothing: the caller owns what it detached, and it keeps its id, its skin
+Control's primitive and text ids and its slots as they were last written, so a detached
+subtree is still drawn there until it is deleted or attached again. What a control
+*clears* is deleted instead (#923): `ScrollControl::clear()` (so `TreeControl::clear()`)
+`delayedDelete()`s every child of its inner panel, and `CollapsibleCategory::remove(name)`
+/ `remove(button)` the entry, so the next update phase gives their ids back and their
+slots go. They used to detach, leaving the content alive off the tree, its pixels where
+they were (`tests/clearGhost.cpp`, `tests/unit/clearDeletes.cpp`). A subclass whose own
+parts are in its inner panel keeps them (`tests/unit/clearKeepsParts.cpp`):
+`VirtualList::clear()` is `setItemCount(0)` (the pooled rows kept), `CodeEditor`'s
+`setText("")`, `HexView`'s `setSource(0, {})`, `LogView`'s its rows, `MarkdownView`'s
+`setMarkdown("")`, a `MarkdownCodeScroll`'s nothing, and `ScrollControl::clear()` skips a
+`Reorderable`'s drop indicator and veil; a row-mode `DataTable`'s rows leave its list as
+they are deleted (`DataTable::rowDeleted`). `controls::liveControlCount()` is the controls
+alive, on a canvas or not, which is how ControlTest's `--check-teardown` and
+`--scenario demo-cycle` find a control that outlives its owner.
+
 #### Hover and mouse capture
 
 `HoveredControl` is the control under the mouse, kept by `input::onMouseMoved`
