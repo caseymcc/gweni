@@ -157,6 +157,8 @@ set(GWENI_DEMO_SOURCES
     demo/nodeGraphKit.cpp
     demo/nodeGraphKit.h
     demo/flow.cpp
+    demo/lazyPages.cpp
+    demo/lazyPages.h
     demo/flow.h
     demo/imageGrid.cpp
     demo/imageGrid.h
