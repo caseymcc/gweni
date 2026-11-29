@@ -398,7 +398,7 @@ protected:
     //used to add a child that is part of a layout not directly attached to parent
     virtual void addChildOfLayout(Base *child);
     //! Detaches \p child, deleting nothing: the caller owns it.
-    virtual void removeChild(controls::Base *parent);
+    virtual void removeChild(controls::Base *child);
     virtual void onChildAdded(controls::Base *child);
     virtual void onChildRemoved(controls::Base *child);
 

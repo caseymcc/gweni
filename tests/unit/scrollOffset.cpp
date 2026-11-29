@@ -15,7 +15,8 @@
  *  even when the content changes in the same frame, and the offset it set is
  *  kept when the content grows after. A ListBox scrolled part-way keeps its
  *  rows where they are, and marks none of them, when one is appended, and an
- *  addItem followed by scrollToBottom before any layout (Demo::printText)
+ *  addItem followed by scrollToBottom before any layout (as the demo's Output
+ *  pane did when it was a ListBox)
  *  ends on the new last row; scrollToRight likewise lands on the new right edge. The offsets are
  *  public (get/set*ScrollOffset, getMax*ScrollOffset) for non-virtual content
  *  too: one set before any layout is clamped by the first pass, a set after
@@ -633,7 +634,8 @@ TEST_CASE("ScrollControl offset: scrollToBottom right after addItem ends on the 
         scene.settle();
     }
 
-    // as Demo::printText does: no layout between the two
+    // addItem, then scrollToBottom with no layout between the two (as the
+    // demo's Output pane did when it was a ListBox)
     for(int i=30; i < 33; ++i)
     {
         list->addItem("Row "+std::to_string(i));
