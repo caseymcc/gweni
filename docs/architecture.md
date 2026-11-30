@@ -1423,8 +1423,9 @@ Otherwise it is the earliest of:
   which kept an idle window drawing every frame. LogViewDemo's stream returns never
   from `nextThinkTime()` while it is hidden, and leaves out of its stream the time
   slept on its first run once shown (`window_idle_demo` runs the
-  idle check on the whole shell). The stats overlay's refresh and the Inspector's
-  (`tools::RefreshAnimation`) keep the default while they are open;
+  idle check on the whole shell, every page built by `--eager-pages`). The stats
+  overlay's refresh and the Inspector's (`tools::RefreshAnimation`) keep the default
+  while they are open;
 - the tooltip's deadline;
 - the next key repeat (`input::nextKeyRepeatTime(canvas)`, from the process-global key
   state).
@@ -8571,9 +8572,10 @@ bar when Alt is pressed and released alone. + and - work in both cases.
 (`capture::openDepthViewOnce`, after each `updateCanvas()` in the apps' loops), before
 that frame's render, so the mirror is still empty: the table counts nothing yet, and the
 camera at reset is fitted to the first table that render's flush builds. Raw labels (L)
-show what the numbering does: the demo shell numbers every page, the hidden ones too,
-so its highest z is about 35 000 to 50 000 and the page shown sits near the back while
-the demo list and the status bar, numbered after the pages, stand near the camera.
+show what the numbering does: the demo shell built with `--eager-pages` numbers every
+page, the hidden ones too, so its highest z is about 35 000 to 50 000 and the page shown
+sits near the back while the demo list and the status bar, numbered after the pages,
+stand near the camera.
 
 **Its cost.** Off, a flush tests one pointer (the table's), the vertex stages one
 uniform or push-constant switch, and nothing is allocated (`tools/bench.sh compare`
