@@ -30,6 +30,12 @@
  *  everything). Without strict, with false or with a non-boolean (one
  *  diagnostic), omitted values keep their compiled defaults. A case that
  *  changes the global surfaces restores them through test::SurfaceSnapshot.
+ *
+ *  The config is read in binary to its end: one with CRLF line endings
+ *  (written binary) and one served through a FIFO (test::FifoWriter), which
+ *  has no size for a read to be sized by, each load silently and apply their
+ *  theme values. The CRLF case cannot fail on glibc, whose "r" is "rb"; it
+ *  records the requirement for a CRT whose text mode turns CRLF into LF.
  */
 #include "fifoWriter.h"
 #include "headlessFixture.h"

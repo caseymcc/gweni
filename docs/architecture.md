@@ -9131,7 +9131,9 @@ The library reports a resource it cannot load and goes on drawing; it never exit
   `false` with the skin usable: every registered surface `colors::Missing` (magenta,
   `colors::MissingDark` borders, `tokyonight::setAllSurfacesMissing()`), the text
   colours at their compiled defaults so labels stay readable. The canvas clear colour
-  the examples take from `tokyonight::Canvas.top` is magenta too.
+  the examples take from `tokyonight::Canvas.top` is magenta too. The config is read
+  in binary to its end (not sized by `ftell`), so CRLF line endings, which a CRT's text
+  mode would shorten, and a file with no size (a FIFO) load as any other.
 - **Atlas texture** (`textureFileName`): reported and `init` returns `false`, but the
   rest of the config, the theme included, applies. A texture that cannot be drawn is
   `drawMissingImage`, the same magenta.
