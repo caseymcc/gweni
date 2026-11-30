@@ -31,6 +31,7 @@
  *  diagnostic), omitted values keep their compiled defaults. A case that
  *  changes the global surfaces restores them through test::SurfaceSnapshot.
  */
+#include "fifoWriter.h"
 #include "headlessFixture.h"
 
 #include <gweni/platforms/commonPlatform.h>
@@ -244,6 +245,83 @@ TEST_CASE("TexturedSkin::init with a config and atlas that load succeeds silentl
     CHECK(result.message.empty());
     CHECK((tokyonight::Canvas.top == surfaces.saved.at("Canvas").top));
 }
+
+namespace
+{
+
+//! A config of several lines setting ButtonNormal's top and LabelDefault, ending each line with \p eol.
+String themeValueConfig(const String &eol)
+{
+    return "{"+eol
+        +"    \"theme\": {"+eol
+        +"        \"surfaces\": {\"ButtonNormal\": {\"top\": [1, 2, 3]}},"+eol
+        +"        \"textColors\": {\"LabelDefault\": [21, 22, 23]}"+eol
+        +"    }"+eol
+        +"}"+eol;
+}
+
+//! init() loaded silently and applied themeValueConfig's two values.
+void checkThemeValueApplied(const InitResult &result, skin::textured::TexturedSkin &skin)
+{
+    INFO("stderr: ", result.message);
+    CHECK(result.loaded);
+    CHECK(result.message.empty());
+    CHECK((tokyonight::ButtonNormal.top == Color(1, 2, 3)));
+    CHECK((skin.Colors.Label.Default == Color(21, 22, 23)));
+    CHECK_FALSE((tokyonight::Canvas.top == colors::Missing));
+}
+
+}//namespace
+
+// glibc's "r" is "rb", so on Linux this passes with a text-mode read too: it
+// records the requirement, and a Windows run (whose CRT text mode turns CRLF
+// into LF, so a read sized by ftell comes up short) catches a regression.
+TEST_CASE("TexturedSkin::init loads a config with CRLF line endings")
+{
+    TempDir dir;
+    platform::CurrentPath paths(dir.path.string());
+    test::StubRenderer renderer(paths);
+    test::SurfaceSnapshot surfaces;
+
+    {
+        std::ofstream file(dir.path/"DefaultSkin.json", std::ios::binary);
+
+        file<<themeValueConfig("\r\n");
+    }
+
+    skin::textured::TexturedSkin skin(&renderer);
+    const InitResult result=initSkin(skin);
+
+    checkThemeValueApplied(result, skin);
+}
+
+#ifndef _WIN32
+// A FIFO has no size (ftell gives -1), so this loads only if init reads the
+// config to its end instead of sizing it first: the Linux proxy for a read
+// that comes up short.
+TEST_CASE("TexturedSkin::init reads a config served through a FIFO to its end")
+{
+    TempDir dir;
+    platform::CurrentPath paths(dir.path.string());
+    test::StubRenderer renderer(paths);
+    test::SurfaceSnapshot surfaces;
+    const String config=themeValueConfig("\n");
+    skin::textured::TexturedSkin skin(&renderer);
+    InitResult result;
+
+    {
+        test::FifoWriter writer((dir.path/"DefaultSkin.json").string(), config);
+
+        REQUIRE(writer.made);
+        result=initSkin(skin);
+        writer.thread.join();
+        CHECK(writer.opened);
+        CHECK(writer.written == config.size());
+    }
+
+    checkThemeValueApplied(result, skin);
+}
+#endif
 
 namespace
 {
