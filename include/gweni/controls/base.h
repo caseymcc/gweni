@@ -1917,9 +1917,11 @@ public:
 
 public:
 
+    //! Base's identity, a byte of its own (see gweni_cast).
     static const char *getIdentifier()
     {
-        return getTypeNameStatic();
+        static char tag;
+        return &tag;
     }
 
     static size_t getControlTypeId()
@@ -2004,13 +2006,20 @@ _Control *Base::newChild(const gweni::String name)
     * GWENI_DYNAMIC adds 2 functions:
     *
     *  *getIdentifier() :-
-    *     a static function with a static variable inside, which returns
-    *     the address of the static variable. The variable is defined
-    *     as a string containing "BASECLASSNAME:CLASSNAME". This string
-    *     should be as unique as possible - or the compiler might optimize the
-    *     variables together - which means that when this function returns the
-    *     address it could be the same on one or more variables. Something to
-    *     bear in mind.
+    *     a static function returning the address of a static byte of its own,
+    *     the class's identity. Distinct objects have distinct addresses, a
+    *     writable one is never folded with another by the compiler or the
+    *     linker, and a static local of an inline function is one object in the
+    *     program (vague linkage), so every class has one identity and no two
+    *     classes share it, whatever they are named.
+    *
+    *     It used to be the address of the literal "BASECLASSNAME:CLASSNAME",
+    *     which is not unique: identical literals are merged by the compiler
+    *     (within a translation unit, even at -O0) and by the linker (with
+    *     optimisation, and wasm-ld too), and internal::Text and property::Text
+    *     both spell their pair (Text, Base). So in optimised builds
+    *     gweni_cast<internal::Text> returned property rows, which the theme
+    *     editor then wrote past (#933).
     *
     *  *DynamicCast :-
     *     Non static, takes an address returned by getIdentifier().
@@ -2046,8 +2055,8 @@ inline T *controls::Base::findChild(const gweni::String &name, bool recursive)
 #define GWENI_DYNAMIC(THISNAME, BASENAME) \
     static const char *getIdentifier()                                  \
     {                                                                   \
-        static const char *ident = #BASENAME ":" #THISNAME;             \
-        return ident;                                                   \
+        static char tag;                                                \
+        return &tag;                                                    \
     }                                                                   \
     gweni::controls::Base *dynamicCast(const char *Variable) override   \
     {                                                                   \
