@@ -26219,11 +26219,11 @@ static bool runTypingScenario(Session &s, const std::string &shotDir, bool &pass
 // as PageControl::addPage makes the shell's pages. Showing the host must give
 // back exactly what was there before it was hidden, and a demo built into a
 // host that is hidden already (every shell page from index 1 on, with
-// --eager-pages) must come
-// out as one built shown: the parts a control hid itself (a ComboBox's list, a
-// TabControl's other pages, a collapsed node, an unneeded scroll bar) stay
-// hidden, since hiding or showing a control never writes its descendants' own
-// flags (docs/architecture.md -> "Hidden and visible").
+// --eager-pages) must come out as one built shown: the parts a control hid
+// itself (a ComboBox's list, a TabControl's other pages, a collapsed node, an
+// unneeded scroll bar) stay hidden, since hiding or showing a control never
+// writes its descendants' own flags (docs/architecture.md -> "Hidden and
+// visible").
 //-----------------------------------------------------------------------------
 
 // A fresh host page on the canvas, from addControl()'s starting point: no
