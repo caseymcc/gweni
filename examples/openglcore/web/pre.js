@@ -142,7 +142,7 @@ Module['preRun'] = (Module['preRun'] || []).concat([function()
     // early, a capture misread as a window would draw it missing and exit 2
     var windowFlags = ['--control', '--demo', '--size', '--scale', '--resources',
         '--renderer', '--loop', '--stats-overlay', '--depth-view', '--verify-layout',
-        '--verify-idle'];
+        '--verify-idle', '--eager-pages'];
     var capture = Module['gweniPreloadLazy'] === true ||
         (Module['arguments'] || []).some(function(arg)
         {

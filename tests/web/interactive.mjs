@@ -121,19 +121,19 @@
 //               fetched once, arrived once), textLayoutSerial() is raised once,
 //               and the listing and the CJK labels' pixels are those of a
 //               capture that has the face, with no second request
-//    nocjk      ButtonDemo (idle) and the OpenGLCore demo shell (opengl), which
-//               builds the hidden UnicodeTextDemo page and measures its CJK
-//               labels: neither asks for anything under resources-lazy/
+//    nocjk      ButtonDemo (idle) and the lazy OpenGLCore demo shell (opengl):
+//               neither asks for anything under resources-lazy/
 //    cjkfail    UnicodeTextDemo with the face's request failing (aborted): one
 //               request, one stderr line saying it could not be fetched, the
 //               window's listing that of the missing-face capture, and no
 //               second request after CJK typed into the demo's TextBox misses
 //               the face again
-//    cjkshell   the OpenGLCore demo shell: nothing under resources-lazy/ is
-//               asked for until its URL-changed handler (a pushState and a
-//               popstate, as back and forward show a page) shows the
-//               UnicodeTextDemo page built hidden at start-up, which then asks
-//               for the face once, and it arrives
+//    cjkshell   OpenGLCore.html?eager-pages builds UnicodeTextDemo hidden at
+//               start-up and measures its CJK labels: nothing under
+//               resources-lazy/ is asked for until its URL-changed handler (a
+//               pushState and a popstate, as back and forward show a page)
+//               shows that page, which then asks for the face once, and it
+//               arrives
 //  It also fails on any console error or uncaught exception in any page, and
 //  unless every page made a WebGL 2 context on ANGLE's SwiftShader with at
 //  least 24 depth bits (run.mjs' conditions). The page's container is the
@@ -635,7 +635,7 @@ async function checkOpenGLCore(s)
     if(s.lazyRequests.opengl !== 0)
         fail('nocjk', `the OpenGLCore demo shell asked for resources-lazy/ ${s.lazyRequests.opengl} time(s)`);
     else
-        pass('nocjk', 'the OpenGLCore demo shell (its UnicodeTextDemo page hidden) asked for nothing under resources-lazy/');
+        pass('nocjk', 'the lazy OpenGLCore demo shell asked for nothing under resources-lazy/');
     await context.close();
 }
 
@@ -1178,7 +1178,7 @@ async function checkCjkFail(s, controlPage)
 async function checkCjkShell(s)
 {
     const check = 'cjkshell';
-    const opened = await s.open(check, 'OpenGLCore.html', { width: 1024, height: 768 + outputPanel });
+    const opened = await s.open(check, 'OpenGLCore.html?eager-pages', { width: 1024, height: 768 + outputPanel });
     if(!opened)
         return;
     const { page, context } = opened;

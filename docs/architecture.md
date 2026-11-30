@@ -6814,9 +6814,11 @@ out with it waits (`m_lazyPendingRuns`, by text id), and `flush()` starts the fe
 bytes written to the page's file system) only once a waiting run is shown, once per path
 per session. A run culled wholly outside its clip box (scrolled out of view) does not count
 as shown either. Shown, not laid out: the render walk lays out a hidden control's text too
-(`Text::update` draws the run and then hides it), so the demo shell's hidden
-UnicodeTextDemo page, which measures and lays out CJK at start-up, fetches nothing until it
-is shown. The fetch's end (`gweni_lazy_face_arrived`, told to every live renderer) loads
+(`Text::update` draws the run and then hides it), so with `--eager-pages` the demo shell's
+hidden UnicodeTextDemo page measures and lays out CJK at start-up but fetches nothing
+until it is shown (`cjkshell` opens `OpenGLCore.html?eager-pages` to check this).
+The default lazy shell builds the page only when it is shown.
+The fetch's end (`gweni_lazy_face_arrived`, told to every live renderer) loads
 again the fonts whose chain names the face (`reloadFonts`), which raises
 `textLayoutSerial()` once, and the canvas lays the whole tree out again with the glyphs. A
 failed fetch is one log line (`Glyph fallback font could not be fetched: <path>
@@ -6839,9 +6841,9 @@ PRELOAD_LAZY)` (`gweni_unittests.html`); a file the runner mounted there is left
 `pre.js` cannot know before `main` which of the apps' many flags make a capture, so it
 takes any argv with a flag the interactive window does not take (`--control`, `--demo`,
 `--size`, `--scale`, `--resources`, `--renderer`, `--loop`, `--stats-overlay`,
-`--depth-view`, `--verify-layout`, `--verify-idle`) for one: a window misread is only an
-early download, while a capture misread would exit 2 (`web_controltest_shot_no_headless`,
-a `--shot` without `--headless`).
+`--depth-view`, `--verify-layout`, `--verify-idle`, `--eager-pages`) for one: a window
+misread is only an early download, while a capture misread would exit 2
+(`web_controltest_shot_no_headless`, a `--shot` without `--headless`).
 A face that does not load makes a capture degraded (exit 2).
 
 **A full atlas.** A 1024² SDF atlas holds about 250 CJK glyphs at the 48 px base size. A
