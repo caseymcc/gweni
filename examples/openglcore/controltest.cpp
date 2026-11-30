@@ -23,6 +23,9 @@
  *    --shot-all         write one PNG per control demo, in this one run
  *    --shot-dir <dir>   directory for shots, created if missing (default /tmp)
  *    --headless         force the surfaceless EGL context (no display needed)
+ *    --eager-pages      the demo shell (--control Demo) builds every page up
+ *                       front, as before lazy pages, instead of each page the
+ *                       first time it is shown (gweni::Demo::setEagerPages)
  *    --stats-overlay [on|off]  open the stats overlay (gweni::tools::StatsOverlay)
  *                       on the canvas at start-up, in the window or a capture
  *                       (on if neither word follows); a later
@@ -2240,6 +2243,8 @@ static void printUsage(std::ostream &out)
          "  --shot-all         write one PNG per control demo, in this one run\n"
          "  --shot-dir <dir>   directory for shots (default /tmp)\n"
          "  --headless         force the surfaceless EGL context\n"
+         "  --eager-pages      the demo shell builds every page up front, not\n"
+         "                     each page as it is first shown\n"
          "  --stats-overlay [on|off]  open the stats overlay at start-up (on if\n"
          "                     neither follows; a later one overrides it)\n"
          "  --depth-view [on|off]  open the depth view after the first frame (in\n"
@@ -28523,6 +28528,7 @@ int main(int argc, char *argv[])
         }
         else if(arg == "--shot-all") shotAll=true;
         else if(arg == "--headless") forceHeadless=true;
+        else if(arg == "--eager-pages") gweni::Demo::setEagerPages(true);
         else if(arg == "--stats-overlay") g_statsOverlay=gweni::capture::onOffArgument(argc, argv, i);
         else if(arg == "--depth-view") g_depthView=gweni::capture::onOffArgument(argc, argv, i);
         else if(arg == "--loop")

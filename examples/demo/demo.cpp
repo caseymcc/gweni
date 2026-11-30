@@ -116,6 +116,7 @@ namespace gweni
 }
 
 const char *const Demo::LinkUrl="https://github.com/caseymcc/gweni";
+bool Demo::s_eagerPages=false;
 
 Demo::Demo(const String &name):
     DockBase()
@@ -143,6 +144,10 @@ void Demo::init(const String &name)
     m_center=m_dockBase->newChild<controls::PageControl>("DemoCenter");
     m_center->setDock(DockPosition::Center);
     m_center->showControls(false);
+    // hidden while the pages are added, so the first one shown is the only
+    // one built (showCenter())
+    if(!s_eagerPages)
+        m_center->hide();
 
     controls::CollapsibleList *list=m_dockBase->newChild<controls::CollapsibleList>("DemoList");
     m_list=list;
@@ -327,6 +332,22 @@ void Demo::init(const String &name)
     // the page the PageControl shows before any is selected
     if(m_center->getPageNumber() < m_names.size())
         m_shownDemo=m_names[m_center->getPageNumber()];
+
+    // No page shown by the first update (no showDemo() at start-up): the
+    // page area shows the PageControl's current page, page 0, before that
+    // update's layout.
+    if(m_center->hidden())
+    {
+        controls::Canvas *canvas=getCanvas();
+        const size_t id=getControlId();
+
+        if(!canvas || !canvas->post([id]()
+            {
+                if(Demo *demo=gweni_cast<Demo>(controls::Base::getControlById(id)))
+                    demo->showCenter();
+            }))
+            showCenter();
+    }
 //
 //    m_statusBar->sendToBack();
 //    printText("Unit Test Started.\n");
@@ -401,6 +422,19 @@ void Demo::onLinkPress(event::Info /*info*/)
     platform::openUrl(LinkUrl);
 }
 
+void Demo::showCenter()
+{
+    if(m_center->hidden())
+        m_center->show();
+}
+
+controls::Base *Demo::demoControl(size_t index) const
+{
+    const controls::Base::List &children=m_pageControls[index]->getChildren();
+
+    return children.empty() ? nullptr : children.front();
+}
+
 void Demo::onCategorySelect(event::Info info)
 {
  //   if(!info.packet->isControl())
@@ -422,6 +456,9 @@ void Demo::onCategorySelect(event::Info info)
     size_t pageIndex=info.packet->get<size_t>();
 
     m_center->showPage(pageIndex);
+    // the page builds now if it never showed (the first one shown: as the
+    // page area shows)
+    showCenter();
 
     // The Output pane: the page shown and, for a showcase page, the states it
     // sets in its constructor; nothing for a pick of the page it logged last
@@ -436,7 +473,7 @@ void Demo::onCategorySelect(event::Info info)
             printText("Showing "+button->getText());
     }
 
-    if(ShowcaseNotes *notes=dynamic_cast<ShowcaseNotes *>(m_demoControls[pageIndex]))
+    if(ShowcaseNotes *notes=dynamic_cast<ShowcaseNotes *>(demoControl(pageIndex)))
     {
         if(newPage)
         {

@@ -54,6 +54,13 @@ public:
     //! The demo list's entry for the page \a name, null if there is none.
     controls::Button *demoEntry(const String &name) const;
 
+    //! Whether a shell built from now on builds every page up front
+    //! (--eager-pages), as before lazy pages, instead of each page the first
+    //! time it is shown (controls::LazyPage, kept once built). Read when the
+    //! shell is built, so it is set before newChild<Demo>().
+    static void setEagerPages(bool eager) { s_eagerPages=eager; }
+    static bool eagerPages() { return s_eagerPages; }
+
     //! What the status bar's link opens (platform::openUrl: a new tab on the
     //! web, the system's browser elsewhere).
     static const char *const LinkUrl;
@@ -126,6 +133,14 @@ private:
     void onDepthViewChanged(event::Info info);
     //! The status bar's link pressed: LinkUrl opened.
     void onLinkPress(event::Info info);
+    //! The page area shown: a lazy shell keeps it hidden until it shows its
+    //! first page (showDemo(), a pick, or the first update), so only the page
+    //! it shows is built, not page 0 as well.
+    void showCenter();
+    //! The demo control on page \a index, null while the page is unbuilt.
+    controls::Base *demoControl(size_t index) const;
+
+    static bool s_eagerPages;
 
     controls::TabControl *m_tabControl;
     //! The Output pane: a log of the pages shown, capped at OutputLines, so
@@ -153,8 +168,9 @@ private:
     std::vector<controls::Base *> m_pages;
     //! the key of each page, in m_pages' order
     std::vector<String> m_names;
-    //! the demo control on each page, in m_pages' order
-    std::vector<controls::Base *> m_demoControls;
+    //! each page (a controls::LazyPage unless the pages are eager), in
+    //! m_pages' order: its one child is the demo control
+    std::vector<controls::Base *> m_pageControls;
 };
 
 template<typename _Type>
@@ -165,18 +181,32 @@ void Demo::addDemo(controls::CollapsibleCategory *category, const std::string &n
 
     size_t index=m_pages.size();
 
-//    m_center->setPageCount(index+1);
-//    controls::Base *page=m_center->getPage(index);
-    controls::Base *page=m_center->addPage();
+    // the page's one child, the demo, centred
+    auto build=[](controls::Base *page)
+        {
+            _Type *control=page->newChild<_Type>();
 
-    page->setDock(DockPosition::Center);
-//    page->setAlignment(Alignment::Center);
-    _Type *control=page->newChild<_Type>();
+            control->setAlignment(Alignment::Center);
+        };
+    controls::Base *page;
 
-    control->setAlignment(Alignment::Center);
+    if(s_eagerPages)
+    {
+        page=m_center->addPage();
+        page->setDock(DockPosition::Center);
+        build(page);
+    }
+    else
+    {
+        // built the first time it is shown, and kept (the page area is hidden
+        // until the shell shows its first page, so none builds here)
+        page=m_center->addPage([build](controls::LazyPage *lazy) { build(lazy); });
+        page->setDock(DockPosition::Center);
+    }
+
     m_pages.push_back(button);
     m_names.push_back(name);
-    m_demoControls.push_back(control);
+    m_pageControls.push_back(page);
 
 //    event::Packet packet(control);
     event::Packet packet(index);

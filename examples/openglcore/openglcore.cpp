@@ -15,6 +15,9 @@
  *                         units, so the UI is drawn s times as large
  *    --headless           with a capture, go straight to the surfaceless EGL
  *                         context instead of trying a GLFW window first
+ *    --eager-pages        build every page of the demo shell up front, as
+ *                         before lazy pages, instead of each page the first
+ *                         time it is shown (gweni::Demo::setEagerPages)
  *    --stats-overlay [on|off]  open the stats overlay (gweni::tools::StatsOverlay)
  *                         at start-up, in the window or a capture; a later
  *                         --stats-overlay off overrides an earlier one
@@ -448,6 +451,7 @@ static void printUsage(std::ostream &out)
          "                  [--scale <s>] [--headless] [--resources <dir>]\n"
          "                  [--renderer <gl|vulkan>] [--stats-overlay [on|off]]\n"
          "                  [--depth-view [on|off]] [--loop <idle|continuous>]\n"
+         "                  [--eager-pages]\n"
          "\n"
          "  --demo <Name>        show that demo page at startup\n"
          "  --screenshot <path>  render offscreen, write one PNG and exit\n"
@@ -464,6 +468,8 @@ static void printUsage(std::ostream &out)
          "                       scale of 1\n"
          "  --headless           force the surfaceless EGL context (no display\n"
          "                       needed); needs --screenshot or --frames\n"
+         "  --eager-pages        build every demo page up front, not each page\n"
+         "                       the first time it is shown\n"
          "  --resources <dir>    load the skin, fonts and textures from <dir>\n"
          "                       (relative to the working directory, or\n"
          "                       absolute) instead of the resources/ next to\n"
@@ -555,6 +561,8 @@ int main(int argc, char *argv[])
         }
         else if(arg == "--headless")
             forceHeadless=true;
+        else if(arg == "--eager-pages")
+            gweni::Demo::setEagerPages(true);
         else if(arg == "--stats-overlay")
             statsOverlay=gweni::capture::onOffArgument(argc, argv, i);
         else if(arg == "--depth-view")
