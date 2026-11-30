@@ -35,7 +35,12 @@
  *    focused last) at z+3 and hit first where they overlap, the focused one
  *    alone with RangeSliderThumbFocus's border; a hover writes the hovered
  *    thumb's slot alone, a drag step the thumb's and the slider's (its track,
- *    which the stub counts as written, and its fill), never the other thumb's.
+ *    which the stub counts as written, and its fill), never the other thumb's;
+ *    a value format set or cleared at run time on a horizontal slider, whose
+ *    bounds it keeps, draws the track and the fill as the field or as the thin
+ *    track in the next frame, and a format that keeps the texts draws neither;
+ *    on a vertical slider of fixed bounds a format, and a mode change that
+ *    widens the text column, draw them in the new column (#932).
  */
 #include "headlessFixture.h"
 
@@ -553,7 +558,7 @@ TEST_CASE("RangeSlider: disabled takes no mouse or keys")
 namespace
 {
 
-//! Records the id, z and border width of each rounded rect drawn.
+//! Records the id, z, border width and rect of each rounded rect drawn.
 class RangeRecorder: public test::StubRenderer
 {
 public:
@@ -562,12 +567,13 @@ public:
         size_t id;
         int z;
         float borderWidth;
+        Rect rect;
     };
 
     void drawRoundedRect(size_t primitiveId, Rect rect, float radius, float borderWidth, Color top,
         Color bottom, Color border, int zIndex) override
     {
-        draws.push_back({primitiveId, zIndex, borderWidth});
+        draws.push_back({primitiveId, zIndex, borderWidth, rect});
         StubRenderer::drawRoundedRect(primitiveId, rect, radius, borderWidth, top, bottom, border, zIndex);
     }
 
@@ -788,6 +794,149 @@ TEST_CASE("RangeSlider: a text width change leaves the other thumb untouched")
     CHECK(controls::getChangeStats().controls <= 3);
     s.frame();
     CHECK(s.renderer.writtenPrimitiveIds().empty());
+}
+
+namespace
+{
+
+//! The rect `id` was drawn with since the draws were cleared.
+std::string drawnRect(const RangeRecorder &renderer, size_t id)
+{
+    const RangeRecorder::Draw *draw=renderer.last(id);
+    return draw?str(draw->rect):std::string("not drawn");
+}
+
+//! The track and fill the textured renderer draws for `slider` as it is:
+//! a horizontal field the thumb's height with a value text, else the thin
+//! track between the thumbs' centres at either end, or a vertical one
+//! centred in the track column; the fill between the thumbs across it.
+std::pair<std::string, std::string> expectedTrackAndFill(controls::RangeSlider *slider)
+{
+    using TexturedSlider=skin::textured::Slider;
+    const Rect r=slider->getTrackBounds();
+    const Rect between=slider->getFillBounds();
+    Rect track;
+    Rect fill;
+
+    if(slider->isHorizontal())
+    {
+        if(slider->getValueTextControl(0))
+        {
+            const int h=std::min(r.h, TexturedSlider::ThumbThickness);
+            track=Rect(r.x, r.y+(r.h-h)/2, r.w, h);
+        }
+        else
+            track=Rect(r.x+Thumb/2, r.y+(r.h-TexturedSlider::TrackThickness)/2, r.w-Thumb,
+                TexturedSlider::TrackThickness);
+        fill=Rect(between.x, track.y, between.w, track.h);
+    }
+    else
+    {
+        track=Rect(r.x+(r.w-TexturedSlider::TrackThickness)/2, r.y+Thumb/2, TexturedSlider::TrackThickness,
+            r.h-Thumb);
+        fill=Rect(track.x, between.y, track.w, between.h);
+    }
+
+    return {str(track), str(fill)};
+}
+
+}//namespace
+
+TEST_CASE("RangeSlider: a value format set at run time draws the track's field")
+{
+    TexturedScene s;
+    auto &renderer=s.renderer;
+    auto *slider=s.slider;
+
+    auto frame=[&]() {
+        renderer.draws.clear();
+        s.frame();
+    };
+
+    frame();
+    frame();
+    const size_t track=TexturedScene::slotOf(slider, 0);
+    const size_t fill=TexturedScene::slotOf(slider, 1);
+    const std::string bounds=str(slider->getBounds());
+
+    auto checkDrawn=[&]() {
+        CHECK(str(slider->getBounds()) == bounds);
+        const auto expected=expectedTrackAndFill(slider);
+        CHECK(drawnRect(renderer, track) == expected.first);
+        CHECK(drawnRect(renderer, fill) == expected.second);
+        frame();
+        CHECK(renderer.draws.empty());
+    };
+
+    REQUIRE(slider->setValueFormat("%.0f"));
+    frame();
+    REQUIRE(slider->getValueTextControl(0));
+    checkDrawn();
+
+    // a format that keeps the texts marks them alone
+    REQUIRE(slider->setValueFormat("%.1f"));
+    frame();
+    CHECK(drawnRect(renderer, track) == "not drawn");
+    CHECK(drawnRect(renderer, fill) == "not drawn");
+
+    REQUIRE(slider->setValueFormat(""));
+    frame();
+    REQUIRE_FALSE(slider->getValueTextControl(0));
+    checkDrawn();
+}
+
+TEST_CASE("RangeSlider: a vertical slider of fixed bounds draws its track in the new column")
+{
+    TexturedScene s;
+    auto &renderer=s.renderer;
+    // the panel's size, with none of its own requested
+    controls::Base *panel=s.canvas->newChild<controls::Base>();
+    panel->setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
+    panel->setBounds(Origin, 200, 80, 100+Thumb);
+    auto *slider=panel->newChild<controls::RangeSlider>();
+    slider->setHorizontal(false);
+    slider->setDock(DockPosition::Center);
+    slider->setRange(0, 100);
+    slider->setValues(40, 60);
+
+    auto frame=[&]() {
+        renderer.draws.clear();
+        s.frame();
+    };
+
+    frame();
+    frame();
+    const size_t track=TexturedScene::slotOf(slider, 0);
+    const size_t fill=TexturedScene::slotOf(slider, 1);
+    const std::string bounds=str(slider->getBounds());
+    REQUIRE(bounds == "0,0 80x115");
+
+    auto checkDrawn=[&]() {
+        CHECK(str(slider->getBounds()) == bounds);
+        CHECK(slider->getTrackBounds().w == slider->getWidth()-controls::Slider::ValueTextGap
+            -slider->getValueTextColumn());
+        const auto expected=expectedTrackAndFill(slider);
+        CHECK(drawnRect(renderer, track) == expected.first);
+        CHECK(drawnRect(renderer, fill) == expected.second);
+        frame();
+        CHECK(renderer.draws.empty());
+    };
+
+    REQUIRE(slider->setValueFormat("%.0f"));
+    frame();
+    const int split=slider->getValueTextColumn();
+    CHECK(split > 0);
+    checkDrawn();
+
+    slider->setValueTextMode(controls::RangeSlider::ValueTextMode::Joined);
+    frame();
+    CHECK(slider->getValueTextColumn() > split);
+    checkDrawn();
+
+    slider->setValueTextMode(controls::RangeSlider::ValueTextMode::PerThumb);
+    frame();
+    CHECK(slider->getValueTextColumn() == split);
+    checkDrawn();
 }
 
 TEST_CASE("RangeSlider: disabling from a track press callback cancels its drag")
