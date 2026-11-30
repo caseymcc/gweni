@@ -140,6 +140,13 @@ private:
     //! The demo control on page \a index, null while the page is unbuilt.
     controls::Base *demoControl(size_t index) const;
 
+    //! Runs \a build on a lazy \a page as it is first shown, giving the
+    //! keyboard focus back if a control the build made took it: a demo that
+    //! focuses one of its controls as it is made (a ComboBox given its value)
+    //! does not take the focus from the shell, as no page did when every page
+    //! was built hidden up front.
+    static void buildPage(controls::Base *page, const std::function<void(controls::Base *)> &build);
+
     static bool s_eagerPages;
 
     controls::TabControl *m_tabControl;
@@ -200,7 +207,7 @@ void Demo::addDemo(controls::CollapsibleCategory *category, const std::string &n
     {
         // built the first time it is shown, and kept (the page area is hidden
         // until the shell shows its first page, so none builds here)
-        page=m_center->addPage([build](controls::LazyPage *lazy) { build(lazy); });
+        page=m_center->addPage([build](controls::LazyPage *lazy) { buildPage(lazy, build); });
         page->setDock(DockPosition::Center);
     }
 

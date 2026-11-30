@@ -19,9 +19,10 @@
 #              mono text in the default face, the chain left without it
 #    complete  nothing: exit 0 and nothing on stderr
 #
-#  Both tools capture the demo shell (ControlTest's --control Demo), which
-#  builds every page up front, so a page that logs, as ImagePanelDemo did
-#  asking for a missing image, fails the complete case.
+#  Both tools capture the demo shell (ControlTest's --control Demo) with
+#  --eager-pages, so it builds every page up front, as a lazy shell builds only
+#  the page it shows: a page that logs, as ImagePanelDemo did asking for a
+#  missing image, fails the complete case.
 #
 #  A degraded case passes only if the exe exits 2, writes the PNG, names the
 #  missing path on stderr and ends with "<TOOL>: resources incomplete, exiting 2".
@@ -72,9 +73,9 @@ endif()
 set(shot "${SCRATCH_DIR}/shot.png")
 
 if(TOOL STREQUAL "ControlTest")
-    set(args --headless --control Demo --shot "${shot}" --resources "${resources}")
+    set(args --headless --control Demo --eager-pages --shot "${shot}" --resources "${resources}")
 elseif(TOOL STREQUAL "OpenGLCore")
-    set(args --headless --screenshot "${shot}" --resources "${resources}")
+    set(args --headless --eager-pages --screenshot "${shot}" --resources "${resources}")
 else()
     message(FATAL_ERROR "missingResources.cmake: unknown TOOL '${TOOL}'")
 endif()

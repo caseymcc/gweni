@@ -3,8 +3,9 @@
 #  Copyright (c) 2010 Facepunch Studios
 #  MIT License, see LICENSE
 #
-#  window_idle, window_idle_vulkan and window_idle_demo (CONTROL Demo, the
-#  whole shell, whose hidden pages must not keep it drawing either): the
+#  window_idle, window_idle_vulkan and window_idle_demo (CONTROL Demo with
+#  EAGER_PAGES, the whole shell, every page built up front by --eager-pages,
+#  whose hidden pages must not keep it drawing either): the
 #  example window's idle loop
 #  (input::GlfwLoop over platform::IdleLoop) in a real window. Under an X server
 #  of its own (xvfb-run -a, a free display, killed when the run ends),
@@ -23,6 +24,7 @@
 #  and a hang is the test's TIMEOUT.
 #
 #  -DCONTROLTEST=<exe> [-DRENDERER=gl|vulkan] [-DCONTROL=ButtonDemo]
+#  [-DEAGER_PAGES=ON]
 #
 cmake_minimum_required(VERSION 3.16)
 
@@ -31,6 +33,10 @@ if(NOT CONTROL)
 endif()
 if(NOT RENDERER)
     set(RENDERER gl)
+endif()
+set(extra)
+if(EAGER_PAGES)
+    set(extra --eager-pages)
 endif()
 
 function(fail message)
@@ -46,7 +52,7 @@ endif()
 
 execute_process(
     COMMAND ${XVFB_RUN} -a -s "-screen 0 1280x1024x24 -nolisten tcp"
-        ${CONTROLTEST} --renderer ${RENDERER} --control ${CONTROL} --idle-test
+        ${CONTROLTEST} --renderer ${RENDERER} --control ${CONTROL} ${extra} --idle-test
     RESULT_VARIABLE result
     OUTPUT_VARIABLE output
     ERROR_VARIABLE errors

@@ -428,6 +428,29 @@ void Demo::showCenter()
         m_center->show();
 }
 
+void Demo::buildPage(controls::Base *page, const std::function<void(controls::Base *)> &build)
+{
+    const size_t before=KeyboardFocus ? KeyboardFocus->getControlId() : 0;
+    const bool hadFocus=KeyboardFocus != nullptr;
+
+    build(page);
+
+    bool built=false;
+
+    for(controls::Base *control=KeyboardFocus; control && !built; control=control->getParent())
+        built=(control == page);
+
+    if(!built)
+        return;
+
+    controls::Base *previous=hadFocus ? controls::Base::getControlById(before) : nullptr;
+
+    if(previous)
+        previous->focus();
+    else
+        KeyboardFocus->unfocus();
+}
+
 controls::Base *Demo::demoControl(size_t index) const
 {
     const controls::Base::List &children=m_pageControls[index]->getChildren();

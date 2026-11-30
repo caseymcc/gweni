@@ -1093,6 +1093,19 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
         LABELS gpu
         TIMEOUT 120)
 
+    # the shell with every page built up front (--eager-pages): one layout
+    # pass and the full pass's layout every frame over the whole tree, which a
+    # lazy shell (one page built) no longer lays out (demoEagerPages.cmake)
+    add_test(NAME controltest_demo_eager_pages
+        COMMAND ${CMAKE_COMMAND}
+            -DCONTROLTEST=$<TARGET_FILE:ControlTest>
+            -DSOURCE_DIR=${GWENI_SOURCE_DIR}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/demoEagerPages.cmake
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+    set_tests_properties(controltest_demo_eager_pages PROPERTIES
+        LABELS gpu
+        TIMEOUT 300)
+
     # the resources/ next to the exe are found from a directory that has none
     add_test(NAME controltest_any_cwd
         COMMAND $<TARGET_FILE:ControlTest> --headless --control ButtonDemo
@@ -1841,13 +1854,15 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
         set_tests_properties(window_idle_vulkan PROPERTIES TIMEOUT 300)
         gweni_vulkan_test_environment(window_idle_vulkan)
     endif()
-    # the whole demo shell, every page built and all but one hidden: a page
-    # whose animation runs while hidden keeps the loop drawing and fails it
+    # the whole demo shell, every page built (--eager-pages) and all but one
+    # hidden: a page whose animation runs while hidden keeps the loop drawing
+    # and fails it
     add_test(NAME window_idle_demo
         COMMAND ${CMAKE_COMMAND}
             -DCONTROLTEST=$<TARGET_FILE:ControlTest>
             -DRENDERER=gl
             -DCONTROL=Demo
+            -DEAGER_PAGES=ON
             -P ${CMAKE_CURRENT_SOURCE_DIR}/windowIdle.cmake
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
     set_tests_properties(window_idle_demo PROPERTIES
