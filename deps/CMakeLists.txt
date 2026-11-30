@@ -38,8 +38,9 @@ gweni_set_warnings(imglib)
 # Their headers, under include/gweni/third_party/ (on gweni's installed include
 # path), since gweni's own public headers include them: slotRenderer.h
 # freetype-gl's (with the slot core) and imglib's image.h, texturedSkin.h
-# imglib's simpleImage.h. Of imglib, the headers those reach and its generated
-# imglib_export.h; the rest (its image I/O) is gweni's own business.
+# imglib's simpleImage.h. Of imglib, the headers those reach and its checked-in
+# imglib_export.h (empty macros: imglib is only objects inside the static
+# gweni archive); the rest (its image I/O) is gweni's own business.
 # include/freetype-gl/ is left to vcpkg's freetype-gl port.
 if(GWENI_RENDER_OPENGL_CORE OR GWENI_RENDER_VULKAN)
     install(DIRECTORY freetype-gl/include/freetype-gl
@@ -51,5 +52,5 @@ install(FILES
     imglib/include/imglib/location.h
     imglib/include/imglib/simpleImage.h
     DESTINATION include/gweni/third_party/imglib)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/imglib/imglib_export.h
+install(FILES imglib/include/imglib_export.h
     DESTINATION include/gweni/third_party)
