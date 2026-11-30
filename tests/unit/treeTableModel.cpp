@@ -51,8 +51,17 @@
  *  Removing a hidden selection, or its ancestor, under a collapsed parent
  *  whose sorted group is stale or absent takes its neighbour in the shown
  *  order.
- *  GWENI_TREETABLE_SEED_FIRST/COUNT extend the combined model's seed range
- *  for manual stress runs; the suite defaults to seeds 1..1000.
+ *  The combined model is ten cases, "(part 1 of 10)" to "(part 10 of 10)",
+ *  sharing one seed range out in order, so each is a CTest test of its own
+ *  and `ctest -j` runs them in parallel; together they run seeds 1..1000.
+ *  GWENI_TREETABLE_SEED_FIRST/COUNT set that range for manual stress runs
+ *  and the parts share out whatever it is:
+ *  GWENI_TREETABLE_SEED_COUNT=10000 gweni_unit_tests
+ *  -tc='TreeTable model: combined*' runs 10 000 seeds (a count below 10
+ *  leaves parts with no seeds, which fail). The knobs are native only:
+ *  Emscripten's getenv sees only its own default environment unless the
+ *  module is linked with -sNODE_HOST_ENV, which gweni does not do, so a
+ *  web run always uses seeds 1..1000.
  */
 #include "headlessFixture.h"
 
@@ -60,6 +69,7 @@
 #include <gweni/controls/checkBox.h>
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -67,6 +77,7 @@
 #include <random>
 #include <set>
 #include <tuple>
+#include <utility>
 
 using namespace gweni;
 
@@ -2743,7 +2754,18 @@ struct LiveModelScene: Scene, event::Handler
 
 }//namespace
 
-TEST_CASE("TreeTable model: combined lazy sorted selected and scrolled edits match an independent model")
+// the seeds [begin, end) that part `part` (0-based) of `parts` runs of
+// [first, first+count): contiguous shares in seed order, their sizes
+// differing by at most one
+static std::pair<unsigned, unsigned> combinedSeedShare(unsigned part, unsigned parts, unsigned first, unsigned count)
+{
+    const auto at=[&](unsigned k)
+        { return first+static_cast<unsigned>(static_cast<unsigned long long>(k)*count/parts); };
+    return {at(part), at(part+1)};
+}
+
+// part `part` (0-based) of `parts` of the combined model's seed range
+static void runCombinedSeeds(unsigned part, unsigned parts)
 {
     const char *firstEnv=std::getenv("GWENI_TREETABLE_SEED_FIRST");
     const char *countEnv=std::getenv("GWENI_TREETABLE_SEED_COUNT");
@@ -2751,9 +2773,12 @@ TEST_CASE("TreeTable model: combined lazy sorted selected and scrolled edits mat
     const unsigned count=countEnv?static_cast<unsigned>(std::stoul(countEnv)):1000;
     REQUIRE(first > 0);
     REQUIRE(count > 0);
-    for(unsigned i=0; i < count; ++i)
+    const std::pair<unsigned, unsigned> share=combinedSeedShare(part, parts, first, count);
+    if(share.first == share.second)
+        FAIL("GWENI_TREETABLE_SEED_COUNT=" << count << " leaves part " << part+1 << " of " << parts
+            << " with no seeds: give at least " << parts << ", or select the parts that have seeds with -tc");
+    for(unsigned seed=share.first; seed < share.second; ++seed)
     {
-        const unsigned seed=first+i;
         CAPTURE(seed);
         LiveModelScene p(seed);
         Tree *tree=p.tree;
@@ -3012,6 +3037,53 @@ TEST_CASE("TreeTable model: combined lazy sorted selected and scrolled edits mat
         }
     }
 }
+
+TEST_CASE("TreeTable model: the combined model's parts share its seed range out in order")
+{
+    for(const auto &range : {std::make_pair(1u, 1000u), std::make_pair(1u, 10000u), std::make_pair(1u, 1003u),
+        std::make_pair(437u, 20u), std::make_pair(5u, 3u)})
+    {
+        CAPTURE(range.first);
+        CAPTURE(range.second);
+        unsigned next=range.first;
+        unsigned smallest=range.second, largest=0;
+        for(unsigned part=0; part < 10; ++part)
+        {
+            CAPTURE(part);
+            const std::pair<unsigned, unsigned> share=combinedSeedShare(part, 10, range.first, range.second);
+            // each part starts where the one before it ended
+            CHECK(share.first == next);
+            CHECK(share.second >= share.first);
+            smallest=std::min(smallest, share.second-share.first);
+            largest=std::max(largest, share.second-share.first);
+            next=share.second;
+        }
+        CHECK(next == range.first+range.second);
+        CHECK(largest-smallest <= 1);
+    }
+    // the default range is 100 seeds a part
+    CHECK(combinedSeedShare(0, 10, 1, 1000) == std::make_pair(1u, 101u));
+    CHECK(combinedSeedShare(9, 10, 1, 1000) == std::make_pair(901u, 1001u));
+}
+
+// ten cases share the seed range, so each is a CTest test of its own, well
+// inside the 60 s timeout even in the debug web tree
+#define GWENI_COMBINED_PART(k) \
+    TEST_CASE("TreeTable model: combined lazy sorted selected and scrolled edits match an independent model (part " #k " of 10)") \
+    { \
+        runCombinedSeeds(k-1, 10); \
+    }
+GWENI_COMBINED_PART(1)
+GWENI_COMBINED_PART(2)
+GWENI_COMBINED_PART(3)
+GWENI_COMBINED_PART(4)
+GWENI_COMBINED_PART(5)
+GWENI_COMBINED_PART(6)
+GWENI_COMBINED_PART(7)
+GWENI_COMBINED_PART(8)
+GWENI_COMBINED_PART(9)
+GWENI_COMBINED_PART(10)
+#undef GWENI_COMBINED_PART
 
 TEST_CASE("TreeTable model: a sorted batch above a viewport that fits restores its final anchor")
 {
