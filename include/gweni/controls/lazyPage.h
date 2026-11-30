@@ -46,9 +46,11 @@ namespace controls
 //!   outright or delayed) deletes its controls with it and calls neither the
 //!   releaser nor the builder.
 //!
-//! A builder or releaser may hide or show the page, and a builder select
-//! another tab or step (not another PageControl page: showPage() is not
-//! re-entrant, issue #929): neither runs inside the other, nor inside itself.
+//! A builder or releaser may hide or show the page: neither runs inside the
+//! other, nor inside itself. The containers are not re-entrant from a builder
+//! (issue #929): one selecting another tab or step leaves it current with the
+//! outer call's scroll or onStepChanged after the inner one's, and a
+//! PageControl::showPage() from it leaves no page shown.
 //! A page shown inside a layout pass would build in the pass and dirty it
 //! again; no page container shows a page from its layout.
 class GWENI_EXPORT LazyPage: public Base
@@ -123,8 +125,10 @@ private:
     //! Whether the page or an ancestor waits for its delayed delete (a closed
     //! tab's page is hidden as it is closed): deletion releases nothing.
     bool deletePending();
-    //! What follows a builder's or releaser's run: a release if the page is
-    //! hidden now and releases, a build if it is shown now and unbuilt.
+    //! What follows a builder's run: a release if the page is hidden now and
+    //! releases, a build if it is shown now and unbuilt. Nothing follows a
+    //! releaser's run: a page it showed stays empty, as after release() of a
+    //! shown page.
     void settle();
 
     Callback m_builder;
