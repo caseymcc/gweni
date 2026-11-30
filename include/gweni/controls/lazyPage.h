@@ -46,10 +46,11 @@ namespace controls
 //!   outright or delayed) deletes its controls with it and calls neither the
 //!   releaser nor the builder.
 //!
-//! A builder or releaser may hide or show the page or select another one:
-//! neither runs inside the other, nor inside itself. A page shown inside a
-//! layout pass would build in the pass and dirty it again; no page container
-//! shows a page from its layout.
+//! A builder or releaser may hide or show the page, and a builder select
+//! another tab or step (not another PageControl page: showPage() is not
+//! re-entrant, issue #929): neither runs inside the other, nor inside itself.
+//! A page shown inside a layout pass would build in the pass and dirty it
+//! again; no page container shows a page from its layout.
 class GWENI_EXPORT LazyPage: public Base
 {
 public:

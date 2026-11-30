@@ -271,7 +271,10 @@ one, `std::function`'s from `nullptr` user-defined).
   TabControl with a lazy first tab builds both in one call. A page on no canvas builds
   on the same rule, as an eager page filled before it is attached. A guard keeps the
   builder and the releaser from running inside each other or themselves; what the page
-  is once one returns (shown, hidden) is acted on then.
+  is once the builder returns (shown, hidden) is acted on then (a releaser that shows the
+  page leaves it shown and empty, as `release()` of a shown page does). A builder may
+  select another tab of a TabControl or step of a Stepper; `PageControl::showPage()` is
+  not re-entrant, and one called from a builder leaves no page shown (issue #929).
 - **Keep** (`Release::Never`, the default): built once, the controls stay, hidden or
   shown, until the page is deleted.
 - **Release when hidden** (`Release::WhenHidden`, `setReleaseDelay(seconds)`, 0 by
