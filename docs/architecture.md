@@ -171,8 +171,8 @@ on stderr) when even packed it does not. The first numbering takes that same gap
 (`Canvas::spreadZGap`, a count of the tree's ranges before it), so a tree that `ZGap`
 would spread over more than half the range gets the smaller gap from its first frame,
 and one that `ZGap` would run past the range is not numbered past it and compacted in
-the same frame, a second walk of the whole tree (the demo shell, over 8000 controls,
-was one). A compaction costs a whole-tree rewrite once:
+the same frame, a second walk of the whole tree (the demo shell built with
+`--eager-pages`, over 8000 controls, was one). A compaction costs a whole-tree rewrite once:
 `gweni_bench --scene bring-to-front --n 2000` (4120 controls, a 515-control Window
 moved to the end per frame) compacts once in about 32 frames.
 
@@ -316,6 +316,37 @@ one, `std::function`'s from `nullptr` user-defined).
 lazy-pages` (`controltest_lazy_pages`) holds each page's first frame to the same page in
 an eager LazyPagesDemo (`LazyPagesDemo::eager(true)`): its shown controls' listing, its
 shown slots by owner and its pixels.
+
+**The demo shell's lazy pages.** Each page of the demo shell (`Demo`,
+`examples/demo/demo.{h,cpp}`: the OpenGLCore window, `demo.html`, ControlTest's
+`--control Demo`) is a LazyPage that keeps its controls (`Demo::addDemo`, through
+`PageControl::addPage(builder)`), so a start-up builds the shell and the page it shows,
+and a pick in the demo list builds that page in the pick's frame, once. The page area
+(`DemoCenter`) is hidden while the pages are added and shown with the first page shown
+(`Demo::showCenter()`: a pick, `showDemo()` for `--demo` or the stored page, else a post
+before the first update shows page 0), so a start-up on another page builds that page
+alone. A page is built shown, where an eager page was built hidden, so a control its
+demo focuses as it is made would keep the focus (the hero's Blend ComboBox, given its
+value, focuses itself, and its Properties row drew its editing look); `Demo::buildPage`
+gives the focus back to whatever held it before the build, as no eager page kept it.
+Measured on the release trees (`OpenGLCore --headless --frames 2`, the hero's start-up
+page, medians of 5 native runs and 6 of `OpenGLCore.html` in the release web tree):
+
+| | eager, native | lazy, native | eager, web | lazy, web |
+|---|---|---|---|---|
+| controls (the public tree) | 6098 | 621 | 6098 | 621 |
+| primitive / text ids | 6942 / 3298 | 576 / 298 | 6942 / 3298 | 576 / 298 |
+| `newChild<Demo>()` | 709 ms | 0.5 ms | 1002 ms | 5.8 ms |
+| first frame: update | 1.2 ms | 1.1 ms | 5.6 ms | 7.6 ms |
+| first frame: render less the flush | 28.3 ms | 1.5 ms | 55.5 ms | 3.7 ms |
+| first frame: flush | 13.1 ms | 10.7 ms | 4.5 ms | 1.4 ms |
+
+`Demo::setEagerPages(true)` (ControlTest's and OpenGLCore's `--eager-pages`, read when
+the shell is built) gives the shell that builds every page up front, which the tests of
+every page use: `controltest_missing_resources*`/`openglcore_missing_resources*`, whose
+complete case fails on a page that logs, `window_idle_demo`, which fails on a hidden page
+that keeps the loop drawing, and `controltest_demo_eager_pages`, the whole tree's
+`--stats --require-one-pass --verify-layout`.
 
 #### Hover and mouse capture
 
@@ -3445,8 +3476,8 @@ two programs and the draws. What follows describes both together:
   (`anims_run=0`), and shown again it gets a new one. That is
   `Base::onVisibleChanged()`, which `ProgressBar` overrides to call
   `updateAnimation()` (below, "The visibility hook"). A bar built into a page hidden
-  already (every shell page from index 1 on) registers nothing until the page shows;
-  its first step after the show is the time since it was shown, and its pixels and
+  already (every shell page from index 1 on with `--eager-pages`) registers nothing
+  until the page shows; its first step after the show is the time since it was shown, and its pixels and
   counters while shown are as they were (ProgressBarDemo's, byte for byte, in
   ControlTest and in the shell).
 - **The visibility hook.** `Base::onVisibleChanged()` (virtual, empty) is called on
@@ -8376,9 +8407,12 @@ whenever label `z-1` is unused and would let a polyline's later segment fail aga
 earlier one's rim. Off, nothing reads the table and the arithmetic is the front view's
 (`docs_samples` byte for byte). The order of the layers is the labels', so the draw order
 and occlusion are the front view's. On the Demo shell at 1024x768 the shown page takes
-0.678 of the 314 shown layers' depth, against 0.053 of the raw labels' (`--scenario
-depth-view` requires 0.6); counting clip-culled slots as shown (the demo list's entries
-scrolled out of view) would take it to 0.590.
+0.672 of the 318 shown layers' depth, against 0.538 of the raw labels' (`--scenario
+depth-view` requires 0.6); the shell builds only the pages it has shown ("The demo
+shell's lazy pages"), so its labels are mostly the page's. With `--eager-pages`, every
+page built and the other 82 hidden, it was 0.678 of 314 shown layers against 0.053 of
+the raw labels', and counting clip-culled slots as shown (the demo list's entries
+scrolled out of view) would have taken it to 0.590.
 
 **The input: a canvas capture, not an overlay control.** A covering control would change
 the UI it shows: adding it moves `treeSerial` and renumbers z, taking the mouse un-hovers
