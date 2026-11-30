@@ -94,12 +94,18 @@ void Slider::calculateSize(skin::Base *skin, Dim dim)
 {
     ParentClass::calculateSize(skin, dim);
 
+    const int column=m_valueColumn;
     const int content=valueTextSize(dim, isHorizontal(), m_valueText, m_valueFormat, m_min, m_max,
         dim == Dim::X?m_requestedBounds.w:m_requestedBounds.h, m_valueColumn,
         [this](const Font &font, const String &text) { return measureText(font, text); });
 
     if(m_valueText)
         m_preferredSize.value[int(dim)]=preferredFromContent(content, dim);
+
+    // a vertical track is centred in the column left of the text, which a new
+    // format or range can move with the bounds kept
+    if(m_valueColumn != column)
+        addStateChange(StateChange_Background);
 }
 
 gweni::Rect Slider::getTrackBounds()
@@ -224,6 +230,9 @@ bool Slider::setValueFormat(const String &format)
 
     if(format.empty())
     {
+        // the track is a horizontal field only while there is a text
+        if(m_valueText)
+            addStateChange(StateChange_Background);
         delete m_valueText;
         m_valueText=nullptr;
         m_valueColumn=0;
@@ -237,6 +246,7 @@ bool Slider::setValueFormat(const String &format)
         m_valueText=newChild<internal::Text>();
         m_valueText->setPlacement(Placement::Owner);
         updateColors();
+        addStateChange(StateChange_Background);
     }
 
     updateValueText();

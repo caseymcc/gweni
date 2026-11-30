@@ -452,6 +452,7 @@ void RangeSlider::calculateSize(skin::Base *skin, Dim dim)
 {
     ParentClass::calculateSize(skin, dim);
 
+    const int column=m_valueColumn;
     const int content=Slider::valueTextSize(dim, m_horizontal, m_valueTexts[0], m_valueFormat, m_min, m_max,
         dim == Dim::X?m_requestedBounds.w:m_requestedBounds.h, m_valueColumn,
         [this](const Font &font, const String &text) { return measureText(font, text); },
@@ -459,6 +460,10 @@ void RangeSlider::calculateSize(skin::Base *skin, Dim dim)
 
     if(m_valueTexts[0])
         m_preferredSize.value[int(dim)]=preferredFromContent(content, dim);
+
+    // as a Slider's: the vertical track and fill are in the column's room
+    if(m_valueColumn != column)
+        addStateChange(StateChange_Background);
 }
 
 void RangeSlider::placeValueText()
@@ -523,6 +528,10 @@ void RangeSlider::updateValueText()
 void RangeSlider::syncValueTextControls()
 {
     const size_t needed=m_valueFormat.empty()?0:(m_textMode == ValueTextMode::Joined?1:2);
+
+    // the track and fill are a horizontal field only while there is a text
+    if((needed > 0) != (m_valueTexts[0] != nullptr))
+        addStateChange(StateChange_Background);
 
     for(size_t i=0; i<2; ++i)
     {
