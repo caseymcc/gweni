@@ -58,18 +58,23 @@ inline bool isValid(std::string &fileName)
 namespace gweni
 {
 
-inline std::string loadFileToString(std::string &fileName)
+//! The bytes of \p fileName, read in binary to its end (so a CRLF file comes
+//! back with its CRs and a file with no size, a FIFO, whole), or "" if it
+//! cannot be opened.
+inline std::string loadFileToString(const std::string &fileName)
 {
-    FILE *file=fopen(fileName.c_str(), "r");
+    FILE *file=fopen(fileName.c_str(), "rb");
     std::string stringBuffer;
-    
-    fseek(file, 0, SEEK_END);
-    size_t fileSize=(size_t)ftell(file);
-    fseek(file, 0, SEEK_SET);
 
-    stringBuffer.resize(fileSize);
-    fread(&stringBuffer[0], 1, fileSize, file);
-//    stringBuffer.back()='\0';
+    if(!file)
+        return stringBuffer;
+
+    char chunk[4096];
+    size_t read;
+
+    while((read=fread(chunk, 1, sizeof(chunk), file)) > 0)
+        stringBuffer.append(chunk, read);
+    fclose(file);
 
     return stringBuffer;
 }

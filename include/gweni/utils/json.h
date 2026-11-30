@@ -148,14 +148,16 @@ struct OffsetInfo
     size_t pos;
 };
 
-inline OffsetInfo getOffsetInfo(std::vector<char> &buffer, size_t offset)
+//! The 1-based line and column of byte \p offset in the \p size bytes at
+//! \p buffer (lines end at '\n', so a CRLF file counts as an LF one).
+inline OffsetInfo getOffsetInfo(const char *buffer, size_t size, size_t offset)
 {
     size_t line;
     size_t pos;
     size_t linePos=0;
     
     line=1;
-    offset=std::min(offset, buffer.size());
+    offset=std::min(offset, size);
     for(size_t i=0; i<offset; ++i)
     {
         if(buffer[i] == '\n')
@@ -167,6 +169,16 @@ inline OffsetInfo getOffsetInfo(std::vector<char> &buffer, size_t offset)
     pos=(offset-linePos)+1;
 
     return {line, pos};
+}
+
+inline OffsetInfo getOffsetInfo(const std::vector<char> &buffer, size_t offset)
+{
+    return getOffsetInfo(buffer.data(), buffer.size(), offset);
+}
+
+inline OffsetInfo getOffsetInfo(const std::string &buffer, size_t offset)
+{
+    return getOffsetInfo(buffer.data(), buffer.size(), offset);
 }
 
 }//namespace json

@@ -275,12 +275,16 @@ void TexturedSkin::loadTextureMap(const json::Value &jsonMap)
     }
 }
 
+namespace
+{
+bool readWholeFile(const std::string &path, std::string &text, bool &exists, std::string &error);
+}
+
 bool TexturedSkin::loadConfig(std::string configFileName)
 {
     // The name is resolved through the application's ResourcePaths, like
     // fonts and textures, so callers pass a bare name ("DefaultSkin.json").
     const std::string configPath=getRenderer()->getResourcePaths().getPath(ResourcePaths::Type::Other, configFileName);
-    std::vector<char> fileBuffer;
 
     // A config that cannot be used leaves the compiled text colours, so labels
     // stay readable, and every surface magenta, so the missing theme shows.
@@ -303,48 +307,29 @@ bool TexturedSkin::loadConfig(std::string configFileName)
         return unusable();
     }
 
+    std::string text;
+    bool exists=false;
+    std::string error;
+
+    // Binary and to the end: a text-mode read sized by ftell comes up short
+    // on a CRLF file where the CRT turns CRLF into LF, and a file with no
+    // size (a FIFO) has no ftell to size it by.
+    if(!readWholeFile(configPath, text, exists, error))
     {
-        FILE *configFile=fopen(configPath.c_str(), "r");
-
-        if(!configFile)
-        {
-            std::cerr<<"Unable to open skin config "<<configPath<<": "<<strerror(errno)<<"\n";
-            return unusable();
-        }
-    
-        fseek(configFile, 0, SEEK_END);
-        const long configFileEnd=ftell(configFile);
-        fseek(configFile, 0, SEEK_SET);
-
-        if(configFileEnd < 0)
-        {
+        if(exists)
             std::cerr<<"Unable to read skin config "<<configPath<<"\n";
-            fclose(configFile);
-            return unusable();
-        }
-
-        size_t configFileSize=(size_t)configFileEnd;
-    
-        fileBuffer.resize(configFileSize+1);
-        const size_t read=fread(fileBuffer.data(), 1, configFileSize, configFile);
-        fileBuffer.back()='\0';
-
-        fclose(configFile);
-
-        if(read != configFileSize)
-        {
-            std::cerr<<"Unable to read skin config "<<configPath<<"\n";
-            return unusable();
-        }
+        else
+            std::cerr<<"Unable to open skin config "<<configPath<<": "<<error<<"\n";
+        return unusable();
     }
 
     json::Document jsonDoc;
     
-    jsonDoc.ParseInsitu(fileBuffer.data());
+    jsonDoc.Parse(text.c_str(), text.size());
 
     if(jsonDoc.HasParseError())
     {
-        json::OffsetInfo offsetInfo=json::getOffsetInfo(fileBuffer, jsonDoc.GetErrorOffset());
+        json::OffsetInfo offsetInfo=json::getOffsetInfo(text, jsonDoc.GetErrorOffset());
 
         std::cerr<<"Skin parse error in "<<configPath<<" (offset "<<offsetInfo.line<<", "<<offsetInfo.pos<<"): "<<json::GetParseError_En(jsonDoc.GetParseError())<<"\n";
         return unusable();
