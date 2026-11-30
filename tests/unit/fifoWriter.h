@@ -10,11 +10,13 @@
  *  it open or its deadline passes, writes with SIGPIPE ignored (a reader may
  *  close early) and is joined in the destructor. The text must stay under the
  *  pipe's 64 KiB, so a reader that reads nothing leaves no writer blocked.
+ *  Not on Windows, nor on the web, whose MEMFS makes no FIFO (and whose
+ *  build has no threads).
  */
 #ifndef _gweni_tests_unit_fifoWriter_h_
 #define _gweni_tests_unit_fifoWriter_h_
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 
 #include <chrono>
 #include <csignal>
@@ -90,6 +92,6 @@ struct FifoWriter
 
 }//namespace test
 
-#endif//_WIN32
+#endif//!_WIN32 && !__EMSCRIPTEN__
 
 #endif//_gweni_tests_unit_fifoWriter_h_

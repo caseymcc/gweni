@@ -71,7 +71,7 @@ TEST_CASE("loadFileToString gives CRLF line endings and a NUL byte back byte for
     CHECK(text == bytes);
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 TEST_CASE("loadFileToString reads a FIFO to its end")
 {
     ScratchDir dir;

@@ -301,7 +301,7 @@ TEST_CASE("TexturedSkin::init loads a config with CRLF line endings")
     checkThemeValueApplied(result, skin);
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 // A FIFO has no size (ftell gives -1), so this loads only if init reads the
 // config to its end instead of sizing it first: the Linux proxy for a read
 // that comes up short.
