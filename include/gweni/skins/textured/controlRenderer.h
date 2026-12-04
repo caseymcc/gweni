@@ -6,7 +6,8 @@
 
 //! What a textured-skin renderer needs, for gweni's own renderers and for an
 //! app's (docs/customControls.md): the renderer bases, the registry the skin
-//! looks a control's renderer up in, and DrawnOpacity. An app's renderer
+//! looks a control's renderer up in, DrawnOpacity and (themeEntries.h) an
+//! app's own theme entries. An app's renderer
 //! includes this and tokyoNight.h, not texturedControls.h.
 
 #ifndef _gweni_skins_textured_controlRenderer_h_
@@ -15,6 +16,7 @@
 #include <gweni/export.h>
 #include <gweni/platforms/baseRender.h>
 #include <gweni/skin.h>
+#include <gweni/skins/textured/themeEntries.h>
 
 #include <memory>
 #include <string>

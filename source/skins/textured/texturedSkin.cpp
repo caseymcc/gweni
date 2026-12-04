@@ -36,6 +36,8 @@ bool TexturedSkin::init(std::string fileName)
     // default font (skin::Base's, OpenSans 11, or what setDefaultFont set before
     // this) once they are set, so it is not loaded again for them; and here if
     // the config could not be read
+    // an app's theme entries added from now on are late (themeEntries.h)
+    internal::markSkinInitialized();
     const bool loaded=loadConfig(fileName);
 
     loadDefaultFont();
@@ -528,7 +530,9 @@ bool TexturedSkin::loadFonts(const json::Value &jsonDoc)
     return found;
 }
 
-std::unordered_map<std::string, gweni::Color*> TexturedSkin::textColorRegistry()
+// gweni's own text colours in \p Colors (a skin's, or a probe's for their
+// names alone), by the names a theme's "textColors" takes.
+static std::unordered_map<std::string, gweni::Color*> builtInTextColors(decltype(skin::Base::Colors) &Colors)
 {
     return {
         {"LabelDefault",&Colors.Label.Default},{"LabelBright",&Colors.Label.Bright},
@@ -607,6 +611,25 @@ std::unordered_map<std::string, gweni::Color*> TexturedSkin::textColorRegistry()
         {"DateEditButtonDisabled",&Colors.DateEdit.ButtonDisabled},
         {"TreeTablePlaceholderText",&Colors.TreeTable.Placeholder},
     };
+}
+
+std::unordered_map<std::string, gweni::Color*> TexturedSkin::textColorRegistry()
+{
+    std::unordered_map<std::string, gweni::Color*> registry=builtInTextColors(Colors);
+
+    // the app's (themeEntries.h), after gweni's own; addTextColor() gives no
+    // app entry a gweni name
+    for(internal::AppTextColor *entry:internal::appTextColors())
+        registry.emplace(entry->name, &entry->value);
+    return registry;
+}
+
+bool internal::isBuiltInTextColorName(const std::string &name)
+{
+    static decltype(skin::Base::Colors) probe;
+    static const std::unordered_map<std::string, gweni::Color*> names=builtInTextColors(probe);
+
+    return names.count(name) != 0;
 }
 
 // Apply an external theme: a "surfaces" object (name -> {top,bottom,border arrays,
@@ -1373,6 +1396,7 @@ bool TexturedSkin::saveThemeFile(const std::string &path)
 // (placeholder) colors in DefaultSkin.json.
 void TexturedSkin::setThemeColors()
 {
+    internal::resetAppTextColors();
     using namespace tokyonight;
     const gweni::Color White(0xff, 0xff, 0xff);
 
