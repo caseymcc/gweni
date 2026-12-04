@@ -1207,6 +1207,44 @@ if(GWENI_RENDER_OPENGL_CORE OR GWENI_RENDER_VULKAN)
     endif()
 endif()
 
+# The checkout as a subproject an app adds (subprojectConsumer.cmake,
+# tests/subproject/): configured with add_subdirectory and the tree's toolchain,
+# vcpkg_installed and renderer options, it must give gweni_add_resources,
+# GWENI_RESOURCE_DIR and gweni_RENDER_* as the package does, and natively its
+# mirror (built alone: no gweni is compiled) the skin's 9 files. Every tree, a
+# renderer or none; label package natively, no lock. In the web trees it is
+# subproject_consumer_web, label web alone (so ci_site.sh's -L web -LE package
+# runs it), configure only.
+set(subproject_test subproject_consumer)
+set(subproject_web_args)
+if(EMSCRIPTEN)
+    set(subproject_test subproject_consumer_web)
+    set(subproject_web_args -DWEB=ON)
+endif()
+add_test(NAME ${subproject_test}
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${GWENI_SOURCE_DIR}
+        -DCONSUMER_DIR=${CMAKE_CURRENT_SOURCE_DIR}/subproject
+        -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/${subproject_test}
+        "-DGENERATOR=${CMAKE_GENERATOR}"
+        -DBUILD_TYPE=${CMAKE_BUILD_TYPE}
+        -DTOOLCHAIN=${CMAKE_TOOLCHAIN_FILE}
+        -DCHAINLOAD=${VCPKG_CHAINLOAD_TOOLCHAIN_FILE}
+        -DTRIPLET=${VCPKG_TARGET_TRIPLET}
+        -DINSTALLED_DIR=${VCPKG_INSTALLED_DIR}
+        -DC_COMPILER=${CMAKE_C_COMPILER}
+        -DCXX_COMPILER=${CMAKE_CXX_COMPILER}
+        -DRENDER_OPENGL_CORE=${GWENI_RENDER_OPENGL_CORE}
+        -DRENDER_VULKAN=${GWENI_RENDER_VULKAN}
+        -DGL_ES=${GWENI_GL_ES}
+        ${subproject_web_args}
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/subprojectConsumer.cmake)
+if(EMSCRIPTEN)
+    set_tests_properties(${subproject_test} PROPERTIES LABELS web TIMEOUT 300)
+else()
+    set_tests_properties(${subproject_test} PROPERTIES LABELS package TIMEOUT 300)
+endif()
+
 # ports/gweni/ through vcpkg (vcpkgPort.cmake): an overlay of the port whose
 # source is this checkout, installed in manifest mode, then tests/package/
 # built and run against it, as package_consumer is. Natively vcpkg_port, in the
