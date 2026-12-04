@@ -7980,6 +7980,55 @@ writes those; frame k+3 changes no string and writes nothing.
 `tests/unit/inspector.cpp` pins the tree, the details, the settling and the ids given
 back on close; `--scenario inspector` does the same over the whole Demo.
 
+## Skin renderers: registration, names and an app's own
+
+The textured skin finds a control's renderer by its type name: `Base::setSkin` asks
+`TexturedSkin::getControlRenderer(getTypeName())`, then each parent type's name, and the first
+renderer found draws it. The names are in one process-global registry,
+`skin::textured::ControlFactory` (`include/gweni/skins/textured/controlRenderer.h`,
+`source/skins/textured/controlRenderer.cpp`), filled two ways:
+
+- **Statically.** `ControlRegister<R>`, the base of gweni's own renderers and the demo's,
+  registers `R::name` from a static initializer when its object is linked
+  (`registerTexturedRenderers()` is the anchor that links `texturedControls.cpp`'s). Static
+  initializers run in no order one can rely on, so a second renderer under a taken name is a
+  **duplicate**: printed once (`gweni: two renderers named <Name>`), recorded in
+  `skin::textured::duplicateRenderers()`, and the first one kept.
+- **Explicitly**, from the app's code after every static initializer: `registerRenderer<R>()` adds
+  a name (a taken one is a duplicate as above, the same renderer again nothing), and
+  `replaceRenderer<R>()` makes `R` the renderer under its name on purpose, gweni's included, the
+  last replace winning. Both reference `registerTexturedRenderers()`, so gweni's renderers are
+  linked in with the app's. `R` derives from `ControlRenderer<R>`, `ControlRegister`'s base without
+  the registration. Each entry records whether it was handed to a control: a replace after that is
+  **late** (`lateRendererReplacements()`; the controls made before keep the old renderer), and one
+  of a name with no renderer is recorded in `unknownRendererReplacements()`.
+
+A type name is a bare class name (`#THISNAME` in `GWENI_CONTROL_BASE`), so two classes can share
+one and so a renderer that `static_cast`s: `property::CheckBox` once reported `CheckBox` and was
+drawn, cast, by the CheckBox renderer (#248). `Base::noteTypeIdentity()`, a function-local static
+per class (overridden by every `GWENI_CONTROL` class), records each class's type name with its
+identity (`getIdentifier()`) the first time a control of it is skinned, one guard test a `setSkin`
+after that; a second class under a recorded name is printed once (`gweni: two control types named
+<TypeName>`) and listed in `controls::typeNameClashes()`. `GWENI_CONTROL_NAMED` and
+`GWENI_CONTROL_INLINE_NAMED(Class, Parent, TypeName)` name a class's type otherwise, as the
+property controls are `PropertyBase`, `PropertyText`, `PropertyCheckBox` and `PropertyComboBox`
+(drawing nothing, `GWENI_DRAWS_NOTHING`; their old renderers drew them nothing either, so only
+their ids changed: a hidden slot each in place of a text id or two hidden slots). ControlTest exits
+non-zero on all four lists, so gweni's own tree ships no duplicate and no clash
+(`tests/unit/rendererRegistry.cpp`, `tests/unit/typeNameClash.cpp`).
+
+An app's own surfaces and text colours are theme entries too (`skin::textured::addSurface`,
+`addTextColor`, `include/gweni/skins/textured/themeEntries.h`): a surface goes into
+`tokyonight::surfaceRegistry()` and a text colour is appended to every skin's
+`textColorRegistry()` (gweni's own names, built from `builtInTextColors()`, readable with no skin
+for the taken-name check), so everything that walks the two registries (the theme loader and its
+strict mode, `themeJson()`, `captureTheme()`/`applyTheme()`, the ThemeEditor) takes them with no
+change; `setThemeColors()` sets app text colours back to their defaults as it does gweni's. A taken
+name (`themeEntryNameClashes()`) gives the existing entry back, and an add after a skin's `init()`
+is recorded (`lateThemeEntries()`). `docs/customControls.md` is the app's side;
+`tests/package/myGauge.{h,cpp}` is one such control, proven from the installed package and the
+vcpkg port (`package_consumer`, `package_consumer_web`, `vcpkg_port`, `vcpkg_port_web`).
+
 ## The theme file and strict mode
 
 The textured skin's colours are compiled in (Tokyo Night): the SDF surface fills are

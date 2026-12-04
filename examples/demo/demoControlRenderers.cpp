@@ -6,14 +6,18 @@
 // The demo's content-wrapper classes (gweni::ButtonDemo, gweni::ComboBoxDemo, ...)
 // are thin controls::Base subclasses used purely to group each demo's widgets on
 // a PageControl page. Because they carry a distinct getTypeName() but the skin has
-// no renderer registered for that type, they fall through to the textured skin's
-// Base fallback, which paints unskinned controls bright red to flag them.
+// no renderer registered for that type, they would fall through to the textured
+// skin's Base renderer, which draws nothing, and setSkin() would report each as a
+// type with no skin renderer.
 //
 // They are intentionally transparent containers, so register a no-draw renderer
-// for each wrapper type. The renderer's `name` must match the control's typeName;
-// the explicit `template class ControlRegister<...>` instantiations below force
-// the self-registration static initializers to run (without them the entries are
-// never added to the factory — see textured-skin registration notes).
+// for each wrapper type. The renderer's `name` must match the control's typeName.
+// Each ControlRegister registers itself from a static initializer when this
+// object is linked, which registerDemoControlRenderers() (the anchor the demo
+// calls) makes sure of; the explicit `template class ControlRegister<...>` lines
+// below are not needed on GCC or Clang (the renderers register without them) and
+// are kept as a harmless belt and braces. An app's own renderers would rather use
+// skin::textured::registerRenderer() (docs/customControls.md).
 
 #include <gweni/skins/textured/texturedControls.h>
 #include <gweni/skins/textured/texturedSkin.h>

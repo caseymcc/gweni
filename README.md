@@ -25,7 +25,9 @@ to its live page.
   just redraw every control each frame.
 
 See [docs/architecture.md](docs/architecture.md) for the full design and the current
-implemented-vs-planned status, and [docs/layout.md](docs/layout.md) for the layout system.
+implemented-vs-planned status, [docs/layout.md](docs/layout.md) for the layout system, and
+[docs/customControls.md](docs/customControls.md) for a control of your own, drawn by a renderer of
+your own, built against an installed gweni.
 
 ### Future goals
 

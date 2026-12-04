@@ -248,6 +248,11 @@ target_link_libraries(app PRIVATE gweni::gweni)
 gweni_add_resources(app)
 ```
 
+An app's own control types, with the textured-skin renderers that draw them and
+theme entries of their own, build against the package too, changing nothing in
+gweni: [customControls.md](customControls.md), "A control of your own", walks
+through one (the package test's `tests/package/myGauge.{h,cpp}`).
+
 The prefix holds:
 
 - `lib/libgweni.a`, gweni with the vendored freetype-gl's and imglib's
