@@ -146,6 +146,7 @@ set(GWENI_RENDER_OPENGL_CORE OFF)
 set(GWENI_RENDER_VULKAN ON)
 add_subdirectory(external/gweni gweni)
 target_link_libraries(app PRIVATE gweni::gweni)
+gweni_add_resources(app)   # the skin's files where RelativeToExecutablePaths("resources") finds them
 ```
 
 (or, without a checkout, an installed gweni: "gweni as an installed package"
@@ -200,21 +201,34 @@ where the device has it) and has `renderer::Vulkan` draw into a `VulkanTarget`
 (`docs/architecture.md` -> "renderer::Vulkan (headless)").
 
 The textured skin loads its files from the `ResourcePaths` the renderer is
-given (`platform::CurrentPath("resources")`, `RelativeToExecutablePaths`, ...),
-so ship gweni's `resources/` with the app: `DefaultSkin.json` (the atlas
-description and the theme) and `DefaultSkin.png` (the atlas), `OpenSans.ttf`
-(the default face) and `DejaVuSansMono.ttf` (the mono face and the glyph
-fallback chain, loaded when used), with their `*-LICENSE.txt`. A missing skin
-config draws every surface magenta and a missing face draws in the built-in
-OpenSans, each with one line on stderr (`docs/architecture.md` -> "Missing
-resources"). `gwen.png`, `test16.png` and `LiberationSans-Regular.ttf` are the
-demos' alone.
+given (`platform::CurrentPath("resources")`, `RelativeToExecutablePaths`, ...).
+`add_subdirectory(gweni)` gives the installed package's CMake interface ("gweni
+as an installed package" below): `gweni_add_resources(<target>)`,
+`GWENI_RESOURCE_DIR` and `gweni_RENDER_OPENGL_CORE`, `gweni_RENDER_VULKAN` and
+`gweni_GL_ES`. gweni's configure stages the skin's files, the ones the package
+installs, in its binary directory (`<bin>/share/gweni/resources`,
+`GWENI_RESOURCE_DIR`): `DefaultSkin.json` (the atlas description and the
+theme) and `DefaultSkin.png` (the atlas), `OpenSans.ttf` and its bold, italic
+and bold-italic styles (the default face), `DejaVuSansMono.ttf` (the mono face
+and the glyph fallback chain, loaded when used), with their `*-LICENSE.txt`.
+`gweni_add_resources(app)` mirrors them to `resources/` beside the executable
+on every build natively, and on the web preloads them at `/resources`, the
+licenses left out, as it does from the package. An edit to one of those files
+in gweni's checkout re-runs the configure and reaches the copy on the next
+build. The function is global, so any directory may call it; the variables,
+as `find_package`'s, reach the directory that called `add_subdirectory` (and
+those it adds after). A missing skin config draws every surface magenta and a
+missing face draws in the built-in OpenSans, each with one line on stderr
+(`docs/architecture.md` -> "Missing resources"). `gwen.png`, `test16.png`,
+`LiberationSans-Regular.ttf` and the MarkdownDemo files of gweni's
+`resources/` are the demos' alone.
 
 The shipped `DefaultSkin.json` also names a lazy CJK face at the end of both
 glyph fallback chains, `DroidSansFallbackFull.ttf` (Apache 2.0, 4 MB), which is
 not in `resources/`: gweni's own trees download it at configure time
 (`cmake/LazyFont.cmake`, only with `GWENI_BUILD_EXAMPLES` or `GWENI_BUILD_TESTS`)
-into `<tree>/resources-lazy/`. An app that wants CJK drawn ships that directory's
+into `<tree>/resources-lazy/`. `gweni_add_resources` does not mirror it (from
+the package or the tree): an app that wants CJK drawn ships that directory's
 `DroidSansFallbackFull.ttf` and `DroidSansFallbackFull-LICENSE.txt` as
 `resources-lazy/` beside its executable (`ResourcePaths::Type::LazyFont` looks
 there, whatever the resources directory is); a web page serves it beside the
@@ -262,7 +276,11 @@ them: `rapidjson`, `glm`, `freetype`, `libpng`, `libjpeg-turbo`, `md4c`, and
 `glew` for desktop GL, `vulkan-headers` and `volk` for Vulkan, `glfw3` in a
 package with `gweni::app` (natively; the web's GLFW is Emscripten's port). It sets
 `gweni_RENDER_OPENGL_CORE`, `gweni_RENDER_VULKAN` and `gweni_GL_ES` to what the
-package was built with, and `GWENI_RESOURCE_DIR` to its `resources/`.
+package was built with, and `GWENI_RESOURCE_DIR` to its `resources/`. An app
+taking gweni with `add_subdirectory` gets the same interface from gweni's own
+`CMakeLists.txt` ("gweni in a Vulkan app" above), so its `CMakeLists.txt` works
+unchanged with either; there `GWENI_RESOURCE_DIR` is the copy gweni's configure
+stages of the same files.
 
 `gweni::gweni` carries what an app compiles and links against it with: the
 include directories, the compile definitions (`GWENI_USE_FILESYSTEM`,
