@@ -22,7 +22,11 @@ class GWENI_EXPORT ComboBox: public property::Base
 {
 public:
 
-    GWENI_CONTROL_INLINE(ComboBox, property::Base)
+    //! Type name PropertyComboBox, not the bare "ComboBox" another control has (typeNameClashes()).
+    //! Draws nothing itself: its ComboBox draws.
+    GWENI_DRAWS_NOTHING
+
+    GWENI_CONTROL_INLINE_NAMED(ComboBox, property::Base, PropertyComboBox)
     {
         m_comboBox=newChild<gweni::controls::ComboBox>();
         m_comboBox->setDock(DockPosition::Center);

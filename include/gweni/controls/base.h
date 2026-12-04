@@ -114,6 +114,18 @@ GWENI_EXPORT size_t queuedRenderCount(Canvas *canvas);
 //! harness to fail on.
 GWENI_EXPORT std::vector<std::string> typesWithoutSkinRenderer();
 
+//! The control type names two classes have (#942). setSkin() records the type
+//! name of the first control of each class with the class's identity
+//! (getIdentifier()), once per class (Base::noteTypeIdentity()); a second
+//! class under a recorded name is printed once on std::cerr ("gweni: two
+//! control types named <TypeName>") and listed here, sorted, for a harness to
+//! fail on. A clash with a class no control of which was ever skinned is not
+//! seen. GWENI_CONTROL_NAMED gives a class a type name other than its own.
+GWENI_EXPORT std::vector<std::string> typeNameClashes();
+//! Records \p identity as the class \p typeName names, reporting a second
+//! class under it; what Base::noteTypeIdentity() calls. Returns true.
+GWENI_EXPORT bool recordTypeIdentity(const char *typeName, const void *identity);
+
 //! The controls alive now, on a canvas or not: one more as a Base is
 //! constructed, one fewer as it is deleted. A control detached from the tree
 //! and never deleted is found by this count alone, for a harness to compare
@@ -258,6 +270,16 @@ public:
     //! Override it with GWENI_DRAWS_NOTHING, which holds for the declaring type
     //! only: a subclass with no renderer (SliderBar of Dragger) is still reported.
     virtual bool drawsNothing() const { return false; }
+
+    //! Records this class's type name with its identity the first time a
+    //! control of it is skinned (typeNameClashes()): a function-local static
+    //! per class, overridden by every GWENI_CONTROL class, so each call after
+    //! the first is a guard test.
+    virtual void noteTypeIdentity() const
+    {
+        static const bool noted=recordTypeIdentity(getTypeNameStatic(), getIdentifier());
+        (void)noted;
+    }
 
     //! Deletes the control at its canvas's next processDelayedDeletes() (the
     //! next frame's update phase), with preDelete() first. The canvas that
@@ -2070,19 +2092,27 @@ inline T *controls::Base::findChild(const gweni::String &name, bool recursive)
     typedef BASENAME ParentClass; \
     typedef THISNAME ThisClass;
 
- //To be placed in the controls .h definition.
-#define GWENI_CONTROL_BASE(THISNAME, BASENAME, CONTROLNAME) \
+ //To be placed in the controls .h definition. TYPENAME is the type name a
+ //skin renderer is looked up by (getTypeName()), the class's own name unless a
+ //_NAMED macro gives another (two classes must never share one:
+ //gweni::controls::typeNameClashes()).
+#define GWENI_CONTROL_BASE_NAMED(THISNAME, BASENAME, CONTROLNAME, TYPENAME) \
 public: \
     GWENI_CLASS(THISNAME, BASENAME)  \
     GWENI_DYNAMIC(THISNAME, BASENAME) \
-    static  const char *getTypeNameStatic() { return #THISNAME; } \
+    static  const char *getTypeNameStatic() { return #TYPENAME; } \
     const char *getTypeName() const override { return getTypeNameStatic(); } \
+    void noteTypeIdentity() const override \
+    { static const bool noted=gweni::controls::recordTypeIdentity(getTypeNameStatic(), getIdentifier()); (void)noted; } \
     static const char *getControlNameStatic(){ return #CONTROLNAME; } \
     const char *getControlName() const override{ return getControlNameStatic(); } \
     const char *getParentTypeName() const override { return ParentClass::getTypeNameStatic(); } \
     const char *getParentTypeName(size_t index) const override { if(index == 0) return ParentClass::getParentTypeName(); else return ParentClass::getParentTypeName(index-1); } \
     void recursiveInit(const gweni::String &name){BASENAME::recursiveInit(name); THISNAME::init(name);} \
     static THISNAME *newInstance(const gweni::String &name){THISNAME *instance=new THISNAME(name); return instance;} 
+
+#define GWENI_CONTROL_BASE(THISNAME, BASENAME, CONTROLNAME) \
+    GWENI_CONTROL_BASE_NAMED(THISNAME, BASENAME, CONTROLNAME, THISNAME)
 
 #define GWENI_CONTROL_FUNC(THISNAME, BASENAME, CONTROLNAME) \
     GWENI_CONTROL_BASE(THISNAME, BASENAME, CONTROLNAME) \
@@ -2104,6 +2134,23 @@ public: \
     void init(const gweni::String &name)
 
 #define GWENI_CONTROL_INLINE(THISNAME, BASENAME, ...) GWENI_CONTROL_INLINE_FUNC(THISNAME, BASENAME, THISNAME)
+
+//! GWENI_CONTROL and GWENI_CONTROL_INLINE for a class whose type name (the
+//! name its skin renderer is registered under) is TYPENAME, not its own name:
+//! a class in a namespace of its own (property::Text is PropertyText) or an
+//! app's control with a prefix (acme::Gauge as AcmeGauge).
+#define GWENI_CONTROL_NAMED(THISNAME, BASENAME, TYPENAME) \
+    GWENI_CONTROL_BASE_NAMED(THISNAME, BASENAME, THISNAME, TYPENAME) \
+    void init(const gweni::String &name); \
+protected: \
+    THISNAME(const gweni::String &name = "")
+
+#define GWENI_CONTROL_INLINE_NAMED(THISNAME, BASENAME, TYPENAME) \
+    GWENI_CONTROL_BASE_NAMED(THISNAME, BASENAME, THISNAME, TYPENAME) \
+protected: \
+    THISNAME(const gweni::String &name="") : ParentClass(name) {} \
+public: \
+    void init(const gweni::String &name)
 //#define GWENI_DERIVED_CONTROL_INLINE(THISNAME, BASENAME) GWENI_CONTROL_INLINE_FUNC(THISNAME, BASENAME, BASENAME))
 
 #define GWENI_CONTROL_CONSTRUCTOR(THISNAME) \

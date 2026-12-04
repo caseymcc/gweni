@@ -257,9 +257,9 @@ void CheckBox::update(renderer::Base *renderer, controls::Base *baseControl)
     if(m_primitives.size() < 2)
         return;
 
-    // getTypeName()=="CheckBox" is ambiguous, as for Text below: property::CheckBox
-    // reports it too. That one is the row's container (its child CheckBox draws),
-    // so it draws nothing here rather than be static_cast to a CheckBox.
+    // property::CheckBox, which once reported "CheckBox" too, is PropertyCheckBox
+    // now (typeNameClashes() fails ControlTest on such a clash); the cast stays a
+    // guard against an app class named CheckBox, which then draws nothing here.
     controls::CheckBox *control=dynamic_cast<controls::CheckBox *>(baseControl);
 
     if(!control)
@@ -350,8 +350,8 @@ void paintComboBox(renderer::Base *renderer, std::vector<size_t> &primitives,
 
 void ComboBox::update(renderer::Base *renderer, controls::Base *baseControl)
 {
-    // As for CheckBox: property::ComboBox reports "ComboBox" too, and its child
-    // ComboBox is what draws.
+    // As for CheckBox: property::ComboBox is PropertyComboBox now, and the cast
+    // guards against another class named ComboBox.
     controls::ComboBox *control=dynamic_cast<controls::ComboBox *>(baseControl);
 
     if(!control)
@@ -7385,10 +7385,10 @@ void Text::update(renderer::Base *renderer, controls::Base *baseControl)
     if(baseControl->getStateChange() == controls::StateChange_Nothing)
         return;
 
-    // getTypeName()=="Text" is ambiguous: both controls::internal::Text and
-    // controls::property::Text report it, so this renderer can be handed a
-    // property::Text. dynamic_cast bails on anything that isn't really an
-    // internal::Text instead of corrupting memory via a bad static_cast.
+    // property::Text, which once reported "Text" too, is PropertyText now
+    // (typeNameClashes()); dynamic_cast still bails on anything that isn't
+    // really an internal::Text (another class named Text) instead of
+    // corrupting memory via a bad static_cast.
     controls::internal::Text *control=dynamic_cast<controls::internal::Text *>(baseControl);
 
     if(!control)

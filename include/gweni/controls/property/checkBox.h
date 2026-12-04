@@ -21,7 +21,11 @@ class GWENI_EXPORT CheckBox: public property::Base
 {
 public:
 
-    GWENI_CONTROL_INLINE(CheckBox, property::Base)
+    //! Type name PropertyCheckBox, not the bare "CheckBox" another control has (typeNameClashes()).
+    //! Draws nothing itself: its CheckBox draws.
+    GWENI_DRAWS_NOTHING
+
+    GWENI_CONTROL_INLINE_NAMED(CheckBox, property::Base, PropertyCheckBox)
     {
         m_checkbox=newChild<gweni::controls::CheckBox>();
         m_checkbox->setShouldDrawBackground(false);

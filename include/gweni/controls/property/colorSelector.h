@@ -28,6 +28,9 @@ namespace property
 //! HSVColorPicker in a Menu, which writes the value back as "r,g,b".
 class ColorSelector: public property::Text
 {
+    //! Draws nothing itself: its swatch and TextBox draw.
+    GWENI_DRAWS_NOTHING
+
     GWENI_CONTROL_INLINE(ColorSelector, property::Text)
     {
         m_button=m_textBox->newChild<controls::ColorButton>();

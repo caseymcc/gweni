@@ -22,7 +22,11 @@ class GWENI_EXPORT Text: public Base
 {
 public:
 
-    GWENI_CONTROL_INLINE(Text, Base)
+    //! Type name PropertyText, not the bare "Text" another control has (typeNameClashes()).
+    //! Draws nothing itself: its TextBox draws.
+    GWENI_DRAWS_NOTHING
+
+    GWENI_CONTROL_INLINE_NAMED(Text, Base, PropertyText)
     {
         m_textBox=newChild<TextBox>();
         m_textBox->setDock(DockPosition::Center);

@@ -1911,7 +1911,10 @@
  *    gweni: two renderers named <Name>
  *  (gweni::skin::textured::duplicateRenderers()), and of a replaceRenderer()
  *  of a name with no renderer or of one already handed out
- *  (unknownRendererReplacements(), lateRendererReplacements()).
+ *  (unknownRendererReplacements(), lateRendererReplacements()), and two
+ *  control classes under one type name,
+ *    gweni: two control types named <TypeName>
+ *  (gweni::controls::typeNameClashes()).
  *
  *  A missing resource directory, skin config (DefaultSkin.json) or default font
  *  is reported on stderr and drawn degraded: every surface magenta, the text in
@@ -29625,6 +29628,18 @@ int main(int argc, char *argv[])
     {
         std::cerr<<"ControlTest: "<<unrendered.size()<<" control type(s) with no skin renderer:";
         for(const std::string &type : unrendered)
+            std::cerr<<" "<<type;
+        std::cerr<<"\n";
+        result=EXIT_FAILURE;
+    }
+
+    // setSkin() printed each of these when it met the second class: two
+    // control classes under one type name, which share one renderer
+    const std::vector<std::string> clashes=gweni::controls::typeNameClashes();
+    if(!clashes.empty())
+    {
+        std::cerr<<"ControlTest: "<<clashes.size()<<" control type name(s) two classes have:";
+        for(const std::string &type : clashes)
             std::cerr<<" "<<type;
         std::cerr<<"\n";
         result=EXIT_FAILURE;

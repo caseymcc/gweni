@@ -25,7 +25,11 @@ class GWENI_EXPORT Base: public controls::Base
 {
 public:
 
-    GWENI_CONTROL_INLINE(Base, controls::Base)
+    //! Type name PropertyBase, not the bare "Base" another control has (typeNameClashes()).
+    //! Draws nothing itself: a row's value control; its children draw.
+    GWENI_DRAWS_NOTHING
+
+    GWENI_CONTROL_INLINE_NAMED(Base, controls::Base, PropertyBase)
     {
         setHeight(17);
     }

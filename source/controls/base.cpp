@@ -2205,6 +2205,37 @@ std::vector<std::string> typesWithoutSkinRenderer()
     return std::vector<std::string>(types.begin(), types.end());
 }
 
+// Each recorded type name's class, and the names a second class came under.
+static std::map<std::string, const void *> &typeIdentities()
+{
+    static std::map<std::string, const void *> identities;
+    return identities;
+}
+
+static std::set<std::string> &typeNamesClashing()
+{
+    static std::set<std::string> names;
+    return names;
+}
+
+bool recordTypeIdentity(const char *typeName, const void *identity)
+{
+    auto inserted=typeIdentities().emplace(typeName, identity);
+
+    if(!inserted.second && (inserted.first->second != identity)
+        && typeNamesClashing().insert(typeName).second)
+    {
+        std::cerr<<"gweni: two control types named "<<typeName<<"\n";
+    }
+    return true;
+}
+
+std::vector<std::string> typeNameClashes()
+{
+    const std::set<std::string> &names=typeNamesClashing();
+    return std::vector<std::string>(names.begin(), names.end());
+}
+
 static size_t g_measureTextCalls=0;
 
 
@@ -3233,6 +3264,7 @@ void Base::setSkin(skin::Base *skin, bool doChildren)
     // whose renderer they came from
     removeSkinControl();
 
+    noteTypeIdentity();
     m_skin=skin;
     m_skinControl=skin->getControlRenderer(getTypeName());
 
