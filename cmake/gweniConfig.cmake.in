@@ -26,6 +26,9 @@
 #                              with (renderer::OpenGLCore, renderer::Vulkan)
 #                              and whether its GL is GLES 3.0
 #
+#  An app taking gweni with add_subdirectory gets the same from gweni's own
+#  CMakeLists.txt (GWENI_RESOURCE_DIR its staged copy of the skin's files).
+#
 #  On the web the app sets its own stack and heap (-sSTACK_SIZE=4MB,
 #  -sALLOW_MEMORY_GROWTH=1, or more): Emscripten takes the last -s of a name,
 #  so a value given here would override the app's.

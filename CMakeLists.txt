@@ -776,6 +776,65 @@ add_library(gweni STATIC
 # find_package
 add_library(gweni::gweni ALIAS gweni)
 
+# The rest of what an app gets either way: gweni_add_resources,
+# GWENI_RESOURCE_DIR and gweni_RENDER_OPENGL_CORE, gweni_RENDER_VULKAN and
+# gweni_GL_ES, which the installed package's gweniConfig.cmake defines from the
+# same list and values (the install section below). Here, before the examples:
+# HelloWindow calls gweni_add_resources.
+#
+# The textured skin's files, what gweni_add_resources gives an app: the atlas
+# and its description, the default face's four styles, the mono face (the glyph
+# fallback chain's first), each with its license. Not the demos' images and
+# faces, nor the lazy CJK face (resources-lazy/).
+set(GWENI_SKIN_RESOURCE_FILES
+    DefaultSkin.json
+    DefaultSkin.png
+    OpenSans.ttf
+    OpenSans-Bold.ttf
+    OpenSans-Italic.ttf
+    OpenSans-BoldItalic.ttf
+    OpenSans-LICENSE.txt
+    DejaVuSansMono.ttf
+    DejaVuSansMono-LICENSE.txt)
+# what the tree is built with, for an app to choose its renderer by
+foreach(option GWENI_RENDER_OPENGL_CORE GWENI_RENDER_VULKAN GWENI_GL_ES)
+    if(${option})
+        set(GWENI_CONFIG_${option} ON)
+    else()
+        set(GWENI_CONFIG_${option} OFF)
+    endif()
+endforeach()
+if(EMSCRIPTEN AND GWENI_RENDER_OPENGL_CORE)
+    # the web's GL is WebGL 2, GLES 3.0 (GWENI_GL_ES is defined there without the option)
+    set(GWENI_CONFIG_GWENI_GL_ES ON)
+endif()
+# The skin's files staged as the package installs them (share/gweni/resources),
+# at configure time: the web's gweni_add_resources globs them then. A listed
+# file's edit re-runs the configure (configure_file), which rewrites a copy
+# only when its content changed; a file no longer listed is removed.
+set(GWENI_RESOURCE_DIR ${CMAKE_CURRENT_BINARY_DIR}/share/gweni/resources)
+foreach(file IN LISTS GWENI_SKIN_RESOURCE_FILES)
+    configure_file(${GWENI_SOURCE_DIR}/resources/${file} ${GWENI_RESOURCE_DIR}/${file} COPYONLY)
+endforeach()
+file(GLOB gweni_staged_resources RELATIVE ${GWENI_RESOURCE_DIR} ${GWENI_RESOURCE_DIR}/*)
+foreach(file IN LISTS gweni_staged_resources)
+    if(NOT file IN_LIST GWENI_SKIN_RESOURCE_FILES)
+        file(REMOVE_RECURSE ${GWENI_RESOURCE_DIR}/${file})
+    endif()
+endforeach()
+set(gweni_RENDER_OPENGL_CORE ${GWENI_CONFIG_GWENI_RENDER_OPENGL_CORE})
+set(gweni_RENDER_VULKAN ${GWENI_CONFIG_GWENI_RENDER_VULKAN})
+set(gweni_GL_ES ${GWENI_CONFIG_GWENI_GL_ES})
+include(${GWENI_SOURCE_DIR}/cmake/gweniResources.cmake)
+if(NOT GWENI_TOP_LEVEL)
+    # to the directory that called add_subdirectory, as find_package's reach
+    # the one it ran in (the function is global)
+    set(GWENI_RESOURCE_DIR ${GWENI_RESOURCE_DIR} PARENT_SCOPE)
+    set(gweni_RENDER_OPENGL_CORE ${gweni_RENDER_OPENGL_CORE} PARENT_SCOPE)
+    set(gweni_RENDER_VULKAN ${gweni_RENDER_VULKAN} PARENT_SCOPE)
+    set(gweni_GL_ES ${gweni_GL_ES} PARENT_SCOPE)
+endif()
+
 gweni_set_warnings(gweni)
 
 if(TARGET freetype-gl)
@@ -895,6 +954,8 @@ endif()
 #                                   built), its dependencies, GWENI_RESOURCE_DIR
 #                                   and gweni_add_resources (gweniResources.cmake)
 #   share/gweni/resources/          the textured skin's files
+#                                   (GWENI_SKIN_RESOURCE_FILES, staged at that
+#                                   path in the tree too for add_subdirectory)
 include(CMakePackageConfigHelpers)
 set(GWENI_INSTALL_CMAKE_DIR share/gweni)
 set(GWENI_INSTALL_RESOURCE_DIR share/gweni/resources)
@@ -987,18 +1048,8 @@ if(GWENI_USE_FILESYSTEM STREQUAL "GWENI_BOOST")
         "find_dependency(Boost CONFIG COMPONENTS system filesystem)")
 endif()
 string(REPLACE ";" "\n" GWENI_CONFIG_DEPENDENCIES "${GWENI_CONFIG_DEPENDENCIES}")
-# what the package was built with, for an app to choose its renderer by
-foreach(option GWENI_RENDER_OPENGL_CORE GWENI_RENDER_VULKAN GWENI_GL_ES)
-    if(${option})
-        set(GWENI_CONFIG_${option} ON)
-    else()
-        set(GWENI_CONFIG_${option} OFF)
-    endif()
-endforeach()
-if(EMSCRIPTEN AND GWENI_RENDER_OPENGL_CORE)
-    # the web's GL is WebGL 2, GLES 3.0 (GWENI_GL_ES is defined there without the option)
-    set(GWENI_CONFIG_GWENI_GL_ES ON)
-endif()
+# what the package was built with, for an app to choose its renderer by:
+# GWENI_CONFIG_*, worked out beside the gweni::gweni alias
 
 configure_package_config_file(
     ${CMAKE_CURRENT_SOURCE_DIR}/cmake/gweniConfig.cmake.in
@@ -1018,19 +1069,10 @@ install(FILES
         DESTINATION ${GWENI_INSTALL_CMAKE_DIR}
 )
 
-# The textured skin's files, what gweni_add_resources gives an app: the atlas
-# and its description, the default face's four styles, the mono face (the glyph
-# fallback chain's first), each with its license. Not the demos' images and
-# faces, nor the lazy CJK face (resources-lazy/).
-install(FILES
-        resources/DefaultSkin.json
-        resources/DefaultSkin.png
-        resources/OpenSans.ttf
-        resources/OpenSans-Bold.ttf
-        resources/OpenSans-Italic.ttf
-        resources/OpenSans-BoldItalic.ttf
-        resources/OpenSans-LICENSE.txt
-        resources/DejaVuSansMono.ttf
-        resources/DejaVuSansMono-LICENSE.txt
+# The textured skin's files (GWENI_SKIN_RESOURCE_FILES, the list the tree
+# stages for add_subdirectory), what gweni_add_resources gives an app
+list(TRANSFORM GWENI_SKIN_RESOURCE_FILES PREPEND ${CMAKE_CURRENT_SOURCE_DIR}/resources/
+    OUTPUT_VARIABLE gweni_skin_resource_paths)
+install(FILES ${gweni_skin_resource_paths}
         DESTINATION ${GWENI_INSTALL_RESOURCE_DIR}
 )

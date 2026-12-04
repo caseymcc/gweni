@@ -3,9 +3,9 @@
 #  Copyright (c) 2010 Facepunch Studios
 #  MIT License, see LICENSE
 #
-#  gweni_add_resources(<target>): the textured skin's files of an installed
-#  gweni (GWENI_RESOURCE_DIR, gweniConfig.cmake) where <target>, an executable,
-#  finds them through RelativeToExecutablePaths("resources"):
+#  gweni_add_resources(<target>): the textured skin's files of the package or
+#  the gweni tree (GWENI_RESOURCE_DIR) where <target>, an executable, finds
+#  them through RelativeToExecutablePaths("resources"):
 #
 #  - natively, mirrored to resources/ in the target's output directory on every
 #    build, by mirrorDirectory.cmake's rules (installed beside this file): a
@@ -21,12 +21,15 @@
 #    the license texts left out (nothing loads them; a site ships them as
 #    files), with the files as link dependencies, so an update relinks.
 #
-#  Included by gweniConfig.cmake. Named add, not copy, because on the web it
+#  Included by gweniConfig.cmake, and by gweni's own CMakeLists.txt for an app
+#  taking gweni with add_subdirectory (GWENI_RESOURCE_DIR the skin's files it
+#  stages in its binary directory). Named add, not copy, because on the web it
 #  preloads.
 #
 
 # Global properties, not variables: the function may be called from a directory
-# that does not see the variables of the one find_package(gweni) ran in.
+# that does not see the variables of the one find_package(gweni) or
+# add_subdirectory(gweni) ran in.
 set_property(GLOBAL PROPERTY gweni_mirror_script "${CMAKE_CURRENT_LIST_DIR}/mirrorDirectory.cmake")
 set_property(GLOBAL PROPERTY gweni_resource_dir "${GWENI_RESOURCE_DIR}")
 
