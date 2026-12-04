@@ -1,0 +1,177 @@
+/*
+ *  Gweni
+ *  Copyright (c) 2010 Facepunch Studios
+ *  MIT License, see LICENSE
+ */
+
+//! What a textured-skin renderer needs, for gweni's own renderers and for an
+//! app's (docs/customControls.md): the renderer bases, the registry the skin
+//! looks a control's renderer up in, and DrawnOpacity. An app's renderer
+//! includes this and tokyoNight.h, not texturedControls.h.
+
+#ifndef _gweni_skins_textured_controlRenderer_h_
+#define _gweni_skins_textured_controlRenderer_h_
+
+#include <gweni/export.h>
+#include <gweni/platforms/baseRender.h>
+#include <gweni/skin.h>
+
+#include <algorithm>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace gweni
+{
+namespace skin
+{
+namespace textured
+{
+
+class TexturedSkin;
+
+//! Anchor symbol of texturedControls.cpp, whose renderers register themselves
+//! from static initializers: gweni is a static library, so that object is
+//! linked (and its initializers run) only if something references it.
+//! TexturedSkin's constructor calls it.
+GWENI_EXPORT void registerTexturedRenderers();
+
+typedef std::unique_ptr<Control> (*ControlFactoryFunc)(TexturedSkin *);
+
+//! One renderer of the registry: the type name it draws and what makes it.
+struct ControlEntry
+{
+    ControlEntry(const std::string &name, ControlFactoryFunc func):
+        name(name), func(func) {}
+
+    std::string name;
+    ControlFactoryFunc func;
+    //! Whether create() has handed a renderer of this entry to a control.
+    bool handedOut=false;
+};
+
+//! The process-global registry of textured renderers by type name.
+class ControlFactory
+{
+public:
+    //! A new renderer for \p typeName, or null when none is registered.
+    static std::unique_ptr<Control> create(TexturedSkin *skin, const std::string &typeName)
+    {
+        auto &funcs=controlFuncs();
+        auto iter=std::find_if(funcs.begin(), funcs.end(),
+            [&typeName](const ControlEntry &entry){return (entry.name==typeName); });
+
+        if(iter == funcs.end())
+            return std::unique_ptr<Control>();
+
+        std::unique_ptr<Control> control=iter->func(skin);
+
+        if(!control || (control->getTypeName() != typeName))
+            return std::unique_ptr<Control>();
+
+        iter->handedOut=true;
+        return control;
+    }
+
+    template<typename _Class> static const std::string registerControl()
+    {
+        std::string name{_Class::name.data(), _Class::name.size()};
+
+        controlFuncs().emplace_back(name, &_Class::create);
+        return name;
+    }
+
+private:
+    // Construct-on-first-use: guarantees the registry is alive before any
+    // static self-registration initializer (in another TU) touches it,
+    // avoiding the static-initialization-order fiasco that otherwise lets a
+    // later-constructed registry wipe entries already inserted into it.
+    static std::vector<ControlEntry> &controlFuncs()
+    {
+        static std::vector<ControlEntry> funcs;
+        return funcs;
+    }
+};
+
+//! The base of a renderer \p _Class, which does not register itself: it has
+//! `static constexpr std::string_view name` (the control type it draws) and
+//! `static void staticInit(TexturedSkin *)`, run once before the first one
+//! is made.
+template<typename _Class>
+class ControlRenderer:public Control
+{
+public:
+    static std::unique_ptr<Control> create(TexturedSkin *skin)
+    {
+        if(!m_staticInit)
+        {
+            _Class::staticInit(skin);
+            m_staticInit=true;
+        }
+
+        return std::unique_ptr<Control>(new _Class);
+    }
+
+    std::string getTypeName() override { return std::string(_Class::name.data(), _Class::name.size()); }
+
+    // Most textured renderers paint one SDF surface (tokyonight::paintSurface,
+    // which writes ids[0] only), so one slot is the default; a renderer that
+    // draws more (an overlay icon, a fill) or nothing overrides it.
+    size_t requiredPrimitives() override { return 1; }
+
+    static bool isStaticInit() { return m_staticInit; }
+
+protected:
+    inline static bool m_staticInit=false;
+};
+
+template<typename T, T> struct forceInit{ };
+
+//! A renderer that registers itself under `_Class::name` from a static
+//! initializer, what gweni's own renderers use.
+template<typename _Class>
+class ControlRegister:public ControlRenderer<_Class>
+{
+public:
+    ControlRegister() { static_assert(&m_typeName==&m_typeName); }
+
+    std::string getTypeName() override { return m_typeName; }
+
+private:
+    static std::string m_typeName;
+    static forceInit<std::string &,m_typeName> m_forceTypeName;//force m_typeName to be generated
+};
+
+template<typename _Class> std::string ControlRegister<_Class>::m_typeName=\
+ControlFactory::registerControl<_Class>();
+template<typename _Class> forceInit<std::string &,ControlRegister<_Class>::m_typeName> ControlRegister<_Class>::m_forceTypeName;
+
+//! The opacity levels a skin Control's slots were last drawn at
+//! (docs/architecture.md -> "Control opacity"). A Control that keeps what it
+//! drew and draws again only what changed holds one, and draws every slot
+//! again when moved() says its control is drawn at other levels now: a level
+//! change marks its control StateChange_Background|StateChange_Text, which by
+//! itself would redraw only what its own look says changed.
+struct DrawnOpacity
+{
+    float surface=1.0f;
+    float text=1.0f;
+
+    //! Whether \p renderer's levels (the control's, as the drain set them)
+    //! are not the ones last drawn at; takes them.
+    bool moved(const renderer::Base *renderer)
+    {
+        const bool changed=(surface != renderer->surfaceOpacity()) || (text != renderer->textOpacity());
+
+        surface=renderer->surfaceOpacity();
+        text=renderer->textOpacity();
+        return changed;
+    }
+};
+
+}//namespace textured
+}//namespace skin
+}//namespace gweni
+
+#endif//_gweni_skins_textured_controlRenderer_h_

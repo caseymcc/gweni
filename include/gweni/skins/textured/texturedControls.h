@@ -41,29 +41,6 @@ public:
     void update(renderer::Base *renderer, controls::Base *baseControl) override;
 };
 
-//! The opacity levels a skin Control's slots were last drawn at
-//! (docs/architecture.md -> "Control opacity"). A Control that keeps what it
-//! drew and draws again only what changed holds one, and draws every slot
-//! again when moved() says its control is drawn at other levels now: a level
-//! change marks its control StateChange_Background|StateChange_Text, which by
-//! itself would redraw only what its own look says changed.
-struct DrawnOpacity
-{
-    float surface=1.0f;
-    float text=1.0f;
-
-    //! Whether \p renderer's levels (the control's, as the drain set them)
-    //! are not the ones last drawn at; takes them.
-    bool moved(const renderer::Base *renderer)
-    {
-        const bool changed=(surface != renderer->surfaceOpacity()) || (text != renderer->textOpacity());
-
-        surface=renderer->surfaceOpacity();
-        text=renderer->textOpacity();
-        return changed;
-    }
-};
-
 struct Horizontal
 {
     inline static const std::string_view value="Horizontal";

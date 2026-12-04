@@ -12,6 +12,7 @@
 #include <gweni/skin.h>
 #include <gweni/gweni.h>
 #include <gweni/controls/base.h>
+#include <gweni/skins/textured/controlRenderer.h>
 #include <gweni/skins/textured/texturedPrimitives.h>
 #include <gweni/skins/textured/tokyoNight.h>
 #include <gweni/utils/json.h>
@@ -57,100 +58,6 @@ namespace textured
 {
 
 class TexturedSkin;
-
-template<typename T, T> struct forceInit{ };
-
-template<typename _Class>
-class ControlRegister:public Control
-{
-public:
-    ControlRegister() { static_assert(&m_typeName==&m_typeName); }
-
-    static std::unique_ptr<Control> create(TexturedSkin *skin)
-    {
-        if(!m_staticInit)
-        {
-            _Class::staticInit(skin);
-            m_staticInit=true;
-        }
-
-        return std::unique_ptr<Control>(new _Class);
-    }
-
-     std::string getTypeName() override { return m_typeName; }
-
-     // Most textured renderers paint one SDF surface (tokyonight::paintSurface,
-     // which writes ids[0] only), so one slot is the default; a renderer that
-     // draws more (an overlay icon, a fill) or nothing overrides it.
-     size_t requiredPrimitives() override { return 1; }
-
-     static bool isStaticInit() { return m_staticInit; }
-
-protected:
-    inline static bool m_staticInit=false;
-
-private:
-    static std::string m_typeName;
-    static forceInit<std::string &,m_typeName> m_forceTypeName;//force m_typeName to be generated
-
-    
-};
-
-typedef  std::unique_ptr<Control> (*ControlFactoryFunc)(TexturedSkin *);
-
-struct ControlEntry
-{
-    ControlEntry(const std::string &name, ControlFactoryFunc func):
-        name(name), func(func) {}
-
-    std::string name;
-    ControlFactoryFunc func;
-};
-
-class ControlFactory
-{
-public:
-    static std::unique_ptr<Control> create(TexturedSkin *skin, std::string typeName)
-    {
-        auto &funcs=controlFuncs();
-        auto iter=std::find_if(funcs.begin(), funcs.end(),
-            [&typeName](ControlEntry &entry){return (entry.name==typeName); });
-
-        if(iter == funcs.end())
-            return std::unique_ptr<Control>();
-
-        std::unique_ptr<Control> control=iter->func(skin);
-
-        if(control->getTypeName() != typeName)
-            return std::unique_ptr<Control>();
-        
-        return control;
-        
-    }
-    
-    template<typename _Class> static const std::string registerControl()
-    {
-        std::string name{_Class::name.data(), _Class::name.size()};
-
-        controlFuncs().emplace_back(name, &_Class::create);
-        return name;
-    }
-
-private:
-    // Construct-on-first-use: guarantees the registry is alive before any
-    // static self-registration initializer (in another TU) touches it,
-    // avoiding the static-initialization-order fiasco that otherwise lets a
-    // later-constructed registry wipe entries already inserted into it.
-    static std::vector<ControlEntry> &controlFuncs()
-    {
-        static std::vector<ControlEntry> funcs;
-        return funcs;
-    }
-};
-
-template<typename _Class> std::string ControlRegister<_Class>::m_typeName=\
-ControlFactory::registerControl<_Class>();
-template<typename _Class> forceInit<std::string &,ControlRegister<_Class>::m_typeName> ControlRegister<_Class>::m_forceTypeName;
 
 //struct Textures_t
 //{
@@ -398,12 +305,6 @@ template<typename _Class> forceInit<std::string &,ControlRegister<_Class>::m_typ
 //    texturing::Bordered GroupBox;
 //
 //} Textures;
-
-// Anchor symbol of texturedControls.cpp, whose renderers register themselves
-// from static initializers: gweni is a static library, so that object is linked
-// (and its initializers run) only if something references it. TexturedSkin's
-// constructor calls it.
-GWENI_EXPORT void registerTexturedRenderers();
 
 class TexturedSkin: public gweni::skin::Base
 {
