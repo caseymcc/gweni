@@ -298,7 +298,8 @@ What gweni checks of its own controls an app can check of its own:
   `controls::typesWithoutSkinRenderer()`, `controls::typeNameClashes()`,
   `skin::textured::duplicateRenderers()`, `unknownRendererReplacements()`,
   `lateRendererReplacements()`, `themeEntryNameClashes()` and `lateThemeEntries()`. ControlTest
-  exits non-zero on every one of them for gweni's own tree.
+  exits non-zero on the first five for gweni's own tree (which adds no theme entries), and
+  `package_consumer` fails on any of the seven.
 
 ## What it cannot do
 
