@@ -1906,7 +1906,12 @@
  *    gweni: <Type>#<id> <operation> during the render walk (rendering <Type>#<id>)
  *  and fails the run the same way, after
  *    ControlTest: N tree change(s) during the render walk: [...] ...
- *  (gweni::controls::renderWalkMutations()).
+ *  (gweni::controls::renderWalkMutations()). So does the textured renderer
+ *  registry's report of a renderer name registered twice
+ *    gweni: two renderers named <Name>
+ *  (gweni::skin::textured::duplicateRenderers()), and of a replaceRenderer()
+ *  of a name with no renderer or of one already handed out
+ *  (unknownRendererReplacements(), lateRendererReplacements()).
  *
  *  A missing resource directory, skin config (DefaultSkin.json) or default font
  *  is reported on stderr and drawn degraded: every surface magenta, the text in
@@ -29621,6 +29626,25 @@ int main(int argc, char *argv[])
         std::cerr<<"ControlTest: "<<unrendered.size()<<" control type(s) with no skin renderer:";
         for(const std::string &type : unrendered)
             std::cerr<<" "<<type;
+        std::cerr<<"\n";
+        result=EXIT_FAILURE;
+    }
+
+    // the renderer registry printed each of these as it happened: a second
+    // renderer under a taken name, a replace of a name with no renderer, a
+    // replace after the name's renderer was handed out
+    const std::pair<const char *, std::vector<std::string>> registryReports[]={
+        {"renderer name(s) registered twice", gweni::skin::textured::duplicateRenderers()},
+        {"replaced renderer name(s) with no renderer", gweni::skin::textured::unknownRendererReplacements()},
+        {"renderer(s) replaced after being handed out", gweni::skin::textured::lateRendererReplacements()},
+    };
+    for(const auto &report : registryReports)
+    {
+        if(report.second.empty())
+            continue;
+        std::cerr<<"ControlTest: "<<report.second.size()<<" "<<report.first<<":";
+        for(const std::string &name : report.second)
+            std::cerr<<" "<<name;
         std::cerr<<"\n";
         result=EXIT_FAILURE;
     }

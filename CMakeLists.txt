@@ -502,6 +502,8 @@ set(GWENI_SKIN_SIMPLE_SOURCES
 )
 set(GWENI_SKIN_TEXTURED_SOURCES
     #textured skin
+    include/gweni/skins/textured/controlRenderer.h
+    source/skins/textured/controlRenderer.cpp
     include/gweni/skins/textured/texturedControls.h
     source/skins/textured/texturedControls.cpp
     include/gweni/skins/textured/texturedPrimitives.h

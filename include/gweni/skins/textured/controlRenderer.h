@@ -16,7 +16,6 @@
 #include <gweni/platforms/baseRender.h>
 #include <gweni/skin.h>
 
-#include <algorithm>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -39,60 +38,48 @@ GWENI_EXPORT void registerTexturedRenderers();
 
 typedef std::unique_ptr<Control> (*ControlFactoryFunc)(TexturedSkin *);
 
-//! One renderer of the registry: the type name it draws and what makes it.
-struct ControlEntry
-{
-    ControlEntry(const std::string &name, ControlFactoryFunc func):
-        name(name), func(func) {}
-
-    std::string name;
-    ControlFactoryFunc func;
-    //! Whether create() has handed a renderer of this entry to a control.
-    bool handedOut=false;
-};
-
-//! The process-global registry of textured renderers by type name.
-class ControlFactory
+//! The process-global registry of textured renderers by type name
+//! (docs/customControls.md -> "Registering a renderer"). Every renderer a
+//! ControlRegister makes registers itself from a static initializer; an app's
+//! renderers are registered explicitly at start-up, after every static
+//! initializer, through registerRenderer() and replaceRenderer().
+class GWENI_EXPORT ControlFactory
 {
 public:
     //! A new renderer for \p typeName, or null when none is registered.
-    static std::unique_ptr<Control> create(TexturedSkin *skin, const std::string &typeName)
-    {
-        auto &funcs=controlFuncs();
-        auto iter=std::find_if(funcs.begin(), funcs.end(),
-            [&typeName](const ControlEntry &entry){return (entry.name==typeName); });
+    static std::unique_ptr<Control> create(TexturedSkin *skin, const std::string &typeName);
 
-        if(iter == funcs.end())
-            return std::unique_ptr<Control>();
-
-        std::unique_ptr<Control> control=iter->func(skin);
-
-        if(!control || (control->getTypeName() != typeName))
-            return std::unique_ptr<Control>();
-
-        iter->handedOut=true;
-        return control;
-    }
-
+    //! The static registration of \p _Class (ControlRegister's): a name
+    //! already taken by another renderer is a duplicate, reported and
+    //! recorded, and the renderer registered first keeps it.
     template<typename _Class> static const std::string registerControl()
     {
         std::string name{_Class::name.data(), _Class::name.size()};
 
-        controlFuncs().emplace_back(name, &_Class::create);
+        add(name, &_Class::create);
         return name;
     }
 
-private:
-    // Construct-on-first-use: guarantees the registry is alive before any
-    // static self-registration initializer (in another TU) touches it,
-    // avoiding the static-initialization-order fiasco that otherwise lets a
-    // later-constructed registry wipe entries already inserted into it.
-    static std::vector<ControlEntry> &controlFuncs()
-    {
-        static std::vector<ControlEntry> funcs;
-        return funcs;
-    }
+    //! Adds \p func under \p name. A name another renderer has is a
+    //! duplicate: reported once on stderr (`gweni: two renderers named
+    //! <name>`), recorded in duplicateRenderers(), the first one kept; the
+    //! same \p func again changes nothing. Returns whether \p func is the
+    //! name's renderer now.
+    static bool add(const std::string &name, ControlFactoryFunc func);
+    //! Makes \p func the renderer under \p name, on purpose. A name with no
+    //! renderer is reported and recorded in unknownRendererReplacements()
+    //! (\p func still takes it); a name whose renderer was handed to a control
+    //! already is reported and recorded in lateRendererReplacements(): the
+    //! controls made before keep the old renderer, the later ones get \p func.
+    static void replace(const std::string &name, ControlFactoryFunc func);
 };
+
+//! The names a second renderer was registered under (each once, in order).
+GWENI_EXPORT std::vector<std::string> duplicateRenderers();
+//! The names replaceRenderer() was given that had no renderer.
+GWENI_EXPORT std::vector<std::string> unknownRendererReplacements();
+//! The names replaceRenderer() replaced after their renderer was handed out.
+GWENI_EXPORT std::vector<std::string> lateRendererReplacements();
 
 //! The base of a renderer \p _Class, which does not register itself: it has
 //! `static constexpr std::string_view name` (the control type it draws) and
@@ -146,6 +133,25 @@ private:
 template<typename _Class> std::string ControlRegister<_Class>::m_typeName=\
 ControlFactory::registerControl<_Class>();
 template<typename _Class> forceInit<std::string &,ControlRegister<_Class>::m_typeName> ControlRegister<_Class>::m_forceTypeName;
+
+//! Registers renderer \p R (a ControlRenderer<R>) under `R::name`, at
+//! start-up, before any control of that type is made: a name already taken
+//! is a reported duplicate (ControlFactory::add) and keeps its renderer. The
+//! call is also what links \p R's object file and gweni's own renderers in.
+template<typename R> void registerRenderer()
+{
+    registerTexturedRenderers();
+    ControlFactory::add(std::string(R::name.data(), R::name.size()), &R::create);
+}
+
+//! Makes renderer \p R (a ControlRenderer<R>) the one under `R::name`, on
+//! purpose, gweni's own included (ControlFactory::replace). The last replace
+//! wins whatever the link order. Replace before building any control.
+template<typename R> void replaceRenderer()
+{
+    registerTexturedRenderers();
+    ControlFactory::replace(std::string(R::name.data(), R::name.size()), &R::create);
+}
 
 //! The opacity levels a skin Control's slots were last drawn at
 //! (docs/architecture.md -> "Control opacity"). A Control that keeps what it
