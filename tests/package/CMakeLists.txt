@@ -131,7 +131,7 @@ elseif(TARGET glfw)
 endif()
 
 # The app
-add_executable(package_consumer main.cpp)
+add_executable(package_consumer main.cpp myGauge.cpp)
 target_link_libraries(package_consumer PRIVATE gweni::gweni)
 if(gweni_RENDER_OPENGL_CORE)
     target_compile_definitions(package_consumer PRIVATE PACKAGE_HAS_GL)
@@ -164,7 +164,7 @@ add_dependencies(package_consumer package_header_check)
 
 # The app on gweni::app: nothing of its own but the test plumbing package_consumer has
 if(TARGET gweni::app)
-    add_executable(package_consumer_app app.cpp)
+    add_executable(package_consumer_app app.cpp myGauge.cpp)
     target_link_libraries(package_consumer_app PRIVATE gweni::app)
     if(EMSCRIPTEN)
         target_link_options(package_consumer_app PRIVATE -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=4MB)

@@ -9,7 +9,7 @@
  *  executable (the Headless's default resource directory). On each renderer
  *  the package was built with (GL; Vulkan with GWENI_HAS_VULKAN, validated when
  *  GWENI_VULKAN_VALIDATION=1, which the test sets) it puts a Label, a Button, a
- *  CheckBoxWithLabel and a TextBox on the Headless's canvas, draws, clicks the
+ *  CheckBoxWithLabel, a TextBox and a MyGauge on the Headless's canvas, draws, clicks the
  *  Button and draws again, and fails, with one line naming it, if
  *  - the Headless does not open;
  *  - the skin config or the skin's default font does not load from there
@@ -17,6 +17,9 @@
  *    package has no lazy CJK face);
  *  - a control type has no skin renderer;
  *  - the click does not press the Button once;
+ *  - a click at the centre of MyGauge (myGauge.h, the consumer's own control and
+ *    renderer, registered by acme::registerMyGauge()) does not step its value
+ *    once;
  *  - the frame is one flat colour, or savePng does not write a file.
  *
  *  On the web (package_consumer_web) the Headless's context is WebGL 2 on the
@@ -29,6 +32,8 @@
 #include <gweni/controls/checkBox.h>
 #include <gweni/controls/label.h>
 #include <gweni/controls/textBox.h>
+
+#include "myGauge.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -84,6 +89,10 @@ bool drawFrame(app::Backend backend, const char *name)
     text->setText("text");
     text->setBounds(10, 104, 150, 24);
 
+    acme::MyGauge *gauge=canvas->newChild<acme::MyGauge>();
+    gauge->setValue(3);
+    gauge->setBounds(10, 140, 200, 30);
+
     Presses presses;
 
     button->onPressCaller.add(&presses, &Presses::onPress);
@@ -94,6 +103,15 @@ bool drawFrame(app::Backend backend, const char *name)
 
     headless.click(at.x+button->getWidth()/2, at.y+button->getHeight()/2);
     headless.frame(2);
+
+    // the consumer's own control takes the press as gweni's do
+    const Point gaugeAt=gauge->localPosToCanvas();
+
+    headless.click(gaugeAt.x+gauge->getWidth()/2, gaugeAt.y+gauge->getHeight()/2);
+    headless.frame(2);
+    if(gauge->getValue() != 4)
+        return fail(name, "the click at the gauge's centre stepped it to "+std::to_string(gauge->getValue())
+            +", not once from 3 to 4");
 
     const std::vector<std::string> missing=controls::typesWithoutSkinRenderer();
 
@@ -135,6 +153,8 @@ bool drawFrame(app::Backend backend, const char *name)
 int main()
 {
     app::setToolName("package_consumer_app");
+    // the consumer's own control and its theme entries, before a Headless opens a skin
+    acme::registerMyGauge();
 
     bool ok=drawFrame(app::Backend::GL, "gl");
 

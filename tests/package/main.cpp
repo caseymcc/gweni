@@ -9,15 +9,35 @@
  *  gweni_add_resources (CMakeLists.txt beside it), its own GL context, and the
  *  library's createVulkanDevice. On each renderer the package was built with
  *  (PACKAGE_HAS_GL, GWENI_HAS_VULKAN) it puts a Label, a Button, a
- *  CheckBoxWithLabel and a TextBox on a canvas with the textured skin loaded
- *  from the resources/ gweni_add_resources put beside the executable
- *  (RelativeToExecutablePaths, as an app does), clears, updates and renders one
- *  frame and reads it back, and fails, with one line naming it, if
+ *  CheckBoxWithLabel, a TextBox and a MyGauge (myGauge.h: a control and
+ *  textured renderer of the consumer's own, with theme entries of its own,
+ *  registered by acme::registerMyGauge() at the start of main, as gweni's own
+ *  Button renderer is replaced by ReplacementButton) on a canvas with the
+ *  textured skin loaded from the resources/ gweni_add_resources put beside the
+ *  executable (RelativeToExecutablePaths, as an app does), clears, updates and
+ *  renders one frame and reads it back, and fails, with one line naming it, if
  *  - the skin config or the skin's default font does not load from there;
  *  - a control type has no skin renderer (the textured renderers' object is
  *    dropped from libgweni.a without its anchor, registerTexturedRenderers);
+ *  - any report list is not empty (typesWithoutSkinRenderer, typeNameClashes,
+ *    duplicateRenderers, unknownRendererReplacements, lateRendererReplacements,
+ *    themeEntryNameClashes, lateThemeEntries);
+ *  - the gauge is not drawn by its own renderer, a pixel inside its frame (and
+ *    outside the fill) is not MyGaugeFrame's colour or one inside its fill not
+ *    MyGaugeFill's;
+ *  - a value change writes any primitive slot but the fill's, or a glyph slot
+ *    of any text but the value label's, or none of its glyphs; a settled frame
+ *    after it writes anything;
+ *  - a theme file of the consumer's own (GaugeTheme, written at run time and
+ *    read with loadThemeFile, then ThemeEditor::applyToCanvas) does not give
+ *    those two pixels its MyGaugeFrame and MyGaugeFill colours, or no pixel of
+ *    the value label is near its MyGaugeText colour (one was near
+ *    MyGaugeText's default before it; 16 levels a channel, a glyph's most
+ *    covered pixel);
+ *  - the Button's pixel left of its text is not ReplacementButton's colour;
  *  - the frame is one flat colour;
  *  - the Vulkan device reports an error.
+ *  The theme is given back (applyTheme) before the next backend's frame.
  *
  *  The GL context is surfaceless EGL with an offscreen framebuffer, desktop GL
  *  3.3 core through glew or, with GWENI_GL_ES (the GLES tree), GLES 3.0. The
@@ -41,7 +61,12 @@
 #include <gweni/controls/textBox.h>
 #include <gweni/platforms/commonPlatform.h>
 #include <gweni/platforms/renderers/slotRenderer.h>
+#include <gweni/skins/textured/controlRenderer.h>
 #include <gweni/skins/textured/texturedSkin.h>
+#include <gweni/skins/textured/themeEntries.h>
+#include <gweni/tools/themeEditor.h>
+
+#include "myGauge.h"
 
 #ifdef PACKAGE_HAS_GL
 #include <gweni/platforms/renderers/glApi.h>
@@ -61,6 +86,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
@@ -77,6 +103,210 @@ bool fail(const char *backend, const std::string &message)
 {
     std::fprintf(stderr, "package_consumer: %s: %s\n", backend, message.c_str());
     return false;
+}
+
+//! A replacement for gweni's own Button renderer: one slot in a colour no
+//! gweni surface has, so the pixel says whose renderer drew it. It casts to
+//! nothing: every Button subclass without a renderer of its own reaches it.
+class ReplacementButton: public skin::textured::ControlRenderer<ReplacementButton>
+{
+public:
+    inline static const std::string_view name="Button";
+
+    static const skin::textured::tokyonight::Surface &surface()
+    {
+        static const skin::textured::tokyonight::Surface look{
+            Color(1, 254, 3), Color(1, 254, 3), Color(1, 254, 3), 0.0f, 0.0f};
+        return look;
+    }
+
+    static void staticInit(skin::textured::TexturedSkin *) {}
+
+    void update(renderer::Base *renderer, controls::Base *control) override
+    {
+        if(control->getStateChange() != controls::StateChange_Nothing)
+            skin::textured::tokyonight::paintSurface(renderer, m_primitives.data(), control, surface());
+    }
+};
+
+//! The theme file the consumer ships: its own entries, by name.
+const char *const GaugeTheme=
+    "{\"surfaces\": {\"MyGaugeFrame\": {\"top\": [90, 30, 60], \"bottom\": [90, 30, 60]},"
+    " \"MyGaugeFill\": {\"top\": [40, 200, 120], \"bottom\": [40, 200, 120]}},"
+    " \"textColors\": {\"MyGaugeText\": [255, 230, 0]}}\n";
+
+//! The RGBA pixel at device (x, y) of a top-down frame Width wide.
+Color pixelAt(const std::vector<uint8_t> &pixels, int x, int y)
+{
+    const size_t at=(size_t(y)*Width+x)*4;
+
+    return Color(pixels[at], pixels[at+1], pixels[at+2], pixels[at+3]);
+}
+
+std::string colorText(const Color &color)
+{
+    return std::to_string(color.r)+","+std::to_string(color.g)+","+std::to_string(color.b)+","+std::to_string(color.a);
+}
+
+//! Every primitive and text id the controls under \p control (it included) hold.
+void subtreeIds(const controls::Base *control, std::set<size_t> &primitives, std::set<size_t> &texts)
+{
+    if(const skin::Control *skinControl=control->getSkinControl())
+    {
+        std::vector<size_t> primitiveIds;
+        std::vector<size_t> textIds;
+
+        skinControl->appendIds(primitiveIds, textIds);
+        primitives.insert(primitiveIds.begin(), primitiveIds.end());
+        texts.insert(textIds.begin(), textIds.end());
+    }
+    for(const controls::Base *child : control->getActualChildren())
+        subtreeIds(child, primitives, texts);
+}
+
+//! The report lists that must be empty: nothing named twice, no late or unknown replace.
+bool reportsEmpty(const char *backend)
+{
+    const std::pair<const char *, std::vector<std::string>> lists[]={
+        {"control types without a skin renderer", controls::typesWithoutSkinRenderer()},
+        {"control type names two classes have", controls::typeNameClashes()},
+        {"renderer names registered twice", skin::textured::duplicateRenderers()},
+        {"replaced renderer names with no renderer", skin::textured::unknownRendererReplacements()},
+        {"renderers replaced after being handed out", skin::textured::lateRendererReplacements()},
+        {"theme entry names taken", skin::textured::themeEntryNameClashes()},
+        {"theme entries added after a skin's init()", skin::textured::lateThemeEntries()},
+    };
+    bool ok=true;
+
+    for(const auto &list : lists)
+    {
+        if(list.second.empty())
+            continue;
+
+        std::string names;
+        for(const std::string &name : list.second)
+            names+=" "+name;
+        ok=fail(backend, std::string(list.first)+":"+names);
+    }
+    return ok;
+}
+
+//! The gauge on \p canvas: drawn by its own renderer in its theme's colours,
+//! a value change writing its fill's slot and its text's glyphs alone, a
+//! settled frame nothing, and the theme file's entries changing its pixels.
+bool checkGauge(renderer::SlotRenderer &renderer, skin::textured::TexturedSkin &skin,
+    controls::Canvas *canvas, acme::MyGauge *gauge, const char *backend)
+{
+    auto frame=[&](std::vector<uint8_t> &pixels)
+    {
+        renderer.clearTarget(Color(0, 0, 0, 255));
+        canvas->updateCanvas();
+        canvas->renderCanvas();
+        renderer.readPixels(Width, Height, pixels);
+    };
+
+    const skin::Control *skinControl=gauge->getSkinControl();
+
+    // its own renderer, the one registered under its type name
+    if(!dynamic_cast<const acme::MyGaugeRenderer *>(skinControl))
+        return fail(backend, std::string("the gauge (type ")+gauge->getTypeName()
+            +") is not drawn by its own renderer, MyGaugeRenderer");
+
+    // a point inside the frame and outside the fill (left of the label), and one inside the fill
+    const Point origin=gauge->localPosToCanvas();
+    const Rect fill=gauge->fillRect();
+    const Point inFrame(origin.x+fill.x+fill.w+20, origin.y+gauge->getHeight()/2);
+    const Point inFill(origin.x+fill.x+fill.w/2, origin.y+gauge->getHeight()/2);
+    std::vector<uint8_t> pixels;
+
+    frame(pixels);
+    if(!(pixelAt(pixels, inFrame.x, inFrame.y) == acme::gaugeFrame().top))
+        return fail(backend, "the gauge's frame pixel is "+colorText(pixelAt(pixels, inFrame.x, inFrame.y))
+            +", not MyGaugeFrame's "+colorText(acme::gaugeFrame().top));
+    if(!(pixelAt(pixels, inFill.x, inFill.y) == acme::gaugeFill().top))
+        return fail(backend, "the gauge's fill pixel is "+colorText(pixelAt(pixels, inFill.x, inFill.y))
+            +", not MyGaugeFill's "+colorText(acme::gaugeFill().top));
+
+    // a value change: the fill's slot and the value text's glyphs alone
+    std::set<size_t> labelPrimitives;
+    std::set<size_t> labelTexts;
+
+    subtreeIds(gauge->valueLabel(), labelPrimitives, labelTexts);
+
+    const size_t fillId=skinControl->getPrimitives()[1];
+
+    gauge->setValue(gauge->getValue()+1);
+    frame(pixels);
+
+    const std::vector<size_t> &written=renderer.writtenPrimitiveIds();
+
+    if(written != std::vector<size_t>{fillId})
+        return fail(backend, "a value change wrote "+std::to_string(written.size())
+            +" primitive slots, not the fill's alone");
+    if(renderer.writtenTextIds().empty())
+        return fail(backend, "a value change wrote no glyph of its text");
+    for(const renderer::WrittenText &text : renderer.writtenTextIds())
+    {
+        if(!labelTexts.count(text.textId))
+            return fail(backend, "a value change wrote glyphs of text id "+std::to_string(text.textId)
+                +", not the value text's");
+    }
+    frame(pixels);
+    if(!renderer.writtenPrimitiveIds().empty() || !renderer.writtenTextIds().empty())
+        return fail(backend, "a settled frame wrote slots");
+
+    // the consumer's own theme file sets its entries by name
+    const Rect label=gauge->valueLabel()->getBounds();
+    const Point labelOrigin=gauge->valueLabel()->localPosToCanvas();
+    const std::vector<uint8_t> before=pixels;
+    const skin::textured::TexturedSkin::ThemeValues opened=skin.captureTheme();
+
+    {
+        std::ofstream file("package_consumer_theme.json", std::ios::binary);
+        file<<GaugeTheme;
+    }
+    if(!skin.loadThemeFile("package_consumer_theme.json"))
+        return fail(backend, "the consumer's theme file did not load");
+    tools::ThemeEditor::applyToCanvas(canvas);
+    frame(pixels);
+
+    bool ok=true;
+
+    if(!(pixelAt(pixels, inFrame.x, inFrame.y) == Color(90, 30, 60)))
+        ok=fail(backend, "the theme's MyGaugeFrame did not reach the frame pixel ("
+            +colorText(pixelAt(pixels, inFrame.x, inFrame.y))+")");
+    if(!(pixelAt(pixels, inFill.x, inFill.y) == Color(40, 200, 120)))
+        ok=fail(backend, "the theme's MyGaugeFill did not reach the fill pixel ("
+            +colorText(pixelAt(pixels, inFill.x, inFill.y))+")");
+
+    // a glyph's most covered pixels are near the text colour (the frame under
+    // the label changes too, so a changed pixel alone would not tell; at 11 px
+    // no pixel is quite fully covered, hence the 16 levels)
+    auto shows=[&](const std::vector<uint8_t> &frame, const Color &color)
+    {
+        auto near=[](int a, int b) { return std::abs(a-b) <= 16; };
+
+        for(int y=labelOrigin.y; y < labelOrigin.y+label.h; ++y)
+        {
+            for(int x=labelOrigin.x; x < labelOrigin.x+label.w; ++x)
+            {
+                const Color pixel=pixelAt(frame, x, y);
+
+                if(near(pixel.r, color.r) && near(pixel.g, color.g) && near(pixel.b, color.b))
+                    return true;
+            }
+        }
+        return false;
+    };
+
+    if(!shows(before, Color(240, 240, 240)))
+        ok=fail(backend, "the value text shows no pixel of MyGaugeText's default colour");
+    if(!shows(pixels, Color(255, 230, 0)))
+        ok=fail(backend, "the theme's MyGaugeText shows in no pixel of the value text");
+
+    // the next backend starts from the compiled theme again
+    skin.applyTheme(opened);
+    return ok;
 }
 
 //! One frame of the four controls on \a renderer, read back and checked
@@ -105,6 +335,9 @@ bool drawFrame(renderer::SlotRenderer &renderer, const char *backend)
     controls::TextBox *text=canvas->newChild<controls::TextBox>();
     text->setText("text");
     text->setBounds(10, 104, 150, 24);
+    acme::MyGauge *gauge=canvas->newChild<acme::MyGauge>();
+    gauge->setValue(3);
+    gauge->setBounds(10, 140, 200, 30);
 
     renderer.clearTarget(Color(0, 0, 0, 255));
     canvas->updateCanvas();
@@ -112,16 +345,18 @@ bool drawFrame(renderer::SlotRenderer &renderer, const char *backend)
 
     std::vector<uint8_t> pixels;
     renderer.readPixels(Width, Height, pixels);
+
+    // the replacement Button renderer drew the Button: left of its text, on its middle row
+    const Color buttonPixel=pixelAt(pixels, 15, 52);
+    const bool gaugeOk=checkGauge(renderer, skin, canvas, gauge, backend);
+
     delete canvas;
 
-    const std::vector<std::string> missing=controls::typesWithoutSkinRenderer();
-    if(!missing.empty())
-    {
-        std::string names;
-        for(const std::string &name:missing)
-            names+=" "+name;
-        return fail(backend, "control types without a skin renderer:"+names);
-    }
+    if(!reportsEmpty(backend) || !gaugeOk)
+        return false;
+    if(!(buttonPixel == ReplacementButton::surface().top))
+        return fail(backend, "the Button's pixel is "+colorText(buttonPixel)
+            +", not the replacement renderer's "+colorText(ReplacementButton::surface().top));
     if(pixels.size() != size_t(Width)*Height*4)
         return fail(backend, "readPixels returned the wrong size");
 
@@ -345,6 +580,11 @@ int main()
 {
     int renderers=0;
     bool ok=true;
+
+    // the consumer's own control, theme entries and renderers, before any skin
+    // or control is made
+    acme::registerMyGauge();
+    skin::textured::replaceRenderer<ReplacementButton>();
 
 #ifdef __EMSCRIPTEN__
     const int exported=EM_ASM_INT({
