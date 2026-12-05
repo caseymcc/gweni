@@ -811,6 +811,9 @@ set(GWENI_SKIN_RESOURCE_FILES
     OpenSans-BoldItalic.ttf
     OpenSans-LICENSE.txt
     DejaVuSansMono.ttf
+    DejaVuSansMono-Bold.ttf
+    DejaVuSansMono-Oblique.ttf
+    DejaVuSansMono-BoldOblique.ttf
     DejaVuSansMono-LICENSE.txt)
 # what the tree is built with, for an app to choose its renderer by
 foreach(option GWENI_RENDER_OPENGL_CORE GWENI_RENDER_VULKAN GWENI_GL_ES)

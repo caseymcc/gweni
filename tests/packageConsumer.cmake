@@ -87,7 +87,8 @@ endforeach()
 
 set(skin_files
     DefaultSkin.json DefaultSkin.png
-    DejaVuSansMono-LICENSE.txt DejaVuSansMono.ttf
+    DejaVuSansMono-LICENSE.txt DejaVuSansMono.ttf DejaVuSansMono-Bold.ttf
+    DejaVuSansMono-Oblique.ttf DejaVuSansMono-BoldOblique.ttf
     OpenSans-Bold.ttf OpenSans-BoldItalic.ttf OpenSans-Italic.ttf
     OpenSans-LICENSE.txt OpenSans.ttf)
 file(GLOB resources RELATIVE "${prefix}/share/gweni/resources" "${prefix}/share/gweni/resources/*")

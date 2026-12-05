@@ -6778,6 +6778,18 @@ default chain and of DejaVu Sans Mono's. It is too large to load for every run, 
 loaded only when a run misses a codepoint it has, and on the web it is not in a page's
 download until then.
 
+**The symbol faces** come after it in both chains, lazy the same way: Noto Sans Symbols 2,
+Noto Sans Symbols, Noto Sans Math and Noto Emoji (its monochrome outlines), OFL 1.1, from
+one google/fonts revision (`GWENI_SYMBOL_FONTS` in `cmake/LazyFont.cmake`, each with its
+`OFL.txt` as `resources-lazy/<face>-LICENSE.txt` and its range manifest beside it; an
+offline configure takes `-DGWENI_LAZY_FONT_DIR=<dir>` of `<face>.ttf` files, each checked
+against its pinned hash). They hold the symbols a terminal shows that no face in
+`resources/` has: Claude Code's ⏺ U+23FA, ⏵ U+23F5 and ⏸ U+23F8 (Symbols 2), ⎿ U+23BF
+(Symbols), ⧉ U+29C9 (Math) and ✅ U+2705 (Emoji). Together they are 4.6 MB, hence lazy;
+after the CJK face, a codepoint it has keeps being drawn by it, and a run with none of
+their codepoints reads none of them (`tests/fontRanges.py` holds the manifests, the chain
+order and the six codepoints' coverage; `tests/fontFaces.cpp` draws them).
+
 **Outside `resources/`.** `cmake/LazyFont.cmake` downloads the font at configure time from
 an immutable AOSP revision, checks its SHA-256 (`cmake/fetchPinnedFile.cmake`; an
 existing file with that hash is reused, `-DGWENI_CJK_FONT_FILE=` takes a local copy) and
@@ -6879,13 +6891,17 @@ reads the table from the skin config's `"fonts"` object:
 "fonts": {
     "OpenSans": { "regular": "OpenSans", "bold": "OpenSans-Bold",
                   "italic": "OpenSans-Italic", "boldItalic": "OpenSans-BoldItalic" },
-    "mono":     { "regular": "DejaVuSansMono" }
-}
+    "mono":     { "regular": "DejaVuSansMono", "bold": "DejaVuSansMono-Bold",
+                  "italic": "DejaVuSansMono-Oblique", "boldItalic": "DejaVuSansMono-BoldOblique" }
+},
+"monoFont": "mono"
 ```
 
 so the skin's default font (`OpenSans`) draws Open Sans 1.10's static Bold, Italic and Bold
-Italic (`resources/OpenSans-*.ttf`, under the family's `OpenSans-LICENSE.txt`), and `mono`
-is DejaVu Sans Mono, whose family has no other styles. A style the family has no face for,
+Italic (`resources/OpenSans-*.ttf`, under the family's `OpenSans-LICENSE.txt`), and `mono`,
+the skin's `monoFont`, DejaVu Sans Mono 2.37's four faces (`resources/DejaVuSansMono*.ttf`,
+from Debian's fonts-dejavu-core and -extra), so a terminal's bold and italic cells are
+in the bold and oblique faces. A style the family has no face for,
 or whose file is missing, draws the family's regular face, and the renderer prints one
 line per such face the first time a font asks for it (the built-in OpenSans only when the
 regular file is missing too, "A missing face is drawn in a built-in font"). A missing

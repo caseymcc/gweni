@@ -7,7 +7,10 @@
 #  Pins the range generator's glyph-0 handling, format-4 offsets and wrapped
 #  deltas, Unicode charmap filtering, format-12 supplementary coverage, and
 #  contiguous CSS ranges. The real downloaded face must reproduce its
-#  checked-in manifest exactly and cover the demo's CJK line.
+#  checked-in manifest exactly and cover the demo's CJK line. So must each
+#  symbol face (cmake/LazyFont.cmake), the default and mono chains declaring
+#  its range after the CJK face's, in the order the skin gives them, and
+#  between them they must cover Claude Code's ⏺ ⎿ ⏵ ⏸ ⧉ ✅.
 #
 
 import ctypes
@@ -118,12 +121,45 @@ class FontRanges(unittest.TestCase):
         self.assertNotIn(ord("A"), codepoints)
         skin = json.loads((ROOT / "resources/DefaultSkin.json").read_text())
         for role in ("default", "DejaVuSansMono"):
-            lazy = skin["fontFallback"][role][-1]
+            lazy = [link for link in skin["fontFallback"][role]
+                    if isinstance(link, dict) and link["face"] == "DroidSansFallbackFull"][0]
             self.assertEqual(lazy, {
                 "face": "DroidSansFallbackFull",
                 "file": "DroidSansFallbackFull",
                 "unicodeRange": json.loads(expected)["unicodeRange"],
             })
+
+    def test_symbol_manifests_match_downloaded_fonts_and_cover_claude_code(self):
+        skin = json.loads((ROOT / "resources/DefaultSkin.json").read_text())
+        covered = set()
+        for name in SYMBOL_FONTS:
+            font = FONT.parent / (name + ".ttf")
+            data = font.read_bytes()
+            codepoints = generator.cmap_codepoints(data)
+            self.assertEqual(codepoints, freetype_codepoints(font), name)
+            expected = (ROOT / ("resources-lazy/%s-ranges.json" % name)).read_text()
+            self.assertEqual(generator.manifest(font, data), expected, name)
+            covered |= codepoints
+            for role in ("default", "DejaVuSansMono"):
+                chain = skin["fontFallback"][role]
+                faces = [link["face"] if isinstance(link, dict) else link for link in chain]
+                self.assertIn(name, faces, role)
+                # after the CJK face, so no text the CJK face drew before draws otherwise
+                self.assertGreater(faces.index(name), faces.index("DroidSansFallbackFull"), role)
+                self.assertEqual(chain[faces.index(name)], {
+                    "face": name,
+                    "file": name,
+                    "unicodeRange": json.loads(expected)["unicodeRange"],
+                }, role)
+        for role in ("default", "DejaVuSansMono"):
+            faces = [link["face"] if isinstance(link, dict) else link for link in skin["fontFallback"][role]]
+            self.assertEqual([face for face in faces if face in SYMBOL_FONTS], SYMBOL_FONTS, role)
+        self.assertTrue({0x23FA, 0x23BF, 0x23F5, 0x23F8, 0x29C9, 0x2705} <= covered)
+
+
+# cmake/LazyFont.cmake's GWENI_SYMBOL_FONTS, in its chain order
+SYMBOL_FONTS = ["NotoSansSymbols2-Regular", "NotoSansSymbols-Regular", "NotoSansMath-Regular",
+                "NotoEmoji-Regular"]
 
 
 if __name__ == "__main__":

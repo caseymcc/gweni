@@ -4,11 +4,11 @@
  *  MIT License, see LICENSE
  *
  *  The textured skin's font roles, from resources/DefaultSkin.json:
- *  "monoFont" is getDefaultMonoFont(), DejaVu Sans Mono 11, a fixed-width face
- *  that Font{facename="DejaVuSansMono"} selects as it does any face, and
- *  "fontFallback"'s default chain [DejaVuSansMono, DroidSansFallbackFull] is
- *  the renderer's glyph fallback chain for every other face (mono uses Droid
- *  alone). Droid's ranges guard its lazy file. init
+ *  "monoFont" is getDefaultMonoFont(), the family "mono" at 11, DejaVu Sans
+ *  Mono's fixed-width faces, and "fontFallback"'s default chain
+ *  [DejaVuSansMono, DroidSansFallbackFull, then the symbol faces] is the
+ *  renderer's glyph fallback chain for every other face (mono, by face or by
+ *  family, uses the lazy faces alone). Their ranges guard the lazy files. init
  *  opens no chain face and loads no mono font, so a Latin UI reads nothing
  *  more than it did. From a copy of resources/ without DejaVuSansMono.ttf,
  *  init fails (a capture's exit 2, tests/missingResources.cmake's nomono
@@ -66,11 +66,17 @@ TEST_CASE("Skin fonts: monoFont is getDefaultMonoFont(), a fixed-width face, and
 
     const Font &mono=on.skin->getDefaultMonoFont();
 
-    CHECK(mono.facename == "DejaVuSansMono");
+    const std::vector<String> lazy{ "DroidSansFallbackFull", "NotoSansSymbols2-Regular", "NotoSansSymbols-Regular",
+        "NotoSansMath-Regular", "NotoEmoji-Regular" };
+    std::vector<String> chain{ "DejaVuSansMono" };
+
+    chain.insert(chain.end(), lazy.begin(), lazy.end());
+    CHECK(mono.facename == "mono");
     CHECK(mono.size == 11.0f);
-    CHECK(on.renderer->glyphFallback("OpenSans") == std::vector<String>{ "DejaVuSansMono", "DroidSansFallbackFull" });
-    CHECK(on.renderer->glyphFallback("LiberationSans-Regular") == std::vector<String>{ "DejaVuSansMono", "DroidSansFallbackFull" });
-    CHECK(on.renderer->glyphFallback("DejaVuSansMono") == std::vector<String>{ "DroidSansFallbackFull" });
+    CHECK(on.renderer->glyphFallback("OpenSans") == chain);
+    CHECK(on.renderer->glyphFallback("LiberationSans-Regular") == chain);
+    CHECK(on.renderer->glyphFallback("DejaVuSansMono") == lazy);
+    CHECK(on.renderer->glyphFallback("mono") == lazy);
 
     // init held the default font alone: no mono atlas, no chain face read
     const size_t fonts=on.renderer->getLoadedFontCount();
@@ -107,14 +113,16 @@ TEST_CASE("Skin fonts: without the mono face's file, init fails, mono is the def
         CHECK_FALSE(on.skin->init("DefaultSkin.json"));
         CHECK(on.skin->getDefaultMonoFont().facename == on.skin->getDefaultFont().facename);
         CHECK(on.skin->getDefaultMonoFont().size == 11.0f);
-        CHECK(on.renderer->glyphFallback("OpenSans") == std::vector<String>{ "DroidSansFallbackFull" });
+        CHECK(on.renderer->glyphFallback("OpenSans") == std::vector<String>{ "DroidSansFallbackFull",
+            "NotoSansSymbols2-Regular", "NotoSansSymbols-Regular", "NotoSansMath-Regular", "NotoEmoji-Regular" });
 
-        // the default font still loads, and a missing glyph is its own box
+        // the default font still loads, and a glyph no face has (a private-use
+        // codepoint, in no chain face's ranges) is its own box, read from no file
         const Font &font=on.skin->getDefaultFont();
-        const String arrow="\xE2\x86\x92";
+        const String unknown="\xEE\x80\x80";
 
         CHECK(on.renderer->getTextureFont(font) != nullptr);
-        CHECK(on.renderer->measureText(font, arrow).x > 0);
+        CHECK(on.renderer->measureText(font, unknown).x > 0);
         CHECK(on.renderer->glyphFallbackFilesRead() == 0);
     }
 

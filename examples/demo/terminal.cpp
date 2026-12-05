@@ -23,7 +23,9 @@ std::string TerminalDemo::sampleStream()
 
     out+="\x1b[1mbold\x1b[0m \x1b[2mdim\x1b[0m \x1b[3mitalic\x1b[0m \x1b[4munderline\x1b[0m "
         "\x1b[4:2mdouble\x1b[0m \x1b[9mstrike\x1b[0m \x1b[53moverline\x1b[0m \x1b[7minverse\x1b[0m "
-        "hidden:[\x1b[8msecret\x1b[0m] \x1b[1;31mbold red\x1b[0m \x1b[2;32mdim green\x1b[0m\r\n\r\n";
+        "hidden:[\x1b[8msecret\x1b[0m] \x1b[1;31mbold red\x1b[0m \x1b[2;32mdim green\x1b[0m\r\n"
+        "\x1b[1mbold\x1b[0m \x1b[3mitalic\x1b[0m \x1b[1;3mbold italic\x1b[0m, and the symbols "
+        "\u23FA \u23BF \u23F5 \u23F8 \u29C9 \u2705 (\u23FA Read file  \u23BF done  \u2705 ok)\r\n\r\n";
 
     // the cube's six planes side by side, then the greys
     for(int g=0; g < 6; ++g)

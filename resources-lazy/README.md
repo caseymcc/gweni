@@ -47,3 +47,28 @@ ranges is shown, and only once per session. Until the face arrives those
 glyphs draw as missing glyphs; its arrival lays the text out again. A failed
 fetch is one stderr line and is not retried. A capture (`--headless`) and
 `gweni_unittests.html` fetch it in `pre.js` before `main`.
+
+## The symbol faces
+
+`cmake/LazyFont.cmake` downloads four more faces the same way, from
+google/fonts revision `4662aa00aa3cbe69de11428b65ead922c2ab9683`, each
+unmodified and under the SIL Open Font License 1.1 (its directory's
+`OFL.txt`, checked in as `<face>-LICENSE.txt` with a line naming the source):
+
+| face | file in google/fonts | SHA-256 |
+|---|---|---|
+| `NotoSansSymbols2-Regular.ttf` | `ofl/notosanssymbols2/NotoSansSymbols2-Regular.ttf` | `7d5fb73b7ca67a6798101741f5d280a3d016a56a197afcd4199dbb57b4b82a21` |
+| `NotoSansSymbols-Regular.ttf` | `ofl/notosanssymbols/NotoSansSymbols[wght].ttf` | `f7e7e04b4a24b6c78893d50cbfd2b2f6cae49617ab047bfef668d252adb128f7` |
+| `NotoSansMath-Regular.ttf` | `ofl/notosansmath/NotoSansMath-Regular.ttf` | `3f495fe933c06786e4d5f6d86b8ee70b6753a68ee3b9d87528726de0f6e2c47d` |
+| `NotoEmoji-Regular.ttf` | `ofl/notoemoji/NotoEmoji[wght].ttf` | `de6c18832938afc99caf132b39d6a30a19bac7f2e812e28db2535b4608d27551` |
+
+They follow the CJK face in the default and mono chains and hold the symbols
+a terminal's output shows that no face in `resources/` has (Claude Code's ⏺ ⎿
+⏵ ⏸ ⧉ ✅). For an offline configure, put the four files under those names in a
+directory and pass `-DGWENI_LAZY_FONT_DIR=<dir>`; each is checked against its
+hash. Their manifests are regenerated as the CJK face's is:
+
+```sh
+tools/gen_font_ranges.py build_linux_x64_debug/resources-lazy/NotoEmoji-Regular.ttf \
+    --out resources-lazy/NotoEmoji-Regular-ranges.json
+```

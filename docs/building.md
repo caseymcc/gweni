@@ -209,8 +209,9 @@ as an installed package" below): `gweni_add_resources(<target>)`,
 installs, in its binary directory (`<bin>/share/gweni/resources`,
 `GWENI_RESOURCE_DIR`): `DefaultSkin.json` (the atlas description and the
 theme) and `DefaultSkin.png` (the atlas), `OpenSans.ttf` and its bold, italic
-and bold-italic styles (the default face), `DejaVuSansMono.ttf` (the mono face
-and the glyph fallback chain, loaded when used), with their `*-LICENSE.txt`.
+and bold-italic styles (the default face), `DejaVuSansMono.ttf` and its
+`-Bold`, `-Oblique` and `-BoldOblique` styles (the mono face, the first also the
+glyph fallback chain's, each loaded when used), with their `*-LICENSE.txt`.
 `gweni_add_resources(app)` mirrors them to `resources/` beside the executable
 on every build natively, and on the web preloads them at `/resources`, the
 licenses left out, as it does from the package. An edit to one of those files

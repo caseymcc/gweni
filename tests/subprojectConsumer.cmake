@@ -30,7 +30,7 @@
 #     of one against itself cannot pass;
 #  3. natively builds app_gweni_resources alone (the mirror: no compiler runs);
 #  4. fails unless the staged resources and, natively, app's resources/ hold
-#     exactly the textured skin's 9 files (the list below, kept apart from
+#     exactly the textured skin's 12 files (the list below, kept apart from
 #     CMakeLists.txt's as packageConsumer.cmake keeps its own), each
 #     byte-identical to the checkout's resources/, both stray files gone.
 #
@@ -105,7 +105,8 @@ endif()
 # 4. exactly the skin's files, as the checkout has them
 set(skin_files
     DefaultSkin.json DefaultSkin.png
-    DejaVuSansMono-LICENSE.txt DejaVuSansMono.ttf
+    DejaVuSansMono-LICENSE.txt DejaVuSansMono.ttf DejaVuSansMono-Bold.ttf
+    DejaVuSansMono-Oblique.ttf DejaVuSansMono-BoldOblique.ttf
     OpenSans-Bold.ttf OpenSans-BoldItalic.ttf OpenSans-Italic.ttf
     OpenSans-LICENSE.txt OpenSans.ttf)
 list(SORT skin_files)

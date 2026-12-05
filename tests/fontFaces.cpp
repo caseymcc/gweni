@@ -18,9 +18,14 @@
  *    draw the regular face with one log line per face;
  *  - a family set after one of its fonts is loaded loads it again, so it then
  *    draws the family's face, and raises textLayoutSerial();
- *  - "mono" is DejaVu Sans Mono: it draws as that face does, and the skin's
- *    chains leave it out of its own: mono's (and DejaVuSansMono's) is
- *    [DroidSansFallbackFull], OpenSans' [DejaVuSansMono, DroidSansFallbackFull].
+ *  - "mono" (the skin's monoFont) is DejaVu Sans Mono, its bold, italic and
+ *    bold italic drawn from DejaVuSansMono-Bold, -Oblique and -BoldOblique.ttf,
+ *    byte for byte those faces and unlike each other, and the skin's chains
+ *    leave it out of its own: mono's (and DejaVuSansMono's) is the lazy faces,
+ *    [DroidSansFallbackFull, NotoSansSymbols2-Regular, NotoSansSymbols-Regular,
+ *    NotoSansMath-Regular, NotoEmoji-Regular], OpenSans' DejaVuSansMono and
+ *    those; and ⏺ ⎿ ⏵ ⏸ ⧉ ✅ in mono each draw a glyph of their own, not the
+ *    missing glyph.
  *  Each case uses a renderer of its own over the shared view.
  */
 #include <doctest/doctest.h>
@@ -29,6 +34,8 @@
 
 #include <gweni/platforms/commonPlatform.h>
 #include <gweni/skins/textured/texturedSkin.h>
+#include <gweni/text/cells.h>
+#include <gweni/utility.h>
 #include <gweni/utils/filesystem.h>
 
 #include <freetype-gl/texture-font.h>
@@ -339,19 +346,69 @@ TEST_CASE("Font faces: a family set after its font is loaded loads it again in t
     fresh.renderer.freeFont(bold);
 }
 
-TEST_CASE("Font faces: \"mono\" is DejaVu Sans Mono, excludes itself from the chain and keeps CJK")
+TEST_CASE("Font faces: \"mono\" is DejaVu Sans Mono's four faces, excludes itself from the chain and draws the symbols")
 {
     Fresh fresh("resources", true);
+    const std::vector<String> lazy{ "DroidSansFallbackFull", "NotoSansSymbols2-Regular", "NotoSansSymbols-Regular",
+        "NotoSansMath-Regular", "NotoEmoji-Regular" };
+    std::vector<String> withMono{ "DejaVuSansMono" };
 
+    withMono.insert(withMono.end(), lazy.begin(), lazy.end());
     REQUIRE(fresh.skinInit);
-    CHECK(fresh.renderer.glyphFallback("mono") == std::vector<String>{ "DroidSansFallbackFull" });
-    CHECK(fresh.renderer.glyphFallback("DejaVuSansMono") == std::vector<String>{ "DroidSansFallbackFull" });
-    CHECK(fresh.renderer.glyphFallback("OpenSans") == std::vector<String>{ "DejaVuSansMono", "DroidSansFallbackFull" });
+    CHECK(fresh.renderer.glyphFallback("mono") == lazy);
+    CHECK(fresh.renderer.glyphFallback("DejaVuSansMono") == lazy);
+    CHECK(fresh.renderer.glyphFallback("OpenSans") == withMono);
+    CHECK(fresh.skin->getDefaultMonoFont().facename == "mono");
 
     const Font mono=font("mono", 13.0f);
+    const char *const files[]={ "DejaVuSansMono.ttf", "DejaVuSansMono-Bold.ttf", "DejaVuSansMono-Oblique.ttf",
+        "DejaVuSansMono-BoldOblique.ttf" };
+    std::vector<std::vector<uint8_t>> drawn;
 
+    for(int style=0; style < 4; ++style)
+    {
+        CAPTURE(style);
+
+        const Font styled=font("mono", 13.0f, (style & 1) != 0, (style & 2) != 0);
+        const String face=fs::path(files[style]).stem().string();
+
+        REQUIRE(static_cast<int>(fresh.renderer.loadFont(styled)) == static_cast<int>(Font::Status::Loaded));
+        CHECK(fresh.file(styled) == files[style]);
+        drawn.push_back(fresh.draw(styled));
+        // byte for byte the face named as one of its own
+        CHECK((drawn.back() == fresh.draw(font(face, 13.0f))));
+        for(int other=0; other < style; ++other)
+            CHECK((drawn[static_cast<size_t>(other)] != drawn.back()));
+        fresh.renderer.freeFont(styled);
+    }
+
+    // Claude Code's symbols, none of them DejaVu Sans Mono's, each drawn from
+    // a symbol face, not as the face's missing glyph (a private-use codepoint
+    // no face has)
     REQUIRE(static_cast<int>(fresh.renderer.loadFont(mono)) == static_cast<int>(Font::Status::Loaded));
-    CHECK(fresh.file(mono) == "DejaVuSansMono.ttf");
-    CHECK((fresh.draw(mono) == fresh.draw(font("DejaVuSansMono", 13.0f))));
+
+    // the missing glyph in one cell (U+E000) and in two (U+2FFFD, unassigned,
+    // in a block the UCD gives East Asian Wide), as a symbol of that width
+    // would draw it
+    const std::vector<uint8_t> missing[]={ fresh.draw(mono, "\xEE\x80\x80"), fresh.draw(mono, "\xF0\xAF\xBF\xBD") };
+    const uint32_t symbols[]={ 0x23FA, 0x23BF, 0x23F5, 0x23F8, 0x29C9, 0x2705 };
+    std::vector<std::vector<uint8_t>> shown;
+
+    REQUIRE(gweni::text::cellCount(0xE000) == 1);
+    REQUIRE(gweni::text::cellCount(0x2FFFD) == 2);
+    CHECK((missing[0] != missing[1]));
+    for(uint32_t codepoint:symbols)
+    {
+        CAPTURE(codepoint);
+
+        const String symbol=gweni::utf8Encode(codepoint);
+        const std::vector<uint8_t> pixels=fresh.draw(mono, symbol);
+
+        CHECK((pixels != missing[gweni::text::cellCount(codepoint) == 2?1:0]));
+        CHECK((pixels != fresh.draw(mono, " ")));
+        for(const std::vector<uint8_t> &earlier:shown)
+            CHECK((earlier != pixels));
+        shown.push_back(pixels);
+    }
     fresh.renderer.freeFont(mono);
 }
