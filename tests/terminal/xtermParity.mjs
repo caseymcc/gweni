@@ -50,6 +50,14 @@
 //   no UTF-8 sequence split at its end (xtermWrites(): the split bytes go
 //   with the next chunk, and a chunk past InputHandler's 131072-byte parse
 //   buffer, which it slices itself, is cut at a character's start).
+// - ED 1 (CSI 1 J) with the cursor at or past the last column: xterm.js
+//   clears the wrapped flag of `lines.get(j + 1)` (InputHandler.
+//   eraseInDisplay), an index into its whole list with no ybase. gweni does
+//   the same (the scrollback's line j + 1 while the scrollback is that long),
+//   but on the bottom row with no scrollback that line is undefined and
+//   xterm.js throws a TypeError, dropping the rest of the write; gweni goes
+//   on. The harness reports a throw as "xterm.js threw" (writeXterm()), and
+//   the generators do not make that case.
 // - Reflow on resize: #945's "later", decided with the resize family.
 
 import { execFileSync } from 'node:child_process';
@@ -239,7 +247,7 @@ function flagText(cell)
     // the style SGR 4 set: ExtendedAttrs.underlineStyle reads DASHED for any
     // OSC 8 link cell (how xterm.js draws links), so the bits themselves
     // (ExtFlags.UNDERLINE_STYLE) and FgFlags.UNDERLINE
-    const style = cell.hasExtendedAttrs() ? (cell.extended.ext & 0x1c000000) >> 26 : 0;
+    const style = cell.hasExtendedAttrs() ? (cell.extended._ext & 0x1c000000) >> 26 : 0;
     if((cell.fg & 0x10000000) || style) text += 'u' + (style || 1);
     if(cell.isInverse()) text += 'v';
     if(cell.isStrikethrough()) text += 's';
@@ -327,6 +335,36 @@ export function xtermWrites(state, bytes)
     return writes;
 }
 
+// One write, resolved once xterm.js has parsed it; an exception xterm.js
+// throws while parsing (from its write buffer's timer, so uncaught) rejects
+// it as XtermThrew, with the message
+export class XtermThrew extends Error {}
+
+function writeXterm(term, bytes)
+{
+    return new Promise((resolve, reject) =>
+    {
+        const threw = error =>
+        {
+            process.off('uncaughtException', threw);
+            reject(new XtermThrew(`xterm.js threw: ${error.message}`));
+        };
+        process.on('uncaughtException', threw);
+        try
+        {
+            term.write(bytes, () =>
+            {
+                process.off('uncaughtException', threw);
+                resolve();
+            });
+        }
+        catch(error)
+        {
+            threw(error);
+        }
+    });
+}
+
 // xterm.js's checkpoints of a parsed stream
 export async function runXterm(Terminal, provider, stream)
 {
@@ -363,7 +401,7 @@ export async function runXterm(Terminal, provider, stream)
         {
         case 'chunk':
             for(const bytes of xtermWrites(state, record.bytes))
-                await new Promise(resolve => term.write(bytes, resolve));
+                await writeXterm(term, bytes);
             break;
         case 'checkpoint':
             out.push(snapshot(term, record.label, state));
@@ -429,7 +467,17 @@ export async function compareStream(xterm, provider, dump, path, {split, keep} =
 {
     const stream = parseStream(readFileSync(path));
     const ours = runGweni(dump, path, split);
-    const theirs = await runXterm(xterm.Terminal, provider, stream);
+    let theirs;
+    try
+    {
+        theirs = await runXterm(xterm.Terminal, provider, stream);
+    }
+    catch(error)
+    {
+        if(!(error instanceof XtermThrew))
+            throw error;
+        return [{label: '(xterm.js)', diffs: [error.message]}];
+    }
     if(keep)
     {
         mkdirSync(keep, {recursive: true});

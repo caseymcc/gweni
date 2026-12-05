@@ -27,6 +27,8 @@ namespace gweni
 namespace terminal
 {
 
+class Screen;
+
 //! A cell's foreground or background colour, kept in the form the program
 //! gave it (xterm.js's colour modes): the default, one of the 16 SGR 30-37,
 //! 90-97 colours, a 38;5;n palette index or a 38;2 RGB value
@@ -176,6 +178,11 @@ public:
     size_t scrollbackLines() const;
     //! Line index over the scrollback, oldest first, then the screen
     LineView line(size_t index) const;
+    //! The change serial of that line: new whenever its cells or wrapped flag
+    //! change, never the same for two lines that differ (Line::serial())
+    uint64_t lineSerial(size_t index) const;
+    //! The screen itself, its lines and cells as xterm.js encodes them
+    const Screen &screen() const;
 
     Cursor cursor() const;
     bool alternateScreen() const;
