@@ -37,13 +37,16 @@ Color colorOf(uint32_t bits)
     return color;
 }
 
-LineView viewOf(const Line &line)
+//! The line's first cols cells: past them are the ones a narrower resize
+//! hid, which a wider one shows again
+LineView viewOf(const Line &line, int cols)
 {
     LineView view;
+    const int shown=std::min(line.length(), cols);
 
     view.wrapped=line.wrapped();
-    view.cells.resize(static_cast<size_t>(line.length()));
-    for(int i=0; i < line.length(); ++i)
+    view.cells.resize(static_cast<size_t>(shown));
+    for(int i=0; i < shown; ++i)
     {
         const Cell &cell=line.cell(i);
         CellView &out=view.cells[static_cast<size_t>(i)];
@@ -117,8 +120,9 @@ void Emulator::reset(int rows, int cols)
     m_impl=new Impl(rows, cols, scrollback);
 }
 
-void Emulator::resize(int, int)
+void Emulator::resize(int rows, int cols)
 {
+    m_impl->screen->resize(rows, cols);
 }
 
 int Emulator::rows() const
@@ -140,14 +144,18 @@ LineView Emulator::line(size_t index) const
 {
     const Buffer &buffer=m_impl->screen->buffer();
 
-    return viewOf(index < buffer.scrollback.size() ? buffer.scrollback[index] : buffer.rows[index-buffer.scrollback.size()]);
+    if(index < buffer.scrollback.size())
+        return viewOf(buffer.scrollback[index].expand(), cols());
+    return viewOf(buffer.rows[index-buffer.scrollback.size()], cols());
 }
 
 uint64_t Emulator::lineSerial(size_t index) const
 {
     const Buffer &buffer=m_impl->screen->buffer();
 
-    return (index < buffer.scrollback.size() ? buffer.scrollback[index] : buffer.rows[index-buffer.scrollback.size()]).serial();
+    if(index < buffer.scrollback.size())
+        return buffer.scrollback[index].serial();
+    return buffer.rows[index-buffer.scrollback.size()].serial();
 }
 
 const Screen &Emulator::screen() const

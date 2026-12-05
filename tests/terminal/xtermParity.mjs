@@ -31,6 +31,7 @@
 //   .isCursorHidden` and `.decPrivateModes.cursorStyle`/`.cursorBlink`
 //   (undefined until a DECSCUSR: then the options' block and no blink);
 // - the mouse modes, `_core.coreMouseService.activeProtocol`/`.activeEncoding`;
+// - `Buffer._isReflowEnabled`, made false (withoutReflow());
 // - `_core._inputHandler.onColor`: OSC 4/10/11/12 colour queries, which
 //   @xterm/headless parses but does not answer. The browser Terminal answers
 //   them from its ThemeService (src/browser/CoreBrowserTerminal.ts,
@@ -58,7 +59,12 @@
 //   xterm.js throws a TypeError, dropping the rest of the write; gweni goes
 //   on. The harness reports a throw as "xterm.js threw" (writeXterm()), and
 //   the generators do not make that case.
-// - Reflow on resize: #945's "later", decided with the resize family.
+// - Reflow on resize (#945's "later"): gweni resizes as xterm.js's
+//   Buffer.resize() does with reflow off, its path for a buffer with no
+//   scrollback: lines are not rewrapped, and cells a narrower width hides are
+//   kept and shown again by a wider one. The harness turns xterm.js's reflow
+//   off (withoutReflow(): the internal Buffer._isReflowEnabled getter), so
+//   everything else a resize does is compared.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, realpathSync } from 'node:fs';
@@ -298,6 +304,21 @@ function snapshot(term, label, state)
     return result;
 }
 
+// xterm.js without reflow on resize (see "Accepted divergences"): its
+// Buffer's _isReflowEnabled getter, on the prototype every buffer shares, is
+// false, so Buffer.resize() takes the path it takes for a buffer with no
+// scrollback, which gweni ports
+function withoutReflow(term)
+{
+    const prototype = Object.getPrototypeOf(term._core.buffers.normal);
+    if(!Object.getOwnPropertyDescriptor(prototype, '_isReflowEnabled')?.get?.gweniNoReflow)
+    {
+        const get = () => false;
+        get.gweniNoReflow = true;
+        Object.defineProperty(prototype, '_isReflowEnabled', {get, configurable: true});
+    }
+}
+
 // The length of bytes' start that ends on a whole UTF-8 sequence: a lead
 // byte in the last three whose sequence is not complete is held back
 function utf8WholeLength(bytes)
@@ -377,6 +398,7 @@ export async function runXterm(Terminal, provider, stream)
     {
         term?.dispose();
         term = new Terminal({rows, cols, scrollback, allowProposedApi: true});
+        withoutReflow(term);
         term.unicode.register(provider);
         term.unicode.activeVersion = 'gweni';
         const colours = {foreground: theme.foreground.slice(), background: theme.background.slice(),
