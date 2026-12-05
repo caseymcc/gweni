@@ -1,0 +1,312 @@
+/*
+ *  Gweni
+ *  Copyright (c) 2010 Facepunch Studios
+ *  MIT License, see LICENSE
+ *
+ *  Ported from xterm.js (src/common/InputHandler.ts, src/common/buffer/
+ *  Buffer.ts, BufferLine.ts, AttributeData.ts, Constants.ts and
+ *  src/common/services/CharsetService.ts, BufferService.ts):
+ *  Copyright (c) 2014-2018 The xterm.js authors. All rights reserved.
+ *  Copyright (c) 2012-2013, Christopher Jeffrey (MIT License).
+ *
+ *  gweni::terminal's screen: what the parser's sequences do to the lines of
+ *  a terminal, as xterm.js 6.0.0's InputHandler does it to its Buffer. A cell
+ *  keeps xterm.js's encoding (content: codepoint, combined flag and width;
+ *  fg and bg: colour mode, colour and flags; the extended underline style,
+ *  underline colour and OSC 8 link), so an edge case decided by xterm.js's
+ *  arithmetic is decided the same here. Each line carries a change serial: a
+ *  stamp from one counter, new whenever the line's cells or wrapped flag
+ *  change, so a row whose serial is the one it had shows what it showed.
+ */
+
+#ifndef _gweni_terminal_screen_h_
+#define _gweni_terminal_screen_h_
+
+#include <gweni/export.h>
+#include <gweni/terminal/parser.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace gweni
+{
+namespace terminal
+{
+
+//! xterm.js's attribute bits (src/common/buffer/Constants.ts)
+namespace attr
+{
+constexpr uint32_t CodepointMask=0x1fffff;
+constexpr uint32_t IsCombined=0x200000;
+constexpr uint32_t HasContentMask=0x3fffff;
+constexpr uint32_t WidthMask=0xc00000;
+constexpr int WidthShift=22;
+
+constexpr uint32_t PaletteMask=0xff;
+constexpr uint32_t RgbMask=0xffffff;
+constexpr uint32_t ColorModeMask=0x3000000;
+constexpr uint32_t ColorDefault=0;
+constexpr uint32_t ColorP16=0x1000000;
+constexpr uint32_t ColorP256=0x2000000;
+constexpr uint32_t ColorRgb=0x3000000;
+
+// fg flags
+constexpr uint32_t Inverse=0x4000000;
+constexpr uint32_t Bold=0x8000000;
+constexpr uint32_t Underline=0x10000000;
+constexpr uint32_t Blink=0x20000000;
+constexpr uint32_t Invisible=0x40000000;
+constexpr uint32_t Strikethrough=0x80000000;
+
+// bg flags
+constexpr uint32_t Italic=0x4000000;
+constexpr uint32_t Dim=0x8000000;
+constexpr uint32_t HasExtended=0x10000000;
+constexpr uint32_t Protected=0x20000000;
+constexpr uint32_t Overline=0x40000000;
+
+// ext
+constexpr uint32_t UnderlineStyleMask=0x1c000000;
+constexpr int UnderlineStyleShift=26;
+}//namespace attr
+
+//! A cell's or the cursor's attributes (AttributeData with its
+//! ExtendedAttrs): ext and urlId count only while bg has HasExtended
+struct Attributes
+{
+    uint32_t fg=0;
+    uint32_t bg=0;
+    //! ExtendedAttrs._ext: the underline style and colour
+    uint32_t ext=0;
+    //! The OSC 8 link, an Emulator link id; 0 for none
+    uint32_t urlId=0;
+
+    uint32_t underlineStyle() const {return (ext & attr::UnderlineStyleMask) >> attr::UnderlineStyleShift;}
+    void setUnderlineStyle(uint32_t style)
+    {
+        ext=(ext & ~attr::UnderlineStyleMask) | ((style << attr::UnderlineStyleShift) & attr::UnderlineStyleMask);
+    }
+    void setUnderlineColor(uint32_t color)
+    {
+        ext=(ext & ~(attr::ColorModeMask | attr::RgbMask)) | (color & (attr::ColorModeMask | attr::RgbMask));
+    }
+    uint32_t underlineColor() const {return ext & (attr::ColorModeMask | attr::RgbMask);}
+    //! ExtendedAttrs.isEmpty(): a link reads as a dashed underline there
+    bool extendedEmpty() const {return underlineStyle() == 0 && urlId == 0;}
+    //! AttributeData.updateExtended()
+    void updateExtended()
+    {
+        if(extendedEmpty())
+            bg&=~attr::HasExtended;
+        else
+            bg|=attr::HasExtended;
+    }
+};
+
+struct Cell
+{
+    //! codepoint | IsCombined | width << WidthShift; the null cell is width 1
+    uint32_t content=1u << attr::WidthShift;
+    uint32_t fg=0;
+    uint32_t bg=0;
+    //! The extended attributes, 0 unless bg has HasExtended
+    uint32_t ext=0;
+    uint32_t urlId=0;
+
+    int width() const {return static_cast<int>(content >> attr::WidthShift);}
+    bool hasContent() const {return (content & attr::HasContentMask) != 0;}
+    bool combined() const {return (content & attr::IsCombined) != 0;}
+    uint32_t codepoint() const {return content & attr::CodepointMask;}
+
+    bool operator==(const Cell &other) const
+    {
+        return content == other.content && fg == other.fg && bg == other.bg && ext == other.ext && urlId == other.urlId;
+    }
+    bool operator!=(const Cell &other) const {return !(*this == other);}
+
+    static Cell fromAttributes(uint32_t content, const Attributes &attrs)
+    {
+        Cell cell;
+
+        cell.content=content;
+        cell.fg=attrs.fg;
+        cell.bg=attrs.bg;
+        if(attrs.bg & attr::HasExtended)
+        {
+            cell.ext=attrs.ext;
+            cell.urlId=attrs.urlId;
+        }
+        return cell;
+    }
+};
+
+//! One line (BufferLine): its cells, the text of its combined cells (a base
+//! codepoint and its marks, UTF-8) and its wrapped flag. Every change goes
+//! through it, so its serial is new exactly when something in it changed.
+class GWENI_EXPORT Line
+{
+public:
+    Line()=default;
+    Line(int cols, const Cell &fill, bool wrapped=false);
+
+    int length() const {return static_cast<int>(m_cells.size());}
+    //! A cell; past either end the empty content 0 (width 0), as xterm.js
+    //! reads its typed array there, and a write there does nothing: its
+    //! cursor can pass cols (a zero-width codepoint at the pending wrap)
+    const Cell &cell(int index) const
+    {
+        return index >= 0 && index < length() ? m_cells[static_cast<size_t>(index)] : outside();
+    }
+    //! The cell's text: its combined text, its codepoint or "" (getChars())
+    std::string text(int index) const;
+    bool wrapped() const {return m_wrapped;}
+    uint64_t serial() const {return m_serial;}
+
+    void setWrapped(bool wrapped);
+    void setCell(int index, const Cell &cell, const std::string *combined=nullptr);
+    void setCellFromCodepoint(int index, uint32_t codepoint, int width, const Attributes &attrs);
+    void addCodepointToCell(int index, uint32_t codepoint, int width);
+    void insertCells(int pos, int n, const Cell &fill);
+    void deleteCells(int pos, int n, const Cell &fill);
+    void replaceCells(int start, int end, const Cell &fill, bool respectProtect=false);
+    void fill(const Cell &cell, bool respectProtect=false);
+    void copyCellsFrom(const Line &src, int srcCol, int destCol, int length);
+    //! BufferLine.resize(): grows with fill, shrinks dropping the cells past cols
+    void resize(int cols, const Cell &fill);
+    //! The text up to the last cell with content (translateToString(true))
+    std::string toString() const;
+
+    //! The combined text of cell index, or nullptr when it is not combined
+    const std::string *combinedText(int index) const;
+
+private:
+    void touch();
+    static const Cell &outside();
+
+    std::vector<Cell> m_cells;
+    //! (column, text) of each combined cell, sorted by column
+    std::vector<std::pair<int, std::string>> m_combined;
+    bool m_wrapped=false;
+    uint64_t m_serial=0;
+};
+
+//! The G0..G3 character sets and the one in use (CharsetService): each a
+//! map from a printable ASCII character to a codepoint, null for US ASCII
+using Charset=const uint32_t *;
+
+//! One of the two buffers (Buffer): the scrollback, oldest first, and the
+//! screen's rows, xterm.js's one list of lines cut at ybase; the cursor (x
+//! may be cols while a wrap is pending), the scroll region, the tab stops and
+//! what DECSC saved
+struct Buffer
+{
+    std::deque<Line> scrollback;
+    std::vector<Line> rows;
+    //! The most lines the scrollback keeps: 0 for the alternate buffer
+    size_t scrollbackLimit=0;
+    int x=0;
+    int y=0;
+    int scrollTop=0;
+    int scrollBottom=0;
+    std::vector<bool> tabs;
+    int savedX=0;
+    //! ybase + y at the save, as xterm.js keeps it
+    long long savedY=0;
+    Attributes savedAttributes;
+    Charset savedCharset=nullptr;
+
+    long long ybase() const {return static_cast<long long>(scrollback.size());}
+    //! The line at xterm.js's absolute index (scrollback, then rows)
+    Line &lineAt(long long index);
+};
+
+class GWENI_EXPORT Screen: public ParserHandler
+{
+public:
+    Screen(int rows, int cols, size_t scrollback);
+
+    int rows() const {return m_rows;}
+    int cols() const {return m_cols;}
+    const Buffer &buffer() const {return *m_active;}
+    bool alternate() const {return m_active == &m_alternate;}
+    const Attributes &attributes() const {return m_attributes;}
+
+    //! The parser's join state, which print() reads and keeps
+    void setParser(Parser *parser) {m_parser=parser;}
+
+    // ParserHandler
+    void print(const uint32_t *codepoints, size_t start, size_t end) override;
+    void execute(uint32_t code) override;
+    void csiDispatch(uint32_t ident, const Params &params) override;
+    void escDispatch(uint32_t ident) override;
+    void oscDispatch(int id, const std::string &data) override;
+    void dcsDispatch(uint32_t ident, const Params &params, const std::string &data) override;
+
+    //! The width rule of the unicode provider the parity harness gives
+    //! xterm.js: text::cellCount, a zero-width codepoint joining the cell
+    //! before it (UnicodeV6.charProperties()), as (width << 1) | join
+    static uint32_t charProperties(uint32_t codepoint, uint32_t preceding);
+
+    // modes the handlers read (setMode and the rest come with their family)
+    bool wraparound=true;
+    bool insertMode=false;
+    bool origin=false;
+    bool reverseWraparound=false;
+
+private:
+    Line blankLine(const Attributes &attrs, bool wrapped=false) const;
+    static Cell nullCell(const Attributes &attrs);
+    const Attributes &eraseAttributes();
+    void restrictCursor(int maxCol=-1);
+    void setCursor(int x, int y);
+    void moveCursor(int x, int y);
+    void scroll(const Attributes &eraseAttrs, bool wrapped=false);
+    void setupTabStops();
+    int nextStop() const;
+    int prevStop() const;
+    void eraseInBufferLine(int y, int start, int end, bool clearWrap, bool respectProtect);
+    void resetBufferLine(int y, bool respectProtect);
+
+    void lineFeed();
+    void backspace();
+    void tab();
+    void cursorUp(const Params &params);
+    void cursorDown(const Params &params);
+    void cursorPosition(const Params &params);
+    void tabClear(const Params &params);
+    void eraseInDisplay(const Params &params, bool respectProtect);
+    void eraseInLine(const Params &params, bool respectProtect);
+    void charAttributes(const Params &params);
+    int extractColor(const Params &params, int pos, Attributes &attrs);
+    void processUnderline(int32_t style, Attributes &attrs);
+    void processSgr0(Attributes &attrs);
+    void saveCursor();
+    void restoreCursor();
+    void setgLevel(int level);
+    void setgCharset(int level, Charset charset);
+    void selectDefaultCharset();
+    void screenAlignmentPattern();
+
+    int m_rows;
+    int m_cols;
+    Buffer m_normal;
+    Buffer m_alternate;
+    Buffer *m_active;
+    Parser *m_parser=nullptr;
+
+    Attributes m_attributes;
+    Attributes m_eraseAttributes;
+
+    Charset m_charset=nullptr;
+    int m_glevel=0;
+    Charset m_charsets[4]={nullptr, nullptr, nullptr, nullptr};
+};
+
+}//namespace terminal
+}//namespace gweni
+
+#endif//_gweni_terminal_screen_h_

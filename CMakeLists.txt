@@ -201,6 +201,8 @@ set(GWENI_SOURCES
     source/terminal/emulator.cpp
     include/gweni/terminal/parser.h
     source/terminal/parser.cpp
+    include/gweni/terminal/screen.h
+    source/terminal/screen.cpp
     include/gweni/text/document.h
     source/text/document.cpp
     include/gweni/text/fuzzyMatch.h
