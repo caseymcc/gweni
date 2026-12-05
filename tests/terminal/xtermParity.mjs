@@ -41,8 +41,16 @@
 //   @xterm/xterm 6.0.0 in a Playwright page (#947).
 //
 // Accepted divergences, each with its reason:
-// - (none yet; reflow on resize is #945's "later", decided with the resize
-//   family)
+// - A UTF-8 character split between two writes: xterm.js 6.0.0's
+//   Utf8ToUtf32 (src/common/input/TextDecoder.ts) rebuilds the kept bytes in
+//   a loop that stops at a continuation byte of 0x80 (`tmp = interim[++pos] &
+//   0x3F` is 0), so a character such as U+2014 (E2 80 94) split after E2 80
+//   is lost. gweni decodes it, as it must for a stream fed a byte at a time
+//   to give the grid of its chunks, so xterm.js is written each chunk with
+//   no UTF-8 sequence split at its end (xtermWrites(): the split bytes go
+//   with the next chunk, and a chunk past InputHandler's 131072-byte parse
+//   buffer, which it slices itself, is cut at a character's start).
+// - Reflow on resize: #945's "later", decided with the resize family.
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync, mkdirSync, realpathSync } from 'node:fs';
@@ -282,12 +290,49 @@ function snapshot(term, label, state)
     return result;
 }
 
+// The length of bytes' start that ends on a whole UTF-8 sequence: a lead
+// byte in the last three whose sequence is not complete is held back
+function utf8WholeLength(bytes)
+{
+    for(let back = 1; back <= Math.min(3, bytes.length); back++)
+    {
+        const byte = bytes[bytes.length - back];
+        if((byte & 0xc0) === 0x80)
+            continue;
+        const need = (byte & 0xe0) === 0xc0 ? 2 : (byte & 0xf0) === 0xe0 ? 3 : (byte & 0xf8) === 0xf0 ? 4 : 1;
+        return need > back ? bytes.length - back : bytes.length;
+    }
+    return bytes.length;
+}
+
+// What xterm.js is written for one chunk (see "Accepted divergences"): the
+// bytes held back from the chunk before and this one's, up to its last whole
+// UTF-8 sequence, in writes of at most InputHandler's parse buffer, each cut
+// on a whole sequence; state.held keeps the rest for the next chunk
+export function xtermWrites(state, bytes)
+{
+    const MaxWrite = 131072;
+    const data = Buffer.concat([state.held, bytes]);
+    const end = utf8WholeLength(data);
+    const writes = [];
+    state.held = Buffer.from(data.subarray(end));
+    for(let at = 0; at < end;)
+    {
+        let cut = Math.min(end, at + MaxWrite);
+        if(cut < end)
+            cut = at + utf8WholeLength(data.subarray(at, cut));
+        writes.push(data.subarray(at, cut));
+        at = cut;
+    }
+    return writes;
+}
+
 // xterm.js's checkpoints of a parsed stream
 export async function runXterm(Terminal, provider, stream)
 {
     const scrollback = stream.scrollback ?? 10000;
     const theme = defaultTheme();
-    const state = {replies: '', title: '', bells: 0};
+    const state = {replies: '', title: '', bells: 0, held: Buffer.alloc(0)};
     const out = [];
     let term;
     const open = (rows, cols) =>
@@ -300,6 +345,7 @@ export async function runXterm(Terminal, provider, stream)
             cursor: theme.cursor.slice(), ansi: theme.ansi.map(c => c.slice())};
         state.title = '';
         state.bells = 0;
+        state.held = Buffer.alloc(0);
         term.onData(d => { state.replies += d; });
         term.onTitleChange(t => { state.title = t; });
         term.onBell(() => { state.bells++; });
@@ -316,7 +362,8 @@ export async function runXterm(Terminal, provider, stream)
         switch(record.kind)
         {
         case 'chunk':
-            await new Promise(resolve => term.write(record.bytes, resolve));
+            for(const bytes of xtermWrites(state, record.bytes))
+                await new Promise(resolve => term.write(bytes, resolve));
             break;
         case 'checkpoint':
             out.push(snapshot(term, record.label, state));
