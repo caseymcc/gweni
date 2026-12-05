@@ -557,28 +557,6 @@ public:
 
 protected:
 
-    // Makes the gweni modifiers match the bits GLFW says are held, pressing
-    // and releasing them, before each key event. One already in that state is
-    // left alone (onKeyEvent ignores a press of a key that is down and a
-    // release of one that is up). So a modifier the input handler forgot (it
-    // clears held keys when the keyboard focus moves) is pressed again, and a
-    // Ctrl held across a click into a TextBox still makes Ctrl+B a shortcut
-    // and not a typed "B"; and one whose release never arrived is let go by
-    // the next key event at the latest, which GLFW delivers before that key's
-    // char. \a ownKey, the event's own key, is left to that event.
-    //
-    // Ctrl and Alt held together count as no Ctrl, because that is AltGr on
-    // Windows, and Windows itself makes characters from Ctrl+Alt as AltGr. It
-    // sends AltGr as a synthetic Left Ctrl followed by Right Alt; GLFW (3.5.1,
-    // win32_window.c) discards the synthetic Ctrl's press and release, so no
-    // LEFT_CONTROL event ever comes, but it reads the mods from
-    // GetKeyState(VK_CONTROL), which that Ctrl has set. Every key under AltGr
-    // therefore carries GLFW_MOD_CONTROL|GLFW_MOD_ALT. Counted as Ctrl, it
-    // would drop the AltGr character (Canvas::inputCharacter refuses
-    // characters while Ctrl is down), and since the Ctrl release never comes
-    // only this sync lets it go. Linux and macOS never set the Ctrl bit for
-    // AltGr/Option. The mods on the Right Alt events themselves are not
-    // certain, so a Ctrl one of them presses is released by the next key.
     // The modifiers held after \p event, as the raw key path reports them
     // (IInputEvent::inputHeldModifiers): its mods, Ctrl and Alt together
     // included (unlike syncModifiers), with a modifier key's own bit set by
@@ -609,6 +587,28 @@ protected:
         return mods;
     }
 
+    // Makes the gweni modifiers match the bits GLFW says are held, pressing
+    // and releasing them, before each key event. One already in that state is
+    // left alone (onKeyEvent ignores a press of a key that is down and a
+    // release of one that is up). So a modifier the input handler forgot (it
+    // clears held keys when the keyboard focus moves) is pressed again, and a
+    // Ctrl held across a click into a TextBox still makes Ctrl+B a shortcut
+    // and not a typed "B"; and one whose release never arrived is let go by
+    // the next key event at the latest, which GLFW delivers before that key's
+    // char. \a ownKey, the event's own key, is left to that event.
+    //
+    // Ctrl and Alt held together count as no Ctrl, because that is AltGr on
+    // Windows, and Windows itself makes characters from Ctrl+Alt as AltGr. It
+    // sends AltGr as a synthetic Left Ctrl followed by Right Alt; GLFW (3.5.1,
+    // win32_window.c) discards the synthetic Ctrl's press and release, so no
+    // LEFT_CONTROL event ever comes, but it reads the mods from
+    // GetKeyState(VK_CONTROL), which that Ctrl has set. Every key under AltGr
+    // therefore carries GLFW_MOD_CONTROL|GLFW_MOD_ALT. Counted as Ctrl, it
+    // would drop the AltGr character (Canvas::inputCharacter refuses
+    // characters while Ctrl is down), and since the Ctrl release never comes
+    // only this sync lets it go. Linux and macOS never set the Ctrl bit for
+    // AltGr/Option. The mods on the Right Alt events themselves are not
+    // certain, so a Ctrl one of them presses is released by the next key.
     void syncModifiers(int mods, unsigned char ownKey)
     {
         const bool alt = (mods & GLFW_MOD_ALT) != 0;
