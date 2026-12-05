@@ -15,9 +15,11 @@
 #define _gweni_terminal_emulator_h_
 
 #include <gweni/export.h>
+#include <gweni/terminal/types.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -28,123 +30,6 @@ namespace terminal
 {
 
 class Screen;
-
-//! A cell's foreground or background colour, kept in the form the program
-//! gave it (xterm.js's colour modes): the default, one of the 16 SGR 30-37,
-//! 90-97 colours, a 38;5;n palette index or a 38;2 RGB value
-struct Color
-{
-    enum class Mode : uint8_t
-    {
-        Default,
-        Palette16,
-        Palette256,
-        Rgb
-    };
-
-    Mode mode=Mode::Default;
-    //! The palette index, or 0xRRGGBB
-    uint32_t value=0;
-
-    bool operator==(const Color &other) const {return mode == other.mode && value == other.value;}
-    bool operator!=(const Color &other) const {return !(*this == other);}
-};
-
-//! SGR flags of a cell
-enum CellFlag : uint16_t
-{
-    Bold=1<<0,
-    Dim=1<<1,
-    Italic=1<<2,
-    Underline=1<<3,
-    Inverse=1<<4,
-    Strikethrough=1<<5,
-    Hidden=1<<6,
-    Blink=1<<7,
-    Overline=1<<8
-};
-
-//! The underline's style (SGR 4:n), when CellFlag::Underline is set
-enum class UnderlineStyle : uint8_t
-{
-    None,
-    Single,
-    Double,
-    Curly,
-    Dotted,
-    Dashed
-};
-
-//! What a cell shows, as the dump and the control read it
-struct CellView
-{
-    //! The codepoint and its combining marks, UTF-8; empty for a cell nothing
-    //! was printed in (or erased) and for the second column of a wide one
-    std::string text;
-    //! 1, 2 for a wide character's first column, 0 for its second
-    int width=1;
-    Color fg;
-    Color bg;
-    uint16_t flags=0;
-    UnderlineStyle underline=UnderlineStyle::None;
-    //! The OSC 8 link's URI, empty for none
-    std::string link;
-};
-
-//! One line of the scrollback or the screen
-struct LineView
-{
-    std::vector<CellView> cells;
-    //! The line continues the one above it (a wrap at the last column)
-    bool wrapped=false;
-};
-
-enum class CursorShape : uint8_t
-{
-    Block,
-    Underline,
-    Bar
-};
-
-struct Cursor
-{
-    int row=0;
-    //! May be cols() while a wrap is pending at the last column, as in xterm.js
-    int col=0;
-    bool visible=true;
-    CursorShape shape=CursorShape::Block;
-    bool blink=false;
-};
-
-enum class MouseProtocol : uint8_t
-{
-    None,
-    X10,    //!< 9
-    Vt200,  //!< 1000
-    Drag,   //!< 1002
-    Any     //!< 1003
-};
-
-enum class MouseEncoding : uint8_t
-{
-    Default,
-    Sgr     //!< 1006
-};
-
-struct Modes
-{
-    bool applicationCursorKeys=false;   //!< DECCKM, ?1
-    bool applicationKeypad=false;       //!< DECKPAM/DECKPNM, ?66
-    bool bracketedPaste=false;          //!< ?2004
-    bool insert=false;                  //!< IRM, 4
-    bool origin=false;                  //!< DECOM, ?6
-    bool wraparound=true;               //!< DECAWM, ?7
-    bool reverseWraparound=false;       //!< ?45
-    bool sendFocus=false;               //!< ?1004
-    bool synchronizedOutput=false;      //!< ?2026
-    MouseProtocol mouseProtocol=MouseProtocol::None;
-    MouseEncoding mouseEncoding=MouseEncoding::Default;
-};
 
 class GWENI_EXPORT Emulator
 {
@@ -184,14 +69,35 @@ public:
     //! The screen itself, its lines and cells as xterm.js encodes them
     const Screen &screen() const;
 
+    //! The cursor: visible unless DECTCEM hid it (RIS keeps it hidden, as
+    //! xterm.js does), DECSCUSR's shape and blink, else a block that blinks
+    //! once mode 12 set it (an option in xterm.js, which RIS keeps)
     Cursor cursor() const;
     bool alternateScreen() const;
     const Modes &modes() const;
+    //! The window title, OSC 0 or 2's (RIS keeps it, as xterm.js does)
     const std::string &title() const;
     size_t bellCount() const;
+    //! The URI of the link a cell's linkId names, empty for none and for a
+    //! link xterm.js has forgotten: one whose lines (those it was printed
+    //! on) have all been reset by ED, deleted or trimmed, though cells keep
+    //! its id (OscLinkService's markers)
+    const std::string &linkUri(uint32_t linkId) const;
+
+    //! The colours OSC 4/10/11/12 report, and OSC 104/110/111/112 restore
+    //! to; setting them sets the ones in use too. Kept across reset().
+    void setPalette(const Palette &palette);
+    //! The colours in use: the palette as OSC 4/10/11/12 have set them since
+    const Palette &colors() const;
+
+    //! Called on each OSC 0 and 2, with the new title (the same one again
+    //! too), and on each BEL
+    void setTitleHandler(std::function<void(const std::string &title)> handler);
+    void setBellHandler(std::function<void()> handler);
 
     //! The bytes the emulator answered the program's queries with since the
-    //! last call, in order
+    //! last call, in order: DA1, DA2, DSR, DECRQM, DECRQSS and the colour
+    //! reports, as xterm.js's browser Terminal gives them
     std::string takeReplies();
 
 private:

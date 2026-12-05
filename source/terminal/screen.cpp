@@ -21,6 +21,8 @@
 #include <gweni/text/cells.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <atomic>
 
 namespace gweni
@@ -707,7 +709,7 @@ void Screen::restrictCursor(int maxCol)
     if(maxCol < 0)
         maxCol=m_cols-1;
     b.x=std::min(maxCol, std::max(0, b.x));
-    b.y=origin ? std::min(b.scrollBottom, std::max(b.scrollTop, b.y)) : std::min(m_rows-1, std::max(0, b.y));
+    b.y=m_modes.origin ? std::min(b.scrollBottom, std::max(b.scrollTop, b.y)) : std::min(m_rows-1, std::max(0, b.y));
 }
 
 void Screen::setCursor(int x, int y)
@@ -715,7 +717,7 @@ void Screen::setCursor(int x, int y)
     Buffer &b=*m_active;
 
     b.x=x;
-    b.y=origin ? b.scrollTop+y : y;
+    b.y=m_modes.origin ? b.scrollTop+y : y;
     restrictCursor();
 }
 
@@ -737,12 +739,21 @@ void Screen::scroll(const Attributes &eraseAttrs, bool wrapped)
 
     if(b.scrollTop == 0)
     {
+        // xterm.js's list is full when the scrollback is: the oldest line
+        // is trimmed, and a region short of the bottom splices its new line
+        // in at the region's end, which the markers below it hear
+        const bool full=b.scrollback.size() >= b.scrollbackLimit(m_rows);
+
+        if(b.scrollBottom != m_rows-1)
+            linesInserted(b, b.ybase()+b.scrollBottom+1, 1);
         if(b.scrollbackLimit(m_rows))
         {
             b.scrollback.emplace_back(b.rows[0]);
             if(b.scrollback.size() > b.scrollbackLimit(m_rows))
                 b.scrollback.pop_front();
         }
+        if(full)
+            linesTrimmed(b, 1);
     }
     for(size_t i=top; i < bottom; ++i)
         b.rows[i]=std::move(b.rows[i+1]);
@@ -774,10 +785,12 @@ void Screen::print(const uint32_t *data, size_t start, size_t end)
         const int oldWidth=shouldJoin ? static_cast<int>(precedingJoinState >> 1 & 3) : 0;
 
         precedingJoinState=currentInfo;
+        if(curAttr.urlId)
+            addLineToLink(curAttr.urlId, b.ybase()+b.y);
 
         if(b.x+chWidth-oldWidth > cols)
         {
-            if(wraparound)
+            if(m_modes.wraparound)
             {
                 const int oldY=b.y;
                 int oldCol=b.x-oldWidth;
@@ -847,7 +860,7 @@ void Screen::print(const uint32_t *data, size_t start, size_t end)
             continue;
         }
 
-        if(insertMode)
+        if(m_modes.insert)
         {
             bufferRow->insertCells(b.x, chWidth-oldWidth, nullCell(curAttr));
             if(bufferRow->cell(cols-1).width() == 2)
@@ -872,6 +885,8 @@ void Screen::lineFeed()
 {
     Buffer &b=*m_active;
 
+    if(m_convertEol)
+        b.x=0;
     b.y++;
     if(b.y == b.scrollBottom+1)
     {
@@ -890,7 +905,7 @@ void Screen::backspace()
 {
     Buffer &b=*m_active;
 
-    if(!reverseWraparound)
+    if(!m_modes.reverseWraparound)
     {
         restrictCursor();
         if(b.x > 0)
@@ -973,6 +988,7 @@ void Screen::resetBufferLine(int y, bool respectProtect)
     Line &line=m_active->rows[static_cast<size_t>(y)];
 
     line.fill(nullCell(eraseAttributes()), respectProtect);
+    clearMarkers(*m_active, m_active->ybase()+y);
     line.setWrapped(false);
 }
 
@@ -1015,7 +1031,13 @@ void Screen::eraseInDisplay(const Params &params, bool respectProtect)
         break;
     case 3:
         // the scrollback, all of it (the saved row is left as it was)
-        b.scrollback.clear();
+        if(!b.scrollback.empty())
+        {
+            const long long amount=b.ybase();
+
+            b.scrollback.clear();
+            linesTrimmed(b, amount);
+        }
         break;
     default:
         break;
@@ -1348,7 +1370,9 @@ void Screen::insertLines(const Params &params)
 
     while(count--)
     {
+        linesDeleted(b, b.ybase()+b.scrollBottom, 1);
         b.rows.erase(b.rows.begin()+b.scrollBottom);
+        linesInserted(b, b.ybase()+b.y, 1);
         b.rows.insert(b.rows.begin()+b.y, blankLine(eraseAttributes()));
     }
     b.x=0;
@@ -1366,7 +1390,9 @@ void Screen::deleteLines(const Params &params)
 
     while(count--)
     {
+        linesDeleted(b, b.ybase()+b.y, 1);
         b.rows.erase(b.rows.begin()+b.y);
+        linesInserted(b, b.ybase()+b.scrollBottom, 1);
         b.rows.insert(b.rows.begin()+b.scrollBottom, blankLine(eraseAttributes()));
     }
     b.x=0;
@@ -1379,7 +1405,9 @@ void Screen::scrollUp(const Params &params)
 
     while(count--)
     {
+        linesDeleted(b, b.ybase()+b.scrollTop, 1);
         b.rows.erase(b.rows.begin()+b.scrollTop);
+        linesInserted(b, b.ybase()+b.scrollBottom, 1);
         b.rows.insert(b.rows.begin()+b.scrollBottom, blankLine(eraseAttributes()));
     }
 }
@@ -1392,7 +1420,9 @@ void Screen::scrollDown(const Params &params)
 
     while(count--)
     {
+        linesDeleted(b, b.ybase()+b.scrollBottom, 1);
         b.rows.erase(b.rows.begin()+b.scrollBottom);
+        linesInserted(b, b.ybase()+b.scrollTop, 1);
         b.rows.insert(b.rows.begin()+b.scrollTop, blankLine(Attributes()));
     }
 }
@@ -1469,55 +1499,638 @@ void Screen::activateNormalBuffer()
         return;
     m_normal.x=m_alternate.x;
     m_normal.y=m_alternate.y;
+    clearAllMarkers(m_alternate);
     clearBuffer(m_alternate);
     m_active=&m_normal;
 }
 
-//! The alternate-screen modes of setModePrivate()/resetModePrivate()
+//! setModePrivate()/resetModePrivate()
 void Screen::setModePrivate(const Params &params, bool set)
 {
     for(int i=0; i < params.length(); ++i)
     {
         const int32_t mode=params.param(i);
 
-        if(set)
+        switch(mode)
         {
-            switch(mode)
-            {
-            case 1048:
+        case 1: m_modes.applicationCursorKeys=set; break;
+        case 2:
+            // DECANM set: the four G sets to ASCII (no reset case)
+            if(set)
+                for(int g=0; g < 4; ++g)
+                    setgCharset(g, nullptr);
+            break;
+        case 6:
+            m_modes.origin=set;
+            setCursor(0, 0);
+            break;
+        case 7: m_modes.wraparound=set; break;
+        case 12: m_optionCursorBlink=set; break;
+        case 45: m_modes.reverseWraparound=set; break;
+        case 66: m_modes.applicationKeypad=set; break;
+        case 9: m_modes.mouseProtocol=set ? MouseProtocol::X10 : MouseProtocol::None; break;
+        case 1000: m_modes.mouseProtocol=set ? MouseProtocol::Vt200 : MouseProtocol::None; break;
+        case 1002: m_modes.mouseProtocol=set ? MouseProtocol::Drag : MouseProtocol::None; break;
+        case 1003: m_modes.mouseProtocol=set ? MouseProtocol::Any : MouseProtocol::None; break;
+        case 1004: m_modes.sendFocus=set; break;
+        case 1006: m_modes.mouseEncoding=set ? MouseEncoding::Sgr : MouseEncoding::Default; break;
+        case 1016: m_modes.mouseEncoding=set ? MouseEncoding::SgrPixels : MouseEncoding::Default; break;
+        case 25: m_cursorHidden=!set; break;
+        case 1048:
+            if(set)
                 saveCursor();
-                break;
-            case 1049:
-                saveCursor();
-                activateAltBuffer(eraseAttributes());
-                break;
-            case 47:
-            case 1047:
-                activateAltBuffer(eraseAttributes());
-                break;
-            default:
-                break;
-            }
-        }
-        else
-        {
-            switch(mode)
-            {
-            case 1048:
+            else
                 restoreCursor();
-                break;
-            case 1049:
-            case 47:
-            case 1047:
+            break;
+        case 1049:
+        case 47:
+        case 1047:
+            if(set)
+            {
+                if(mode == 1049)
+                    saveCursor();
+                activateAltBuffer(eraseAttributes());
+            }
+            else
+            {
                 activateNormalBuffer();
                 if(mode == 1049)
                     restoreCursor();
-                break;
-            default:
-                break;
             }
+            break;
+        case 2004: m_modes.bracketedPaste=set; break;
+        case 2026: m_modes.synchronizedOutput=set; break;
+        default: break;
         }
     }
+}
+
+//! setMode()/resetMode(): IRM and LNM (an xterm.js option, which RIS keeps)
+void Screen::setMode(const Params &params, bool set)
+{
+    for(int i=0; i < params.length(); ++i)
+    {
+        if(params.param(i) == 4)
+            m_modes.insert=set;
+        else if(params.param(i) == 20)
+            m_convertEol=set;
+    }
+}
+
+void Screen::reply(const std::string &bytes)
+{
+    m_replies+=bytes;
+}
+
+std::string Screen::takeReplies()
+{
+    std::string replies;
+
+    replies.swap(m_replies);
+    return replies;
+}
+
+//! requestMode(): DECRQM, CSI Ps $ p and CSI ? Ps $ p
+void Screen::requestMode(const Params &params, bool ansi)
+{
+    enum {NotRecognized, Set, Reset, PermanentlySet, PermanentlyReset};
+    const int32_t p=params.param(0);
+    const auto b2v=[](bool value) {return value ? Set : Reset;};
+    int v=NotRecognized;
+
+    if(ansi)
+    {
+        if(p == 2) v=PermanentlyReset;
+        else if(p == 4) v=b2v(m_modes.insert);
+        else if(p == 12) v=PermanentlySet;
+        else if(p == 20) v=b2v(m_convertEol);
+    }
+    else
+    {
+        const MouseProtocol protocol=m_modes.mouseProtocol;
+        const MouseEncoding encoding=m_modes.mouseEncoding;
+
+        switch(p)
+        {
+        case 1: v=b2v(m_modes.applicationCursorKeys); break;
+        case 3: v=NotRecognized; break;
+        case 6: v=b2v(m_modes.origin); break;
+        case 7: v=b2v(m_modes.wraparound); break;
+        case 8: v=PermanentlySet; break;
+        case 9: v=b2v(protocol == MouseProtocol::X10); break;
+        case 12: v=b2v(m_optionCursorBlink); break;
+        case 25: v=b2v(!m_cursorHidden); break;
+        case 45: v=b2v(m_modes.reverseWraparound); break;
+        case 66: v=b2v(m_modes.applicationKeypad); break;
+        case 67: v=PermanentlyReset; break;
+        case 1000: v=b2v(protocol == MouseProtocol::Vt200); break;
+        case 1002: v=b2v(protocol == MouseProtocol::Drag); break;
+        case 1003: v=b2v(protocol == MouseProtocol::Any); break;
+        case 1004: v=b2v(m_modes.sendFocus); break;
+        case 1005: v=PermanentlyReset; break;
+        case 1006: v=b2v(encoding == MouseEncoding::Sgr); break;
+        case 1015: v=PermanentlyReset; break;
+        case 1016: v=b2v(encoding == MouseEncoding::SgrPixels); break;
+        case 1048: v=Set; break;
+        case 47: case 1047: case 1049: v=b2v(m_active == &m_alternate); break;
+        case 2004: v=b2v(m_modes.bracketedPaste); break;
+        case 2026: v=b2v(m_modes.synchronizedOutput); break;
+        default: break;
+        }
+    }
+    reply("\x1b["+std::string(ansi ? "" : "?")+std::to_string(p)+";"+std::to_string(v)+"$y");
+}
+
+//! DECSCUSR: 0 back to the default, 1..6 a shape (odd blinking), past 6 the
+//! blink alone
+void Screen::setCursorStyle(const Params &params)
+{
+    const int32_t param=params.param(0);
+
+    if(param == 0)
+    {
+        m_cursorStyle=-1;
+        m_cursorBlink=-1;
+        return;
+    }
+    if(param == 1 || param == 2)
+        m_cursorStyle=static_cast<int>(CursorShape::Block);
+    else if(param == 3 || param == 4)
+        m_cursorStyle=static_cast<int>(CursorShape::Underline);
+    else if(param == 5 || param == 6)
+        m_cursorStyle=static_cast<int>(CursorShape::Bar);
+    m_cursorBlink=param%2 == 1 ? 1 : 0;
+}
+
+CursorShape Screen::cursorShape() const
+{
+    return m_cursorStyle < 0 ? CursorShape::Block : static_cast<CursorShape>(m_cursorStyle);
+}
+
+bool Screen::cursorBlink() const
+{
+    return m_cursorBlink < 0 ? m_optionCursorBlink : m_cursorBlink == 1;
+}
+
+void Screen::setTitle(const std::string &title)
+{
+    m_title=title;
+    if(titleHandler)
+        titleHandler(m_title);
+}
+
+namespace
+{
+
+std::vector<std::string> split(const std::string &text, char separator)
+{
+    std::vector<std::string> parts;
+    size_t start=0;
+
+    while(true)
+    {
+        const size_t end=text.find(separator, start);
+
+        parts.push_back(text.substr(start, end == std::string::npos ? std::string::npos : end-start));
+        if(end == std::string::npos)
+            return parts;
+        start=end+1;
+    }
+}
+
+bool isJsSpace(uint32_t cp)
+{
+    switch(cp)
+    {
+    case 0x09: case 0x0a: case 0x0b: case 0x0c: case 0x0d: case 0x20: case 0xa0: case 0x1680:
+    case 0x2028: case 0x2029: case 0x202f: case 0x205f: case 0x3000: case 0xfeff:
+        return true;
+    default:
+        return cp >= 0x2000 && cp <= 0x200a;
+    }
+}
+
+//! String.prototype.trim() over UTF-8: JavaScript's white space and line
+//! terminators off both ends
+std::string jsTrim(const std::string &text)
+{
+    size_t start=0;
+    size_t end=text.size();
+
+    while(start < end)
+    {
+        size_t next=start;
+
+        if(!isJsSpace(readUtf8(text, next)))
+            break;
+        start=next;
+    }
+    while(end > start)
+    {
+        size_t lead=end-1;
+
+        while(lead > start && (static_cast<unsigned char>(text[lead]) & 0xc0) == 0x80)
+            --lead;
+
+        size_t next=lead;
+
+        if(!isJsSpace(readUtf8(text, next)))
+            break;
+        end=lead;
+    }
+    return text.substr(start, end-start);
+}
+
+bool allDigits(const std::string &text)
+{
+    if(text.empty())
+        return false;
+    for(char c:text)
+        if(c < '0' || c > '9')
+            return false;
+    return true;
+}
+
+//! A /^\d+$/ index, or -1 when it is past 255 (isValidColorIndex())
+int colorIndex(const std::string &text)
+{
+    if(!allDigits(text))
+        return -1;
+
+    long long value=0;
+
+    for(char c:text)
+    {
+        value=value*10+(c-'0');
+        if(value > 255)
+            return -1;
+    }
+    return static_cast<int>(value);
+}
+
+bool isHex(char c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+}
+
+//! XParseColor.ts's parseColor(): rgb:h/h/h (1 to 4 digits each, the same
+//! count) scaled to 8 bits rounding half up, or #rgb, #rrggbb, #rrrgggbbb,
+//! #rrrrggggbbbb taking each channel's top 8 bits; -1 for anything else
+long long parseColor(const std::string &data)
+{
+    std::string low=data;
+
+    for(char &c:low)
+        if(c >= 'A' && c <= 'Z')
+            c=static_cast<char>(c-'A'+'a');
+    if(low.compare(0, 4, "rgb:") == 0)
+    {
+        const std::vector<std::string> parts=split(low.substr(4), '/');
+
+        if(parts.size() != 3 || parts[0].empty() || parts[0].size() > 4)
+            return -1;
+        for(const std::string &part:parts)
+        {
+            if(part.size() != parts[0].size())
+                return -1;
+            for(char c:part)
+                if(!isHex(c))
+                    return -1;
+        }
+
+        const double base=parts[0].size() == 1 ? 15 : parts[0].size() == 2 ? 255 : parts[0].size() == 3 ? 4095 : 65535;
+        long long color=0;
+
+        for(const std::string &part:parts)
+            color=color << 8 | static_cast<long long>(std::floor(static_cast<double>(std::stoul(part, nullptr, 16))/base*255+0.5));
+        return color;
+    }
+    if(!low.empty() && low[0] == '#')
+    {
+        const std::string digits=low.substr(1);
+
+        if(digits.empty() || (digits.size() != 3 && digits.size() != 6 && digits.size() != 9 && digits.size() != 12))
+            return -1;
+        for(char c:digits)
+            if(!isHex(c))
+                return -1;
+
+        const size_t adv=digits.size()/3;
+        long long color=0;
+
+        for(size_t i=0; i < 3; ++i)
+        {
+            const unsigned long c=std::stoul(digits.substr(adv*i, adv), nullptr, 16);
+            const unsigned long v=adv == 1 ? c << 4 : adv == 2 ? c : adv == 3 ? c >> 4 : c >> 8;
+
+            color=color << 8 | static_cast<long long>(v);
+        }
+        return color;
+    }
+    return -1;
+}
+
+//! toRgbString(): 16 bits a channel, each 8-bit value written twice
+std::string rgbString(uint32_t color)
+{
+    char text[32];
+    const unsigned r=color >> 16 & 0xff, g=color >> 8 & 0xff, b=color & 0xff;
+
+    std::snprintf(text, sizeof(text), "rgb:%02x%02x/%02x%02x/%02x%02x", r, r, g, g, b, b);
+    return text;
+}
+
+//! The special colours' indexes (SpecialColorIndex)
+constexpr int Foreground=256;
+constexpr int Background=257;
+constexpr int CursorColor=258;
+
+}//namespace
+
+void Screen::addMarker(uint32_t link, long long line)
+{
+    const size_t index=m_markers.size();
+
+    m_markers.push_back(Marker{line, m_active, link, false});
+    m_active->markers.push_back(index);
+    m_links[link-1].markers.push_back(index);
+}
+
+//! Marker.dispose() and OscLinkService._removeMarkerFromLink(): the link
+//! goes once its last marker has
+void Screen::disposeMarker(size_t index, bool clearing)
+{
+    Marker &marker=m_markers[index];
+
+    if(marker.disposed)
+        return;
+    marker.disposed=true;
+    marker.line=-1;
+    if(marker.buffer && !clearing)
+    {
+        std::vector<size_t> &list=marker.buffer->markers;
+
+        list.erase(std::find(list.begin(), list.end(), index));
+    }
+
+    LinkEntry &entry=m_links[marker.link-1];
+    const auto it=std::find(entry.markers.begin(), entry.markers.end(), index);
+
+    if(it == entry.markers.end())
+        return;
+    entry.markers.erase(it);
+    if(entry.markers.empty())
+    {
+        entry.alive=false;
+        if(!entry.key.empty())
+            m_linkIds.erase(entry.key);
+    }
+}
+
+//! OscLinkService.addLineToLink(): a marker on the line, unless the link
+//! has one there or has gone
+void Screen::addLineToLink(uint32_t link, long long line)
+{
+    if(link < 1 || link > m_links.size() || !m_links[link-1].alive)
+        return;
+    for(size_t marker:m_links[link-1].markers)
+        if(m_markers[marker].line == line)
+            return;
+    addMarker(link, line);
+}
+
+void Screen::linesTrimmed(Buffer &b, long long amount)
+{
+    const std::vector<size_t> markers=b.markers;
+
+    for(size_t index:markers)
+    {
+        if(m_markers[index].disposed)
+            continue;
+        m_markers[index].line-=amount;
+        if(m_markers[index].line < 0)
+            disposeMarker(index);
+    }
+}
+
+void Screen::linesInserted(Buffer &b, long long index, long long amount)
+{
+    for(size_t marker:b.markers)
+        if(!m_markers[marker].disposed && m_markers[marker].line >= index)
+            m_markers[marker].line+=amount;
+}
+
+void Screen::linesDeleted(Buffer &b, long long index, long long amount)
+{
+    const std::vector<size_t> markers=b.markers;
+
+    for(size_t marker:markers)
+    {
+        if(m_markers[marker].disposed)
+            continue;
+        if(m_markers[marker].line >= index && m_markers[marker].line < index+amount)
+            disposeMarker(marker);
+        else if(m_markers[marker].line > index)
+            m_markers[marker].line-=amount;
+    }
+}
+
+//! Buffer.clearMarkers(y)
+void Screen::clearMarkers(Buffer &b, long long line)
+{
+    std::vector<size_t> kept;
+
+    for(size_t marker:b.markers)
+    {
+        if(!m_markers[marker].disposed && m_markers[marker].line == line)
+            disposeMarker(marker, true);
+        else
+            kept.push_back(marker);
+    }
+    b.markers.swap(kept);
+}
+
+void Screen::clearAllMarkers(Buffer &b)
+{
+    const std::vector<size_t> markers=b.markers;
+
+    for(size_t marker:markers)
+        disposeMarker(marker, true);
+    b.markers.clear();
+}
+
+const std::string &Screen::linkUri(uint32_t id) const
+{
+    static const std::string none;
+
+    return id >= 1 && id <= m_links.size() && m_links[id-1].alive ? m_links[id-1].uri : none;
+}
+
+void Screen::finishHyperlink()
+{
+    m_attributes.urlId=0;
+    m_attributes.updateExtended();
+}
+
+//! setHyperlink(): OSC 8 ; params ; uri
+void Screen::setHyperlink(const std::string &data)
+{
+    const size_t separator=data.find(';');
+
+    if(separator == std::string::npos)
+        return;
+
+    const std::string params=jsTrim(data.substr(0, separator));
+    const std::string uri=data.substr(separator+1);
+
+    if(uri.empty())
+    {
+        if(jsTrim(params).empty())
+            finishHyperlink();
+        return;
+    }
+    if(m_attributes.urlId)
+        finishHyperlink();
+
+    std::string id;
+    bool hasId=false;
+
+    for(const std::string &param:split(params, ':'))
+        if(param.compare(0, 3, "id=") == 0)
+        {
+            id=param.substr(3);
+            hasId=!id.empty();
+            break;
+        }
+
+    // OscLinkService.registerLink(): a link with this id= and URI that
+    // lives is the same one, with a marker on this line too; any other is a
+    // new one with a marker on this line
+    const long long line=m_active->ybase()+m_active->y;
+    uint32_t linkId=0;
+    const std::string key=hasId ? id+";;"+uri : std::string();
+    const auto it=hasId ? m_linkIds.find(key) : m_linkIds.end();
+
+    if(it != m_linkIds.end())
+    {
+        linkId=it->second;
+        addLineToLink(linkId, line);
+    }
+    else
+    {
+        m_links.push_back(LinkEntry{uri, key, {}, true});
+        linkId=static_cast<uint32_t>(m_links.size());
+        if(hasId)
+            m_linkIds.emplace(key, linkId);
+        addMarker(linkId, line);
+    }
+    m_attributes.urlId=linkId;
+    m_attributes.updateExtended();
+}
+
+void Screen::setPalette(const Palette &palette)
+{
+    m_basePalette=palette;
+    m_colors=palette;
+}
+
+//! A REPORT of CoreBrowserTerminal._handleColorEvent()
+void Screen::reportColor(int index)
+{
+    if(index == Foreground)
+        reply("\x1b]10;"+rgbString(m_colors.foreground)+"\x1b\\");
+    else if(index == Background)
+        reply("\x1b]11;"+rgbString(m_colors.background)+"\x1b\\");
+    else if(index == CursorColor)
+        reply("\x1b]12;"+rgbString(m_colors.cursor)+"\x1b\\");
+    else
+        reply("\x1b]4;"+std::to_string(index)+";"+rgbString(m_colors.ansi[index])+"\x1b\\");
+}
+
+//! OSC 4 ; index ; spec ... : each pair a report ('?') or a set
+void Screen::setOrReportIndexedColor(const std::string &data)
+{
+    const std::vector<std::string> slots=split(data, ';');
+
+    for(size_t i=0; i+1 < slots.size(); i+=2)
+    {
+        const int index=colorIndex(slots[i]);
+
+        if(index < 0)
+            continue;
+        if(slots[i+1] == "?")
+            reportColor(index);
+        else
+        {
+            const long long color=parseColor(slots[i+1]);
+
+            if(color >= 0)
+                m_colors.ansi[index]=static_cast<uint32_t>(color);
+        }
+    }
+}
+
+//! OSC 10, 11, 12: each slot the next of foreground, background, cursor
+void Screen::setOrReportSpecialColor(const std::string &data, int offset)
+{
+    const std::vector<std::string> slots=split(data, ';');
+
+    for(size_t i=0; i < slots.size() && offset < 3; ++i, ++offset)
+    {
+        if(slots[i] == "?")
+            reportColor(Foreground+offset);
+        else
+        {
+            const long long color=parseColor(slots[i]);
+
+            if(color < 0)
+                continue;
+            if(offset == 0)
+                m_colors.foreground=static_cast<uint32_t>(color);
+            else if(offset == 1)
+                m_colors.background=static_cast<uint32_t>(color);
+            else
+                m_colors.cursor=static_cast<uint32_t>(color);
+        }
+    }
+}
+
+//! OSC 104: the indexes given back to the palette's, or every one
+void Screen::restoreIndexedColor(const std::string &data)
+{
+    if(data.empty())
+    {
+        std::copy(std::begin(m_basePalette.ansi), std::end(m_basePalette.ansi), std::begin(m_colors.ansi));
+        return;
+    }
+    for(const std::string &slot:split(data, ';'))
+    {
+        const int index=colorIndex(slot);
+
+        if(index >= 0)
+            m_colors.ansi[index]=m_basePalette.ansi[index];
+    }
+}
+
+//! DECRQSS (DCS $ q Pt ST)
+void Screen::requestStatusString(const std::string &data)
+{
+    std::string answer;
+
+    if(data == "\"q")
+        answer=std::string("P1$r")+((m_attributes.bg & attr::Protected) ? "1" : "0")+"\"q";
+    else if(data == "\"p")
+        answer="P1$r61;1\"p";
+    else if(data == "r")
+        answer="P1$r"+std::to_string(m_active->scrollTop+1)+";"+std::to_string(m_active->scrollBottom+1)+"r";
+    else if(data == "m")
+        answer="P1$r0m";
+    else if(data == " q")
+        // the options' style (a block), not DECSCUSR's
+        answer="P1$r"+std::to_string(2-(m_optionCursorBlink ? 1 : 0))+" q";
+    else
+        answer="P0$r";
+    reply("\x1b"+answer+"\x1b\\");
 }
 
 //! Buffer.resize() with reflow off (gweni's accepted divergence; the parity
@@ -1589,6 +2202,7 @@ void Screen::resizeBuffer(Buffer &b, int newRows, int newCols)
             {
                 b.scrollback.erase(b.scrollback.begin(), b.scrollback.begin()+static_cast<long>(trim));
                 b.savedY=std::max<long long>(b.savedY-trim, 0);
+                linesTrimmed(b, trim);
             }
             b.maxLength=newMaxLength;
         }
@@ -1622,10 +2236,8 @@ void Screen::softReset()
     b.scrollTop=0;
     b.scrollBottom=m_rows-1;
     m_attributes=Attributes();
-    wraparound=true;
-    insertMode=false;
-    origin=false;
-    reverseWraparound=false;
+    m_cursorHidden=false;
+    resetModes();
     m_charset=nullptr;
     m_glevel=0;
     std::fill(std::begin(m_charsets), std::end(m_charsets), nullptr);
@@ -1643,6 +2255,9 @@ void Screen::fullReset()
         m_parser->reset();
     m_attributes=Attributes();
     m_eraseAttributes=Attributes();
+    // the old buffers' markers stay, with nothing to dispose of them
+    for(Marker &marker:m_markers)
+        marker.buffer=nullptr;
     m_normal=Buffer();
     m_alternate=Buffer();
     clearBuffer(m_normal);
@@ -1653,16 +2268,35 @@ void Screen::fullReset()
     m_charset=nullptr;
     m_glevel=0;
     std::fill(std::begin(m_charsets), std::end(m_charsets), nullptr);
-    wraparound=true;
-    insertMode=false;
-    origin=false;
-    reverseWraparound=false;
+    // CoreService.reset() and CoreMouseService.reset(); isCursorHidden,
+    // the options, the title and the links stay, as in xterm.js
+    resetModes();
+    m_modes.mouseProtocol=MouseProtocol::None;
+    m_modes.mouseEncoding=MouseEncoding::Default;
+}
+
+//! CoreService.reset(): the modes and DECSCUSR's style, not the mouse's
+void Screen::resetModes()
+{
+    const MouseProtocol protocol=m_modes.mouseProtocol;
+    const MouseEncoding encoding=m_modes.mouseEncoding;
+
+    m_modes=Modes();
+    m_modes.mouseProtocol=protocol;
+    m_modes.mouseEncoding=encoding;
+    m_cursorStyle=-1;
+    m_cursorBlink=-1;
 }
 
 void Screen::execute(uint32_t code)
 {
     switch(code)
     {
+    case 0x07:
+        ++m_bells;
+        if(bellHandler)
+            bellHandler();
+        break;
     case 0x0a: case 0x0b: case 0x0c: lineFeed(); break;
     case 0x0d: m_active->x=0; break;
     case 0x08: backspace(); break;
@@ -1710,6 +2344,29 @@ void Screen::csiDispatch(uint32_t ident, const Params &params)
     case Parser::ident('T'): scrollDown(params); break;
     case Parser::ident('b'): repeatPrecedingCharacter(params); break;
     case Parser::ident('r'): setScrollRegion(params); break;
+    case Parser::ident('h'): setMode(params, true); break;
+    case Parser::ident('l'): setMode(params, false); break;
+    case Parser::ident('p', 0, '$'): requestMode(params, true); break;
+    case Parser::ident('p', '?', '$'): requestMode(params, false); break;
+    case Parser::ident('q', 0, ' '): setCursorStyle(params); break;
+    case Parser::ident('c'):
+        if(params.param(0) <= 0)
+            reply("\x1b[?1;2c");
+        break;
+    case Parser::ident('c', '>'):
+        if(params.param(0) <= 0)
+            reply("\x1b[>0;276;0c");
+        break;
+    case Parser::ident('n'):
+        if(params.param(0) == 5)
+            reply("\x1b[0n");
+        else if(params.param(0) == 6)
+            reply("\x1b["+std::to_string(m_active->y+1)+";"+std::to_string(m_active->x+1)+"R");
+        break;
+    case Parser::ident('n', '?'):
+        if(params.param(0) == 6)
+            reply("\x1b[?"+std::to_string(m_active->y+1)+";"+std::to_string(m_active->x+1)+"R");
+        break;
     case Parser::ident('h', '?'): setModePrivate(params, true); break;
     case Parser::ident('l', '?'): setModePrivate(params, false); break;
     case Parser::ident('p', 0, '!'): softReset(); break;
@@ -1762,6 +2419,8 @@ void Screen::escDispatch(uint32_t ident)
     case Parser::ident('E'): m_active->x=0; index(); return;
     case Parser::ident('M'): reverseIndex(); return;
     case Parser::ident('c'): fullReset(); return;
+    case Parser::ident('='): m_modes.applicationKeypad=true; return;
+    case Parser::ident('>'): m_modes.applicationKeypad=false; return;
     case Parser::ident('8'): restoreCursor(); return;
     case Parser::ident('H'):
         if(m_active->x >= 0 && m_active->x < static_cast<int>(m_active->tabs.size()))
@@ -1797,12 +2456,31 @@ void Screen::escDispatch(uint32_t ident)
     }
 }
 
-void Screen::oscDispatch(int, const std::string &)
+void Screen::oscDispatch(int id, const std::string &data)
 {
+    switch(id)
+    {
+    case 0: setTitle(data); m_iconName=data; break;
+    case 1: m_iconName=data; break;
+    case 2: setTitle(data); break;
+    case 4: setOrReportIndexedColor(data); break;
+    case 8: setHyperlink(data); break;
+    case 10: setOrReportSpecialColor(data, 0); break;
+    case 11: setOrReportSpecialColor(data, 1); break;
+    case 12: setOrReportSpecialColor(data, 2); break;
+    case 104: restoreIndexedColor(data); break;
+    case 110: m_colors.foreground=m_basePalette.foreground; break;
+    case 111: m_colors.background=m_basePalette.background; break;
+    case 112: m_colors.cursor=m_basePalette.cursor; break;
+    default: break;
+    }
 }
 
-void Screen::dcsDispatch(uint32_t, const Params &, const std::string &)
+void Screen::dcsDispatch(uint32_t ident, const Params &, const std::string &data)
 {
+    // DECRQSS alone; any other DCS is dropped
+    if(ident == Parser::ident('q', 0, '$'))
+        requestStatusString(data);
 }
 
 }//namespace terminal

@@ -24,10 +24,13 @@
 
 #include <gweni/export.h>
 #include <gweni/terminal/parser.h>
+#include <gweni/terminal/types.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <functional>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -283,6 +286,9 @@ struct Buffer
     Attributes savedAttributes;
     Charset savedCharset=nullptr;
 
+    //! The link markers on this buffer's lines (Screen's, by index)
+    std::vector<size_t> markers;
+
     long long ybase() const {return static_cast<long long>(scrollback.size());}
     //! The wrapped flag of the line at xterm.js's absolute index
     //! (scrollback, then rows)
@@ -324,11 +330,25 @@ public:
     //! before it (UnicodeV6.charProperties()), as (width << 1) | join
     static uint32_t charProperties(uint32_t codepoint, uint32_t preceding);
 
-    // modes the handlers read (setMode and the rest come with their family)
-    bool wraparound=true;
-    bool insertMode=false;
-    bool origin=false;
-    bool reverseWraparound=false;
+    const Modes &modes() const {return m_modes;}
+    //! The cursor's visibility, shape and blink (Emulator::cursor())
+    bool cursorHidden() const {return m_cursorHidden;}
+    CursorShape cursorShape() const;
+    bool cursorBlink() const;
+    const std::string &title() const {return m_title;}
+    size_t bellCount() const {return m_bells;}
+    //! A link's URI by its id (OscLinkService.getLinkData()), empty for none
+    const std::string &linkUri(uint32_t id) const;
+    //! The replies queued since the last call
+    std::string takeReplies();
+
+    //! The colours queries report and restore to; the ones in use too
+    void setPalette(const Palette &palette);
+    const Palette &palette() const {return m_basePalette;}
+    const Palette &colors() const {return m_colors;}
+
+    std::function<void(const std::string &)> titleHandler;
+    std::function<void()> bellHandler;
 
 private:
     Line blankLine(const Attributes &attrs, bool wrapped=false) const;
@@ -375,6 +395,28 @@ private:
     int prevStopFrom(const Buffer &buffer, int x) const;
     void softReset();
     void fullReset();
+    void resetModes();
+    void setMode(const Params &params, bool set);
+    void requestMode(const Params &params, bool ansi);
+    void setCursorStyle(const Params &params);
+    void reply(const std::string &bytes);
+    void setTitle(const std::string &title);
+    void setHyperlink(const std::string &data);
+    void finishHyperlink();
+    void setOrReportIndexedColor(const std::string &data);
+    void setOrReportSpecialColor(const std::string &data, int offset);
+    void restoreIndexedColor(const std::string &data);
+    void reportColor(int index);
+    void requestStatusString(const std::string &data);
+    void addMarker(uint32_t link, long long line);
+    void disposeMarker(size_t marker, bool clearing=false);
+    void addLineToLink(uint32_t link, long long line);
+    // CircularList's events, as Buffer's markers hear them
+    void linesTrimmed(Buffer &buffer, long long amount);
+    void linesInserted(Buffer &buffer, long long index, long long amount);
+    void linesDeleted(Buffer &buffer, long long index, long long amount);
+    void clearMarkers(Buffer &buffer, long long line);
+    void clearAllMarkers(Buffer &buffer);
     void setgLevel(int level);
     void setgCharset(int level, Charset charset);
     void selectDefaultCharset();
@@ -390,6 +432,49 @@ private:
 
     Attributes m_attributes;
     Attributes m_eraseAttributes;
+
+    Modes m_modes;
+    bool m_cursorHidden=false;
+    //! DECSCUSR's shape (-1: none set) and blink (-1: none set)
+    int m_cursorStyle=-1;
+    int m_cursorBlink=-1;
+    //! xterm.js options the modes set, which RIS keeps: mode 12's blink of
+    //! the default cursor, mode 20's LF as a new line
+    bool m_optionCursorBlink=false;
+    bool m_convertEol=false;
+    std::string m_title;
+    std::string m_iconName;
+    size_t m_bells=0;
+    std::string m_replies;
+    Palette m_basePalette;
+    Palette m_colors;
+    //! OscLinkService: each link by id (id 1 first) with its markers, the
+    //! lines it was printed on; a link whose markers have all gone (its
+    //! lines erased, deleted or trimmed) has no URI any more, as in xterm.js,
+    //! though its cells keep its id. The ids of the links opened with an id=
+    //! parameter, by "id;;uri", while they live.
+    struct LinkEntry
+    {
+        std::string uri;
+        std::string key;
+        std::vector<size_t> markers;
+        bool alive=true;
+    };
+
+    //! Buffer.addMarker()'s Marker: an absolute line, which the line list's
+    //! insert, delete and trim events move or dispose of; buffer is null once
+    //! RIS replaced the buffers, after which nothing disposes of it
+    struct Marker
+    {
+        long long line;
+        Buffer *buffer;
+        uint32_t link;
+        bool disposed=false;
+    };
+
+    std::vector<LinkEntry> m_links;
+    std::map<std::string, uint32_t> m_linkIds;
+    std::vector<Marker> m_markers;
 
     Charset m_charset=nullptr;
     int m_glevel=0;
