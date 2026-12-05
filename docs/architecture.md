@@ -9596,6 +9596,44 @@ The blink is an `internal::CaretBlink`, registered only while the cursor is focu
 and blinking. A move holds the cursor lit. A blink edge marks `StateChange_Caret`, which
 redraws the cursor's slot and its glyph alone (`tests/unit/terminalLook.cpp`).
 
+**The keys** come through the raw key path ("The raw key path"): the terminal asks for
+raw keys (`wantsRawKeys()`), and `onRawKey` sends each press and repeat through
+`terminal::encodeKey`, which is xterm.js's `Keyboard.ts`, with DECCKM from the emulator.
+So Ctrl+C is ^C whether or not anything is selected, Shift+Enter is a CR, and Alt+x is
+ESC x. A raw key's modifiers map onto the encoder's (Super is its Meta). The encoder
+reads a chord's text (Ctrl+Shift+- is ^_) off a US layout, since the raw path drops the
+character a chord types.
+- A plain key is taken but sends nothing itself: its text comes as the characters it
+  types (`onChar`, UTF-8 in the layout's), so it is sent once. An input method's commit
+  is typed the same way.
+- Ctrl+Shift+V and Shift+Insert paste through `platform::requestClipboardText`, the
+  terminal looked up again by id when the text comes. `paste()` sends it through
+  `terminal::encodePaste`: line ends as CR, bracketed under mode 2004.
+- Shift+PageUp and Shift+PageDown scroll the view a screen less a line and send nothing.
+- A chord the encoder sends nothing for (Ctrl+Shift+P, a Super chord) is given back, so
+  a canvas accelerator gets it. So is every key `setKeyFilter()`'s filter refuses.
+- The apps' tool keys (F9..F12, `capture::toolKey`) are taken before the canvas, in a
+  window and in a script, so they never reach the terminal.
+
+What the user sends (keys, characters, pastes, the wheel below) brings the view back to
+the end, as xterm.js's `scrollOnUserInput` does, and holds the cursor lit. Mode 1004's
+focus reports (`terminal::encodeFocus`) and the replies to queries are not user input
+and leave the view where it is.
+
+**The wheel** scrolls the scrollback. In the alternate screen, which has none, a program
+with no mouse reporting gets the wheel as the cursor keys instead, `WheelLines` (3) of
+them a notch, a part notch counted until it makes a line. Under mouse reporting the wheel
+is reported as buttons 64 and 65 (#948's mouse step).
+
+**Synchronized output** (mode 2026): while the program has the mode set, `feed()` parses
+and replies but draws nothing. The line edits wait in the emulator, the cursor keeps its
+look and no row is bound, so the frames in between write nothing. Resetting the mode
+draws what came. A canvas timer (`Canvas::after`) gives the hold `SyncHoldSeconds` (1 s)
+at most. Past that, what came is drawn, and output draws as it comes until the program
+resets the mode, so a program that never resets it is not frozen. A row the list binds
+during a hold (a scroll by the user) for a line the list has not been told of is bound
+empty (`tests/unit/terminalInput.cpp`).
+
 ## Missing resources: degraded, not fatal
 
 The library reports a resource it cannot load and goes on drawing; it never exits.

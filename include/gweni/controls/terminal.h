@@ -7,6 +7,7 @@
 #ifndef _gweni_controls_terminal_h_
 #define _gweni_controls_terminal_h_
 
+#include <gweni/controls/canvas.h>
 #include <gweni/controls/caretBlink.h>
 #include <gweni/controls/virtualList.h>
 #include <gweni/platforms/baseRender.h>
@@ -14,6 +15,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -305,8 +307,45 @@ public:
     void updateCaretBlink() override;
     double nextCaretBlinkTime() override;
 
+    //! The keys (docs/architecture.md -> "The terminal", its keys): the
+    //! terminal asks for raw keys and sends each as xterm.js does
+    //! (terminal::encodeKey(), DECCKM from the emulator), so Ctrl+C is always
+    //! ^C and Shift+Enter a CR. A plain key's text comes as the characters it
+    //! types (onChar(): UTF-8, the layout's). Ctrl+Shift+V and Shift+Insert
+    //! paste the clipboard (paste()), Shift+PageUp and Shift+PageDown scroll
+    //! the view a page. A chord that sends nothing (Ctrl+Shift+P, a Super
+    //! chord) is given back, so a canvas accelerator gets it, and so is every
+    //! key the filter refuses (setKeyFilter()). What the user sends scrolls
+    //! the view back to the end. The app's tool keys (ControlTest's and
+    //! OpenGLCore's F9..F12) are taken before the canvas and never reach it.
+    bool wantsRawKeys() const override { return true; }
+    bool onRawKey(const RawKeyEvent &event) override;
+    bool onChar(gweni::UnicodeChar c) override;
+
+    //! Asked for each key before the terminal takes it: false gives the key
+    //! up (it goes on as if the terminal had not asked for it: a canvas
+    //! accelerator, a Ctrl+Shift+P palette). None (the default) keeps every key.
+    using KeyFilter=std::function<bool(const RawKeyEvent &event)>;
+    void setKeyFilter(KeyFilter filter) { m_keyFilter=std::move(filter); }
+
+    //! \p text sent as a paste (terminal::encodePaste(): line ends as CR,
+    //! between the bracketed paste marks under mode 2004), the view back at
+    //! the end
+    void paste(const String &text);
+
+    //! Lines the wheel moves in the alternate screen with no mouse reporting,
+    //! a notch (60 units) sent as that many Up or Down keys, as xterm.js
+    //! sends a wheel there for a program with no scrollback (less, vim)
+    static constexpr int WheelLines=3;
+    //! How long output under synchronized output (mode 2026) is held
+    //! undrawn at most: past it what came is drawn, and output draws as it
+    //! comes until the program resets the mode
+    static constexpr double SyncHoldSeconds=1.0;
+    //! Output is being held undrawn under mode 2026 (isOutputHeld())
+    bool isOutputHeld() const { return m_holding; }
+
     //! The bytes for the program (info.string): the replies to its queries,
-    //! and (#948's keys) what the user typed
+    //! what the user typed and pasted, and the focus reports (mode 1004)
     gweni::event::Caller onInput;
     //! The grid differs from the emulator's size (a layout that changed it,
     //! or a reset(rows, cols) to another size): the emulator has taken the
@@ -344,6 +383,13 @@ private:
     friend class internal::TerminalRow;
 
     void installHandlers();
+    //! User input for the program: sent, the view back at the end and the
+    //! cursor kept lit
+    void sendInput(std::string bytes);
+    //! What output changed drawn, unless mode 2026 holds it
+    void outputChanged();
+    void releaseHold();
+    void sendFocus(bool focused);
     //! The emulator's line edits as the list's, its line count, and the
     //! rows on screen whose line's serial moved bound again
     void syncLines();
@@ -390,6 +436,13 @@ private:
     int m_cursorCol=-1;
     bool m_focused=false;
     internal::CaretBlink m_blink;
+    KeyFilter m_keyFilter;
+    //! the wheel's lines in the alternate screen, in 60ths of a line
+    int m_wheelRemainder=0;
+    //! output held undrawn under mode 2026, its timer, and a hold that ran out
+    bool m_holding=false;
+    bool m_holdExpired=false;
+    TimerHandle m_holdTimer;
 };
 
 }//namespace controls

@@ -7,7 +7,10 @@
 #include <gweni/controls/canvas.h>
 #include <gweni/controls/terminal.h>
 #include <gweni/skin.h>
+#include <gweni/platforms/platform.h>
+#include <gweni/terminal/input.h>
 #include <gweni/terminal/screen.h>
+#include <gweni/utility.h>
 
 #include <algorithm>
 #include <cmath>
@@ -36,6 +39,96 @@ Color rgb(uint32_t value)
 {
     return Color(static_cast<unsigned char>((value >> 16) & 0xff), static_cast<unsigned char>((value >> 8) & 0xff),
         static_cast<unsigned char>(value & 0xff), 255);
+}
+
+//! A raw key as the terminal's encoder names it (its DOM keyCode), None
+//! for a key the terminal sends nothing for (a modifier, Caps Lock)
+terminal::Key terminalKey(int key)
+{
+    using terminal::Key;
+
+    if(key >= rawkeys::A && key <= rawkeys::Z)
+        return static_cast<Key>(static_cast<int>(Key::A)+(key-rawkeys::A));
+    if(key >= rawkeys::Digit0 && key <= rawkeys::Digit9)
+        return static_cast<Key>(static_cast<int>(Key::Digit0)+(key-rawkeys::Digit0));
+    if(key >= rawkeys::F1 && key <= rawkeys::F12)
+        return static_cast<Key>(static_cast<int>(Key::F1)+(key-rawkeys::F1));
+    if(key >= rawkeys::Kp0 && key <= rawkeys::Kp9)
+        return static_cast<Key>(static_cast<int>(Key::Keypad0)+(key-rawkeys::Kp0));
+
+    switch(key)
+    {
+    case rawkeys::Space: return Key::Space;
+    case rawkeys::Apostrophe: return Key::Quote;
+    case rawkeys::Comma: return Key::Comma;
+    case rawkeys::Minus: return Key::Minus;
+    case rawkeys::Period: return Key::Period;
+    case rawkeys::Slash: return Key::Slash;
+    case rawkeys::Semicolon: return Key::Semicolon;
+    case rawkeys::Equal: return Key::Equal;
+    case rawkeys::LeftBracket: return Key::BracketLeft;
+    case rawkeys::Backslash: return Key::Backslash;
+    case rawkeys::RightBracket: return Key::BracketRight;
+    case rawkeys::GraveAccent: return Key::Backquote;
+    case rawkeys::Escape: return Key::Escape;
+    case rawkeys::Enter: return Key::Enter;
+    case rawkeys::KpEnter: return Key::Enter;
+    case rawkeys::Tab: return Key::Tab;
+    case rawkeys::Backspace: return Key::Backspace;
+    case rawkeys::Insert: return Key::Insert;
+    case rawkeys::Delete: return Key::Delete;
+    case rawkeys::Right: return Key::Right;
+    case rawkeys::Left: return Key::Left;
+    case rawkeys::Down: return Key::Down;
+    case rawkeys::Up: return Key::Up;
+    case rawkeys::PageUp: return Key::PageUp;
+    case rawkeys::PageDown: return Key::PageDown;
+    case rawkeys::Home: return Key::Home;
+    case rawkeys::End: return Key::End;
+    case rawkeys::KpDecimal: return Key::KeypadDecimal;
+    case rawkeys::KpDivide: return Key::KeypadDivide;
+    case rawkeys::KpMultiply: return Key::KeypadMultiply;
+    case rawkeys::KpSubtract: return Key::KeypadSubtract;
+    case rawkeys::KpAdd: return Key::KeypadAdd;
+    case rawkeys::KpEqual: return Key::Equal;
+    default: return Key::None;
+    }
+}
+
+//! What a key types on a US layout with or without Shift, for a chord the
+//! encoder reads the text of (Ctrl+Shift+- is ^_, Ctrl+Shift+2 NUL); empty
+//! for a key that types nothing
+std::string usText(int key, bool shift)
+{
+    if(key >= rawkeys::A && key <= rawkeys::Z)
+        return std::string(1, static_cast<char>((shift?'A':'a')+(key-rawkeys::A)));
+    if(key >= rawkeys::Digit0 && key <= rawkeys::Digit9)
+        return std::string(1, shift?")!@#$%^&*("[key-rawkeys::Digit0]:static_cast<char>('0'+(key-rawkeys::Digit0)));
+
+    switch(key)
+    {
+    case rawkeys::Space: return " ";
+    case rawkeys::Apostrophe: return shift?"\"":"'";
+    case rawkeys::Comma: return shift?"<":",";
+    case rawkeys::Minus: return shift?"_":"-";
+    case rawkeys::Period: return shift?">":".";
+    case rawkeys::Slash: return shift?"?":"/";
+    case rawkeys::Semicolon: return shift?":":";";
+    case rawkeys::Equal: return shift?"+":"=";
+    case rawkeys::LeftBracket: return shift?"{":"[";
+    case rawkeys::Backslash: return shift?"|":"\\";
+    case rawkeys::RightBracket: return shift?"}":"]";
+    case rawkeys::GraveAccent: return shift?"~":"`";
+    default: return std::string();
+    }
+}
+
+uint8_t terminalModifiers(int mods)
+{
+    return static_cast<uint8_t>(((mods & rawkeys::ModShift)?terminal::Shift:0)
+        | ((mods & rawkeys::ModAlt)?terminal::Alt:0)
+        | ((mods & rawkeys::ModControl)?terminal::Ctrl:0)
+        | ((mods & rawkeys::ModSuper)?terminal::Meta:0));
 }
 
 bool sameColor(const Color &a, const Color &b)
@@ -259,6 +352,12 @@ GWENI_CONTROL_CONSTRUCTOR(Terminal)
             auto *terminalRow=static_cast<internal::TerminalRow *>(row);
 
             ++m_binds;
+            // a line output held under mode 2026 has not given the list yet
+            if(item >= m_emulator->scrollbackLines()+static_cast<size_t>(m_emulator->rows()))
+            {
+                terminalRow->bind(item, internal::TerminalRow::NoSerial, terminal::LineView());
+                return;
+            }
             terminalRow->bind(item, m_emulator->lineSerial(item), m_emulator->line(item));
         });
     setItemCount(m_emulator->scrollbackLines()+static_cast<size_t>(m_emulator->rows()));
@@ -288,9 +387,158 @@ void Terminal::feed(const char *bytes, size_t size)
         return;
 
     m_emulator->feed(bytes, size);
+    outputChanged();
+    sendReplies();
+}
+
+// Under synchronized output (mode 2026) the program draws a frame and then
+// resets the mode: until then, or for SyncHoldSeconds at most, nothing it
+// sent is drawn (its lines and the cursor wait in the emulator). A hold that
+// runs out draws what came, and output draws as it comes until the program
+// resets the mode, so a program that never does is not frozen.
+void Terminal::outputChanged()
+{
+    const bool synchronized=m_emulator->modes().synchronizedOutput;
+
+    if(!synchronized)
+        m_holdExpired=false;
+    if(synchronized && !m_holdExpired)
+    {
+        Canvas *canvas=getCanvas();
+
+        if(canvas && !m_holding)
+        {
+            m_holding=true;
+            m_holdTimer=canvas->after(SyncHoldSeconds, [this]()
+                {
+                    m_holdTimer=TimerHandle();
+                    m_holdExpired=true;
+                    releaseHold();
+                    syncLines();
+                    updateCursor();
+                }, this);
+        }
+        if(m_holding)
+            return;
+    }
+    releaseHold();
     syncLines();
     updateCursor();
-    sendReplies();
+}
+
+void Terminal::releaseHold()
+{
+    if(m_holdTimer)
+    {
+        if(Canvas *canvas=getCanvas())
+            canvas->cancel(m_holdTimer);
+        m_holdTimer=TimerHandle();
+    }
+    m_holding=false;
+}
+
+void Terminal::sendInput(std::string bytes)
+{
+    if(bytes.empty())
+        return;
+
+    setFollowing(true);
+    m_blink.keepLit(this);
+    updateCursor();
+
+    event::Info info(this);
+
+    info.string=std::move(bytes);
+    onInput.call(this, info);
+}
+
+void Terminal::paste(const String &text)
+{
+    sendInput(terminal::encodePaste(text, m_emulator->modes().bracketedPaste));
+}
+
+bool Terminal::onRawKey(const RawKeyEvent &event)
+{
+    if(event.action == RawKeyAction::Release)
+        return false;
+    if(m_keyFilter && !m_keyFilter(event))
+        return false;
+
+    const terminal::Key key=terminalKey(event.key);
+
+    if(key == terminal::Key::None)
+        return false;
+
+    const int mods=event.mods & (rawkeys::ModShift | rawkeys::ModControl | rawkeys::ModAlt | rawkeys::ModSuper);
+    const bool shift=(mods & rawkeys::ModShift) != 0;
+
+    // the clipboard's paste, as a Linux terminal's
+    if((mods == (rawkeys::ModControl | rawkeys::ModShift) && event.key == rawkeys::V)
+        || (mods == rawkeys::ModShift && event.key == rawkeys::Insert))
+    {
+        const size_t id=getControlId();
+
+        platform::requestClipboardText([id](const String &text)
+            {
+                if(auto *terminal=gweni_cast<Terminal>(Base::getControlById(id)))
+                    terminal->paste(text);
+            });
+        return true;
+    }
+
+    terminal::KeyEvent keyEvent;
+
+    keyEvent.key=key;
+    keyEvent.modifiers=terminalModifiers(mods);
+    // a plain key's text comes as the characters it types (onChar()); a
+    // chord's, which the raw path drops, is read off a US layout
+    if(mods & (rawkeys::ModControl | rawkeys::ModAlt | rawkeys::ModSuper))
+        keyEvent.text=usText(event.key, shift);
+
+    const terminal::KeyResult result=terminal::encodeKey(keyEvent, m_emulator->modes().applicationCursorKeys);
+
+    switch(result.action)
+    {
+    case terminal::KeyAction::PageUp:
+    case terminal::KeyAction::PageDown:
+    {
+        const int page=std::max(1, m_gridRows-1)*getRowHeight();
+
+        if(result.action == terminal::KeyAction::PageUp)
+        {
+            setStickToEnd(false);
+            setVerticalScrollOffset(std::max(0, getVerticalScrollOffset()-page));
+        }
+        else
+        {
+            setVerticalScrollOffset(getVerticalScrollOffset()+page);
+            followIfAtEnd();
+        }
+        return true;
+    }
+    case terminal::KeyAction::SelectAll:
+        return false;
+    case terminal::KeyAction::Send:
+        break;
+    }
+    if(!result.bytes.empty())
+    {
+        sendInput(result.bytes);
+        return true;
+    }
+    // a key that types (its text comes to onChar()); a chord that sends
+    // nothing goes on, for a canvas accelerator
+    return (mods & (rawkeys::ModControl | rawkeys::ModAlt | rawkeys::ModSuper)) == 0;
+}
+
+bool Terminal::onChar(gweni::UnicodeChar c)
+{
+    // the control characters a key sends come from onRawKey()
+    if(c < 0x20 || c == 0x7f)
+        return false;
+
+    sendInput(utf8Encode(static_cast<char32_t>(c)));
+    return true;
 }
 
 void Terminal::reset()
@@ -300,6 +548,8 @@ void Terminal::reset()
 
 void Terminal::reset(int rows, int cols)
 {
+    releaseHold();
+    m_holdExpired=false;
     m_emulator->reset(rows, cols);
     // a size the grid is not: the grid's, told
     if(fitEmulatorToGrid())
@@ -457,6 +707,27 @@ void Terminal::barScrollTaken(float amount)
 // back to the end); a notch down that reaches the end follows again.
 bool Terminal::onMouseWheeled(int delta)
 {
+    // the alternate screen has no scrollback: a program there with no
+    // mouse reporting gets the wheel as the cursor keys
+    if(m_emulator->alternateScreen() && m_emulator->modes().mouseProtocol == terminal::MouseProtocol::None)
+    {
+        m_wheelRemainder+=delta*WheelLines;
+
+        const int lines=m_wheelRemainder/60;
+
+        m_wheelRemainder-=lines*60;
+        if(lines != 0)
+        {
+            const bool application=m_emulator->modes().applicationCursorKeys;
+            const std::string key=std::string("\x1b")+(application?"O":"[")+(lines > 0?"A":"B");
+            std::string bytes;
+
+            for(int i=0; i < std::abs(lines); ++i)
+                bytes+=key;
+            sendInput(bytes);
+        }
+        return true;
+    }
     if(delta > 0 && getVerticalScrollOffset() > 0)
         setStickToEnd(false);
 
@@ -636,6 +907,7 @@ void Terminal::onKeyboardFocus()
     m_focused=true;
     m_blink.keepLit(this);
     updateCursor();
+    sendFocus(true);
 }
 
 void Terminal::onLostKeyboardFocus()
@@ -643,6 +915,21 @@ void Terminal::onLostKeyboardFocus()
     ParentClass::onLostKeyboardFocus();
     m_focused=false;
     updateCursor();
+    sendFocus(false);
+}
+
+// Mode 1004's report, which is no user input: the view stays where it is
+void Terminal::sendFocus(bool focused)
+{
+    std::string bytes=terminal::encodeFocus(focused, m_emulator->modes().sendFocus);
+
+    if(bytes.empty())
+        return;
+
+    event::Info info(this);
+
+    info.string=std::move(bytes);
+    onInput.call(this, info);
 }
 
 void Terminal::updateCaretBlink()
@@ -658,6 +945,10 @@ double Terminal::nextCaretBlinkTime()
 
 void Terminal::updateCursor(bool focused)
 {
+    // the cursor waits with the lines while mode 2026 holds them
+    if(m_holding)
+        return;
+
     TerminalCursorLook look;
     const terminal::Cursor cursor=m_emulator->cursor();
     const terminal::CursorShape shape=cursor.shapeSet?cursor.shape:m_cursorShape;
