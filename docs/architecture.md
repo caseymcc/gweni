@@ -9342,6 +9342,16 @@ xterm.js's own arithmetic decides it, and a pinned `@xterm/headless` holds it to
 - `takeReplies()` empties the reply queue, `setTitleHandler`/`setBellHandler` are the
   events, and `setPalette` gives the colours the OSC 4/10/11/12 queries are answered
   from.
+- `takeLineEdits(edits)` hands a viewer the active list's edits since its last call, as
+  xterm.js's `CircularList` reports them to its markers (`LineEdit`: the top lines
+  trimmed by the scrollback's cap, a full list's scroll or ED 3, and the lines IL, DL,
+  SU, SD and a region's scroll delete and insert), plus RI's and a region's
+  element shifts, which xterm.js's markers do not hear, so the links do not move. It
+  returns false when the list was replaced (a new emulator, a resize, RIS, the other
+  buffer made active, or more than `Screen::MaxLineEdits` edits). A full-screen
+  scroll into a scrollback with room reports nothing: the list grows at its end.
+  `controls::Terminal` replays them as its list's `removeItems`/`insertItems`, so a
+  row whose line only moved is not bound again (`tests/unit/terminalLineEdits.cpp`).
 
 The parser is the DEC ANSI state machine as xterm.js's transition table has it, with
 its parameter limits:

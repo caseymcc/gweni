@@ -2055,6 +2055,78 @@ public:
     inline static const std::string_view name="LogViewChevron";
 };
 
+// A Terminal: [0] its default background over its bounds (the terminal's
+// own colour, Terminal::getDefaultBackground()), flat and square; its rows
+// draw their cells over it.
+class Terminal:public textured::ControlRegister<Terminal>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="Terminal";
+};
+
+// A Terminal's row (controls::internal::TerminalRow): a slot per background
+// run at the row's z, then a text run per face run, its glyphs in front of
+// the backgrounds, in the face's font, its foreground colours as colour
+// spans over the default foreground. update() resizes both lists to the
+// row's runs and keeps what it last drew in each: on a frame that marks the
+// row's creation, visibility or geometry (or at new opacity levels) it draws
+// every slot and run, otherwise only one whose rect, colour, z, text, font,
+// spans or place is not the one drawn, so a row bound to a line with the
+// same runs writes nothing.
+class TerminalRow:public textured::ControlRegister<TerminalRow>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+
+    // nothing up front: the lists follow the runs
+    size_t requiredPrimitives() override { return 0; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+    void remove(renderer::Base *renderer, controls::Base *baseControl) override;
+    //! its slots are primitive ids, its runs text ids
+    void appendIds(std::vector<size_t> &primitiveIds, std::vector<size_t> &textIds) const override
+    {
+        primitiveIds.insert(primitiveIds.end(), m_primitives.begin(), m_primitives.end());
+        textIds.insert(textIds.end(), m_texts.begin(), m_texts.end());
+    }
+
+    inline static const std::string_view name="TerminalRow";
+
+private:
+    //! the levels its slots were drawn at
+    DrawnOpacity m_drawnOpacity;
+    //! What a background slot holds, as last drawn
+    struct Drawn
+    {
+        bool valid=false;
+        gweni::Rect rect;
+        Color color;
+        int zIndex=0;
+    };
+    //! What a run holds, as last drawn
+    struct Run
+    {
+        bool valid=false;
+        bool shown=false;
+        gweni::String text;
+        gweni::Font font;
+        std::vector<renderer::ColorSpan> spans;
+        Color color;
+        gweni::Point pos;
+        int zIndex=0;
+    };
+
+    std::vector<Drawn> m_drawn;
+    std::vector<size_t> m_texts;
+    std::vector<Run> m_runs;
+    //! the background slots are shown
+    bool m_shown=false;
+};
+
 // A CodeEditor's line-number gutter: [0] its backdrop (CodeGutter); its
 // numbers draw themselves (Labels).
 class CodeGutter:public textured::ControlRegister<CodeGutter>

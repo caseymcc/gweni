@@ -317,6 +317,17 @@ public:
     //! that does not reflow): see Emulator::resize()
     void resize(int rows, int cols);
 
+    //! The most edits kept between two takeLineEdits(); past it the list
+    //! counts as replaced
+    static constexpr size_t MaxLineEdits=4096;
+    //! Moves the active list's edits since the last call into \p edits, in
+    //! order (Emulator::takeLineEdits()); false, \p edits empty, when the
+    //! list was replaced since: another buffer made active, a resize, RIS,
+    //! or more than MaxLineEdits edits
+    bool takeLineEdits(std::vector<LineEdit> &edits);
+    //! The list counts as replaced (a new Screen starts so)
+    void lineListReplaced();
+
     // ParserHandler
     void print(const uint32_t *codepoints, size_t start, size_t end) override;
     void execute(uint32_t code) override;
@@ -417,6 +428,7 @@ private:
     void linesTrimmed(Buffer &buffer, long long amount);
     void linesInserted(Buffer &buffer, long long index, long long amount);
     void linesDeleted(Buffer &buffer, long long index, long long amount);
+    void noteLineEdit(const Buffer &buffer, LineEdit::Kind kind, long long index, long long amount);
     void clearMarkers(Buffer &buffer, long long line);
     void clearAllMarkers(Buffer &buffer);
     void setgLevel(int level);
@@ -481,6 +493,11 @@ private:
     Charset m_charset=nullptr;
     int m_glevel=0;
     Charset m_charsets[4]={nullptr, nullptr, nullptr, nullptr};
+
+    //! The active list's edits since takeLineEdits(), consecutive trims
+    //! merged; m_linesReplaced once that list is not the one they are of
+    std::vector<LineEdit> m_lineEdits;
+    bool m_linesReplaced=true;
 };
 
 }//namespace terminal

@@ -143,6 +143,34 @@ struct Modes
     MouseEncoding mouseEncoding=MouseEncoding::Default;
 };
 
+//! One change of the active buffer's list of lines (the scrollback, oldest
+//! first, then the screen: Emulator::line()'s indexes), as xterm.js's
+//! CircularList reports it to its markers: the first amount lines trimmed
+//! off the top (the scrollback's cap, ED 3, a list full on a scroll), or
+//! amount lines inserted or deleted at index (IL, DL, SU, SD, a scroll of a
+//! region). A line that only moved keeps its serial, so a viewer replaying
+//! the edits shifts its rows and binds again only those whose serial moved.
+//! A full-screen scroll that adds a line to a scrollback not full yet moves
+//! no index and reports nothing: the list is one longer at its end.
+struct LineEdit
+{
+    enum class Kind : uint8_t
+    {
+        Trim,
+        Insert,
+        Delete
+    };
+
+    Kind kind=Kind::Trim;
+    long long index=0;
+    long long amount=0;
+
+    bool operator==(const LineEdit &other) const
+    {
+        return kind == other.kind && index == other.index && amount == other.amount;
+    }
+};
+
 //! The colours OSC 4, 10, 11 and 12 report and set: xterm.js's browser
 //! Terminal answers them from its ThemeService (headless xterm.js does not
 //! answer them at all), so these are its defaults, 0xRRGGBB

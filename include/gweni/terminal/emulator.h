@@ -66,6 +66,11 @@ public:
     //! The change serial of that line: new whenever its cells or wrapped flag
     //! change, never the same for two lines that differ (Line::serial())
     uint64_t lineSerial(size_t index) const;
+    //! The active list's edits since the last call (LineEdit), in order, for
+    //! a viewer that keeps rows by line index: false, \p edits empty, when
+    //! the list was replaced since and every index is another line's (a new
+    //! or reset emulator, a resize, the other buffer made active)
+    bool takeLineEdits(std::vector<LineEdit> &edits);
     //! The screen itself, its lines and cells as xterm.js encodes them
     const Screen &screen() const;
 

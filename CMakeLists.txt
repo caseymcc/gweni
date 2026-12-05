@@ -449,6 +449,8 @@ set(GWENI_CONTROL_SOURCES
     include/gweni/controls/tabStrip.h
     source/controls/tabStrip.cpp
     include/gweni/controls/tabTitleBar.h
+    include/gweni/controls/terminal.h
+    source/controls/terminal.cpp
     include/gweni/controls/text.h
     source/controls/text.cpp
     include/gweni/controls/textBox.h

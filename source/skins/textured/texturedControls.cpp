@@ -9,6 +9,7 @@
 #include "gweni/controls/checkBox.h"
 #include "gweni/controls/codeEditor.h"
 #include "gweni/controls/logView.h"
+#include "gweni/controls/terminal.h"
 #include "gweni/controls/scrollBarButton.h"
 #include "gweni/controls/scrollBarBar.h"
 #include "gweni/controls/statusBar.h"
@@ -1191,6 +1192,135 @@ void LogViewChevron::update(renderer::Base *renderer, controls::Base *baseContro
 void CodeGutter::update(renderer::Base *renderer, controls::Base *baseControl)
 {
     tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::CodeGutter);
+}
+
+///////////////////////////////////////////////////////////////////////////
+//Terminal, TerminalRow
+static void resizePlotPrimitives(renderer::Base *renderer, std::vector<size_t> &primitives, size_t count);
+
+void Terminal::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    if(m_primitives.empty())
+        return;
+
+    const auto *terminal=static_cast<const controls::Terminal *>(baseControl);
+    const Rect bounds=baseControl->getRenderBounds();
+
+    if(!baseControl->visible() || bounds.w <= 0 || bounds.h <= 0)
+    {
+        renderer->hidePrimitive(m_primitives[0]);
+        return;
+    }
+
+    const Color color=terminal->getDefaultBackground();
+
+    renderer->drawRoundedRect(m_primitives[0], bounds, 0.0f, 0.0f, color, color, color, baseControl->getZIndex());
+}
+
+void TerminalRow::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    auto *row=static_cast<controls::internal::TerminalRow *>(baseControl);
+    controls::Terminal *terminal=row->getTerminal();
+    const unsigned int sc=baseControl->getStateChange();
+    const bool levelsMoved=m_drawnOpacity.moved(renderer);
+    const bool all=levelsMoved || (sc&(controls::StateChange_Created|controls::StateChange_Visibility
+        |controls::StateChange_Geometry)) != 0;
+
+    if(!baseControl->visible() || !terminal)
+    {
+        for(size_t i=0; i < m_texts.size(); ++i)
+        {
+            if(all || m_runs[i].shown)
+                renderer->hideText(m_texts[i]);
+            m_runs[i].shown=false;
+        }
+        for(size_t i=0; i < m_drawn.size(); ++i)
+        {
+            if(all || m_drawn[i].valid)
+                renderer->hidePrimitive(m_primitives[i]);
+            m_drawn[i].valid=false;
+        }
+        return;
+    }
+
+    const std::vector<controls::TerminalTextRun> &runs=row->getTextRuns();
+    const std::vector<controls::TerminalBackground> &backgrounds=row->getBackgrounds();
+    const Rect &bounds=baseControl->getRenderBounds();
+    const int z=baseControl->getZIndex();
+    const Color foreground=terminal->getDefaultForeground();
+
+    // a run per face run: the ones past them given back, new ones taken
+    while(m_texts.size() > runs.size())
+    {
+        renderer->releaseTextPrimitive(m_texts.back());
+        m_texts.pop_back();
+        m_runs.pop_back();
+    }
+    while(m_texts.size() < runs.size())
+    {
+        size_t id;
+
+        renderer->generateTextPrimitive(id);
+        m_texts.push_back(id);
+        m_runs.emplace_back();
+    }
+
+    for(size_t i=0; i < runs.size(); ++i)
+    {
+        const controls::TerminalTextRun &want=runs[i];
+        Run &run=m_runs[i];
+        const gweni::Font font=terminal->faceFont(want.face);
+        const gweni::Point pos(bounds.x+terminal->columnX(want.column), bounds.y);
+
+        if(all || !run.valid || run.text != want.text || run.font != font || run.spans != want.spans
+            || !(run.color == foreground) || run.pos.x != pos.x || run.pos.y != pos.y || run.zIndex != z)
+        {
+            renderer->setDrawColor(foreground);
+            renderer->renderText(m_texts[i], font, pos, z, want.text, want.spans);
+            run.text=want.text;
+            run.font=font;
+            run.spans=want.spans;
+            run.color=foreground;
+            run.pos=pos;
+            run.zIndex=z;
+        }
+        if(all || !run.valid || !run.shown)
+        {
+            renderer->showText(m_texts[i]);
+            run.shown=true;
+        }
+        run.valid=true;
+    }
+
+    resizePlotPrimitives(renderer, m_primitives, backgrounds.size());
+    m_drawn.resize(backgrounds.size());
+
+    for(size_t i=0; i < backgrounds.size(); ++i)
+    {
+        const controls::TerminalBackground &want=backgrounds[i];
+        Drawn &drawn=m_drawn[i];
+        const int x=terminal->columnX(want.column);
+        const gweni::Rect rect(bounds.x+x, bounds.y, terminal->columnX(want.column+want.columns)-x, bounds.h);
+
+        if(!all && drawn.valid && drawn.rect == rect && drawn.color == want.color && drawn.zIndex == z)
+            continue;
+
+        renderer->drawRoundedRect(m_primitives[i], rect, 0.0f, 0.0f, want.color, want.color, want.color, z);
+        drawn.valid=true;
+        drawn.rect=rect;
+        drawn.color=want.color;
+        drawn.zIndex=z;
+    }
+}
+
+void TerminalRow::remove(renderer::Base *renderer, controls::Base *)
+{
+    for(size_t id:m_texts)
+        renderer->releaseTextPrimitive(id);
+    m_texts.clear();
+    m_runs.clear();
+    m_drawn.clear();
+    releasePrimitives(renderer);
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -8284,6 +8414,8 @@ template class ControlRegister<CodeGutter>;
 template class ControlRegister<LogView>;
 template class ControlRegister<LogViewChevron>;
 template class ControlRegister<LogViewRow>;
+template class ControlRegister<Terminal>;
+template class ControlRegister<TerminalRow>;
 template class ControlRegister<Selectable>;
 template class ControlRegister<NavigationRail>;
 template class ControlRegister<NavigationItem>;

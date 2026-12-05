@@ -166,6 +166,11 @@ uint64_t Emulator::lineSerial(size_t index) const
     return buffer.rows[index-buffer.scrollback.size()].serial();
 }
 
+bool Emulator::takeLineEdits(std::vector<LineEdit> &edits)
+{
+    return m_impl->screen->takeLineEdits(edits);
+}
+
 const Screen &Emulator::screen() const
 {
     return *m_impl->screen;

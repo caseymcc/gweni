@@ -757,6 +757,13 @@ void Screen::scroll(const Attributes &eraseAttrs, bool wrapped)
         if(full)
             linesTrimmed(b, 1);
     }
+    else
+    {
+        // a region below the top: xterm.js shifts the list's elements, which
+        // its markers do not hear; a viewer is told
+        noteLineEdit(b, LineEdit::Kind::Delete, b.ybase()+b.scrollTop, 1);
+        noteLineEdit(b, LineEdit::Kind::Insert, b.ybase()+b.scrollBottom, 1);
+    }
     for(size_t i=top; i < bottom; ++i)
         b.rows[i]=std::move(b.rows[i+1]);
     b.rows[bottom]=std::move(fresh);
@@ -1369,7 +1376,11 @@ void Screen::reverseIndex()
     restrictCursor();
     if(b.y == b.scrollTop)
     {
+        // xterm.js shifts the list's elements here, which its markers do not
+        // hear: a viewer is told, the links are not moved
+        noteLineEdit(b, LineEdit::Kind::Delete, b.ybase()+b.scrollBottom, 1);
         b.rows.erase(b.rows.begin()+b.scrollBottom);
+        noteLineEdit(b, LineEdit::Kind::Insert, b.ybase()+b.scrollTop, 1);
         b.rows.insert(b.rows.begin()+b.scrollTop, blankLine(eraseAttributes()));
     }
     else
@@ -1513,6 +1524,7 @@ void Screen::activateAltBuffer(const Attributes &fill)
     m_alternate.x=m_normal.x;
     m_alternate.y=m_normal.y;
     m_active=&m_alternate;
+    lineListReplaced();
 }
 
 //! BufferSet.activateNormalBuffer(): the alternate screen's cursor back on
@@ -1526,6 +1538,7 @@ void Screen::activateNormalBuffer()
     clearAllMarkers(m_alternate);
     clearBuffer(m_alternate);
     m_active=&m_normal;
+    lineListReplaced();
 }
 
 //! setModePrivate()/resetModePrivate()
@@ -1923,8 +1936,46 @@ void Screen::addLineToLink(uint32_t link, long long line)
     addMarker(link, line);
 }
 
+void Screen::noteLineEdit(const Buffer &b, LineEdit::Kind kind, long long index, long long amount)
+{
+    if(&b != m_active || m_linesReplaced || amount <= 0)
+        return;
+    if(kind == LineEdit::Kind::Trim && !m_lineEdits.empty() && m_lineEdits.back().kind == LineEdit::Kind::Trim)
+    {
+        m_lineEdits.back().amount+=amount;
+        return;
+    }
+    if(m_lineEdits.size() >= MaxLineEdits)
+    {
+        lineListReplaced();
+        return;
+    }
+    m_lineEdits.push_back({kind, index, amount});
+}
+
+void Screen::lineListReplaced()
+{
+    m_linesReplaced=true;
+    m_lineEdits.clear();
+}
+
+bool Screen::takeLineEdits(std::vector<LineEdit> &edits)
+{
+    edits.clear();
+    if(m_linesReplaced)
+    {
+        m_linesReplaced=false;
+        m_lineEdits.clear();
+        return false;
+    }
+    edits.swap(m_lineEdits);
+    return true;
+}
+
 void Screen::linesTrimmed(Buffer &b, long long amount)
 {
+    noteLineEdit(b, LineEdit::Kind::Trim, 0, amount);
+
     const std::vector<size_t> markers=b.markers;
 
     for(size_t index:markers)
@@ -1939,6 +1990,7 @@ void Screen::linesTrimmed(Buffer &b, long long amount)
 
 void Screen::linesInserted(Buffer &b, long long index, long long amount)
 {
+    noteLineEdit(b, LineEdit::Kind::Insert, index, amount);
     for(size_t marker:b.markers)
         if(!m_markers[marker].disposed && m_markers[marker].line >= index)
             m_markers[marker].line+=amount;
@@ -1946,6 +1998,7 @@ void Screen::linesInserted(Buffer &b, long long index, long long amount)
 
 void Screen::linesDeleted(Buffer &b, long long index, long long amount)
 {
+    noteLineEdit(b, LineEdit::Kind::Delete, index, amount);
     const std::vector<size_t> markers=b.markers;
 
     for(size_t marker:markers)
@@ -2243,6 +2296,7 @@ void Screen::resize(int rows, int cols)
 {
     if(rows == m_rows && cols == m_cols)
         return;
+    lineListReplaced();
     cols=std::max(cols, MinimumCols);
     rows=std::max(rows, MinimumRows);
     resizeBuffer(m_normal, rows, cols);
@@ -2275,6 +2329,7 @@ void Screen::softReset()
 //! new buffers, the default attributes, charsets and modes
 void Screen::fullReset()
 {
+    lineListReplaced();
     if(m_parser)
         m_parser->reset();
     m_attributes=Attributes();

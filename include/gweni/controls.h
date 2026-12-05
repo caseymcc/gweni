@@ -119,6 +119,7 @@
 #include <gweni/controls/tabControl.h>
 #include <gweni/controls/tabStrip.h>
 #include <gweni/controls/tabTitleBar.h>
+#include <gweni/controls/terminal.h>
 #include <gweni/controls/text.h>
 #include <gweni/controls/textBox.h>
 #include <gweni/controls/timeEdit.h>
