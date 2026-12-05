@@ -178,7 +178,7 @@ void checkpoint(Emulator &emulator, const std::string &label, std::string &repli
     out+=",\"mouseProtocol\":\"";
     out+=protocolText(modes.mouseProtocol);
     out+="\",\"mouseEncoding\":\"";
-    out+=modes.mouseEncoding == MouseEncoding::Sgr ? "sgr" : "default";
+    out+=modes.mouseEncoding == MouseEncoding::Sgr ? "sgr" : modes.mouseEncoding == MouseEncoding::SgrPixels ? "sgr_pixels" : "default";
     out+="\"},\"replies\":";
     jsonString(out, replies);
     replies.clear();

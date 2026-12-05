@@ -39,7 +39,7 @@ Color colorOf(uint32_t bits)
 
 //! The line's first cols cells: past them are the ones a narrower resize
 //! hid, which a wider one shows again
-LineView viewOf(const Line &line, int cols)
+LineView viewOf(const Screen &screen, const Line &line, int cols)
 {
     LineView view;
     const int shown=std::min(line.length(), cols);
@@ -70,6 +70,11 @@ LineView viewOf(const Line &line, int cols)
             out.flags|=Underline;
             out.underline=static_cast<UnderlineStyle>(style ? style : 1);
         }
+        if(cell.bg & attr::HasExtended)
+        {
+            out.linkId=cell.urlId;
+            out.link=screen.linkUri(cell.urlId);
+        }
     }
     return view;
 }
@@ -87,9 +92,6 @@ struct Emulator::Impl
     size_t scrollback;
     std::unique_ptr<Screen> screen;
     std::unique_ptr<Parser> parser;
-    Modes modes;
-    std::string title;
-    std::string replies;
 };
 
 Emulator::Emulator(int rows, int cols, size_t scrollback)
@@ -115,9 +117,15 @@ void Emulator::reset()
 void Emulator::reset(int rows, int cols)
 {
     const size_t scrollback=m_impl->scrollback;
+    const Palette palette=m_impl->screen->palette();
+    auto titleHandler=std::move(m_impl->screen->titleHandler);
+    auto bellHandler=std::move(m_impl->screen->bellHandler);
 
     delete m_impl;
     m_impl=new Impl(rows, cols, scrollback);
+    m_impl->screen->setPalette(palette);
+    m_impl->screen->titleHandler=std::move(titleHandler);
+    m_impl->screen->bellHandler=std::move(bellHandler);
 }
 
 void Emulator::resize(int rows, int cols)
@@ -145,8 +153,8 @@ LineView Emulator::line(size_t index) const
     const Buffer &buffer=m_impl->screen->buffer();
 
     if(index < buffer.scrollback.size())
-        return viewOf(buffer.scrollback[index].expand(), cols());
-    return viewOf(buffer.rows[index-buffer.scrollback.size()], cols());
+        return viewOf(*m_impl->screen, buffer.scrollback[index].expand(), cols());
+    return viewOf(*m_impl->screen, buffer.rows[index-buffer.scrollback.size()], cols());
 }
 
 uint64_t Emulator::lineSerial(size_t index) const
@@ -170,6 +178,9 @@ Cursor Emulator::cursor() const
 
     cursor.row=buffer.y;
     cursor.col=buffer.x;
+    cursor.visible=!m_impl->screen->cursorHidden();
+    cursor.shape=m_impl->screen->cursorShape();
+    cursor.blink=m_impl->screen->cursorBlink();
     return cursor;
 }
 
@@ -180,25 +191,47 @@ bool Emulator::alternateScreen() const
 
 const Modes &Emulator::modes() const
 {
-    return m_impl->modes;
+    return m_impl->screen->modes();
 }
 
 const std::string &Emulator::title() const
 {
-    return m_impl->title;
+    return m_impl->screen->title();
 }
 
 size_t Emulator::bellCount() const
 {
-    return 0;
+    return m_impl->screen->bellCount();
+}
+
+const std::string &Emulator::linkUri(uint32_t linkId) const
+{
+    return m_impl->screen->linkUri(linkId);
+}
+
+void Emulator::setPalette(const Palette &palette)
+{
+    m_impl->screen->setPalette(palette);
+}
+
+const Palette &Emulator::colors() const
+{
+    return m_impl->screen->colors();
+}
+
+void Emulator::setTitleHandler(std::function<void(const std::string &)> handler)
+{
+    m_impl->screen->titleHandler=std::move(handler);
+}
+
+void Emulator::setBellHandler(std::function<void()> handler)
+{
+    m_impl->screen->bellHandler=std::move(handler);
 }
 
 std::string Emulator::takeReplies()
 {
-    std::string replies;
-
-    replies.swap(m_impl->replies);
-    return replies;
+    return m_impl->screen->takeReplies();
 }
 
 }//namespace terminal
