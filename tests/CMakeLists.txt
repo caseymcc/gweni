@@ -1501,6 +1501,27 @@ if(EMSCRIPTEN)
     target_link_options(gweni_terminal_dump PRIVATE -sALLOW_MEMORY_GROWTH=1 -sNODERAWFS=1)
 endif()
 
+# terminal_xterm_parity (terminal/parity.mjs): the generated streams, real
+# programs in a pty (ptyStreams.py, on Jammy's python3) and the synthetic Ink
+# and crossterm ones, each held to the pinned @xterm/headless (found through
+# NODE_PATH, /opt/playwright/node_modules in the image) in chunks and fed a
+# byte at a time. No GL, no lock: ctest -LE gpu runs it. Without node or the
+# package it fails, saying so.
+if(NOT EMSCRIPTEN)
+    find_package(Python3 COMPONENTS Interpreter)
+    find_program(GWENI_NODE node HINTS "$ENV{EMSDK_NODE}/.." /opt/emsdk/node/current/bin
+        DOC "node, which runs the terminal parity harness (the image's is emsdk's)")
+    if(GWENI_NODE AND Python3_EXECUTABLE)
+        set(terminal_parity ${GWENI_NODE} ${CMAKE_CURRENT_SOURCE_DIR}/terminal/parity.mjs
+            --dump $<TARGET_FILE:gweni_terminal_dump> --python ${Python3_EXECUTABLE})
+    else()
+        set(terminal_parity sh -c "echo 'terminal_xterm_parity: FAIL: no node (EMSDK_NODE, PATH) or python3, which it runs on' >&2; exit 1" parity.mjs)
+    endif()
+    add_test(NAME terminal_xterm_parity
+        COMMAND ${terminal_parity} --out ${CMAKE_CURRENT_BINARY_DIR}/terminal_xterm_parity)
+    set_tests_properties(terminal_xterm_parity PROPERTIES TIMEOUT 300)
+endif()
+
 # Headless C++ unit tests (doctest) under unit/: no GL context and no resources,
 # so they carry no gpu label and ctest -LE gpu runs them without a lock.
 # Each test case is registered as its own CTest test, so a failure names it.
