@@ -7,7 +7,8 @@
  *  8 columns from 0 at the start; HT to the next stop, or the last column
  *  past the last stop, and nothing at the pending wrap; HTS (ESC H and C1
  *  U+0088) setting a stop; TBC 0 clearing the one under the cursor and TBC 3
- *  every one; CHT and CBT with counts, CBT stopping at column 0.
+ *  every one; CHT and CBT with counts, CBT stopping at column 0, a count of
+ *  2^31 ending there at once.
  */
 #include "terminalTesting.h"
 
@@ -59,4 +60,15 @@ TEST_CASE("Terminal tabs: CHT and CBT")
     CHECK(column("\x1b[15G\x1b[2Z") == 0);
     CHECK(column("\x1b[15G\x1b[9Z") == 0);
     CHECK(column("\x1b[9G\x1b[Z") == 0);
+}
+
+TEST_CASE("Terminal tabs: CHT and CBT with a count of 2^31 end where the stops end, at once"
+    * doctest::timeout(0.5))
+{
+    // the fuzzer's seed 8, shrunk: xterm.js steps the count's stops one by
+    // one, so the last column or 0 is where they end; once a step moves
+    // the cursor no more the rest are not taken
+    CHECK(column("\x1b[2147483647I") == 19);
+    CHECK(column("\x1b[10G\x1b[2147483647Z") == 0);
+    CHECK(column("\x1b[3g\x1b[1;5H\x1bH\x1b[1;1H\x1b[2147483647I") == 19);
 }

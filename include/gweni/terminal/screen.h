@@ -355,8 +355,10 @@ private:
     static Cell nullCell(const Attributes &attrs);
     const Attributes &eraseAttributes();
     void restrictCursor(int maxCol=-1);
-    void setCursor(int x, int y);
-    void moveCursor(int x, int y);
+    //! In long long: a parameter of 2^31 - 1 added to the cursor does not
+    //! overflow (xterm.js adds doubles), and restrictCursor() clamps it
+    void setCursor(long long x, long long y);
+    void moveCursor(long long x, long long y);
     void scroll(const Attributes &eraseAttrs, bool wrapped=false);
     int nextStop() const;
     int prevStop() const;

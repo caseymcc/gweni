@@ -11,8 +11,13 @@
  *  other half; ED 1 at the last column clearing the wrapped flag xterm.js
  *  clears (lines.get(j + 1), an index into its whole list: the scrollback's
  *  line, while there is one) and carrying on at the bottom row with no
- *  scrollback, where xterm.js throws; and DECSED/DECSEL (CSI ? J, CSI ? K)
- *  leaving DECSCA-protected cells, which ED and EL erase.
+ *  scrollback, where xterm.js throws; DECSED/DECSEL (CSI ? J, CSI ? K)
+ *  leaving DECSCA-protected cells, which ED and EL erase; and DECALN
+ *  (ESC # 8) filling the screen with E in the current colours from the row
+ *  the cursor goes home to, which under the origin mode is the region's top:
+ *  the rows past the list's end then nothing, unless the list is full (an
+ *  alternate screen, or a scrollback at its cap), where xterm.js's
+ *  CircularList index wraps round to the list's first lines.
  */
 #include "terminalTesting.h"
 
@@ -167,4 +172,41 @@ TEST_CASE("Terminal erase: DECSED and DECSEL leave protected cells")
     CHECK(test::screen(emulator) == Grid{"........", "EF......"});
     emulator.feed("\x1b[2J");
     CHECK(test::screen(emulator) == Grid{"........", "........"});
+}
+
+TEST_CASE("Terminal erase: DECALN")
+{
+    std::unique_ptr<Emulator> emulator(filled());
+
+    emulator->feed("\x1b[2;3H\x1b[41m\x1b#8");
+    CHECK(test::screen(*emulator) == Grid{"EEEEEE", "EEEEEE", "EEEEEE", "EEEEEE"});
+    CHECK(test::cell(*emulator, 3, 5).bg == test::palette16(1));
+    CHECK(test::cursor(*emulator) == std::make_pair(0, 0));
+
+    // from the region's top under the origin mode: the rows below the
+    // screen are past the list's end (a scrollback not at its cap), so
+    // nothing
+    std::unique_ptr<Emulator> origin(filled());
+
+    origin->feed("\x1b[3;4r\x1b[?6h\x1b#8");
+    CHECK(test::screen(*origin) == Grid{"aaaaaa", "bbbbbb", "EEEEEE", "EEEEEE"});
+    CHECK(test::cursor(*origin) == std::make_pair(2, 0));
+}
+
+TEST_CASE("Terminal erase: DECALN past a full list wraps round to its first lines")
+{
+    // the fuzzer's seed 1965, shrunk: the alternate screen's list is full,
+    // so the rows below the screen are its top rows
+    Emulator alternate(4, 3);
+
+    alternate.feed("\x1b[?6h\x1b[?47h\x1b[3r\x1b#8");
+    CHECK(test::screen(alternate) == Grid{"EEE", "EEE", "EEE", "EEE"});
+
+    // a scrollback at its cap of 2: from row 1, the rows past the end are
+    // the scrollback's oldest line
+    Emulator capped(3, 3, 2);
+
+    capped.feed("1\r\n2\r\n3\r\n4\r\n5\x1b[2;3r\x1b[?6h\x1b#8");
+    CHECK(test::scrollback(capped) == Grid{"EEE", "2.."});
+    CHECK(test::screen(capped) == Grid{"3..", "EEE", "EEE"});
 }

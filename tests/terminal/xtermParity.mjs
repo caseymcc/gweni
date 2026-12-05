@@ -57,8 +57,27 @@
 //   the same (the scrollback's line j + 1 while the scrollback is that long),
 //   but on the bottom row with no scrollback that line is undefined and
 //   xterm.js throws a TypeError, dropping the rest of the write; gweni goes
-//   on. The harness reports a throw as "xterm.js threw" (writeXterm()), and
-//   the generators do not make that case.
+//   on. The harness reports a throw as "xterm.js threw" (writeXterm()); the
+//   pty and synthetic streams do not make that case, and the fuzzer makes a
+//   seed that does again with no ED 1 (fuzz.mjs).
+// - An alternate buffer grown past its stale capacity: xterm.js's alternate
+//   buffer keeps the capacity of the rows it was cleared at (gweni ports
+//   that); a resize that grows the rows while it holds lines above the
+//   screen raises the capacity to the new rows alone and appends blank lines
+//   up to rows + ybase, the last append into the full list trimming its
+//   first line with ybase left as it was (Buffer.resize), so its list is a
+//   line shorter than ybase + rows, a screen row with no line (a write there
+//   throws). gweni keeps the line above the screen. The harness reports the
+//   state as an xterm.js failure at the resize (runXterm()), and the fuzzer
+//   makes a seed that reaches it again with no resize.
+// - A mark joined after a wide character that did not fit at the margin
+//   with wraparound off: the cell before the cursor takes the wide
+//   character's width, 2 (InputHandler.print), and each print call starts by
+//   erasing a cell of width 2 left of the cursor, so a second mark in the
+//   next write erases the first. xterm.js's grid depends on where its writes
+//   end; gweni's on where its feed() calls do, as xterm.js's, so a stream
+//   fed a byte at a time gives xterm.js's grid fed a byte at a time, not its
+//   chunks' (fuzz.mjs checks that).
 // - Reflow on resize (#945's "later"): gweni resizes as xterm.js's
 //   Buffer.resize() does with reflow off, its path for a buffer with no
 //   scrollback: lines are not rewrapped, and cells a narrower width hides are
@@ -161,11 +180,24 @@ export function widthProvider(table)
     };
 }
 
+// A gweni_terminal_dump run that crashes, fails or takes more than a
+// minute (a loop that never ends) is thrown as GweniFailed
+export class GweniFailed extends Error {}
+
 function runDump(dump, args)
 {
     const command = dump.endsWith('.js') ? process.execPath : dump;
     const argv = dump.endsWith('.js') ? [dump, ...args] : args;
-    return execFileSync(command, argv, {maxBuffer: 1 << 30}).toString('utf8');
+    try
+    {
+        return execFileSync(command, argv, {maxBuffer: 1 << 30, timeout: 60000, stdio: ['ignore', 'pipe', 'pipe']}).toString('utf8');
+    }
+    catch(error)
+    {
+        const why = error.signal ? (error.code === 'ETIMEDOUT' || error.signal === 'SIGTERM' ? 'took over a minute' : `died of ${error.signal}`)
+            : error.status === null || error.status === undefined ? `could not run (${error.code})` : `exited ${error.status}`;
+        throw new GweniFailed(`gweni_terminal_dump ${why}: ${(error.stderr || '').toString().trim().split('\n').slice(-3).join(' | ')}`);
+    }
 }
 
 export function dumpWidthTable(dump)
@@ -397,7 +429,8 @@ export async function runXterm(Terminal, provider, stream)
     const open = (rows, cols) =>
     {
         term?.dispose();
-        term = new Terminal({rows, cols, scrollback, allowProposedApi: true});
+        // logLevel off: it logs a parse error for each DEL in the ground state
+        term = new Terminal({rows, cols, scrollback, allowProposedApi: true, logLevel: 'off'});
         withoutReflow(term);
         term.unicode.register(provider);
         term.unicode.activeVersion = 'gweni';
@@ -429,8 +462,14 @@ export async function runXterm(Terminal, provider, stream)
             out.push(snapshot(term, record.label, state));
             break;
         case 'resize':
+        {
             term.resize(record.cols, record.rows);
+            const buffer = term._core.buffer;
+            if(buffer.lines.length < buffer.ybase + term.rows)
+                throw new XtermThrew(`xterm.js's buffer is shorter than its screen after a resize to ${record.rows}x${record.cols} ` +
+                    `(${buffer.lines.length} lines, ybase ${buffer.ybase})`);
             break;
+        }
         case 'reset':
             open(record.rows ?? term.rows, record.cols ?? term.cols);
             break;
@@ -484,15 +523,41 @@ export function diffCheckpoint(gweni, xterm, limit = 20)
     return diffs;
 }
 
-// Both sides of one stream file: the differences, by checkpoint
-export async function compareStream(xterm, provider, dump, path, {split, keep} = {})
+// The stream with each chunk cut into chunks of n bytes (xterm.js is still
+// written no UTF-8 sequence split, xtermWrites())
+export function splitStream(stream, n)
+{
+    const records = [];
+    for(const record of stream.records)
+        if(record.kind === 'chunk')
+            for(let at = 0; at < record.bytes.length; at += n)
+                records.push({kind: 'chunk', bytes: record.bytes.subarray(at, at + n)});
+        else
+            records.push(record);
+    return {...stream, records};
+}
+
+// Both sides of one stream file: the differences, by checkpoint. split has
+// gweni fed that many bytes at a time; xtermSplit cuts xterm.js's chunks so
+// too (splitStream()).
+export async function compareStream(xterm, provider, dump, path, {split, xtermSplit, keep} = {})
 {
     const stream = parseStream(readFileSync(path));
-    const ours = runGweni(dump, path, split);
+    let ours;
+    try
+    {
+        ours = runGweni(dump, path, split);
+    }
+    catch(error)
+    {
+        if(!(error instanceof GweniFailed))
+            throw error;
+        return [{label: '(gweni)', diffs: [error.message]}];
+    }
     let theirs;
     try
     {
-        theirs = await runXterm(xterm.Terminal, provider, stream);
+        theirs = await runXterm(xterm.Terminal, provider, xtermSplit ? splitStream(stream, xtermSplit) : stream);
     }
     catch(error)
     {

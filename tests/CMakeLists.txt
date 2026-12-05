@@ -1529,21 +1529,41 @@ endif()
 # programs in a pty (ptyStreams.py, on Jammy's python3) and the synthetic Ink
 # and crossterm ones, each held to the pinned @xterm/headless (found through
 # NODE_PATH, /opt/playwright/node_modules in the image) in chunks and fed a
-# byte at a time. No GL, no lock: ctest -LE gpu runs it. Without node or the
-# package it fails, saying so.
-if(NOT EMSCRIPTEN)
-    find_package(Python3 COMPONENTS Interpreter)
+# byte at a time. terminal_xterm_fuzz (terminal/fuzz.mjs): the fixed seeds
+# 1-300 of the differential fuzzer, each stream in chunks and a byte at a
+# time, a failing one saved and shrunk in its out dir. No GL, no lock:
+# ctest -LE gpu runs them. In the web tree they are terminal_xterm_parity_web
+# and terminal_xterm_fuzz_web (label web, seeds 1-150), on the wasm
+# gweni_terminal_dump.js through node. Without node, python3 or the package
+# they fail, saying so.
+find_package(Python3 COMPONENTS Interpreter)
+if(EMSCRIPTEN)
+    set(terminal_node ${CMAKE_CROSSCOMPILING_EMULATOR})
+    set(terminal_suffix _web)
+    set(terminal_seeds 1-150)
+else()
     find_program(GWENI_NODE node HINTS "$ENV{EMSDK_NODE}/.." /opt/emsdk/node/current/bin
         DOC "node, which runs the terminal parity harness (the image's is emsdk's)")
-    if(GWENI_NODE AND Python3_EXECUTABLE)
-        set(terminal_parity ${GWENI_NODE} ${CMAKE_CURRENT_SOURCE_DIR}/terminal/parity.mjs
-            --dump $<TARGET_FILE:gweni_terminal_dump> --python ${Python3_EXECUTABLE})
-    else()
-        set(terminal_parity sh -c "echo 'terminal_xterm_parity: FAIL: no node (EMSDK_NODE, PATH) or python3, which it runs on' >&2; exit 1" parity.mjs)
-    endif()
-    add_test(NAME terminal_xterm_parity
-        COMMAND ${terminal_parity} --out ${CMAKE_CURRENT_BINARY_DIR}/terminal_xterm_parity)
-    set_tests_properties(terminal_xterm_parity PROPERTIES TIMEOUT 300)
+    set(terminal_node ${GWENI_NODE})
+    set(terminal_suffix "")
+    set(terminal_seeds 1-300)
+endif()
+if(terminal_node AND Python3_EXECUTABLE)
+    set(terminal_parity ${terminal_node} ${CMAKE_CURRENT_SOURCE_DIR}/terminal/parity.mjs
+        --dump $<TARGET_FILE:gweni_terminal_dump> --python ${Python3_EXECUTABLE})
+    set(terminal_fuzz ${terminal_node} ${CMAKE_CURRENT_SOURCE_DIR}/terminal/fuzz.mjs
+        --dump $<TARGET_FILE:gweni_terminal_dump> --seeds ${terminal_seeds})
+else()
+    set(terminal_parity sh -c "echo 'terminal_xterm_parity: FAIL: no node (EMSDK_NODE, PATH) or python3, which it runs on' >&2; exit 1" parity.mjs)
+    set(terminal_fuzz sh -c "echo 'terminal_xterm_fuzz: FAIL: no node (EMSDK_NODE, PATH), which it runs on' >&2; exit 1" fuzz.mjs)
+endif()
+add_test(NAME terminal_xterm_parity${terminal_suffix}
+    COMMAND ${terminal_parity} --out ${CMAKE_CURRENT_BINARY_DIR}/terminal_xterm_parity)
+add_test(NAME terminal_xterm_fuzz${terminal_suffix}
+    COMMAND ${terminal_fuzz} --out ${CMAKE_CURRENT_BINARY_DIR}/terminal_xterm_fuzz)
+set_tests_properties(terminal_xterm_parity${terminal_suffix} terminal_xterm_fuzz${terminal_suffix} PROPERTIES TIMEOUT 300)
+if(EMSCRIPTEN)
+    set_tests_properties(terminal_xterm_parity${terminal_suffix} terminal_xterm_fuzz${terminal_suffix} PROPERTIES LABELS web)
 endif()
 
 # Headless C++ unit tests (doctest) under unit/: no GL context and no resources,

@@ -11,7 +11,9 @@
  *  pending wrap); DECSC/DECRC and CSI s/u saving and restoring the position
  *  and the colours and flags, a restore with nothing saved going home, and
  *  the saved row being xterm.js's absolute one, so a scroll into the
- *  scrollback moves it up.
+ *  scrollback moves it up; and a count of 2^31 (the parameters' cap,
+ *  2^31 - 1) added to the cursor reaching the screen's edge, as xterm.js's
+ *  doubles do, not wrapping round.
  */
 #include "terminalTesting.h"
 
@@ -106,4 +108,17 @@ TEST_CASE("Terminal cursor: the saved row moves up with a scroll into the scroll
     // two lines scrolled into the scrollback: the saved row 2 is now row 0
     CHECK(emulator.scrollbackLines() == 2);
     CHECK(test::screen(emulator) == Grid{"...X......", "..........", ".........."});
+}
+
+TEST_CASE("Terminal cursor: a count of 2^31 added to the cursor reaches the edge")
+{
+    // the fuzzer's seeds 2, 5 and 8, shrunk to "~ CSI 2147483648 a"
+    CHECK(after("~\x1b[2147483648a") == std::make_pair(0, 9));
+    CHECK(after("~\x1b[2147483648C") == std::make_pair(0, 9));
+    CHECK(after("\x1b[2;2H\x1b[2147483648e") == std::make_pair(4, 1));
+    CHECK(after("\x1b[2;2H\x1b[2147483648B") == std::make_pair(4, 1));
+    CHECK(after("\x1b[2;2H\x1b[2147483648D") == std::make_pair(1, 0));
+    // the origin mode adds the region's top to the row
+    CHECK(after("\x1b[2;4r\x1b[?6h\x1b[2147483648;2147483648H") == std::make_pair(3, 9));
+    CHECK(after("\x1b[2;4r\x1b[?6h\x1b[2147483648d") == std::make_pair(3, 0));
 }

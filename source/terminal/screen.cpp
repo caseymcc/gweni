@@ -712,19 +712,21 @@ void Screen::restrictCursor(int maxCol)
     b.y=m_modes.origin ? std::min(b.scrollBottom, std::max(b.scrollTop, b.y)) : std::min(m_rows-1, std::max(0, b.y));
 }
 
-void Screen::setCursor(int x, int y)
+void Screen::setCursor(long long x, long long y)
 {
     Buffer &b=*m_active;
+    // past the screen either way, restrictCursor() puts it at the edge
+    const auto narrow=[](long long v) {return static_cast<int>(std::max(-(1ll << 30), std::min(1ll << 30, v)));};
 
-    b.x=x;
-    b.y=m_modes.origin ? b.scrollTop+y : y;
+    b.x=narrow(x);
+    b.y=narrow(m_modes.origin ? b.scrollTop+y : y);
     restrictCursor();
 }
 
-void Screen::moveCursor(int x, int y)
+void Screen::moveCursor(long long x, long long y)
 {
     restrictCursor();
-    setCursor(m_active->x+x, m_active->y+y);
+    setCursor(static_cast<long long>(m_active->x)+x, static_cast<long long>(m_active->y)+y);
 }
 
 //! BufferService.scroll(): a blank line in at the region's bottom; with the
@@ -1307,15 +1309,37 @@ void Screen::screenAlignmentPattern()
     cell.fg=m_attributes.fg;
     cell.bg=m_attributes.bg;
     setCursor(0, 0);
+
+    // xterm.js fills lines.get(ybase + y + t): past the list's end that is
+    // nothing, unless the list is full (at its maxLength), where
+    // CircularList's index wraps round to its first lines (the origin mode's
+    // cursor at the region's top, the rows below it the scrollback's oldest
+    // or the screen's top)
+    Buffer &b=*m_active;
+    const size_t scrollback=b.scrollback.size();
+    const size_t length=scrollback+static_cast<size_t>(m_rows);
+
     for(int yOffset=0; yOffset < m_rows; ++yOffset)
     {
-        const int row=m_active->y+yOffset;
+        size_t line=scrollback+static_cast<size_t>(b.y+yOffset);
 
-        if(row < m_rows)
+        if(line >= length)
         {
-            m_active->rows[static_cast<size_t>(row)].fill(cell);
-            m_active->rows[static_cast<size_t>(row)].setWrapped(false);
+            if(length != b.maxLength)
+                continue;
+            line-=length;
         }
+        if(line < scrollback)
+        {
+            Line expanded=b.scrollback[line].expand();
+
+            expanded.fill(cell);
+            expanded.setWrapped(false);
+            b.scrollback[line]=CompressedLine(expanded);
+            continue;
+        }
+        b.rows[line-scrollback].fill(cell);
+        b.rows[line-scrollback].setWrapped(false);
     }
     setCursor(0, 0);
 }
@@ -2378,10 +2402,18 @@ void Screen::csiDispatch(uint32_t ident, const Params &params)
     case Parser::ident('F'): cursorUp(params); m_active->x=0; break;
     case Parser::ident('G'): case Parser::ident('`'): setCursor(n()-1, m_active->y); break;
     case Parser::ident('H'): case Parser::ident('f'): cursorPosition(params); break;
+    // CHT and CBT step count stops, as xterm.js does, stopping once a step
+    // no longer moves the cursor (so a count of 2^31 costs the columns)
     case Parser::ident('I'):
         if(m_active->x < m_cols)
             for(int count=n(); count--;)
-                m_active->x=nextStop();
+            {
+                const int x=nextStop();
+
+                if(x == m_active->x)
+                    break;
+                m_active->x=x;
+            }
         break;
     case Parser::ident('J'): eraseInDisplay(params, false); break;
     case Parser::ident('J', '?'): eraseInDisplay(params, true); break;
@@ -2390,7 +2422,13 @@ void Screen::csiDispatch(uint32_t ident, const Params &params)
     case Parser::ident('Z'):
         if(m_active->x < m_cols)
             for(int count=n(); count--;)
-                m_active->x=prevStop();
+            {
+                const int x=prevStop();
+
+                if(x == m_active->x)
+                    break;
+                m_active->x=x;
+            }
         break;
     case Parser::ident('d'): setCursor(m_active->x, n()-1); break;
     case Parser::ident('e'): moveCursor(0, n()); break;
