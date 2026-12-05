@@ -555,6 +555,30 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
             --key ctrl+y --expect-text 20041
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
+    # RawInputDemo (#946, docs/architecture.md -> "The raw key path"): its pad
+    # asks for raw keys, so F1, Ctrl+C, Ctrl+Shift+C, Alt+x, Insert and the
+    # keypad reach it as the keyboard names them (its text is the last press,
+    # as --key names it), and so do the middle and right buttons (no context
+    # menu: it takes the right press); the TextBox beside it does not ask, and
+    # types as before, F1, Insert and Alt+x reaching it as nothing. Every
+    # frame laid out in one pass, checked against a full layout and drawn
+    # only when the canvas has work.
+    gweni_whole_app_test(controltest_raw_input 60
+        COMMAND $<TARGET_FILE:ControlTest> --headless --control RawInputDemo
+            --verify-layout --verify-idle --require-one-pass
+            --frames 3 --click 100,35
+            --key f1 --expect-text f1
+            --key ctrl+c --expect-text ctrl+c
+            --key ctrl+shift+c --expect-text ctrl+shift+c
+            --key alt+x --expect-text alt+x
+            --key insert --expect-text insert
+            --key kp-5 --expect-text kp-5
+            --click-middle 100,35 --expect-text "middle x1"
+            --click-right 100,35 --expect-text "right x1"
+            --click 100,245 --type ab --key f1 --key insert --key alt+x --expect-text ab
+            --frames 2
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
     # script mode settles a script that starts with input and renders a frame
     # before a --shot that follows input, so --move 30,5 --shot matches the same
     # with --frames 3 / --frames 1 around the move; a shot before any frame

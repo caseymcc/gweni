@@ -223,6 +223,8 @@
  *                       goes through gweni::input::GLFW3's mouse-button
  *                       callback, as a window's does, and a press (a click's
  *                       included) steps the clock by 1 s, as --press does.
+ *    --press-middle X,Y, --release-middle X,Y, --click-middle X,Y
+ *                       the same with the middle button (Base::onMouseClickMiddle)
  *    --touch-down ID,X,Y, --touch-move ID,X,Y, --touch-up ID
  *                       a finger: put down, moved, lifted where it last was,
  *                       through Canvas::inputTouch (a tap, a drag-scroll, a
@@ -2110,6 +2112,7 @@
 #include <gweni/controls/horizontalSlider.h>
 #include <demo/flow.h>
 #include <demo/lazyPages.h>
+#include <demo/rawInput.h>
 #include <demo/board.h>
 #include <demo/reorder.h>
 #include <gweni/controls/board.h>
@@ -2195,7 +2198,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(GroupBoxDemo) X(ImagePanelDemo) X(StatusBarDemo) X(SeparatorDemo) X(PlotHistogramDemo) X(PlotLinesDemo) X(ChartTimeBarsDemo) X(ChartLinesDemo) X(ChartAreasDemo) X(TimelineDemo) X(ComboBoxDemo) X(SearchComboDemo) X(CommandPaletteDemo) \
     X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListVariableDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
     X(CheckBoxDemo) X(SwitchDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
-    X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) \
+    X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) \
     X(ScrollControlDemo) X(PageControlDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
     X(UnicodeTextDemo) X(TextSizesDemo) X(TextDemo) X(LayoutDemo) X(InspectorDemo) X(ThemeEditorDemo) \
     X(StatsOverlayDemo) X(ZoomPanelDemo) X(TranslucencyDemo) X(OpacityDemo) X(NodeGraphDemo) X(FlowDemo) X(BoardDemo) X(ImageGridDemo) X(RichTextDemo) X(MarkdownDemo) X(ReorderDemo)
@@ -2354,6 +2357,7 @@ static void printUsage(std::ostream &out)
          "and a shot before any frame was rendered is an error:\n"
          "  --move/--press/--release/--click/--double-click X,Y, --scroll DX,DY\n"
          "  --press-right/--release-right/--click-right X,Y  the right button\n"
+         "  --press-middle/--release-middle/--click-middle X,Y  the middle button\n"
          "  --touch-down ID,X,Y, --touch-move ID,X,Y, --touch-up ID  a finger,\n"
          "                     through Canvas::inputTouch (lifted where it last was)\n"
          "  --compose <utf8>   an input method's composing text (\"\" cancels it)\n"
@@ -2893,14 +2897,16 @@ static void mouseDown(Session &s, int x, int y, bool stepClock, int button=GLFW_
         g_clockSteps+=g_pressSteps;
     moveMouse(s, x, y);
     glfwInput(s).processMouseButtons(button, GLFW_PRESS, 0);
-    trace(s, button == GLFW_MOUSE_BUTTON_RIGHT ? "right down" : "down");
+    trace(s, button == GLFW_MOUSE_BUTTON_RIGHT ? "right down"
+        : button == GLFW_MOUSE_BUTTON_MIDDLE ? "middle down" : "down");
 }
 
 static void mouseUp(Session &s, int x, int y, int button=GLFW_MOUSE_BUTTON_LEFT)
 {
     moveMouse(s, x, y);
     glfwInput(s).processMouseButtons(button, GLFW_RELEASE, 0);
-    trace(s, button == GLFW_MOUSE_BUTTON_RIGHT ? "right up" : "up");
+    trace(s, button == GLFW_MOUSE_BUTTON_RIGHT ? "right up"
+        : button == GLFW_MOUSE_BUTTON_MIDDLE ? "middle up" : "up");
 }
 
 static void clickMouse(Session &s, int x, int y, int button=GLFW_MOUSE_BUTTON_LEFT)
@@ -3178,7 +3184,8 @@ static void dropControl(Session &s, gweni::controls::Base *control)
 //-----------------------------------------------------------------------------
 // Scripted runs
 //-----------------------------------------------------------------------------
-enum class StepKind { Move, Down, Up, Click, DoubleClick, DownRight, UpRight, ClickRight, Scroll, Key, Type,
+enum class StepKind { Move, Down, Up, Click, DoubleClick, DownRight, UpRight, ClickRight,
+    DownMiddle, UpMiddle, ClickMiddle, Scroll, Key, Type,
     ExpectText, WaitClipboard, Frames, Shot, TouchDown, TouchMove, TouchUp, Compose, Commit };
 
 struct Step
@@ -3225,6 +3232,9 @@ static bool runSteps(Session &s, const std::vector<Step> &steps, const std::stri
         case StepKind::DownRight: mouseDown(s, step.x, step.y, true, GLFW_MOUSE_BUTTON_RIGHT); break;
         case StepKind::UpRight: mouseUp(s, step.x, step.y, GLFW_MOUSE_BUTTON_RIGHT); break;
         case StepKind::ClickRight: clickMouse(s, step.x, step.y, GLFW_MOUSE_BUTTON_RIGHT); break;
+        case StepKind::DownMiddle: mouseDown(s, step.x, step.y, true, GLFW_MOUSE_BUTTON_MIDDLE); break;
+        case StepKind::UpMiddle: mouseUp(s, step.x, step.y, GLFW_MOUSE_BUTTON_MIDDLE); break;
+        case StepKind::ClickMiddle: clickMouse(s, step.x, step.y, GLFW_MOUSE_BUTTON_MIDDLE); break;
         case StepKind::TouchDown: touchDown(s, step.touch, step.fx, step.fy); break;
         case StepKind::TouchMove: touchMove(s, step.touch, step.fx, step.fy); break;
         case StepKind::TouchUp: touchUp(s, step.touch); break;
@@ -28520,7 +28530,8 @@ int main(int argc, char *argv[])
 
         const bool isMouseStep=(arg == "--move" || arg == "--press" || arg == "--release"
             || arg == "--click" || arg == "--double-click" || arg == "--scroll"
-            || arg == "--press-right" || arg == "--release-right" || arg == "--click-right");
+            || arg == "--press-right" || arg == "--release-right" || arg == "--click-right"
+            || arg == "--press-middle" || arg == "--release-middle" || arg == "--click-middle");
 
         if(arg == "--control" && hasValue){ which=argv[++i]; chosenControl=true; }
         else if(arg == "--shot" && hasValue)
@@ -28641,6 +28652,9 @@ int main(int argc, char *argv[])
             else if(arg == "--press-right") kind=StepKind::DownRight;
             else if(arg == "--release-right") kind=StepKind::UpRight;
             else if(arg == "--click-right") kind=StepKind::ClickRight;
+            else if(arg == "--press-middle") kind=StepKind::DownMiddle;
+            else if(arg == "--release-middle") kind=StepKind::UpMiddle;
+            else if(arg == "--click-middle") kind=StepKind::ClickMiddle;
             else if(arg == "--scroll") kind=StepKind::Scroll;
 
             scripted=true;

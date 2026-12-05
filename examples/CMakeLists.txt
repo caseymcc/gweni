@@ -160,6 +160,8 @@ set(GWENI_DEMO_SOURCES
     demo/flow.h
     demo/lazyPages.cpp
     demo/lazyPages.h
+    demo/rawInput.cpp
+    demo/rawInput.h
     demo/imageGrid.cpp
     demo/imageGrid.h
     demo/imageGridImages.inc

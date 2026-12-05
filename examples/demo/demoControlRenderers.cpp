@@ -112,6 +112,7 @@ GWENI_DEMO_TRANSPARENT(TranslucencyDemo)
 GWENI_DEMO_TRANSPARENT(OpacityDemo)
 GWENI_DEMO_TRANSPARENT(FlowDemo)
 GWENI_DEMO_TRANSPARENT(LazyPagesDemo)
+GWENI_DEMO_TRANSPARENT(RawInputDemo)
 GWENI_DEMO_TRANSPARENT(ImageGridDemo)
 GWENI_DEMO_TRANSPARENT(NodeGraphDemo)
 GWENI_DEMO_TRANSPARENT(SeparatorDemo)
@@ -328,6 +329,7 @@ template class ControlRegister<TranslucencyPanel>;
 template class ControlRegister<TranslucencyBlock>;
 template class ControlRegister<FlowDemo>;
 template class ControlRegister<LazyPagesDemo>;
+template class ControlRegister<RawInputDemo>;
 template class ControlRegister<ImageGridDemo>;
 template class ControlRegister<FlowDemoCard>;
 template class ControlRegister<BoardDemoCard>;

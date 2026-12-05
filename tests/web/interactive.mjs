@@ -36,6 +36,16 @@
 //               time they bubble to the window, so the browser moves no focus
 //               and runs no undo of its own (read through
 //               gweni_web_focused_text, a CodeEditor's caret line)
+//    rawinput   RawInputDemo: a click on its pad (which asks for raw keys)
+//               then F1..F8 and Ctrl+R, L, F, S and P: the pad's text is each
+//               key as --key names it (gweni_web_focused_text) and each
+//               keydown's default is prevented by the time it bubbles to the
+//               window; F9..F12, ControlTest's tool keys, pressed twice each,
+//               prevented too; over the demo's TextBox, which does not ask,
+//               the same keys prevented as they always were (emscripten-glfw
+//               prevents every keydown it handles but Ctrl+C, V and X) and
+//               Ctrl+Shift+V's default left alone, so the browser fires the
+//               paste event gweni's paste reads
 //    wheel      ScrollControlDemo: a wheel notch over the first ScrollControl
 //               moves its inner panel up
 //    board      BoardDemo: a horizontal wheel (mouse.wheel(100, 0), the
@@ -741,6 +751,96 @@ async function checkDepthButton(s)
     await context.close();
 }
 
+// RawInputDemo: its pad asks for raw keys (docs/architecture.md -> "The raw
+// key path"), so F1..F8 and Ctrl+R, L, F, S and P reach it as the keyboard
+// names them (its text is the last press, read through
+// gweni_web_focused_text), each keydown's default prevented by the time it
+// bubbles to the window, so the browser neither reloads, finds, saves nor
+// prints. F9..F12 are ControlTest's tool keys, before the canvas: each is
+// pressed twice (open, close) and prevented too. Then the same keys over the
+// demo's TextBox, which does not ask: their defaults as they were before the
+// raw key path (emscripten-glfw prevents every keydown it handles but Ctrl+C,
+// Ctrl+V and Ctrl+X), and Ctrl+Shift+V's default left alone, so the browser
+// still fires the paste event gweni's paste reads.
+const rawKeys = [
+    ...['F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8'].map(key => ({ press: key, name: key.toLowerCase() })),
+    ...['r', 'l', 'f', 's', 'p'].map(key => ({ press: `Control+${key}`, name: `ctrl+${key}` })),
+];
+const toolKeys = ['F9', 'F10', 'F11', 'F12'];
+
+async function checkRawInput(s)
+{
+    const opened = await s.open('rawinput', 'ControlTest.html?control=RawInputDemo', { width: 640, height: 480 + outputPanel });
+    if(!opened)
+        return;
+    const { page, context } = opened;
+    const listed = parseListing(await listingOf(page));
+    const pad = listed.find(c => c.type === 'RawInputPad' && c.visible);
+    const box = listed.find(c => c.type === 'TextBox' && c.visible);
+    if(!pad || !box)
+        return fail('rawinput', `RawInputDemo lists ${pad ? '' : 'no visible RawInputPad'}${!pad && !box ? ' and ' : ''}${box ? '' : 'no visible TextBox'}`);
+    await page.evaluate(() =>
+    {
+        window.gweniKeys = [];
+        window.addEventListener('keydown', e => window.gweniKeys.push({ key: e.key, ctrl: e.ctrlKey, shift: e.shiftKey, prevented: e.defaultPrevented }));
+    });
+    const lastKey = () => page.evaluate(() => window.gweniKeys[window.gweniKeys.length - 1] || null);
+
+    const padAt = centre(cssRect(pad));
+    await page.mouse.click(padAt.x, padAt.y);
+    await s.frames(page);
+    const problems = [];
+    for(const { press, name } of rawKeys)
+    {
+        await page.keyboard.press(press);
+        await s.frames(page);
+        const shown = await focusedText(page);
+        const key = await lastKey();
+        if(shown !== name)
+            problems.push(`${press} left the pad's text ${JSON.stringify(shown)}, not ${JSON.stringify(name)}`);
+        if(!key || !key.prevented)
+            problems.push(`${press}'s keydown over the pad ${key ? 'was not prevented' : 'never reached the window'}`);
+    }
+    for(const press of toolKeys)
+    {
+        for(let i = 0; i < 2; ++i)
+        {
+            await page.keyboard.press(press);
+            await s.frames(page);
+            const key = await lastKey();
+            if(!key || !key.prevented)
+                problems.push(`${press}'s keydown (a tool key) ${key ? 'was not prevented' : 'never reached the window'}`);
+        }
+    }
+
+    // the TextBox, which does not ask
+    const boxAt = centre(cssRect(box));
+    await page.mouse.click(boxAt.x, boxAt.y);
+    await s.frames(page);
+    const overBox = [];
+    for(const { press } of rawKeys)
+    {
+        await page.keyboard.press(press);
+        await s.frames(page);
+        const key = await lastKey();
+        overBox.push(`${press}=${key ? (key.prevented ? 'prevented' : 'default') : 'none'}`);
+    }
+    await page.keyboard.press('Control+Shift+v');
+    await s.frames(page);
+    const paste = await lastKey();
+    if(!paste || paste.prevented)
+        problems.push(`Ctrl+Shift+V's keydown over the TextBox ${paste ? 'was prevented, so no paste event comes' : 'never reached the window'}`);
+    const unprevented = overBox.filter(entry => !entry.endsWith('=prevented'));
+    if(unprevented.length)
+        problems.push(`over the TextBox, as before the raw key path, every one of these keydowns is prevented by emscripten-glfw, but: ${unprevented.join(', ')}`);
+
+    if(problems.length)
+        fail('rawinput', problems.join('; '));
+    else
+        pass('rawinput', `the pad got ${rawKeys.map(k => k.name).join(', ')}, every keydown prevented (and F9..F12's, the tools'); over the TextBox ${overBox.join(', ')}, Ctrl+Shift+V left to the browser`);
+    await context.close();
+}
+
 // CodeEditorDemo: Tab and Ctrl+Z are the editor's, not the browser's. A
 // keydown listener on the window records whether each key's default was
 // prevented by the time it bubbled there (emscripten-glfw's handlers run
@@ -1252,6 +1352,7 @@ async function main()
         await checkClipboard(s);
         await checkCodeViewCopy(s);
         await checkCodeEditor(s);
+        await checkRawInput(s);
         await checkWheel(s);
         await checkBoard(s);
         await checkCursor(s);

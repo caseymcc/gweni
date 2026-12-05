@@ -8865,6 +8865,133 @@ capture, a test and the bench do not, so what they paste never depends on the ho
   `input::GLFW3::processCharEvent` drops a char that follows a Ctrl+letter press
   (`tests/unit/clipboardBackend.cpp`).
 
+## The raw key path
+
+A terminal (#945) needs every key as a keyboard names it: F1..F12, Insert, the
+keypad, Ctrl+C, Ctrl+letter and Alt+letter, with their modifiers, pressed,
+repeated and let go. gweni's own key path cannot give that: its `keys::` set
+holds the 19 keys its controls act on (Return to PageDown, and F4), a
+Ctrl+letter reaches the canvas only as an accelerator character, and a
+character with Ctrl held is dropped. The raw key path is a second way in,
+offered first, that only a control which asks for it sees, so nothing changes
+for any other (`tests/unit/rawKeyPath.cpp`, `tests/unit/rawKeys.cpp`).
+
+**The key set** is `rawkeys::` (`include/gweni/platforms/inputEvent.h`): every
+key GLFW names but F13..F25, the left and right modifiers apart, with
+`rawkeys::name()` the names ControlTest's `--key` and `app::Headless::key()`
+take for them (`f1`, `insert`, `kp-5`, `left-bracket`, `right-control`, ...;
+`source/app/keys.cpp`). It is a set of its own rather than more `keys::`
+codes: `Base::onKeyPress` (which hands an unhandled key to the parent), the
+held-key state and its repeats and `InputCapture::captureKey` all run on
+`keys::`, and a letter or F1 there would reach every control. A letter or
+digit is the key at that place on a US layout, as GLFW's key codes are, so a
+Ctrl+letter is named by the key's position; what a key types comes as
+characters, in the layout's letters.
+
+**What a control opts into.** `Base::wantsRawKeys()` returns true (it is false by
+default), and `Base::onRawKey(const RawKeyEvent &)` gets the key, the
+`rawkeys::Mod*` bits (Shift, Control, Alt, Super) and the action, `Press`,
+`Repeat` or `Release`. A press it returns true for is taken; one it returns
+false for goes on the usual way. That return is the control's key filter: a
+terminal gives back Ctrl+Shift+P, and the canvas's command palette
+accelerator runs.
+
+**The order a key takes:**
+1. The app's tool keys first: `app::Window`'s `keyFirst` hook runs before the
+   GLFW translator, and in ControlTest and OpenGLCore `capture::toolKey` takes
+   F9..F12 there (the depth view, the stats overlay, the theme editor, the
+   inspector).
+2. `input::GLFW3::processKeyEvent` syncs the modifiers, then offers the key
+   raw (`IInputEvent::inputRawKey`, `Canvas::inputRawKey`).
+3. A press the control takes goes no further: no accelerator, no `keys::` code,
+   no `onKeyPress`. A modifier key goes on the usual way too, so the held
+   state that `input::isShiftDown()` and the rest read stays right for
+   everyone.
+4. A key not taken goes as it always has: a Ctrl+letter to the accelerators
+   (`input::handleAccelerator`), then the `keys::` code to the focus's
+   `onKeyPress`, and what it types to `onChar`.
+
+**Who is offered a raw key.** `Canvas::inputRawKey` offers a press only to a
+keyboard focus that:
+- is on that canvas and `visible()`;
+- is allowed by the modal stack (`modalAllows`);
+- says `wantsRawKeys()`.
+
+It offers nothing while an input capture holds the keyboard: the depth view
+gets its keys as `keys::`, as before. An Escape the canvas spends on its own
+is not offered either: one that cancels a live drag, or one that closes the
+shown popup while the focus is outside it (a context menu included), goes the
+usual way. With the focus inside the shown popup the control is offered
+Escape first, as a focus there is offered it on the usual path.
+
+**Repeats and releases.** gweni repeats a taken key itself, on the canvas
+clock, with the `keys::` delay and rate (`input::onCanvasThink`), so a
+capture's repeats are as deterministic as its presses; the OS's are dropped.
+`Canvas::nextWorkTime()` wakes for them (`input::nextKeyRepeatTime`).
+- A repeat goes to the press's control only while that control has the focus,
+  with the modifiers held then (`input::heldRawModifiers()`).
+- A modifier key is not repeated.
+- The release goes to the press's control, held by id, wherever the focus is
+  by then. A deleted control's release goes nowhere.
+- The window losing its focus releases every raw key held
+  (`GLFW3::processFocus`).
+
+**Text, and a chord typed once.** What a pressed key types still comes to
+`onChar` as text, so a layout and an input method work as for any control:
+the terminal sends a plain key's text, not its raw press. After a press taken
+with Ctrl or Alt held, the characters that key types while it is held are
+dropped, its OS repeats included. That is GLFW's Alt+x on X11 and
+emscripten-glfw's letter after Ctrl+letter, which once ran a Ctrl+L
+accelerator again. Ctrl and Alt held together type, since that is AltGr on
+Windows (`syncModifiers`).
+
+**The mouse.** These are open to every control, and do nothing for one that
+does not use them (`tests/unit/mouseInput.cpp`):
+- `Base::onMouseClickMiddle(x, y, down)` gets the middle button's press and
+  release. The press focuses and touches the control, as a left one does, and
+  `input::isMiddleMouseDown()` is true between them.
+- A control holding the mouse focus from its press (`MouseFocus`) gets that
+  button's release off it, for all three buttons.
+- `input::mouseClickCount()` is a press's place in its run of clicks: the same
+  button at the same point, each within the double-click time of the press
+  before it, so a triple-click reads 3. The double-click hooks keep their own
+  rule, measured from the run's first press.
+- A button's or the wheel's hook reads the modifiers held through
+  `input::heldRawModifiers()` and `input::isAltDown()`. The mouse events' own
+  GLFW mods are not synced into the held state, and Shift+wheel is still the
+  horizontal wheel.
+- While a control's `Base::takesRightPress()` is true, a right press on it or
+  on a descendant opens no context menu, its own or an ancestor's, and still
+  reaches its `onMouseClickRight`. A terminal reporting the mouse to its
+  program takes it while Shift is up. A finger's long press still opens the
+  menu.
+
+**In a browser.** emscripten-glfw calls `preventDefault()` on every keydown it
+handles over the canvas but Ctrl+C, Ctrl+V and Ctrl+X (Cmd on Apple), which it
+leaves to the browser (`GetPlatformBrowserKeyCallback`, the `contrib.glfw3`
+port's `emscripten_glfw3.h`). gweni sets no callback of its own, so for every
+control alike:
+- F1..F12 and Ctrl+R, Ctrl+L, Ctrl+F, Ctrl+S and Ctrl+P reach the canvas, and
+  the browser neither reloads, finds, saves nor prints.
+- Ctrl+C and Ctrl+V keep their defaults, so the copy and paste events the
+  clipboard path reads still come ("The clipboard"). So do Ctrl+Shift+C and
+  Ctrl+Shift+V (Chrome opens its inspector on Ctrl+Shift+C; a page that wants
+  that key must prevent it itself).
+- Ctrl+W, Ctrl+T and Ctrl+N never reach a page: the browser keeps them, as it
+  does from xterm.js.
+
+`web_input`'s `rawinput` check holds this on RawInputDemo's pad and on its
+TextBox, which does not ask for raw keys.
+
+**RawInputDemo** (ControlTest's `--list`, not the shell, `examples/demo/rawInput.{h,cpp}`) is a pad that asks for
+raw keys and takes the right press. Its text is the last press as `--key`
+names it ("f1", "ctrl+c", "middle x1"), so `--expect-text` reads it, and a
+log under it shows its last 8 events. A TextBox beside it does not ask, for
+comparison. `controltest_raw_input` (and `_vulkan`) scripts it with `--key
+f1`, `ctrl+c`, `ctrl+shift+c`, `alt+x`, `insert`, `kp-5`, `--click-middle` and
+`--click-right` under `--verify-layout`, `--verify-idle` and
+`--require-one-pass`, and types into the TextBox as before.
+
 ## Touch and the input method
 
 A phone drives a page with a finger and a soft keyboard. Both go into the canvas
