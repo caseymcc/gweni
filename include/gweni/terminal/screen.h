@@ -184,12 +184,64 @@ public:
     const std::string *combinedText(int index) const;
 
 private:
+    friend class CompressedLine;
+
     void touch();
     static const Cell &outside();
 
     std::vector<Cell> m_cells;
     //! (column, text) of each combined cell, sorted by column
     std::vector<std::pair<int, std::string>> m_combined;
+    bool m_wrapped=false;
+    uint64_t m_serial=0;
+};
+
+//! A line kept in the scrollback: its cells' UTF-8 text and runs of cells
+//! with equal attributes, a small part of a Line's size for text; it reads
+//! back (expand()) cell for cell, with its wrapped flag and serial
+class GWENI_EXPORT CompressedLine
+{
+public:
+    CompressedLine()=default;
+    explicit CompressedLine(const Line &line);
+
+    Line expand() const;
+    int length() const {return m_length;}
+    bool wrapped() const {return m_wrapped;}
+    void setWrapped(bool wrapped);
+    uint64_t serial() const {return m_serial;}
+    //! BufferLine.resize(): blank cells added past the end, or the cells past
+    //! cols dropped
+    void resize(int cols);
+    //! The memory the line holds, its own size included
+    size_t bytes() const;
+
+private:
+    //! How a run's cells are kept: Null cells (nothing printed, width 1)
+    //! take no text; Plain ones a codepoint of width 1 each; Wide ones a
+    //! codepoint of width 2 for each pair with its second half; Raw ones
+    //! their content word and text length each in m_raw
+    enum class Kind : uint8_t
+    {
+        Null,
+        Plain,
+        Wide,
+        Raw
+    };
+
+    struct Run
+    {
+        uint32_t cells;
+        Kind kind;
+        Attributes attrs;
+    };
+
+    void append(Kind kind, const Attributes &attrs, uint32_t cells);
+
+    std::string m_text;
+    std::vector<Run> m_runs;
+    std::vector<uint32_t> m_raw;
+    int m_length=0;
     bool m_wrapped=false;
     uint64_t m_serial=0;
 };
@@ -204,10 +256,22 @@ using Charset=const uint32_t *;
 //! what DECSC saved
 struct Buffer
 {
-    std::deque<Line> scrollback;
+    std::deque<CompressedLine> scrollback;
+    //! Empty for the alternate buffer while it is not in use
     std::vector<Line> rows;
-    //! The most lines the scrollback keeps: 0 for the alternate buffer
-    size_t scrollbackLimit=0;
+    //! The most lines the buffer holds, scrollback and screen (xterm.js's
+    //! lines.maxLength): the rows and the scrollback option for the normal
+    //! buffer; for the alternate one the rows when it was last cleared, or
+    //! more after a resize to more, but never fewer while it is not in use
+    //! (xterm.js lowers it only for a buffer with lines), so an alternate
+    //! screen entered after the rows shrank keeps that many lines above it
+    size_t maxLength=0;
+
+    //! The lines the scrollback may keep now
+    size_t scrollbackLimit(int rows) const
+    {
+        return maxLength > static_cast<size_t>(rows) ? maxLength-static_cast<size_t>(rows) : 0;
+    }
     int x=0;
     int y=0;
     int scrollTop=0;
@@ -220,13 +284,18 @@ struct Buffer
     Charset savedCharset=nullptr;
 
     long long ybase() const {return static_cast<long long>(scrollback.size());}
-    //! The line at xterm.js's absolute index (scrollback, then rows)
-    Line &lineAt(long long index);
+    //! The wrapped flag of the line at xterm.js's absolute index
+    //! (scrollback, then rows)
+    void setWrappedAt(long long index, bool wrapped);
 };
 
 class GWENI_EXPORT Screen: public ParserHandler
 {
 public:
+    //! xterm.js's MINIMUM_COLS and MINIMUM_ROWS (BufferService.ts)
+    static constexpr int MinimumCols=2;
+    static constexpr int MinimumRows=1;
+
     Screen(int rows, int cols, size_t scrollback);
 
     int rows() const {return m_rows;}
@@ -237,6 +306,10 @@ public:
 
     //! The parser's join state, which print() reads and keeps
     void setParser(Parser *parser) {m_parser=parser;}
+
+    //! Terminal.resize() with no reflow (Buffer.resize()'s path for a buffer
+    //! that does not reflow): see Emulator::resize()
+    void resize(int rows, int cols);
 
     // ParserHandler
     void print(const uint32_t *codepoints, size_t start, size_t end) override;
@@ -265,7 +338,6 @@ private:
     void setCursor(int x, int y);
     void moveCursor(int x, int y);
     void scroll(const Attributes &eraseAttrs, bool wrapped=false);
-    void setupTabStops();
     int nextStop() const;
     int prevStop() const;
     void eraseInBufferLine(int y, int start, int end, bool clearWrap, bool respectProtect);
@@ -286,6 +358,23 @@ private:
     void processSgr0(Attributes &attrs);
     void saveCursor();
     void restoreCursor();
+    void index();
+    void reverseIndex();
+    void insertLines(const Params &params);
+    void deleteLines(const Params &params);
+    void scrollUp(const Params &params);
+    void scrollDown(const Params &params);
+    void repeatPrecedingCharacter(const Params &params);
+    void setScrollRegion(const Params &params);
+    void setModePrivate(const Params &params, bool set);
+    void activateAltBuffer(const Attributes &fill);
+    void activateNormalBuffer();
+    void clearBuffer(Buffer &buffer);
+    void resizeBuffer(Buffer &buffer, int rows, int cols);
+    void setupTabStops(Buffer &buffer, int from);
+    int prevStopFrom(const Buffer &buffer, int x) const;
+    void softReset();
+    void fullReset();
     void setgLevel(int level);
     void setgCharset(int level, Charset charset);
     void selectDefaultCharset();
@@ -293,6 +382,7 @@ private:
 
     int m_rows;
     int m_cols;
+    size_t m_scrollbackLimit;
     Buffer m_normal;
     Buffer m_alternate;
     Buffer *m_active;

@@ -413,29 +413,188 @@ std::string Line::toString() const
     return out;
 }
 
-Line &Buffer::lineAt(long long index)
+// CompressedLine
+
+namespace
+{
+
+bool sameAttributes(const Cell &a, const Cell &b)
+{
+    return a.fg == b.fg && a.bg == b.bg && a.ext == b.ext && a.urlId == b.urlId;
+}
+
+//! The codepoint starting at text[pos] (UTF-8 the line wrote), and past it
+uint32_t readUtf8(const std::string &text, size_t &pos)
+{
+    const unsigned char lead=static_cast<unsigned char>(text[pos++]);
+    int more=lead < 0x80 ? 0 : lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+    uint32_t cp=more == 0 ? lead : more == 1 ? lead & 0x1f : more == 2 ? lead & 0x0f : lead & 0x07;
+
+    while(more--)
+        cp=cp << 6 | (static_cast<unsigned char>(text[pos++]) & 0x3f);
+    return cp;
+}
+
+constexpr uint32_t NullContent=1u << attr::WidthShift;
+
+}//namespace
+
+void CompressedLine::append(Kind kind, const Attributes &attrs, uint32_t cells)
+{
+    if(!m_runs.empty())
+    {
+        Run &last=m_runs.back();
+
+        if(last.kind == kind && last.attrs.fg == attrs.fg && last.attrs.bg == attrs.bg
+            && last.attrs.ext == attrs.ext && last.attrs.urlId == attrs.urlId)
+        {
+            last.cells+=cells;
+            return;
+        }
+    }
+    m_runs.push_back(Run{cells, kind, attrs});
+}
+
+CompressedLine::CompressedLine(const Line &line)
+    : m_length(line.length()), m_wrapped(line.wrapped()), m_serial(line.serial())
+{
+    for(int i=0; i < m_length; ++i)
+    {
+        const Cell &cell=line.cell(i);
+        const Attributes attrs=attributesOf(cell);
+
+        if(cell.content == NullContent)
+            append(Kind::Null, attrs, 1);
+        else if(!cell.combined() && cell.codepoint() && cell.width() == 1)
+        {
+            appendUtf8(m_text, cell.codepoint());
+            append(Kind::Plain, attrs, 1);
+        }
+        else if(!cell.combined() && cell.codepoint() && cell.width() == 2 && i+1 < m_length
+            && line.cell(i+1).content == 0 && sameAttributes(cell, line.cell(i+1)))
+        {
+            appendUtf8(m_text, cell.codepoint());
+            append(Kind::Wide, attrs, 2);
+            ++i;
+        }
+        else
+        {
+            const std::string text=line.text(i);
+
+            m_text+=text;
+            m_raw.push_back(cell.content);
+            m_raw.push_back(static_cast<uint32_t>(text.size()));
+            append(Kind::Raw, attrs, 1);
+        }
+    }
+    m_text.shrink_to_fit();
+    m_runs.shrink_to_fit();
+    m_raw.shrink_to_fit();
+}
+
+Line CompressedLine::expand() const
+{
+    Line line;
+    size_t textPos=0;
+    size_t rawPos=0;
+
+    line.m_cells.reserve(static_cast<size_t>(m_length));
+    for(const Run &run:m_runs)
+    {
+        Cell cell=Cell::fromAttributes(0, run.attrs);
+
+        // the attributes as the cells had them (ext kept even without
+        // HasExtended, as Cell::fromAttributes would not)
+        cell.ext=run.attrs.ext;
+        cell.urlId=run.attrs.urlId;
+        for(uint32_t i=0; i < run.cells; ++i)
+        {
+            switch(run.kind)
+            {
+            case Kind::Null:
+                cell.content=NullContent;
+                line.m_cells.push_back(cell);
+                break;
+            case Kind::Plain:
+                cell.content=readUtf8(m_text, textPos) | NullContent;
+                line.m_cells.push_back(cell);
+                break;
+            case Kind::Wide:
+                cell.content=readUtf8(m_text, textPos) | 2u << attr::WidthShift;
+                line.m_cells.push_back(cell);
+                cell.content=0;
+                line.m_cells.push_back(cell);
+                ++i;
+                break;
+            case Kind::Raw:
+            {
+                const uint32_t content=m_raw[rawPos++];
+                const size_t length=m_raw[rawPos++];
+
+                cell.content=content;
+                if(content & attr::IsCombined)
+                    line.m_combined.emplace_back(static_cast<int>(line.m_cells.size()), m_text.substr(textPos, length));
+                textPos+=length;
+                line.m_cells.push_back(cell);
+                break;
+            }
+            }
+        }
+    }
+    line.m_wrapped=m_wrapped;
+    line.m_serial=m_serial;
+    return line;
+}
+
+void CompressedLine::setWrapped(bool wrapped)
+{
+    if(m_wrapped == wrapped)
+        return;
+    m_wrapped=wrapped;
+    m_serial=++g_lineSerial;
+}
+
+void CompressedLine::resize(int cols)
+{
+    if(cols == m_length)
+        return;
+    if(cols > m_length)
+    {
+        append(Kind::Null, Attributes(), static_cast<uint32_t>(cols-m_length));
+        m_length=cols;
+        m_serial=++g_lineSerial;
+        return;
+    }
+
+    Line line=expand();
+
+    line.resize(cols, Cell());
+    *this=CompressedLine(line);
+}
+
+size_t CompressedLine::bytes() const
+{
+    return sizeof(*this)+m_text.capacity()+m_runs.capacity()*sizeof(Run)+m_raw.capacity()*sizeof(uint32_t);
+}
+
+void Buffer::setWrappedAt(long long index, bool wrapped)
 {
     if(index < ybase())
-        return scrollback[static_cast<size_t>(index)];
-    return rows[static_cast<size_t>(index-ybase())];
+        scrollback[static_cast<size_t>(index)].setWrapped(wrapped);
+    else
+        rows[static_cast<size_t>(index-ybase())].setWrapped(wrapped);
 }
 
 // Screen
 
 Screen::Screen(int rows, int cols, size_t scrollback)
-    : m_rows(std::max(rows, 1)), m_cols(std::max(cols, 1)), m_active(&m_normal)
+    : m_rows(std::max(rows, MinimumRows)), m_cols(std::max(cols, MinimumCols)), m_active(&m_normal)
 {
-    for(Buffer *buffer:{&m_normal, &m_alternate})
-    {
-        for(int i=0; i < m_rows; ++i)
-            buffer->rows.push_back(blankLine(Attributes()));
-        buffer->scrollBottom=m_rows-1;
-        m_active=buffer;
-        setupTabStops();
-    }
-    m_normal.scrollbackLimit=scrollback;
-    m_alternate.scrollbackLimit=0;
-    m_active=&m_normal;
+    m_scrollbackLimit=scrollback;
+    clearBuffer(m_normal);
+    clearBuffer(m_alternate);
+    for(int i=0; i < m_rows; ++i)
+        m_normal.rows.push_back(blankLine(Attributes()));
 }
 
 uint32_t Screen::charProperties(uint32_t codepoint, uint32_t preceding)
@@ -473,13 +632,38 @@ const Attributes &Screen::eraseAttributes()
     return m_eraseAttributes;
 }
 
-void Screen::setupTabStops()
+//! Buffer.setupTabStops(): every stop from scratch (from < 0), or the
+//! stops every 8 columns on from the last one before from
+void Screen::setupTabStops(Buffer &b, int from)
 {
-    Buffer &b=*m_active;
+    int i=0;
 
-    b.tabs.assign(static_cast<size_t>(m_cols)+1, false);
-    for(int i=0; i < m_cols; i+=TabStopWidth)
+    if(b.tabs.size() < static_cast<size_t>(m_cols)+1)
+        b.tabs.resize(static_cast<size_t>(m_cols)+1, false);
+    if(from >= 0)
+    {
+        i=from;
+        if(!(i < static_cast<int>(b.tabs.size()) && b.tabs[static_cast<size_t>(i)]))
+            i=prevStopFrom(b, i);
+    }
+    else
+        std::fill(b.tabs.begin(), b.tabs.end(), false);
+    for(; i < m_cols; i+=TabStopWidth)
         b.tabs[static_cast<size_t>(i)]=true;
+}
+
+//! Buffer.clear(): no lines, the cursor home, the whole screen the region,
+//! the default tab stops (what DECSC saved stays)
+void Screen::clearBuffer(Buffer &b)
+{
+    b.maxLength=static_cast<size_t>(m_rows)+(&b == &m_normal ? m_scrollbackLimit : 0);
+    b.scrollback.clear();
+    b.rows.clear();
+    b.x=0;
+    b.y=0;
+    b.scrollTop=0;
+    b.scrollBottom=m_rows-1;
+    setupTabStops(b, -1);
 }
 
 int Screen::nextStop() const
@@ -500,9 +684,11 @@ int Screen::nextStop() const
 
 int Screen::prevStop() const
 {
-    const Buffer &b=*m_active;
-    int x=b.x;
+    return prevStopFrom(*m_active, m_active->x);
+}
 
+int Screen::prevStopFrom(const Buffer &b, int x) const
+{
     while(true)
     {
         --x;
@@ -551,10 +737,10 @@ void Screen::scroll(const Attributes &eraseAttrs, bool wrapped)
 
     if(b.scrollTop == 0)
     {
-        if(b.scrollbackLimit)
+        if(b.scrollbackLimit(m_rows))
         {
-            b.scrollback.push_back(std::move(b.rows[0]));
-            if(b.scrollback.size() > b.scrollbackLimit)
+            b.scrollback.emplace_back(b.rows[0]);
+            if(b.scrollback.size() > b.scrollbackLimit(m_rows))
                 b.scrollback.pop_front();
         }
     }
@@ -617,13 +803,21 @@ void Screen::print(const uint32_t *data, size_t start, size_t end)
                 // scroll, or into the scrollback from the top row (gone with
                 // none, the new line being xterm.js's recycled old one)
                 Line *oldRow=&b.rows[static_cast<size_t>(oldY)];
+                Line scrolledOut;
+                const bool intoScrollback=scrolled && oldY == b.scrollTop && b.scrollTop == 0
+                    && !b.scrollback.empty() && b.scrollbackLimit(m_rows);
 
                 if(scrolled)
                 {
-                    if(oldY > b.scrollTop || (oldY > 0 && b.scrollTop == 0))
+                    if(oldY > b.scrollTop)
                         oldRow=&b.rows[static_cast<size_t>(oldY-1)];
-                    else if(b.scrollTop == 0 && !b.scrollback.empty() && b.scrollbackLimit)
-                        oldRow=&b.scrollback.back();
+                    else if(intoScrollback)
+                    {
+                        // a one-row region at the top: the line is in the
+                        // scrollback, which keeps it compressed
+                        scrolledOut=b.scrollback.back().expand();
+                        oldRow=&scrolledOut;
+                    }
                     else
                         oldRow=bufferRow;
                 }
@@ -631,6 +825,8 @@ void Screen::print(const uint32_t *data, size_t start, size_t end)
                     bufferRow->copyCellsFrom(*oldRow, oldCol, 0, oldWidth);
                 while(oldCol < cols)
                     oldRow->setCellFromCodepoint(oldCol++, 0, 1, curAttr);
+                if(intoScrollback)
+                    b.scrollback.back()=CompressedLine(scrolledOut);
             }
             else
             {
@@ -807,7 +1003,7 @@ void Screen::eraseInDisplay(const Params &params, bool respectProtect)
             const long long index=j+1;
 
             if(index < b.ybase()+m_rows)
-                b.lineAt(index).setWrapped(false);
+                b.setWrappedAt(index, false);
         }
         while(j--)
             resetBufferLine(j, respectProtect);
@@ -816,6 +1012,10 @@ void Screen::eraseInDisplay(const Params &params, bool respectProtect)
         j=m_rows;
         while(j--)
             resetBufferLine(j, respectProtect);
+        break;
+    case 3:
+        // the scrollback, all of it (the saved row is left as it was)
+        b.scrollback.clear();
         break;
     default:
         break;
@@ -1098,6 +1298,367 @@ void Screen::screenAlignmentPattern()
     setCursor(0, 0);
 }
 
+void Screen::index()
+{
+    Buffer &b=*m_active;
+
+    restrictCursor();
+    b.y++;
+    if(b.y == b.scrollBottom+1)
+    {
+        b.y--;
+        scroll(eraseAttributes());
+    }
+    else if(b.y >= m_rows)
+        b.y=m_rows-1;
+    restrictCursor();
+}
+
+//! RI at the region's top: its lines down one, the bottom one dropped, a
+//! blank line in the background colour at the top
+void Screen::reverseIndex()
+{
+    Buffer &b=*m_active;
+
+    restrictCursor();
+    if(b.y == b.scrollTop)
+    {
+        b.rows.erase(b.rows.begin()+b.scrollBottom);
+        b.rows.insert(b.rows.begin()+b.scrollTop, blankLine(eraseAttributes()));
+    }
+    else
+    {
+        b.y--;
+        restrictCursor();
+    }
+}
+
+// IL, DL, SU and SD repeat a one-line splice count times; past the region's
+// height every line of it is blank, so the count is cut there
+
+void Screen::insertLines(const Params &params)
+{
+    Buffer &b=*m_active;
+
+    restrictCursor();
+    if(b.y > b.scrollBottom || b.y < b.scrollTop)
+        return;
+
+    int count=std::min(params.param(0) ? params.param(0) : 1, b.scrollBottom-b.y+1);
+
+    while(count--)
+    {
+        b.rows.erase(b.rows.begin()+b.scrollBottom);
+        b.rows.insert(b.rows.begin()+b.y, blankLine(eraseAttributes()));
+    }
+    b.x=0;
+}
+
+void Screen::deleteLines(const Params &params)
+{
+    Buffer &b=*m_active;
+
+    restrictCursor();
+    if(b.y > b.scrollBottom || b.y < b.scrollTop)
+        return;
+
+    int count=std::min(params.param(0) ? params.param(0) : 1, b.scrollBottom-b.y+1);
+
+    while(count--)
+    {
+        b.rows.erase(b.rows.begin()+b.y);
+        b.rows.insert(b.rows.begin()+b.scrollBottom, blankLine(eraseAttributes()));
+    }
+    b.x=0;
+}
+
+void Screen::scrollUp(const Params &params)
+{
+    Buffer &b=*m_active;
+    int count=std::min(params.param(0) ? params.param(0) : 1, b.scrollBottom-b.scrollTop+1);
+
+    while(count--)
+    {
+        b.rows.erase(b.rows.begin()+b.scrollTop);
+        b.rows.insert(b.rows.begin()+b.scrollBottom, blankLine(eraseAttributes()));
+    }
+}
+
+//! SD: its new lines in the default attributes, not the background colour
+void Screen::scrollDown(const Params &params)
+{
+    Buffer &b=*m_active;
+    int count=std::min(params.param(0) ? params.param(0) : 1, b.scrollBottom-b.scrollTop+1);
+
+    while(count--)
+    {
+        b.rows.erase(b.rows.begin()+b.scrollBottom);
+        b.rows.insert(b.rows.begin()+b.scrollTop, blankLine(Attributes()));
+    }
+}
+
+//! REP: the last printed cell's text (its codepoint and marks) printed
+//! count times. A count so large that the screen and the scrollback fill
+//! with it is cut by whole lines of it (each repetition takes the cell's
+//! width), which leaves what xterm.js's print would leave; xterm.js itself
+//! cannot allocate the codepoints of a count near 2^31.
+void Screen::repeatPrecedingCharacter(const Params &params)
+{
+    if(!m_parser || !m_parser->precedingJoinState)
+        return;
+
+    const Buffer &b=*m_active;
+    const int chWidth=static_cast<int>(m_parser->precedingJoinState >> 1 & 3);
+    const std::string text=b.rows[static_cast<size_t>(b.y)].text(b.x-chWidth);
+    std::vector<uint32_t> codepoints;
+    long long count=params.param(0) ? params.param(0) : 1;
+
+    for(size_t pos=0; pos < text.size();)
+        codepoints.push_back(readUtf8(text, pos));
+    if(codepoints.empty())
+        return;
+
+    const long long perLine=std::max(1, m_cols/std::max(chWidth, 1));
+    const long long cap=(static_cast<long long>(b.maxLength)+2)*perLine;
+
+    if(count > cap)
+        count=cap+(count-cap)%perLine;
+
+    std::vector<uint32_t> data;
+
+    data.reserve(codepoints.size()*static_cast<size_t>(count));
+    for(long long i=0; i < count; ++i)
+        data.insert(data.end(), codepoints.begin(), codepoints.end());
+    print(data.data(), 0, data.size());
+}
+
+void Screen::setScrollRegion(const Params &params)
+{
+    const int top=params.param(0) ? params.param(0) : 1;
+    int bottom=m_rows;
+
+    if(params.length() >= 2 && params.param(1) <= m_rows && params.param(1) != 0)
+        bottom=params.param(1);
+    if(bottom > top)
+    {
+        m_active->scrollTop=top-1;
+        m_active->scrollBottom=bottom-1;
+        setCursor(0, 0);
+    }
+}
+
+//! BufferSet.activateAltBuffer(): blank rows in the fill attributes the
+//! first time after a clear, the normal screen's cursor
+void Screen::activateAltBuffer(const Attributes &fill)
+{
+    if(m_active == &m_alternate)
+        return;
+    if(m_alternate.rows.empty())
+        for(int i=0; i < m_rows; ++i)
+            m_alternate.rows.push_back(blankLine(fill));
+    m_alternate.x=m_normal.x;
+    m_alternate.y=m_normal.y;
+    m_active=&m_alternate;
+}
+
+//! BufferSet.activateNormalBuffer(): the alternate screen's cursor back on
+//! the normal screen, the alternate screen cleared
+void Screen::activateNormalBuffer()
+{
+    if(m_active == &m_normal)
+        return;
+    m_normal.x=m_alternate.x;
+    m_normal.y=m_alternate.y;
+    clearBuffer(m_alternate);
+    m_active=&m_normal;
+}
+
+//! The alternate-screen modes of setModePrivate()/resetModePrivate()
+void Screen::setModePrivate(const Params &params, bool set)
+{
+    for(int i=0; i < params.length(); ++i)
+    {
+        const int32_t mode=params.param(i);
+
+        if(set)
+        {
+            switch(mode)
+            {
+            case 1048:
+                saveCursor();
+                break;
+            case 1049:
+                saveCursor();
+                activateAltBuffer(eraseAttributes());
+                break;
+            case 47:
+            case 1047:
+                activateAltBuffer(eraseAttributes());
+                break;
+            default:
+                break;
+            }
+        }
+        else
+        {
+            switch(mode)
+            {
+            case 1048:
+                restoreCursor();
+                break;
+            case 1049:
+            case 47:
+            case 1047:
+                activateNormalBuffer();
+                if(mode == 1049)
+                    restoreCursor();
+                break;
+            default:
+                break;
+            }
+        }
+    }
+}
+
+//! Buffer.resize() with reflow off (gweni's accepted divergence; the parity
+//! harness turns xterm.js's off): columns growing widen every line, shrinking
+//! leaves the lines as they are; rows growing take lines back from the
+//! scrollback while the cursor is on the last row, else add blank ones;
+//! rows shrinking drop the rows below the cursor, then push the top ones
+//! into the scrollback, which is cut to its cap
+void Screen::resizeBuffer(Buffer &b, int newRows, int newCols)
+{
+    const Cell fill=nullCell(Attributes());
+    const size_t newMaxLength=static_cast<size_t>(newRows)+(&b == &m_normal ? m_scrollbackLimit : 0);
+
+    if(newMaxLength > b.maxLength)
+        b.maxLength=newMaxLength;
+    if(!b.rows.empty())
+    {
+        if(m_cols < newCols)
+        {
+            for(CompressedLine &line:b.scrollback)
+                line.resize(newCols);
+            for(Line &line:b.rows)
+                line.resize(newCols, fill);
+        }
+
+        int addToY=0;
+
+        if(m_rows < newRows)
+        {
+            for(int y=m_rows; y < newRows; y++)
+            {
+                const long long length=b.ybase()+static_cast<long long>(b.rows.size());
+
+                if(length < newRows+b.ybase())
+                {
+                    if(b.ybase() > 0 && length <= b.ybase()+b.y+addToY+1)
+                    {
+                        b.rows.insert(b.rows.begin(), b.scrollback.back().expand());
+                        b.scrollback.pop_back();
+                        addToY++;
+                    }
+                    else
+                        b.rows.emplace_back(newCols, fill);
+                }
+            }
+        }
+        else
+        {
+            for(int y=m_rows; y > newRows; y--)
+            {
+                if(static_cast<int>(b.rows.size()) > newRows)
+                {
+                    if(static_cast<int>(b.rows.size()) > b.y+1)
+                        b.rows.pop_back();
+                    else
+                    {
+                        b.scrollback.emplace_back(b.rows.front());
+                        b.rows.erase(b.rows.begin());
+                    }
+                }
+            }
+        }
+        if(newMaxLength < b.maxLength)
+        {
+            const long long length=b.ybase()+static_cast<long long>(b.rows.size());
+            const long long trim=length-static_cast<long long>(newMaxLength);
+
+            if(trim > 0)
+            {
+                b.scrollback.erase(b.scrollback.begin(), b.scrollback.begin()+static_cast<long>(trim));
+                b.savedY=std::max<long long>(b.savedY-trim, 0);
+            }
+            b.maxLength=newMaxLength;
+        }
+        b.x=std::min(b.x, newCols-1);
+        b.y=std::min(b.y, newRows-1);
+        b.y+=addToY;
+        b.savedX=std::min(b.savedX, newCols-1);
+        b.scrollTop=0;
+    }
+    b.scrollBottom=newRows-1;
+}
+
+void Screen::resize(int rows, int cols)
+{
+    if(rows == m_rows && cols == m_cols)
+        return;
+    cols=std::max(cols, MinimumCols);
+    rows=std::max(rows, MinimumRows);
+    resizeBuffer(m_normal, rows, cols);
+    resizeBuffer(m_alternate, rows, cols);
+    m_rows=rows;
+    m_cols=cols;
+    setupTabStops(m_normal, cols);
+    setupTabStops(m_alternate, cols);
+}
+
+void Screen::softReset()
+{
+    Buffer &b=*m_active;
+
+    b.scrollTop=0;
+    b.scrollBottom=m_rows-1;
+    m_attributes=Attributes();
+    wraparound=true;
+    insertMode=false;
+    origin=false;
+    reverseWraparound=false;
+    m_charset=nullptr;
+    m_glevel=0;
+    std::fill(std::begin(m_charsets), std::end(m_charsets), nullptr);
+    b.savedX=0;
+    b.savedY=b.ybase();
+    b.savedAttributes=Attributes();
+    b.savedCharset=m_charset;
+}
+
+//! RIS: InputHandler.fullReset(), the parser reset, then Terminal.reset():
+//! new buffers, the default attributes, charsets and modes
+void Screen::fullReset()
+{
+    if(m_parser)
+        m_parser->reset();
+    m_attributes=Attributes();
+    m_eraseAttributes=Attributes();
+    m_normal=Buffer();
+    m_alternate=Buffer();
+    clearBuffer(m_normal);
+    clearBuffer(m_alternate);
+    for(int i=0; i < m_rows; ++i)
+        m_normal.rows.push_back(blankLine(Attributes()));
+    m_active=&m_normal;
+    m_charset=nullptr;
+    m_glevel=0;
+    std::fill(std::begin(m_charsets), std::end(m_charsets), nullptr);
+    wraparound=true;
+    insertMode=false;
+    origin=false;
+    reverseWraparound=false;
+}
+
 void Screen::execute(uint32_t code)
 {
     switch(code)
@@ -1108,6 +1669,8 @@ void Screen::execute(uint32_t code)
     case 0x09: tab(); break;
     case 0x0e: setgLevel(1); break;
     case 0x0f: setgLevel(0); break;
+    case 0x84: index(); break; // IND
+    case 0x85: m_active->x=0; index(); break; // NEL
     case 0x88: // HTS
         if(m_active->x >= 0 && m_active->x < static_cast<int>(m_active->tabs.size()))
             m_active->tabs[static_cast<size_t>(m_active->x)]=true;
@@ -1123,6 +1686,33 @@ void Screen::csiDispatch(uint32_t ident, const Params &params)
 
     switch(ident)
     {
+    case Parser::ident('@'):
+        restrictCursor();
+        m_active->rows[static_cast<size_t>(m_active->y)].insertCells(m_active->x, n(), nullCell(eraseAttributes()));
+        break;
+    case Parser::ident('P'):
+        restrictCursor();
+        m_active->rows[static_cast<size_t>(m_active->y)].deleteCells(m_active->x, n(), nullCell(eraseAttributes()));
+        break;
+    case Parser::ident('X'):
+    {
+        restrictCursor();
+
+        const long long end=static_cast<long long>(m_active->x)+n();
+
+        m_active->rows[static_cast<size_t>(m_active->y)].replaceCells(m_active->x,
+            static_cast<int>(std::min<long long>(end, Params::MaxValue)), nullCell(eraseAttributes()));
+        break;
+    }
+    case Parser::ident('L'): insertLines(params); break;
+    case Parser::ident('M'): deleteLines(params); break;
+    case Parser::ident('S'): scrollUp(params); break;
+    case Parser::ident('T'): scrollDown(params); break;
+    case Parser::ident('b'): repeatPrecedingCharacter(params); break;
+    case Parser::ident('r'): setScrollRegion(params); break;
+    case Parser::ident('h', '?'): setModePrivate(params, true); break;
+    case Parser::ident('l', '?'): setModePrivate(params, false); break;
+    case Parser::ident('p', 0, '!'): softReset(); break;
     case Parser::ident('A'): cursorUp(params); break;
     case Parser::ident('B'): cursorDown(params); break;
     case Parser::ident('C'): case Parser::ident('a'): moveCursor(n(), 0); break;
@@ -1168,6 +1758,10 @@ void Screen::escDispatch(uint32_t ident)
     switch(ident)
     {
     case Parser::ident('7'): saveCursor(); return;
+    case Parser::ident('D'): index(); return;
+    case Parser::ident('E'): m_active->x=0; index(); return;
+    case Parser::ident('M'): reverseIndex(); return;
+    case Parser::ident('c'): fullReset(); return;
     case Parser::ident('8'): restoreCursor(); return;
     case Parser::ident('H'):
         if(m_active->x >= 0 && m_active->x < static_cast<int>(m_active->tabs.size()))
