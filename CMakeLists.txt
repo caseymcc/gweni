@@ -202,6 +202,7 @@ set(GWENI_SOURCES
     include/gweni/terminal/parser.h
     source/terminal/parser.cpp
     include/gweni/terminal/screen.h
+    include/gweni/terminal/types.h
     source/terminal/screen.cpp
     include/gweni/text/document.h
     source/text/document.cpp
