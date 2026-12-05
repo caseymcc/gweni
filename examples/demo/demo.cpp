@@ -99,6 +99,7 @@
 #include "demo/virtualListVariable.h"
 #include "demo/zoomPanel.h"
 #include "demo/logView.h"
+#include "demo/terminal.h"
 #include "demo/window.h"
 #include "demo/windowButtons.h"
 
@@ -264,6 +265,7 @@ void Demo::init(const String &name)
         addDemo<TreeTableDemo>(cat, "TreeTableDemo", "Tree table, 100k");
         addDemo<CodeEditorDemo>(cat, "CodeEditorDemo", "Code editor");
         addDemo<LogViewDemo>(cat, "LogViewDemo", "Log view");
+        addDemo<TerminalDemo>(cat, "TerminalDemo", "Terminal");
         addDemo<ContextMenuDemo>(cat, "ContextMenuDemo", "Context menu");
         addDemo<PopupDemo>(cat, "PopupDemo", "Popup");
         addDemo<ChipBadgeDemo>(cat, "ChipBadgeDemo", "Chips and badges");

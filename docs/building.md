@@ -102,6 +102,27 @@ NVIDIA's own driver), on X11 or XWayland. `vulkaninfo --summary`
 with Vulkan 1.3, dynamic rendering and a graphics queue; one that cannot present
 to the window prints one line and exits 1.
 
+## A program in the Terminal
+
+`ControlTest --control TerminalDemo --terminal-cmd "<cmd>"` runs a program in a
+pseudo-terminal that TerminalDemo's Terminal shows, its window size following
+the terminal's grid (POSIX only; `docs/architecture.md` -> "The terminal"). On
+a host:
+
+```bash
+./run.sh controltest --control TerminalDemo --terminal-cmd bash
+./run.sh controltest --control TerminalDemo --terminal-cmd claude   # or codex, htop, vim, ...
+```
+
+In the container, which has no display, a script drives it instead (each
+`--type` and `--key` waits until the program has gone quiet for 0.3 s):
+
+```bash
+mm run --lock render -- build_linux_x64_debug/examples/openglcore/ControlTest --headless \
+    --control TerminalDemo --terminal-cmd "bash --norc" \
+    --type 'seq 1 200 | less' --key return --shot /tmp/less.png
+```
+
 ## Vulkan-only tree
 
 `renderer::Vulkan` does not need the GL renderer: it derives from the slot core

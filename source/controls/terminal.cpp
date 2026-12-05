@@ -446,7 +446,7 @@ void Terminal::outputChanged()
                     m_holdExpired=true;
                     releaseHold();
                     syncLines();
-                    updateCursor();
+                    updateCursorLook();
                 }, this);
         }
         if(m_holding)
@@ -454,7 +454,7 @@ void Terminal::outputChanged()
     }
     releaseHold();
     syncLines();
-    updateCursor();
+    updateCursorLook();
 }
 
 void Terminal::releaseHold()
@@ -475,7 +475,7 @@ void Terminal::sendInput(std::string bytes)
 
     setFollowing(true);
     m_blink.keepLit(this);
-    updateCursor();
+    updateCursorLook();
 
     event::Info info(this);
 
@@ -597,7 +597,7 @@ void Terminal::reset(int rows, int cols)
     if(fitEmulatorToGrid())
         fireResized();
     syncLines();
-    updateCursor();
+    updateCursorLook();
 }
 
 void Terminal::setScrollbackLines(size_t lines)
@@ -614,7 +614,7 @@ void Terminal::setScrollbackLines(size_t lines)
     m_emulator->setPalette(palette);
     installHandlers();
     syncLines();
-    updateCursor();
+    updateCursorLook();
 }
 
 void Terminal::sendReplies()
@@ -938,7 +938,7 @@ void Terminal::applyPalette(const TerminalPalette &palette)
     m_emulator->setPalette(colors);
     refresh();
     addStateChange(StateChange_Background);
-    updateCursor();
+    updateCursorLook();
 }
 
 // The skin's colours, as a theme edit changes them, unless it has its own.
@@ -967,7 +967,7 @@ void Terminal::setCursorStyle(terminal::CursorShape shape, bool blink)
 {
     m_cursorShape=shape;
     m_cursorBlinkDefault=blink;
-    updateCursor();
+    updateCursorLook();
 }
 
 void Terminal::onKeyboardFocus()
@@ -975,7 +975,7 @@ void Terminal::onKeyboardFocus()
     ParentClass::onKeyboardFocus();
     m_focused=true;
     m_blink.keepLit(this);
-    updateCursor();
+    updateCursorLook();
     sendFocus(true);
 }
 
@@ -984,7 +984,7 @@ void Terminal::onLostKeyboardFocus()
     ParentClass::onLostKeyboardFocus();
     m_focused=false;
     m_composition.clear();
-    updateCursor();
+    updateCursorLook();
     if(m_textInputActive)
         platform::setTextInputRect(false, Rect());
     m_textInputActive=false;
@@ -1017,14 +1017,14 @@ void Terminal::tellTextInput(bool onScreen, const Rect &cell)
 bool Terminal::onCompositionUpdate(const String &text, int)
 {
     m_composition=text;
-    updateCursor();
+    updateCursorLook();
     return true;
 }
 
 bool Terminal::onCompositionCommit(const String &text)
 {
     m_composition.clear();
-    updateCursor();
+    updateCursorLook();
     sendInput(text);
     return true;
 }
@@ -1032,7 +1032,7 @@ bool Terminal::onCompositionCommit(const String &text)
 bool Terminal::onCompositionCancel()
 {
     m_composition.clear();
-    updateCursor();
+    updateCursorLook();
     return true;
 }
 
@@ -1053,7 +1053,7 @@ void Terminal::sendFocus(bool focused)
 void Terminal::updateCaretBlink()
 {
     m_blink.step(this);
-    updateCursor();
+    updateCursorLook();
 }
 
 double Terminal::nextCaretBlinkTime()
@@ -1061,7 +1061,7 @@ double Terminal::nextCaretBlinkTime()
     return m_blink.nextEdge(this);
 }
 
-void Terminal::updateCursor(bool focused)
+void Terminal::updateCursorLook(bool focused)
 {
     // the cursor waits with the lines while mode 2026 holds them
     if(m_holding)
@@ -1268,7 +1268,7 @@ void Terminal::contentsPlaced(skin::Base *skin)
     }
     ParentClass::contentsPlaced(skin);
     // the cursor's place in the viewport, at the offset placed
-    updateCursor();
+    updateCursorLook();
 }
 
 // The selection. Its ends are cell edges on Emulator::line()'s indexes, so

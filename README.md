@@ -121,6 +121,16 @@ five-line excerpt views, each with a small cap. Scroll up and it stays put while
 "Jump to latest" button counting them; click, Shift+click or drag to select rows, Ctrl+C to copy.
 A frame costs the rows on screen, however long the log.
 
+[![A terminal: a shell session, then an agent's session with its live region](docs/images/TerminalDemo.png)](https://caseymcc.github.io/gweni/controltest.html?control=TerminalDemo)
+
+**Terminal**: an xterm-compatible Terminal showing a session written from code: a coloured shell
+with a test run whose progress line is redrawn in place, a full-screen panel of box characters on
+the alternate screen, and an agent's session (its welcome box, tool calls under ⏺ with ⎿ results, a
+diff) whose live region, a spinner above an input box, is redrawn ten times a second. Keys, pastes,
+mouse reports and query replies go out as the bytes a program expects; drag, double- or
+triple-click to select, Ctrl+Shift+C to copy, and links (OSC 8) underline under the mouse. Only the
+rows whose lines changed are drawn again, and scrollback costs nothing until it is on screen.
+
 [![A stacked bar chart of tokens a day by model over two weeks, with its legend](docs/images/ChartTimeBarsDemo.png)](https://caseymcc.github.io/gweni/controltest.html?control=ChartTimeBarsDemo)
 
 **Time bar chart**: a Chart of four stacked bar series over a time axis of days (one series missing

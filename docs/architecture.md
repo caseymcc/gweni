@@ -9693,6 +9693,46 @@ resets the mode, so a program that never resets it is not frozen. A row the list
 during a hold (a scroll by the user) for a line the list has not been told of is bound
 empty (`tests/unit/terminalInput.cpp`).
 
+**TerminalDemo** (`examples/demo/terminal.{h,cpp}`, the shell's "Terminal", the README
+gallery) plays a script written from code: a list of steps, each a time from the start
+and what it writes, worked out from the terminal's grid at the time it is due (a TUI's
+panel is drawn at the screen's size, as a program reads `TIOCGWINSZ`). An animation writes
+the steps due by the canvas clock and waits for the next one's time
+(`Animation::nextThinkTime`), so a stepped capture plays the same frames every run and a
+frozen one shows the first. The script starts at the terminal's first layout, not at the
+demo's construction: the terminal does not reflow, so lines written before it has its grid
+would stay wrapped at the emulator's first 80 columns. The time the demo is hidden is not
+the script's (`onVisibleChanged`), and a hidden demo's animation waits for ever. The
+script:
+- a shell session, a listing and a git log already on screen, then a test run whose
+  progress line is redrawn in place (`\r` and EL) and a line with two OSC 8 links;
+- `gweni-top`, a panel of box characters on the alternate screen, written whole three
+  more times as a TUI repaints, only its changed lines drawing anew;
+- an agent's session: a welcome box, tool calls under ⏺ with ⎿ results, a diff with
+  coloured backgrounds, and a live region (a spinner line, a blank line, an input box and
+  its status line with ⏵⏵ and ⧉) that is erased from its first line (cursor up, `\r`, ED)
+  and written again ten times a second, then replaced by the result, a line with ✅, and
+  the box alone, the cursor left in it.
+
+Its bar has a palette picker (the theme's, Solarized Dark and xterm's own, through
+`setPalette()`/`clearPalette()`), Replay (`reset()` and the script from its start), and a
+label naming the last link clicked, which it opens with `platform::openUrl()`.
+
+**A program in the terminal.** `ControlTest --control TerminalDemo --terminal-cmd "<cmd>"`
+(`examples/openglcore/terminalPty.{h,cpp}`, in the examples only: the library has no pty)
+stops the script and runs `/bin/sh -c <cmd>` in a POSIX pseudo-terminal (`forkpty`) of the
+terminal's grid, `TERM=xterm-256color`. A reader thread polls the master side and posts
+what it reads to the canvas (`Canvas::postHandle()`), so each chunk is fed in the next
+update phase, looked up by the terminal's control id; the program's end is fed as one
+dimmed line with its status. The terminal's `onInput` is written to the master and its
+`onResize` sets the pty's size (`TIOCSWINSZ`, so the program gets `SIGWINCH`). In a window
+the terminal has the focus, so `bash`, `less` or an agent's CLI runs as in any terminal. A
+capture waits for the program to end (10 s at most) and prints the screen's rows; a
+script waits, before its first step and after each, until the program has written nothing
+for 0.3 s, so a `--type` and a `--key` reach it as a user's would. Deleting the helper
+hangs the program up (`SIGHUP`, then `SIGKILL`) and joins the reader
+(`tests/terminalPty.cmake`, `controltest_terminal_pty`).
+
 ## Missing resources: degraded, not fatal
 
 The library reports a resource it cannot load and goes on drawing; it never exits.

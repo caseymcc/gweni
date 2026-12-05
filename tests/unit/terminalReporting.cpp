@@ -16,7 +16,9 @@
  * with an underline at the overlay z+1, sends nothing until it is
  * committed (then its UTF-8) or cancelled, and platform::setTextInputRect()
  * is told the cursor's cell in device px while the terminal is focused and
- * let go when it is not.
+ * let go when it is not. And the terminal leaves Base::updateCursor() (what
+ * the canvas calls on the hovered control to show its mouse cursor) alone, so
+ * the I-beam and a link's hand reach the platform.
  */
 #include "terminalFixture.h"
 
@@ -196,6 +198,31 @@ TEST_CASE("Terminal reporting: an OSC 8 link underlines on hover and a click fir
     button(scene, 0, false);
     CHECK(clicked.size() == 1);
     CHECK(terminal->hasSelection());
+}
+
+TEST_CASE("Terminal reporting: the I-beam and a link's hand reach the platform as the mouse moves")
+{
+    Scene scene;
+    Terminal *terminal=scene.terminal;
+    std::vector<unsigned char> shown;
+    struct Restore
+    {
+        ~Restore() { platform::setCursorHandler(nullptr); }
+    } restore;
+
+    scene.fill();
+    terminal->feed("\x1b[3;1H\x1b]8;;https://example.com/a\x1b\\a link\x1b]8;;\x1b\\ after");
+    scene.frame();
+    platform::setCursorHandler([&shown](unsigned char cursor) { shown.push_back(cursor); });
+
+    // the canvas shows the hovered control's cursor after each move
+    moveTo(scene, cellPoint(scene, 2, 9));
+    REQUIRE_FALSE(shown.empty());
+    CHECK(shown.back() == cursor::Beam);
+    moveTo(scene, cellPoint(scene, 2, 2));
+    CHECK(shown.back() == cursor::Finger);
+    moveTo(scene, cellPoint(scene, 2, 9));
+    CHECK(shown.back() == cursor::Beam);
 }
 
 TEST_CASE("Terminal reporting: an input method composes over the cursor and sends only its commit")

@@ -563,6 +563,17 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     # types as before, F1, Insert and Alt+x reaching it as nothing. Every
     # frame laid out in one pass, checked against a full layout and drawn
     # only when the canvas has work.
+    # --terminal-cmd: a program in TerminalDemo's pty, its output on the
+    # Terminal's screen at the grid's size, the typed text its input
+    # (tests/terminalPty.cmake); POSIX only
+    if(UNIX)
+        gweni_whole_app_test(controltest_terminal_pty 120
+            COMMAND ${CMAKE_COMMAND}
+                -DCONTROLTEST=$<TARGET_FILE:ControlTest>
+                -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/terminal_pty@VARIANT@
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/terminalPty.cmake)
+    endif()
+
     gweni_whole_app_test(controltest_raw_input 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --control RawInputDemo
             --verify-layout --verify-idle --require-one-pass

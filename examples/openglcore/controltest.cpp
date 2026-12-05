@@ -65,6 +65,21 @@
  *                       and a canvas timer closes the window. One idle-test:
  *                       line per measure on stdout; window_idle (and _vulkan,
  *                       tests/windowIdle.cmake) runs it under Xvfb
+ *    --terminal-cmd <cmd>  with --control TerminalDemo: stop the demo's own
+ *                       script and run `/bin/sh -c <cmd>` in a pseudo-terminal
+ *                       (POSIX forkpty, terminalPty.h), the Terminal showing
+ *                       its output and writing its input to it, the pty's
+ *                       window size following the Terminal's onResize. In the
+ *                       window the terminal has the focus (bash, less, an
+ *                       agent's CLI); a plain capture waits up to 10 s for the
+ *                       program to end (a script instead waits, before its
+ *                       first step and after each, until the program has
+ *                       written nothing for 0.3 s, so --type and --key reach
+ *                       it as a user's would), renders its frames and prints the
+ *                       screen's lines that are not blank on stdout
+ *                       (`terminal-cmd: row <i>: <text>`), the terminal's grid
+ *                       (`terminal-cmd: grid=<rows>x<cols>`) and
+ *                       `terminal-cmd: exit=<status>` (controltest_terminal_pty)
  *    --loop <idle|continuous>  the window draws only when the canvas has work
  *                       (idle, the default; input::GlfwLoop) or every frame
  *    --stats            print one key=value line per frame; freezes the clock.
@@ -1990,6 +2005,7 @@
 #include <GLFW/glfw3.h>
 #include <gweni/utils/filesystem.h>
 #include "capture.h"
+#include "terminalPty.h"
 #include <gweni/app/frameStats.h>
 #include <gweni/app/keys.h>
 #include <gweni/app/window.h>
@@ -2142,6 +2158,7 @@
 #include <demo/virtualList.h>
 #include <demo/virtualListVariable.h>
 #include <demo/logView.h>
+#include <demo/terminal.h>
 #include <demo/window.h>
 #include <demo/windowButtons.h>
 
@@ -2267,6 +2284,9 @@ static void printUsage(std::ostream &out)
          "                     F9 toggles it in the window, Escape closes it\n"
        <<gweni::capture::RendererHelp
        <<gweni::capture::LoopHelp<<
+         "  --terminal-cmd <cmd>  with --control TerminalDemo: run /bin/sh -c <cmd>\n"
+         "                     in a pty shown by the Terminal (a capture waits up\n"
+         "                     to 10 s for it to end and prints the screen)\n"
          "  --idle-test        the window's idle loop, measured: idle 2 s (no frame, no\n"
          "                     swap or present, near-zero CPU), then one frame for a post\n"
          "  --window-test <dir>  the Vulkan window, scripted: resized, iconified and\n"
@@ -2487,6 +2507,9 @@ static constexpr int kSettleFrames=3;
 
 struct Session
 {
+    //! Called after each scripted step (--terminal-cmd waits there for its
+    //! program to answer the step's input)
+    std::function<void()> afterStep;
     gweni::renderer::SlotRenderer *renderer=nullptr;
     gweni::controls::Canvas *canvas=nullptr;
     gweni::app::Device *device=nullptr; // the offscreen target's
@@ -3266,6 +3289,8 @@ static bool runSteps(Session &s, const std::vector<Step> &steps, const std::stri
                 return false;
             break;
         }
+        if(s.afterStep)
+            s.afterStep();
     }
     return true;
 }
@@ -28490,6 +28515,58 @@ static bool runIdleTest(gweni::app::Device &device, gweni::controls::Canvas *can
 }
 #endif
 
+// How long a --terminal-cmd program must have written nothing for a script
+// to take it as done answering
+static constexpr double TerminalQuietSeconds=0.3;
+
+// --terminal-cmd: TerminalDemo's script stopped, the program in a pty its
+// terminal shows, the terminal focused so typing goes to it
+static std::unique_ptr<gweni::TerminalPty> startTerminalCommand(gweni::controls::Base *control,
+    const std::string &command)
+{
+    auto *demo=gweni::gweni_cast<gweni::TerminalDemo>(control);
+
+    if(!demo)
+    {
+        std::cerr<<"ControlTest: --terminal-cmd: the control is no TerminalDemo\n";
+        return nullptr;
+    }
+    demo->stopScript();
+
+    auto pty=std::make_unique<gweni::TerminalPty>();
+
+    if(!pty->start(demo->terminal(), command))
+        return nullptr;
+    demo->terminal()->focus();
+    return pty;
+}
+
+// A capture's --terminal-cmd: the screen's rows that are not blank, and the
+// program's exit status
+static void printTerminalScreen(gweni::controls::Base *control, int status)
+{
+    auto *demo=gweni::gweni_cast<gweni::TerminalDemo>(control);
+    const gweni::terminal::Emulator &emulator=demo->terminal()->getEmulator();
+
+    for(int row=0; row < emulator.rows(); ++row)
+    {
+        std::string text;
+
+        for(const gweni::terminal::CellView &cell : emulator.line(emulator.scrollbackLines()+static_cast<size_t>(row)).cells)
+        {
+            if(cell.width > 0)
+                text+=cell.text.empty()?std::string(" "):cell.text;
+        }
+
+        while(!text.empty() && text.back() == ' ')
+            text.pop_back();
+        if(!text.empty())
+            std::cout<<"terminal-cmd: row "<<row<<": "<<text<<"\n";
+    }
+    std::cout<<"terminal-cmd: grid="<<demo->terminal()->getGridRows()<<"x"<<demo->terminal()->getGridCols()<<"\n";
+    std::cout<<"terminal-cmd: exit="<<status<<"\n";
+}
+
 int main(int argc, char *argv[])
 {
     gweni::app::setToolName("ControlTest");
@@ -28523,6 +28600,8 @@ int main(int argc, char *argv[])
     bool scripted=false;    // any scripted input switch turns --frames/--shot into steps
     bool clipboardTest=false;
     bool waitsForClipboard=false;
+    std::string terminalCommand;
+    bool terminalCommandGiven=false;
 
     for(int i=1; i<argc; ++i)
     {
@@ -28603,6 +28682,11 @@ int main(int argc, char *argv[])
             steps.push_back({StepKind::ExpectText, 0, 0, argv[++i]});
         }
         else if(arg == "--clipboard-test") clipboardTest=true;
+        else if(arg == "--terminal-cmd" && hasValue)
+        {
+            terminalCommand=argv[++i];
+            terminalCommandGiven=true;
+        }
         else if(arg == "--wait-clipboard-change" && hasValue)
         {
             scripted=true;
@@ -28811,6 +28895,13 @@ int main(int argc, char *argv[])
     {
         std::cerr<<"ControlTest: --clipboard-test runs a script (--key, --type, ...) in a GL window;"
                    " drop --headless, --window-test and --renderer vulkan\n";
+        return EXIT_FAILURE;
+    }
+    if(terminalCommandGiven && (which != "TerminalDemo" || scenario != Scenario::None || shotAll
+        || checkTeardownMode || !windowTestDir.empty() || idleTest))
+    {
+        std::cerr<<"ControlTest: --terminal-cmd runs a program in TerminalDemo's terminal;"
+                   " it wants --control TerminalDemo, in the window or a plain capture\n";
         return EXIT_FAILURE;
     }
     if(waitsForClipboard && !clipboardTest)
@@ -29512,7 +29603,27 @@ int main(int argc, char *argv[])
 
             {
                 gweni::controls::Base *control=addControl(session, which);
-                if(scripted)
+                std::unique_ptr<gweni::TerminalPty> pty;
+                if(terminalCommandGiven)
+                {
+                    // the terminal laid out, so the pty starts at its grid
+                    renderFrames(session, 2);
+                    pty=startTerminalCommand(control, terminalCommand);
+                    if(!pty)
+                        ok=false;
+                    else if(scripted)
+                    {
+                        // the program has drawn before the first step, and
+                        // answers each step's input before the next
+                        pty->waitQuiet(TerminalQuietSeconds, 10.0);
+                        session.afterStep=[&pty]() { pty->waitQuiet(TerminalQuietSeconds, 10.0); };
+                    }
+                    else if(!pty->waitForExit(10.0))
+                        std::cerr<<"ControlTest: --terminal-cmd: the program did not end in 10 s\n";
+                }
+                if(!ok)
+                    ;
+                else if(scripted)
                 {
                     ok=runSteps(session, steps, shotDir);
                 }
@@ -29524,6 +29635,12 @@ int main(int argc, char *argv[])
                 }
                 if(ok && dumpBounds && !dumpBoundsTo(session, dumpPath))
                     ok=false;
+                session.afterStep=nullptr;
+                if(pty)
+                {
+                    printTerminalScreen(control, pty->exitStatus());
+                    pty.reset();
+                }
                 dropControl(session, control);
             }
             break;
@@ -29558,6 +29675,16 @@ int main(int argc, char *argv[])
     {
         gweni::controls::Base *control=createControl(canvas, which);
         control->setDock(gweni::DockPosition::Center);
+        std::unique_ptr<gweni::TerminalPty> pty;
+        if(terminalCommandGiven)
+        {
+            pty=startTerminalCommand(control, terminalCommand);
+            if(!pty)
+            {
+                delete control;
+                return EXIT_FAILURE;
+            }
+        }
 #if GWENI_APP_WEBGL
         g_windowLabel=which;
         // the page's depth view controls follow the view
@@ -29631,6 +29758,8 @@ int main(int argc, char *argv[])
             }
         }
 
+        // the program hung up before its terminal goes
+        pty.reset();
         delete control;
     }
 

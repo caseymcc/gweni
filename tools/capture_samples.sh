@@ -74,6 +74,7 @@ SAMPLES=(
     MarkdownDemo
     KnobDemo
     LogViewDemo
+    TerminalDemo
     ChartTimeBarsDemo
     ChartLinesDemo
     ChartAreasDemo
@@ -108,11 +109,13 @@ declare -A SAMPLE_SIZE=(
 # ShowcaseWindowsDemo is shown with its context menu open, right-clicked in
 # the "Context menu" box, and the mouse on its "Paste" item; CodeViewDemo with
 # the mouse over the diff, which shows its copy button; CurveEditorDemo with
-# curve z's Free key at 8 s clicked, selected and showing its tangent handles.
+# curve z's Free key at 8 s clicked, selected and showing its tangent handles;
+# TerminalDemo once its script (shell, panel, agent session) has played out.
 declare -A SAMPLE_STEPS=(
     [ShowcaseWindowsDemo]="--frames 3 --move 70,280 --frames 2 --click-right 70,280 --frames 3 --move 110,340 --frames 3"
     [CodeViewDemo]="--frames 3 --move 200,300 --frames 3"
     [CurveEditorDemo]="--frames 3 --click 489,36 --frames 3"
+    [TerminalDemo]="--frames 600"
 )
 
 # The samples are grayscale text whatever the caller's environment says: LCD

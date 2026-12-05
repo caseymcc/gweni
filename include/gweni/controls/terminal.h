@@ -540,8 +540,8 @@ private:
     //! focused: whether it counts as focused; a lost focus is still the
     //! control's while onLostKeyboardFocus() runs), marked when it changed,
     //! and the blink registered while it can blink
-    void updateCursor(bool focused);
-    void updateCursor() { updateCursor(m_focused); }
+    void updateCursorLook(bool focused);
+    void updateCursorLook() { updateCursorLook(m_focused); }
 
     std::unique_ptr<terminal::Emulator> m_emulator;
     size_t m_scrollback=terminal::Emulator::DefaultScrollback;

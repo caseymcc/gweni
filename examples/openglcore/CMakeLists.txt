@@ -35,7 +35,7 @@ target_link_libraries(${example_name}
 )
 
 # Single-control test harness: drops one control on the canvas by name.
-add_executable(ControlTest controltest.cpp)
+add_executable(ControlTest controltest.cpp terminalPty.cpp)
 gweni_set_warnings(ControlTest)
 target_link_libraries(ControlTest
     gweni
@@ -43,6 +43,10 @@ target_link_libraries(ControlTest
     gweni_capture
     glfw
 )
+# --terminal-cmd's forkpty (terminalPty.cpp), in libutil before glibc 2.34
+if(UNIX AND NOT EMSCRIPTEN AND NOT APPLE)
+    target_link_libraries(ControlTest util)
+endif()
 
 # The web tree: each executable is a page (<exe>.html, .js, .wasm and the
 # preloaded .data) that the browser runner (tests/web/run.mjs) or a person
