@@ -9625,6 +9625,34 @@ with no mouse reporting gets the wheel as the cursor keys instead, `WheelLines` 
 them a notch, a part notch counted until it makes a line. Under mouse reporting the wheel
 is reported as buttons 64 and 65 (#948's mouse step).
 
+**The selection** is the terminal's, as a Linux terminal's, its ends cell edges on
+`Emulator::line()`'s indexes, so it lives with the lines and not the pooled rows.
+- A left press and drag selects characters between the nearest cell edges.
+- A double-click selects a word: a run of cells that are neither blank nor one of
+  `WordSeparators` (xterm.js's default separators), or the one separator cell clicked.
+- A triple-click selects the logical line, with the rows it wraps over. A drag after
+  either goes on by words or lines from that unit.
+- A Shift+press extends the selection from its start, and a press with no drag clears it.
+
+The emulator's line edits move the ends with their lines (`shiftSelection`): a trim and an
+insert above it shift them. A delete of one of its lines, and a list replaced (a resize, a
+reset, a buffer switch), clear it. A row is told the columns its line has selected as it is
+bound and when the selection changes (`TerminalRow::setSelection`, marking Background only
+on a change). The textured `TerminalRow` draws them as one rect at z+1, over the
+backgrounds and behind the glyphs, in a slot taken the first time the row has a selection
+and hidden while it has none. So a drag writes the selection slots of the rows it covers
+and nothing else.
+
+`getSelectedText()` drops a line's trailing blanks unless the line wraps into the next, and
+joins lines with `\n` except where one wraps. The clipboard:
+- Ctrl+Shift+C copies through `platform::setClipboardText`. Ctrl+C stays ^C.
+- The release makes the selection the terminal's own primary, and with `setCopyOnSelect`
+  (off by default) the clipboard too.
+- A middle press pastes the primary (`pastePrimary()`), reading no clipboard.
+- The right press's menu, made once, has Copy (disabled while there is no selection) and
+  Paste, the way to the clipboard where a browser keeps Ctrl+Shift+C
+  (`tests/unit/terminalSelection.cpp`).
+
 **Synchronized output** (mode 2026): while the program has the mode set, `feed()` parses
 and replies but draws nothing. The line edits wait in the emulator, the cursor keeps its
 look and no row is bound, so the frames in between write nothing. Resetting the mode

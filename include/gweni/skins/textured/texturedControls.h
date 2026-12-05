@@ -2127,6 +2127,8 @@ public:
         primitiveIds.insert(primitiveIds.end(), m_primitives.begin(), m_primitives.end());
         primitiveIds.insert(primitiveIds.end(), m_rulePrimitives.begin(), m_rulePrimitives.end());
         textIds.insert(textIds.end(), m_texts.begin(), m_texts.end());
+        if(m_selectionPrimitive != NoPrimitive)
+            primitiveIds.push_back(m_selectionPrimitive);
     }
 
     inline static const std::string_view name="TerminalRow";
@@ -2161,6 +2163,11 @@ private:
     //! a slot per rule line, and what it holds
     std::vector<size_t> m_rulePrimitives;
     std::vector<Drawn> m_rulesDrawn;
+    //! the selection's rect, taken the first time the row has one and kept,
+    //! hidden while it has none
+    static constexpr size_t NoPrimitive=static_cast<size_t>(-1);
+    size_t m_selectionPrimitive=NoPrimitive;
+    Drawn m_selectionDrawn;
 };
 
 // A CodeEditor's line-number gutter: [0] its backdrop (CodeGutter); its

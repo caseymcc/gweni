@@ -27,6 +27,7 @@ namespace controls
 {
 
 class Terminal;
+class MenuItem;
 
 //! The faces a terminal draws its cells in: the mono font with SGR's bold and
 //! italic (Terminal::faceFont())
@@ -172,11 +173,18 @@ public:
     //! The line's text, a space for a cell with nothing printed in it and
     //! nothing for a wide character's second column, its trailing blanks kept
     const String &getText() const { return m_text; }
+    //! The columns of the line the selection covers, [begin, end); begin ==
+    //! end for none. The textured renderer draws them as one rect at z+1,
+    //! behind the glyphs.
+    int getSelectionBegin() const { return m_selectionBegin; }
+    int getSelectionEnd() const { return m_selectionEnd; }
 
 private:
     friend class controls::Terminal;
 
     void bind(size_t line, uint64_t serial, const terminal::LineView &view);
+    //! Marks the row (Background) only when the columns change
+    void setSelection(int begin, int end);
 
     Terminal *m_terminal=nullptr;
     size_t m_line=VirtualList::NoItem;
@@ -185,6 +193,8 @@ private:
     std::vector<TerminalTextRun> m_runs;
     std::vector<TerminalBackground> m_backgrounds;
     std::vector<TerminalRule> m_rules;
+    int m_selectionBegin=0;
+    int m_selectionEnd=0;
 };
 
 }//namespace internal
@@ -333,6 +343,45 @@ public:
     //! the end
     void paste(const String &text);
 
+    //! The selection (docs/architecture.md -> "The terminal", its
+    //! selection), as a Linux terminal's: a left press and drag selects
+    //! characters between cell edges, a double-click a word (a run of cells
+    //! that are not blank or one of WordSeparators), a triple-click the line
+    //! (with the lines it wraps into), a drag after either going on by words
+    //! or lines; a press with no drag clears it. A Shift+press extends it.
+    //! Its ends are line indexes (Emulator::line()'s) and columns, which the
+    //! emulator's line edits move with their lines; a line under it deleted,
+    //! a buffer switch, a resize or a reset clears it.
+    static constexpr const char *WordSeparators=" ()[]{}',\"`";
+    bool hasSelection() const;
+    //! The selected text: each line's cells, a line's trailing blanks dropped
+    //! unless it wraps into the next, lines joined by '\n' but where one wraps
+    String getSelectedText() const;
+    void clearSelection();
+    void selectAll();
+    //! Selects from (line0, column0) to (line1, column1), cell edges, in
+    //! either order
+    void select(size_t line0, int column0, size_t line1, int column1);
+    //! The selection to the clipboard (platform::setClipboardText), as
+    //! Ctrl+Shift+C and the context menu's Copy do; false with none
+    bool copySelection();
+    //! The selection's text as it was when last made, the terminal's own
+    //! "primary": a middle press pastes it (pastePrimary()), reading no
+    //! clipboard. Kept after the selection is cleared.
+    const String &getPrimary() const { return m_primary; }
+    void pastePrimary();
+    //! Whether a selection made by the mouse goes to the clipboard as it is
+    //! let go too. Off by default.
+    void setCopyOnSelect(bool copy) { m_copyOnSelect=copy; }
+    bool getCopyOnSelect() const { return m_copyOnSelect; }
+    //! The columns of \p line the selection covers, [begin, end)
+    void selectionColumns(size_t line, int &begin, int &end) const;
+
+    void onMouseClickLeft(int x, int y, bool down) override;
+    void onMouseMoved(int x, int y, int deltaX, int deltaY) override;
+    void onMouseClickMiddle(int x, int y, bool down) override;
+    void onMouseClickRight(int x, int y, bool down) override;
+
     //! Lines the wheel moves in the alternate screen with no mouse reporting,
     //! a notch (60 units) sent as that many Up or Down keys, as xterm.js
     //! sends a wheel there for a program with no scrollback (less, vim)
@@ -390,6 +439,40 @@ private:
     void outputChanged();
     void releaseHold();
     void sendFocus(bool focused);
+
+    //! A selection end: a line index and a cell edge
+    struct SelectionPoint
+    {
+        long long line=0;
+        int column=0;
+
+        bool operator<(const SelectionPoint &o) const
+        {
+            return line < o.line || (line == o.line && column < o.column);
+        }
+        bool operator==(const SelectionPoint &o) const { return line == o.line && column == o.column; }
+    };
+    enum class SelectUnit : uint8_t
+    {
+        Character,
+        Word,
+        Line
+    };
+    //! The line and the nearest cell edge under a canvas point (\p cell: the
+    //! cell under it instead), the line clamped to the list's
+    SelectionPoint pointAt(int x, int y, bool cell);
+    //! The unit at \p at (a cell for Word and Line), [begin, end)
+    void unitAt(SelectionPoint at, SelectUnit unit, SelectionPoint &begin, SelectionPoint &end) const;
+    //! The selection from the anchor's unit to the one under the mouse
+    void dragTo(int x, int y);
+    void setSelection(bool has, SelectionPoint begin, SelectionPoint end);
+    //! The pooled rows' columns made the selection's
+    void selectionToRows();
+    //! An emulator line edit applied to the selection's ends
+    void shiftSelection(const terminal::LineEdit &edit);
+    void onCopyItem(event::Info info);
+    void onPasteItem(event::Info info);
+    void pasteClipboard();
     //! The emulator's line edits as the list's, its line count, and the
     //! rows on screen whose line's serial moved bound again
     void syncLines();
@@ -443,6 +526,18 @@ private:
     bool m_holding=false;
     bool m_holdExpired=false;
     TimerHandle m_holdTimer;
+    //! the selection [begin, end) and the unit the drag goes on by, from the
+    //! anchor's unit [anchorBegin, anchorEnd)
+    bool m_hasSelection=false;
+    SelectionPoint m_selectionBegin;
+    SelectionPoint m_selectionEnd;
+    SelectionPoint m_anchorBegin;
+    SelectionPoint m_anchorEnd;
+    SelectUnit m_selectUnit=SelectUnit::Character;
+    bool m_selecting=false;
+    bool m_copyOnSelect=false;
+    String m_primary;
+    MenuItem *m_copyItem=nullptr;
 };
 
 }//namespace controls

@@ -1320,6 +1320,9 @@ void TerminalRow::update(renderer::Base *renderer, controls::Base *baseControl)
                 renderer->hidePrimitive(m_rulePrimitives[i]);
             m_rulesDrawn[i].valid=false;
         }
+        if(m_selectionPrimitive != NoPrimitive && (all || m_selectionDrawn.valid))
+            renderer->hidePrimitive(m_selectionPrimitive);
+        m_selectionDrawn.valid=false;
         return;
     }
 
@@ -1450,10 +1453,43 @@ void TerminalRow::update(renderer::Base *renderer, controls::Base *baseControl)
         drawn.color=wants[i].color;
         drawn.zIndex=z+3;
     }
+
+    // the selection's columns, one rect at z+1: over the backgrounds, behind
+    // the glyphs
+    const int selectionBegin=row->getSelectionBegin();
+    const int selectionEnd=row->getSelectionEnd();
+
+    if(selectionEnd > selectionBegin)
+    {
+        const int x=terminal->columnX(selectionBegin);
+        const gweni::Rect rect(bounds.x+x, bounds.y, terminal->columnX(selectionEnd)-x, bounds.h);
+        const Color color=terminal->getPalette().selection;
+
+        if(m_selectionPrimitive == NoPrimitive)
+            renderer->generatePrimitive(m_selectionPrimitive);
+        if(all || !m_selectionDrawn.valid || !(m_selectionDrawn.rect == rect) || !(m_selectionDrawn.color == color)
+            || m_selectionDrawn.zIndex != z+1)
+        {
+            renderer->drawRoundedRect(m_selectionPrimitive, rect, 0.0f, 0.0f, color, color, color, z+1);
+            m_selectionDrawn.valid=true;
+            m_selectionDrawn.rect=rect;
+            m_selectionDrawn.color=color;
+            m_selectionDrawn.zIndex=z+1;
+        }
+    }
+    else if(m_selectionPrimitive != NoPrimitive && (all || m_selectionDrawn.valid))
+    {
+        renderer->hidePrimitive(m_selectionPrimitive);
+        m_selectionDrawn.valid=false;
+    }
 }
 
 void TerminalRow::remove(renderer::Base *renderer, controls::Base *)
 {
+    if(m_selectionPrimitive != NoPrimitive)
+        renderer->releasePrimitive(m_selectionPrimitive);
+    m_selectionPrimitive=NoPrimitive;
+    m_selectionDrawn=Drawn();
     for(size_t id:m_rulePrimitives)
         renderer->releasePrimitive(id);
     m_rulePrimitives.clear();

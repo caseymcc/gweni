@@ -5,15 +5,18 @@
  */
 
 #include <gweni/controls/canvas.h>
+#include <gweni/controls/menu.h>
 #include <gweni/controls/terminal.h>
 #include <gweni/skin.h>
 #include <gweni/platforms/platform.h>
 #include <gweni/terminal/input.h>
+#include <gweni/inputHandler.h>
 #include <gweni/terminal/screen.h>
 #include <gweni/utility.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace gweni
 {
@@ -327,6 +330,22 @@ void TerminalRow::bind(size_t line, uint64_t serial, const terminal::LineView &v
         m_rules.swap(rules);
         addStateChange(StateChange_Background);
     }
+
+    int begin=0;
+    int end=0;
+
+    terminal.selectionColumns(line, begin, end);
+    setSelection(begin, end);
+}
+
+void TerminalRow::setSelection(int begin, int end)
+{
+    if(begin == m_selectionBegin && end == m_selectionEnd)
+        return;
+
+    m_selectionBegin=begin;
+    m_selectionEnd=end;
+    addStateChange(StateChange_Background);
 }
 
 }//namespace internal
@@ -345,6 +364,8 @@ GWENI_CONTROL_CONSTRUCTOR(Terminal)
             auto *row=parent->newChild<internal::TerminalRow>();
 
             row->m_terminal=this;
+            // the terminal takes the mouse over its rows (selection)
+            row->setMouseInputEnabled(false);
             return row;
         });
     setRowBinder([this](Base *row, size_t item)
@@ -472,17 +493,16 @@ bool Terminal::onRawKey(const RawKeyEvent &event)
     const int mods=event.mods & (rawkeys::ModShift | rawkeys::ModControl | rawkeys::ModAlt | rawkeys::ModSuper);
     const bool shift=(mods & rawkeys::ModShift) != 0;
 
-    // the clipboard's paste, as a Linux terminal's
+    // the clipboard's copy and paste, as a Linux terminal's (Ctrl+C is ^C)
+    if(mods == (rawkeys::ModControl | rawkeys::ModShift) && event.key == rawkeys::C)
+    {
+        copySelection();
+        return true;
+    }
     if((mods == (rawkeys::ModControl | rawkeys::ModShift) && event.key == rawkeys::V)
         || (mods == rawkeys::ModShift && event.key == rawkeys::Insert))
     {
-        const size_t id=getControlId();
-
-        platform::requestClipboardText([id](const String &text)
-            {
-                if(auto *terminal=gweni_cast<Terminal>(Base::getControlById(id)))
-                    terminal->paste(text);
-            });
+        pasteClipboard();
         return true;
     }
 
@@ -529,6 +549,18 @@ bool Terminal::onRawKey(const RawKeyEvent &event)
     // a key that types (its text comes to onChar()); a chord that sends
     // nothing goes on, for a canvas accelerator
     return (mods & (rawkeys::ModControl | rawkeys::ModAlt | rawkeys::ModSuper)) == 0;
+}
+
+void Terminal::pasteClipboard()
+{
+    const size_t id=getControlId();
+
+    // looked up again: the answer may come after the terminal is gone
+    platform::requestClipboardText([id](const String &text)
+        {
+            if(auto *terminal=gweni_cast<Terminal>(Base::getControlById(id)))
+                terminal->paste(text);
+        });
 }
 
 bool Terminal::onChar(gweni::UnicodeChar c)
@@ -595,6 +627,8 @@ void Terminal::syncLines()
     if(!m_emulator->takeLineEdits(m_edits))
     {
         // every index is another line's
+        setSelection(false, SelectionPoint(), SelectionPoint());
+        m_selecting=false;
         setItemCount(count);
         refresh();
         return;
@@ -605,6 +639,7 @@ void Terminal::syncLines()
         const size_t index=static_cast<size_t>(std::max<long long>(edit.index, 0));
         const size_t amount=static_cast<size_t>(std::max<long long>(edit.amount, 0));
 
+        shiftSelection(edit);
         switch(edit.kind)
         {
         case terminal::LineEdit::Kind::Trim:
@@ -1126,6 +1161,391 @@ void Terminal::contentsPlaced(skin::Base *skin)
     ParentClass::contentsPlaced(skin);
     // the cursor's place in the viewport, at the offset placed
     updateCursor();
+}
+
+// The selection. Its ends are cell edges on Emulator::line()'s indexes, so
+// it lives with the lines, not the rows: the rows are told the columns it
+// covers of their line as they are bound and when it changes.
+
+bool Terminal::hasSelection() const
+{
+    return m_hasSelection;
+}
+
+void Terminal::selectionColumns(size_t line, int &begin, int &end) const
+{
+    begin=0;
+    end=0;
+    if(!m_hasSelection)
+        return;
+
+    const long long at=static_cast<long long>(line);
+
+    if(at < m_selectionBegin.line || at > m_selectionEnd.line)
+        return;
+
+    begin=at == m_selectionBegin.line?m_selectionBegin.column:0;
+    end=at == m_selectionEnd.line?m_selectionEnd.column:m_emulator->cols();
+    if(end <= begin)
+        begin=end=0;
+}
+
+void Terminal::setSelection(bool has, SelectionPoint begin, SelectionPoint end)
+{
+    if(!(begin < end))
+        has=false;
+    if(!has)
+        begin=end=SelectionPoint();
+    if(has == m_hasSelection && begin == m_selectionBegin && end == m_selectionEnd)
+        return;
+
+    m_hasSelection=has;
+    m_selectionBegin=begin;
+    m_selectionEnd=end;
+    selectionToRows();
+}
+
+void Terminal::selectionToRows()
+{
+    for(size_t i=0; i < poolSize(); ++i)
+    {
+        auto *row=static_cast<internal::TerminalRow *>(poolRow(i));
+        const size_t item=poolItem(i);
+        int begin=0;
+        int end=0;
+
+        if(item != NoItem)
+            selectionColumns(item, begin, end);
+        row->setSelection(begin, end);
+    }
+}
+
+void Terminal::clearSelection()
+{
+    setSelection(false, SelectionPoint(), SelectionPoint());
+}
+
+void Terminal::selectAll()
+{
+    const size_t count=getItemCount();
+
+    if(count == 0)
+        return;
+    setSelection(true, SelectionPoint{0, 0}, SelectionPoint{static_cast<long long>(count)-1, m_emulator->cols()});
+}
+
+void Terminal::select(size_t line0, int column0, size_t line1, int column1)
+{
+    const int cols=m_emulator->cols();
+    SelectionPoint a{static_cast<long long>(line0), std::min(std::max(column0, 0), cols)};
+    SelectionPoint b{static_cast<long long>(line1), std::min(std::max(column1, 0), cols)};
+
+    if(b < a)
+        std::swap(a, b);
+    setSelection(true, a, b);
+}
+
+// A line edit moves the lines under the selection: a trim and an insert
+// above them shift its ends, a delete of one of its lines ends it.
+void Terminal::shiftSelection(const terminal::LineEdit &edit)
+{
+    if(!m_hasSelection && !m_selecting)
+        return;
+
+    SelectionPoint *points[]={&m_selectionBegin, &m_selectionEnd, &m_anchorBegin, &m_anchorEnd};
+
+    switch(edit.kind)
+    {
+    case terminal::LineEdit::Kind::Trim:
+        for(SelectionPoint *point : points)
+        {
+            point->line-=edit.amount;
+            if(point->line < 0)
+                *point=SelectionPoint();
+        }
+        break;
+    case terminal::LineEdit::Kind::Insert:
+        for(SelectionPoint *point : points)
+        {
+            if(point->line >= edit.index)
+                point->line+=edit.amount;
+        }
+        break;
+    case terminal::LineEdit::Kind::Delete:
+        if(m_hasSelection && m_selectionBegin.line < edit.index+edit.amount && m_selectionEnd.line >= edit.index)
+        {
+            m_hasSelection=false;
+            m_selectionBegin=m_selectionEnd=SelectionPoint();
+            m_selecting=false;
+        }
+        for(SelectionPoint *point : points)
+        {
+            if(point->line >= edit.index+edit.amount)
+                point->line-=edit.amount;
+        }
+        break;
+    }
+    if(m_hasSelection && !(m_selectionBegin < m_selectionEnd))
+    {
+        m_hasSelection=false;
+        m_selectionBegin=m_selectionEnd=SelectionPoint();
+    }
+    selectionToRows();
+}
+
+String Terminal::getSelectedText() const
+{
+    String text;
+
+    if(!m_hasSelection)
+        return text;
+
+    const long long count=static_cast<long long>(getItemCount());
+
+    for(long long line=m_selectionBegin.line; line <= m_selectionEnd.line && line < count; ++line)
+    {
+        const terminal::LineView view=m_emulator->line(static_cast<size_t>(line));
+        int begin=0;
+        int end=0;
+
+        selectionColumns(static_cast<size_t>(line), begin, end);
+
+        String part;
+
+        for(int column=begin; column < end && column < static_cast<int>(view.cells.size()); ++column)
+        {
+            const terminal::CellView &cell=view.cells[static_cast<size_t>(column)];
+
+            if(cell.width == 0)
+                continue;
+            part+=cell.text.empty()?String(" "):cell.text;
+        }
+
+        const bool wraps=line < m_selectionEnd.line && line+1 < count
+            && m_emulator->line(static_cast<size_t>(line+1)).wrapped;
+
+        if(!wraps)
+        {
+            const size_t last=part.find_last_not_of(' ');
+
+            part.erase(last == String::npos?0:last+1);
+        }
+        text+=part;
+        if(line < m_selectionEnd.line && !wraps)
+            text+='\n';
+    }
+    return text;
+}
+
+bool Terminal::copySelection()
+{
+    if(!m_hasSelection)
+        return false;
+
+    m_primary=getSelectedText();
+    platform::setClipboardText(m_primary);
+    return true;
+}
+
+void Terminal::pastePrimary()
+{
+    if(!m_primary.empty())
+        paste(m_primary);
+}
+
+Terminal::SelectionPoint Terminal::pointAt(int x, int y, bool cell)
+{
+    SelectionPoint point;
+    const size_t count=getItemCount();
+
+    if(count == 0 || m_lineHeight <= 0 || m_cellWidth <= 0.0f)
+        return point;
+
+    const Point local=canvasPosToLocal(Point(x, y));
+    const Rect &viewport=getViewport();
+    const long long fromTop=static_cast<long long>(local.y-viewport.y)+getVerticalScrollOffset();
+    const int cols=m_emulator->cols();
+    const double across=(local.x-viewport.x-TextInset)/static_cast<double>(m_cellWidth);
+
+    point.line=std::min(std::max(fromTop < 0?-1:fromTop/m_lineHeight, 0LL), static_cast<long long>(count)-1);
+    point.column=static_cast<int>(cell?std::floor(across):std::floor(across+0.5));
+    point.column=std::min(std::max(point.column, 0), cell?cols-1:cols);
+    return point;
+}
+
+void Terminal::unitAt(SelectionPoint at, SelectUnit unit, SelectionPoint &begin, SelectionPoint &end) const
+{
+    const int cols=m_emulator->cols();
+    const size_t count=getItemCount();
+
+    begin=end=at;
+    if(unit == SelectUnit::Character || count == 0)
+        return;
+
+    if(unit == SelectUnit::Line)
+    {
+        // the logical line: the rows it wraps over
+        long long first=at.line;
+        long long last=at.line;
+
+        while(first > 0 && m_emulator->line(static_cast<size_t>(first)).wrapped)
+            --first;
+        while(last+1 < static_cast<long long>(count) && m_emulator->line(static_cast<size_t>(last+1)).wrapped)
+            ++last;
+        begin=SelectionPoint{first, 0};
+        end=SelectionPoint{last, cols};
+        return;
+    }
+
+    const terminal::LineView view=m_emulator->line(static_cast<size_t>(at.line));
+    const int size=static_cast<int>(view.cells.size());
+    const auto separator=[](const terminal::CellView &cell)
+    {
+        return blank(cell) || (cell.text.size() == 1 && std::strchr(WordSeparators, cell.text[0]) != nullptr);
+    };
+    int column=std::min(at.column, size-1);
+
+    // a wide character's second column is the character
+    while(column > 0 && view.cells[static_cast<size_t>(column)].width == 0)
+        --column;
+    if(column < 0)
+        return;
+
+    const terminal::CellView &cell=view.cells[static_cast<size_t>(column)];
+    int first=column;
+    int last=column+std::max(1, static_cast<int>(cell.width));
+
+    if(!separator(cell))
+    {
+        while(first > 0)
+        {
+            const terminal::CellView &before=view.cells[static_cast<size_t>(first-1)];
+
+            if(before.width != 0 && separator(before))
+                break;
+            --first;
+        }
+        while(last < size)
+        {
+            const terminal::CellView &after=view.cells[static_cast<size_t>(last)];
+
+            if(after.width != 0 && separator(after))
+                break;
+            ++last;
+        }
+    }
+    begin=SelectionPoint{at.line, first};
+    end=SelectionPoint{at.line, std::min(last, cols)};
+}
+
+void Terminal::dragTo(int x, int y)
+{
+    const SelectionPoint at=pointAt(x, y, m_selectUnit != SelectUnit::Character);
+    SelectionPoint begin;
+    SelectionPoint end;
+
+    unitAt(at, m_selectUnit, begin, end);
+    if(m_selectUnit == SelectUnit::Character)
+    {
+        if(at < m_anchorBegin)
+            setSelection(true, at, m_anchorBegin);
+        else
+            setSelection(true, m_anchorBegin, at);
+        return;
+    }
+    setSelection(true, std::min(begin, m_anchorBegin), std::max(end, m_anchorEnd));
+}
+
+// A press starts a selection by the unit its place in a run of clicks says
+// (a character, a word, a line); a Shift+press goes on from the selection's
+// start. The release makes it the primary, and with copy-on-select the
+// clipboard's too.
+void Terminal::onMouseClickLeft(int x, int y, bool down)
+{
+    if(!down)
+    {
+        if(!m_selecting)
+            return;
+
+        m_selecting=false;
+        if(MouseFocus == this)
+            MouseFocus=nullptr;
+        if(m_hasSelection)
+        {
+            m_primary=getSelectedText();
+            if(m_copyOnSelect)
+                platform::setClipboardText(m_primary);
+        }
+        return;
+    }
+
+    const int clicks=std::max(1, input::mouseClickCount());
+
+    m_selectUnit=clicks%3 == 0?SelectUnit::Line:clicks%3 == 2?SelectUnit::Word:SelectUnit::Character;
+    if((input::heldRawModifiers() & rawkeys::ModShift) != 0 && m_hasSelection
+        && m_selectUnit == SelectUnit::Character)
+    {
+        m_anchorBegin=m_anchorEnd=m_selectionBegin;
+        dragTo(x, y);
+    }
+    else
+    {
+        const SelectionPoint at=pointAt(x, y, m_selectUnit != SelectUnit::Character);
+
+        unitAt(at, m_selectUnit, m_anchorBegin, m_anchorEnd);
+        setSelection(m_selectUnit != SelectUnit::Character, m_anchorBegin, m_anchorEnd);
+    }
+    m_selecting=true;
+    MouseFocus=this;
+}
+
+void Terminal::onMouseMoved(int x, int y, int deltaX, int deltaY)
+{
+    ParentClass::onMouseMoved(x, y, deltaX, deltaY);
+
+    if(m_selecting && MouseFocus == this)
+        dragTo(x, y);
+}
+
+// The middle press pastes the primary, the terminal's own selection: no
+// clipboard is read.
+void Terminal::onMouseClickMiddle(int x, int y, bool down)
+{
+    ParentClass::onMouseClickMiddle(x, y, down);
+
+    if(down)
+        pastePrimary();
+}
+
+// The context menu, made once: Copy (while there is a selection) and Paste,
+// the way to the clipboard where a browser keeps Ctrl+Shift+C.
+void Terminal::onMouseClickRight(int x, int y, bool down)
+{
+    ParentClass::onMouseClickRight(x, y, down);
+
+    if(!down)
+        return;
+    if(!getContextMenu())
+    {
+        if(Menu *menu=createContextMenu())
+        {
+            m_copyItem=menu->addItem("Copy");
+            m_copyItem->setAction(this, &Terminal::onCopyItem);
+            menu->addItem("Paste")->setAction(this, &Terminal::onPasteItem);
+        }
+    }
+    if(m_copyItem)
+        m_copyItem->setDisabled(!m_hasSelection);
+}
+
+void Terminal::onCopyItem(event::Info)
+{
+    copySelection();
+}
+
+void Terminal::onPasteItem(event::Info)
+{
+    pasteClipboard();
 }
 
 }//namespace controls
