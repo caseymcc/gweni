@@ -70,14 +70,17 @@
 //   throws). gweni keeps the line above the screen. The harness reports the
 //   state as an xterm.js failure at the resize (runXterm()), and the fuzzer
 //   makes a seed that reaches it again with no resize.
-// - A mark joined after a wide character that did not fit at the margin
-//   with wraparound off: the cell before the cursor takes the wide
-//   character's width, 2 (InputHandler.print), and each print call starts by
-//   erasing a cell of width 2 left of the cursor, so a second mark in the
-//   next write erases the first. xterm.js's grid depends on where its writes
-//   end; gweni's on where its feed() calls do, as xterm.js's, so a stream
-//   fed a byte at a time gives xterm.js's grid fed a byte at a time, not its
-//   chunks' (fuzz.mjs checks that).
+// - Wide characters at the margin with wraparound off: each print call
+//   (InputHandler.print) starts by erasing a cell of width 2 left of the
+//   cursor, and there the cursor stays at the last column, so what the next
+//   write prints depends on where the writes end: a mark joined after a
+//   wide character that did not fit (the cell before the cursor takes the
+//   width 2, and a second mark in the next write erases the first), or a
+//   character after a wide one in the last two columns. xterm.js's grid
+//   depends on where its writes end; gweni's on where its feed() calls do,
+//   as xterm.js's, so a stream fed a byte at a time gives xterm.js's grid
+//   fed a byte at a time, not its chunks' (fuzz.mjs checks that; the
+//   20 000-seed run found 57 such streams, each with wraparound off).
 // - Reflow on resize (#945's "later"): gweni resizes as xterm.js's
 //   Buffer.resize() does with reflow off, its path for a buffer with no
 //   scrollback: lines are not rewrapped, and cells a narrower width hides are
