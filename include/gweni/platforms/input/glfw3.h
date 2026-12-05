@@ -187,6 +187,77 @@ public:
         return keys::Invalid;
     }
 
+    //! A GLFW key code as the raw key it is (gweni/platforms/inputEvent.h,
+    //! rawkeys::), every key GLFW names but F13..F25; rawkeys::Unknown for
+    //! the rest (GLFW_KEY_UNKNOWN among them).
+    static unsigned short rawKeyCode(int keyCode)
+    {
+        if(keyCode >= GLFW_KEY_0 && keyCode <= GLFW_KEY_9)
+            return static_cast<unsigned short>(rawkeys::Digit0+(keyCode-GLFW_KEY_0));
+        if(keyCode >= GLFW_KEY_A && keyCode <= GLFW_KEY_Z)
+            return static_cast<unsigned short>(rawkeys::A+(keyCode-GLFW_KEY_A));
+        if(keyCode >= GLFW_KEY_F1 && keyCode <= GLFW_KEY_F12)
+            return static_cast<unsigned short>(rawkeys::F1+(keyCode-GLFW_KEY_F1));
+        if(keyCode >= GLFW_KEY_KP_0 && keyCode <= GLFW_KEY_KP_9)
+            return static_cast<unsigned short>(rawkeys::Kp0+(keyCode-GLFW_KEY_KP_0));
+
+        switch(keyCode)
+        {
+        case GLFW_KEY_SPACE: return rawkeys::Space;
+        case GLFW_KEY_APOSTROPHE: return rawkeys::Apostrophe;
+        case GLFW_KEY_COMMA: return rawkeys::Comma;
+        case GLFW_KEY_MINUS: return rawkeys::Minus;
+        case GLFW_KEY_PERIOD: return rawkeys::Period;
+        case GLFW_KEY_SLASH: return rawkeys::Slash;
+        case GLFW_KEY_SEMICOLON: return rawkeys::Semicolon;
+        case GLFW_KEY_EQUAL: return rawkeys::Equal;
+        case GLFW_KEY_LEFT_BRACKET: return rawkeys::LeftBracket;
+        case GLFW_KEY_BACKSLASH: return rawkeys::Backslash;
+        case GLFW_KEY_RIGHT_BRACKET: return rawkeys::RightBracket;
+        case GLFW_KEY_GRAVE_ACCENT: return rawkeys::GraveAccent;
+        case GLFW_KEY_WORLD_1: return rawkeys::World1;
+        case GLFW_KEY_WORLD_2: return rawkeys::World2;
+        case GLFW_KEY_ESCAPE: return rawkeys::Escape;
+        case GLFW_KEY_ENTER: return rawkeys::Enter;
+        case GLFW_KEY_TAB: return rawkeys::Tab;
+        case GLFW_KEY_BACKSPACE: return rawkeys::Backspace;
+        case GLFW_KEY_INSERT: return rawkeys::Insert;
+        case GLFW_KEY_DELETE: return rawkeys::Delete;
+        case GLFW_KEY_RIGHT: return rawkeys::Right;
+        case GLFW_KEY_LEFT: return rawkeys::Left;
+        case GLFW_KEY_DOWN: return rawkeys::Down;
+        case GLFW_KEY_UP: return rawkeys::Up;
+        case GLFW_KEY_PAGE_UP: return rawkeys::PageUp;
+        case GLFW_KEY_PAGE_DOWN: return rawkeys::PageDown;
+        case GLFW_KEY_HOME: return rawkeys::Home;
+        case GLFW_KEY_END: return rawkeys::End;
+        case GLFW_KEY_CAPS_LOCK: return rawkeys::CapsLock;
+        case GLFW_KEY_SCROLL_LOCK: return rawkeys::ScrollLock;
+        case GLFW_KEY_NUM_LOCK: return rawkeys::NumLock;
+        case GLFW_KEY_PRINT_SCREEN: return rawkeys::PrintScreen;
+        case GLFW_KEY_PAUSE: return rawkeys::Pause;
+        case GLFW_KEY_KP_DECIMAL: return rawkeys::KpDecimal;
+        case GLFW_KEY_KP_DIVIDE: return rawkeys::KpDivide;
+        case GLFW_KEY_KP_MULTIPLY: return rawkeys::KpMultiply;
+        case GLFW_KEY_KP_SUBTRACT: return rawkeys::KpSubtract;
+        case GLFW_KEY_KP_ADD: return rawkeys::KpAdd;
+        case GLFW_KEY_KP_ENTER: return rawkeys::KpEnter;
+        case GLFW_KEY_KP_EQUAL: return rawkeys::KpEqual;
+        case GLFW_KEY_LEFT_SHIFT: return rawkeys::LeftShift;
+        case GLFW_KEY_LEFT_CONTROL: return rawkeys::LeftControl;
+        case GLFW_KEY_LEFT_ALT: return rawkeys::LeftAlt;
+        case GLFW_KEY_LEFT_SUPER: return rawkeys::LeftSuper;
+        case GLFW_KEY_RIGHT_SHIFT: return rawkeys::RightShift;
+        case GLFW_KEY_RIGHT_CONTROL: return rawkeys::RightControl;
+        case GLFW_KEY_RIGHT_ALT: return rawkeys::RightAlt;
+        case GLFW_KEY_RIGHT_SUPER: return rawkeys::RightSuper;
+        case GLFW_KEY_MENU: return rawkeys::Menu;
+        default: ;
+        }
+
+        return rawkeys::Unknown;
+    }
+
     // Shortcuts and text arrive on two separate paths, so nothing is handled
     // twice: GLFW's char callback drops everything below 32 and emits no char
     // for Ctrl/Alt+letter, so a Ctrl+letter comes only from here (as the

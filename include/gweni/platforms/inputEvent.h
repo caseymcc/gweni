@@ -8,6 +8,7 @@
 #ifndef _gweni_inputevent_h_
 #define _gweni_inputevent_h_
 
+#include <gweni/export.h>
 #include <gweni/platforms/platformTypes.h>
 
 namespace gweni
@@ -41,6 +42,95 @@ enum: char
 };
 
 }//namespace keys
+
+//! A key as the keyboard names it, for the raw key path (docs/architecture.md
+//! -> "The raw key path"): every key of a keyboard, its left and right
+//! modifiers apart, with no translation, as GLFW names them. It is a set of
+//! its own, not more keys:: codes: keys:: is the translated set the controls'
+//! key hooks (Base::onKeyPress), the held-key state and its repeats and
+//! InputCapture::captureKey run on, and a letter or F1 there would reach every
+//! control, not only one that asks for raw keys. A letter or digit is the key
+//! at that place on a US layout, as GLFW's key codes are; the text a key types
+//! comes as characters (IInputEvent::inputCharacter), in the layout's.
+namespace rawkeys
+{
+
+enum: unsigned short
+{
+    Unknown=0,
+    Space,
+    Apostrophe,     //!< '
+    Comma,          //!< ,
+    Minus,          //!< -
+    Period,         //!< .
+    Slash,          //!< /
+    Digit0, Digit1, Digit2, Digit3, Digit4, Digit5, Digit6, Digit7, Digit8, Digit9,
+    Semicolon,      //!< ;
+    Equal,          //!< =
+    A, B, C, D, E, F, G, H, I, J, K, L, M,
+    N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+    LeftBracket,    //!< [
+    Backslash,      //!< backslash
+    RightBracket,   //!< ]
+    GraveAccent,    //!< `
+    World1,         //!< non-US #1
+    World2,         //!< non-US #2
+    Escape,
+    Enter,
+    Tab,
+    Backspace,
+    Insert,
+    Delete,
+    Right,
+    Left,
+    Down,
+    Up,
+    PageUp,
+    PageDown,
+    Home,
+    End,
+    CapsLock,
+    ScrollLock,
+    NumLock,
+    PrintScreen,
+    Pause,
+    F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+    Kp0, Kp1, Kp2, Kp3, Kp4, Kp5, Kp6, Kp7, Kp8, Kp9,
+    KpDecimal,
+    KpDivide,
+    KpMultiply,
+    KpSubtract,
+    KpAdd,
+    KpEnter,
+    KpEqual,
+    LeftShift,
+    LeftControl,
+    LeftAlt,
+    LeftSuper,
+    RightShift,
+    RightControl,
+    RightAlt,
+    RightSuper,
+    Menu,
+    Count //!< number of raw keys, Unknown included
+};
+
+//! The modifier bits a raw key event carries.
+enum: unsigned char
+{
+    ModShift=1,
+    ModControl=2,
+    ModAlt=4,
+    ModSuper=8
+};
+
+//! A raw key's name, the one ControlTest's --key and app::Headless::key()
+//! take for it ("f1", "a", "0", "kp-enter", "left-bracket", "return",
+//! "control" for the left Control key, "right-control"); "unknown" for
+//! Unknown and anything out of range.
+GWENI_EXPORT const char *name(int key);
+
+}//namespace rawkeys
 
 //! A touch point's phase, for IInputEvent::inputTouch: put on the screen, moved,
 //! lifted, or taken away by the system (the browser, a palm rejection) with no

@@ -244,6 +244,9 @@
  *                       stats overlay, the theme editor, saving to and
  *                       loading from gweni-theme.json in the cwd, and the
  *                       inspector, and are not passed on),
+ *                       every other key by its gweni::rawkeys::name() (f1..f12,
+ *                       insert, kp-0..kp-9, kp-add, comma, left-bracket,
+ *                       right-control, ...; source/app/keys.cpp has them all),
  *                       or a single printable character. A named key is pressed and released as
  *                       synthesised GLFW key events and a character is typed
  *                       as a GLFW char event, both through the same

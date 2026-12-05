@@ -1496,6 +1496,11 @@ include(doctest)
 # Every unit/*.cpp is a test file: a new test is a new file, no list to extend.
 file(GLOB gweni_unit_tests_sources CONFIGURE_DEPENDS
     ${CMAKE_CURRENT_SOURCE_DIR}/unit/*.cpp)
+# The names a script gives keys (gweni_app's keys.cpp, rawKeys.cpp's
+# subject) take GLFW's headers only, so they are compiled in here too: the
+# unit tests link no gweni_app, which needs a GL context's libraries and is
+# not built in every tree.
+list(APPEND gweni_unit_tests_sources ${GWENI_SOURCE_DIR}/source/app/keys.cpp)
 add_executable(gweni_unit_tests ${gweni_unit_tests_sources})
 gweni_set_warnings(gweni_unit_tests)
 target_link_libraries(gweni_unit_tests

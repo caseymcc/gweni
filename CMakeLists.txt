@@ -524,6 +524,7 @@ set(GWENI_PLATFORM_SOURCES
     source/platforms/url.cpp
     source/platforms/urlTarget.h
     include/gweni/platforms/inputEvent.h
+    source/platforms/inputEvent.cpp
     include/gweni/platforms/platform.h
     include/gweni/platforms/platformTypes.h
     include/gweni/platforms/windowProvider.h

@@ -37,6 +37,32 @@ const std::vector<NamedKey> &namedKeys()
         {"f10", GLFW_KEY_F10},               {"f11", GLFW_KEY_F11},
         {"f12", GLFW_KEY_F12},               {"pageup", GLFW_KEY_PAGE_UP},
         {"pagedown", GLFW_KEY_PAGE_DOWN},    {"f4", GLFW_KEY_F4},
+        // every other key a raw-key control sees, by its rawkeys::name()
+        // (gweni/platforms/inputEvent.h); letters and digits are keyCode()'s
+        {"f1", GLFW_KEY_F1},                 {"f2", GLFW_KEY_F2},
+        {"f3", GLFW_KEY_F3},                 {"f5", GLFW_KEY_F5},
+        {"f6", GLFW_KEY_F6},                 {"f7", GLFW_KEY_F7},
+        {"f8", GLFW_KEY_F8},                 {"insert", GLFW_KEY_INSERT},
+        {"kp-0", GLFW_KEY_KP_0},             {"kp-1", GLFW_KEY_KP_1},
+        {"kp-2", GLFW_KEY_KP_2},             {"kp-3", GLFW_KEY_KP_3},
+        {"kp-4", GLFW_KEY_KP_4},             {"kp-5", GLFW_KEY_KP_5},
+        {"kp-6", GLFW_KEY_KP_6},             {"kp-7", GLFW_KEY_KP_7},
+        {"kp-8", GLFW_KEY_KP_8},             {"kp-9", GLFW_KEY_KP_9},
+        {"kp-decimal", GLFW_KEY_KP_DECIMAL}, {"kp-divide", GLFW_KEY_KP_DIVIDE},
+        {"kp-multiply", GLFW_KEY_KP_MULTIPLY}, {"kp-subtract", GLFW_KEY_KP_SUBTRACT},
+        {"kp-add", GLFW_KEY_KP_ADD},         {"kp-equal", GLFW_KEY_KP_EQUAL},
+        {"apostrophe", GLFW_KEY_APOSTROPHE}, {"comma", GLFW_KEY_COMMA},
+        {"minus", GLFW_KEY_MINUS},           {"period", GLFW_KEY_PERIOD},
+        {"slash", GLFW_KEY_SLASH},           {"semicolon", GLFW_KEY_SEMICOLON},
+        {"equal", GLFW_KEY_EQUAL},           {"left-bracket", GLFW_KEY_LEFT_BRACKET},
+        {"backslash", GLFW_KEY_BACKSLASH},   {"right-bracket", GLFW_KEY_RIGHT_BRACKET},
+        {"grave", GLFW_KEY_GRAVE_ACCENT},    {"world-1", GLFW_KEY_WORLD_1},
+        {"world-2", GLFW_KEY_WORLD_2},       {"caps-lock", GLFW_KEY_CAPS_LOCK},
+        {"scroll-lock", GLFW_KEY_SCROLL_LOCK}, {"num-lock", GLFW_KEY_NUM_LOCK},
+        {"print-screen", GLFW_KEY_PRINT_SCREEN}, {"pause", GLFW_KEY_PAUSE},
+        {"right-shift", GLFW_KEY_RIGHT_SHIFT}, {"right-control", GLFW_KEY_RIGHT_CONTROL},
+        {"right-alt", GLFW_KEY_RIGHT_ALT},   {"right-command", GLFW_KEY_RIGHT_SUPER},
+        {"menu", GLFW_KEY_MENU},
     };
     return keys;
 }
