@@ -8950,9 +8950,14 @@ capture's repeats are as deterministic as its presses; the OS's are dropped.
 `onChar` as text, so a layout and an input method work as for any control:
 the terminal sends a plain key's text, not its raw press. After a press taken
 with Ctrl or Alt held, the characters that key types while it is held are
-dropped, its OS repeats included. That is GLFW's Alt+x on X11 and
-emscripten-glfw's letter after Ctrl+letter, which once ran a Ctrl+L
-accelerator again. Ctrl and Alt held together type, since that is AltGr on
+dropped, its OS repeats included. In a page emscripten-glfw sends every
+keydown's `key` as a character whatever the modifiers (its letter after
+Ctrl+L once ran a Ctrl+L accelerator again); natively, GLFW on X11 and
+Windows types nothing while Ctrl or Alt is held (AltGr apart), but on macOS
+it types Option's character. So a press of Option+key taken drops what
+Option types (`@` on a German layout): a control that wants it (a terminal
+not using Option as Meta) returns false for that press, and the character
+comes to `onChar`. Ctrl and Alt held together type, since that is AltGr on
 Windows (`syncModifiers`).
 
 **The mouse.** These are open to every control, and do nothing for one that
