@@ -13,6 +13,7 @@
 #include <gweni/config.h>
 #include <gweni/export.h>
 #include <gweni/platforms/baseRender.h>
+#include <gweni/platforms/inputEvent.h>
 
 #include <gweni/uiTypes.h>
 #include <gweni/events.h>
@@ -1069,6 +1070,26 @@ public:
     virtual bool onKeyPageDown(bool /*down*/) { return false; }
     //! F4, which opens a drop-down (DropDownButton, SplitButton) as Alt+Down does.
     virtual bool onKeyF4(bool /*down*/) { return false; }
+
+    //! The raw key path (docs/architecture.md -> "The raw key path"): a
+    //! control that returns true here is offered every key while it is the
+    //! keyboard focus, visible and allowed by the modal stack, as the
+    //! keyboard names it (rawkeys::: F1..F12, Insert, the keypad, a letter
+    //! with Ctrl or Alt, the modifiers themselves) with its modifiers, before
+    //! the canvas's accelerators and the key hooks above see it. False by
+    //! default, so nothing changes for a control that does not ask.
+    virtual bool wantsRawKeys() const { return false; }
+    //! A raw key offered to this control (wantsRawKeys()). Return true to
+    //! take a press: the key goes no further, gweni repeats it on the canvas
+    //! clock while it is held and this control has the focus (Repeat), and
+    //! its release comes here (Release) wherever the focus is by then. Return
+    //! false to give the key back, and it goes the usual way (a canvas
+    //! accelerator, onKeyPress, a character): this is the control's key
+    //! filter. What a pressed key types still comes to onChar() as text,
+    //! except after a press taken with Ctrl or Alt held (not both, which is
+    //! AltGr on Windows): the character that key types is dropped, so the
+    //! chord is not seen twice. The return of a Repeat or Release is ignored.
+    virtual bool onRawKey(const RawKeyEvent & /*event*/) { return false; }
 
     //! One frame of a caret's blink, for a control that draws a caret
     //! (internal::CaretBlink's animation calls it on the control it was

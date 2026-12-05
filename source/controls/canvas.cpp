@@ -2384,6 +2384,51 @@ bool Canvas::inputModifierKey(int key, bool down)
     return input::onKeyEvent(this, key, down) || holdsKeyboard();
 }
 
+bool Canvas::inputRawKey(int key, int mods, bool down)
+{
+    // a release is its press's, under a capture too, so nothing stays held
+    // and repeats once the capture is gone
+    if(!down)
+        return input::onRawKeyEvent(nullptr, key, mods, false);
+
+    // the capture gets its keys as gweni::keys, the way it always has
+    if(keyboardCaptured() || hidden())
+        return false;
+
+    Base *target=KeyboardFocus;
+
+    if(!target || (target->getCanvas() != this) || !target->visible()
+        || !modalAllows(target) || !target->wantsRawKeys())
+        return false;
+
+    // An Escape the canvas spends on its own goes the usual way: it cancels
+    // a live drag, and it closes the shown popup unless the focus is inside
+    // it (a context menu is closed whatever has the focus).
+    if(key == rawkeys::Escape)
+    {
+        if(draganddrop::isDragging() && (draganddrop::dragCanvas() == this))
+            return false;
+
+        if(Base *popup=shownPopup())
+        {
+            bool inside=false;
+
+            for(Base *control=target; control && !shownContextMenu(); control=control->getParent())
+            {
+                if(control == popup)
+                {
+                    inside=true;
+                    break;
+                }
+            }
+            if(!inside)
+                return false;
+        }
+    }
+
+    return input::onRawKeyEvent(target, key, mods, true);
+}
+
 bool Canvas::holdsKeyboard() const
 {
     // a capture takes the canvas's input even while it is hidden (a finger's

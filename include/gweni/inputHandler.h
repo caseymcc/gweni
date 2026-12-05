@@ -54,6 +54,26 @@ inline bool isControlDown()
     return isKeyDown(keys::Control);
 }
 
+inline bool isAltDown()
+{
+    return isKeyDown(keys::Alt);
+}
+
+//! The rawkeys::Mod* bits of the modifiers held now (Shift, Control, Alt,
+//! Command as Super), as a raw key's repeat reports them.
+int GWENI_EXPORT heldRawModifiers();
+//! Whether raw key \p key (rawkeys::) is held after a press a control took
+//! (Base::onRawKey), until its release.
+bool GWENI_EXPORT isRawKeyDown(int key);
+//! The raw key path's press and release (docs/architecture.md -> "The raw
+//! key path"; Canvas::inputRawKey decides the \p target): a press is offered
+//! to \p target's Base::onRawKey and, if taken, held, repeated on the canvas
+//! clock while \p target has the keyboard focus and released to it (looked
+//! up by id) whatever has the focus then; \p target is not read for a
+//! release. \return whether the press was taken, or the release was of a
+//! held key.
+bool GWENI_EXPORT onRawKeyEvent(controls::Base *target, int key, int mods, bool down);
+
 bool GWENI_EXPORT handleAccelerator(controls::Base *canvas, gweni::UnicodeChar chr);
 
 // Send input to canvas for study

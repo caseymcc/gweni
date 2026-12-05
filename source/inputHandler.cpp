@@ -62,6 +62,28 @@ struct KeyData
 };
 
 static KeyData g_keyData;
+
+// The raw keys a control took the press of (Base::onRawKey): held until their
+// release, which goes to that control. The control is held by id, since it
+// may be deleted while the key is down.
+struct RawKeyData
+{
+    RawKeyData()
+    {
+        for(int i=0; i < rawkeys::Count; i++)
+        {
+            Down[i]=false;
+            NextRepeat[i]=0;
+            PressTarget[i]=0;
+        }
+    }
+
+    bool Down[rawkeys::Count];
+    double NextRepeat[rawkeys::Count];
+    size_t PressTarget[rawkeys::Count];
+};
+
+static RawKeyData g_rawKeyData;
 static Point g_mousePosition;
 // The canvas the mouse last moved on, until it leaves it (onMouseLeft): the
 // one a stale hover may be hit-tested again on.
@@ -73,6 +95,7 @@ static Point g_pntLastClickPos;
 void resetPointerState()
 {
     g_keyData=KeyData();
+    g_rawKeyData=RawKeyData();
     g_mousePosition=Point(0, 0);
     g_mouseCanvas=nullptr;
     // no last click: the next press is a single click whatever the clock reads
@@ -246,6 +269,25 @@ void onCanvasThink(controls::Base *control)
                 KeyboardFocus->onKeyPress(i);
         }
     }
+
+    // and the raw keys the focus took, with the modifiers held now: a raw key
+    // whose control is no longer the focus is not repeated, and its release
+    // still goes there
+    for(int i=rawkeys::Unknown+1; i < rawkeys::Count; i++)
+    {
+        // a key's repeat may have moved or deleted the focus
+        if(!KeyboardFocus || (KeyboardFocus->getCanvas() != control))
+            break;
+
+        if(!g_rawKeyData.Down[i] || (g_rawKeyData.PressTarget[i] != KeyboardFocus->getControlId()))
+            continue;
+
+        if(fTime > g_rawKeyData.NextRepeat[i])
+        {
+            g_rawKeyData.NextRepeat[i]=platform::getTimeInSeconds()+c_KeyRepeatRate;
+            KeyboardFocus->onRawKey(RawKeyEvent{i, heldRawModifiers(), RawKeyAction::Repeat});
+        }
+    }
 }
 
 double nextKeyRepeatTime(controls::Base *control)
@@ -262,12 +304,80 @@ double nextKeyRepeatTime(controls::Base *control)
         if(g_keyData.KeyState[i] && (g_keyData.Target == KeyboardFocus))
             next=std::min(next, std::nextafter(g_keyData.NextRepeat[i], std::numeric_limits<double>::infinity()));
     }
+
+    const size_t focusId=KeyboardFocus->getControlId();
+
+    for(int i=rawkeys::Unknown+1; i < rawkeys::Count; i++)
+    {
+        if(g_rawKeyData.Down[i] && (g_rawKeyData.PressTarget[i] == focusId))
+            next=std::min(next, std::nextafter(g_rawKeyData.NextRepeat[i], std::numeric_limits<double>::infinity()));
+    }
     return next;
 }
 
 bool isKeyDown(int key)
 {
     return g_keyData.KeyState[key];
+}
+
+bool isRawKeyDown(int key)
+{
+    if(key <= rawkeys::Unknown || key >= rawkeys::Count)
+        return false;
+    return g_rawKeyData.Down[key];
+}
+
+int heldRawModifiers()
+{
+    int mods=0;
+
+    if(isKeyDown(keys::Shift))
+        mods|=rawkeys::ModShift;
+    if(isKeyDown(keys::Control))
+        mods|=rawkeys::ModControl;
+    if(isKeyDown(keys::Alt))
+        mods|=rawkeys::ModAlt;
+    if(isKeyDown(keys::Command))
+        mods|=rawkeys::ModSuper;
+    return mods;
+}
+
+bool onRawKeyEvent(controls::Base *target, int key, int mods, bool down)
+{
+    if(key <= rawkeys::Unknown || key >= rawkeys::Count)
+        return false;
+
+    if(!down)
+    {
+        if(!g_rawKeyData.Down[key])
+            return false;
+
+        g_rawKeyData.Down[key]=false;
+        // the release is the press's, wherever the focus went since; a
+        // deleted control's goes nowhere, and is still taken
+        if(controls::Base *pressed=controls::Base::getControlById(g_rawKeyData.PressTarget[key]))
+            pressed->onRawKey(RawKeyEvent{key, mods, RawKeyAction::Release});
+        return true;
+    }
+
+    // a second press with no release between (the window lost the release)
+    // is a new press
+    g_rawKeyData.Down[key]=false;
+
+    if(!target)
+        return false;
+
+    // held by id: the press's handler may delete its control, after which
+    // the repeats and the release find nothing (and the press was taken)
+    const size_t id=target->getControlId();
+
+    if(!target->onRawKey(RawKeyEvent{key, mods, RawKeyAction::Press}))
+        return false;
+
+    g_rawKeyData.Down[key]=true;
+    g_rawKeyData.NextRepeat[key]=platform::getTimeInSeconds()+c_KeyRepeatDelay;
+    g_rawKeyData.PressTarget[key]=id;
+    return true;
 }
 
 bool isLeftMouseDown()

@@ -62,6 +62,7 @@ public:
     ,   m_framebufferSize(0, 0)
     ,   m_scale(1.0f)
     ,   m_controlChord(false)
+    ,   m_rawChordKey(-1)
     {}
 
     void initialize(IInputEvent *c)
@@ -288,7 +289,48 @@ public:
 
         syncModifiers(event.mods, key);
 
-        bool handled = false;
+        // The raw key path first (docs/architecture.md -> "The raw key
+        // path"): a focused control that asks for raw keys is offered the
+        // key as the keyboard names it, after the sync, so the modifiers it
+        // reads are the event's. A press it takes goes no further (no
+        // accelerator, no gweni::keys code) and its release comes to it the
+        // same way; a modifier key goes on the usual way too, so the held
+        // state stays right for everyone. A press taken with Ctrl or Alt
+        // (not both: AltGr on Windows) drops what that key types while it is
+        // held, so the chord is not typed as text as well.
+        const unsigned short raw = known ? rawKeyCode(keyCode) : rawkeys::Unknown;
+        const bool modifier = (raw >= rawkeys::LeftShift) && (raw <= rawkeys::RightSuper);
+        bool rawTaken = false;
+
+        if (raw != rawkeys::Unknown)
+        {
+            const int mods = event.mods & (rawkeys::ModShift | rawkeys::ModControl
+                | rawkeys::ModAlt | rawkeys::ModSuper);
+
+            if (bPressed)
+                rawTaken = m_eventCaller->inputRawKey(raw, mods, true);
+            else if (m_rawTaken[(size_t)keyCode])
+            {
+                m_eventCaller->inputRawKey(raw, mods, false);
+                rawTaken = true;
+            }
+            m_rawTaken[(size_t)keyCode] = bPressed && rawTaken;
+        }
+
+        if (bPressed && !modifier)
+            m_rawChordKey = (rawTaken && (control != alt)) ? keyCode : -1;
+        else if (!bPressed && (keyCode == m_rawChordKey))
+            m_rawChordKey = -1;
+
+        if (rawTaken && !modifier)
+        {
+            m_controlChord = false;
+            // its OS repeats are taken as its press was
+            m_keyTaken[(size_t)keyCode] = bPressed;
+            return true;
+        }
+
+        bool handled = rawTaken;
 
         m_controlChord = control && !alt && bPressed && keyCode >= GLFW_KEY_A && keyCode <= GLFW_KEY_Z;
         if (m_controlChord)
@@ -326,6 +368,11 @@ public:
             return false;
         }
 
+        // what a raw-key control's Ctrl or Alt chord types, its OS repeats
+        // included: the control took the key
+        if (m_rawChordKey >= 0)
+            return true;
+
         return m_eventCaller->inputCharacter(static_cast<UnicodeChar>(codepoint));
     }
 
@@ -341,6 +388,14 @@ public:
         for (int key = keys::Invalid+1; key < keys::KeysCount; ++key)
             m_eventCaller->inputModifierKey(key, false);
         m_keyTaken.reset();
+        // and the raw keys a control took
+        for (int key = 0; key <= GLFW_KEY_LAST; ++key)
+        {
+            if (m_rawTaken[(size_t)key])
+                m_eventCaller->inputRawKey(rawKeyCode(key), 0, false);
+        }
+        m_rawTaken.reset();
+        m_rawChordKey = -1;
         // the app's scene lets its keys go too
         return false;
     }
@@ -540,6 +595,12 @@ protected:
     // per GLFW key: its last press was taken (the canvas returned true), so
     // its OS repeats are reported taken too
     std::bitset<GLFW_KEY_LAST+1> m_keyTaken;
+    // per GLFW key: its last press was taken on the raw key path, so its
+    // release goes there
+    std::bitset<GLFW_KEY_LAST+1> m_rawTaken;
+    // the GLFW key of a raw press taken with Ctrl or Alt, while it is held:
+    // the characters that come meanwhile are its, and dropped; -1 for none
+    int m_rawChordKey;
 
 };
 

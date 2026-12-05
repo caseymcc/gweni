@@ -810,6 +810,15 @@ public:
     /// \param down - Key state. Pressed?
     /// \return Event consumed?
     bool inputModifierKey(int key, bool down) override;
+    /// A raw key (rawkeys::), offered before every other call for it
+    /// (docs/architecture.md -> "The raw key path"). A press is the keyboard
+    /// focus's Base::onRawKey's to take if the focus is on this canvas,
+    /// visible, allowed by the modal stack and wantsRawKeys(), and no input
+    /// capture holds the keyboard; but an Escape the canvas would spend on a
+    /// live drag or on closing the shown popup (one the focus is not inside)
+    /// is not offered. A release goes to its press's control (input::
+    /// onRawKeyEvent), a capture or not. \return whether it was taken.
+    bool inputRawKey(int key, int mods, bool down) override;
     /// A character was entered on the keyboard.
     /// \param chr - Unicode character code.
     /// \return Event consumed?

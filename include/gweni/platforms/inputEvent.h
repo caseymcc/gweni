@@ -132,6 +132,26 @@ GWENI_EXPORT const char *name(int key);
 
 }//namespace rawkeys
 
+//! What a raw key event says of its key: pressed, repeated while held (by
+//! gweni's own repeat, on the canvas clock) or let go.
+enum class RawKeyAction
+{
+    Press,
+    Repeat,
+    Release
+};
+
+//! A key as a control that asks for raw keys gets it (Base::onRawKey): the
+//! key (rawkeys::), the modifiers held (rawkeys::Mod* bits: those the event
+//! reported for a press or release, those held for a repeat) and what
+//! happened to it.
+struct RawKeyEvent
+{
+    int key;
+    int mods;
+    RawKeyAction action;
+};
+
 //! A touch point's phase, for IInputEvent::inputTouch: put on the screen, moved,
 //! lifted, or taken away by the system (the browser, a palm rejection) with no
 //! lift.
@@ -170,6 +190,13 @@ public:
     virtual bool inputCompositionUpdate(const String & /*text*/, int /*caret*/) { return false; }
     virtual bool inputCompositionCommit(const String & /*text*/) { return false; }
     virtual bool inputCompositionCancel() { return false; }
+    //! A key as the keyboard names it (rawkeys::), pressed or let go with
+    //! \p mods (rawkeys::Mod* bits) held, offered before any other call for
+    //! that key: true if a control that asks for raw keys took it, and the
+    //! key goes no further. A release is sent only for a press that was
+    //! taken. Optional: the default takes nothing, so every key goes the
+    //! usual way.
+    virtual bool inputRawKey(int /*key*/, int /*mods*/, bool /*down*/) { return false; }
     virtual bool inputQuit()=0;
 };
 
