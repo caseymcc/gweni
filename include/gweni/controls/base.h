@@ -1081,7 +1081,8 @@ public:
     virtual bool wantsRawKeys() const { return false; }
     //! A raw key offered to this control (wantsRawKeys()). Return true to
     //! take a press: the key goes no further, gweni repeats it on the canvas
-    //! clock while it is held and this control has the focus (Repeat), and
+    //! clock while it is held and this control has the focus (Repeat; a
+    //! modifier key is not repeated), and
     //! its release comes here (Release) wherever the focus is by then. Return
     //! false to give the key back, and it goes the usual way (a canvas
     //! accelerator, onKeyPress, a character): this is the control's key

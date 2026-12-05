@@ -279,6 +279,10 @@ void onCanvasThink(controls::Base *control)
         if(!KeyboardFocus || (KeyboardFocus->getCanvas() != control))
             break;
 
+        // a modifier held is not repeated: it says nothing more held longer
+        if(i >= rawkeys::LeftShift && i <= rawkeys::RightSuper)
+            continue;
+
         if(!g_rawKeyData.Down[i] || (g_rawKeyData.PressTarget[i] != KeyboardFocus->getControlId()))
             continue;
 
@@ -309,6 +313,10 @@ double nextKeyRepeatTime(controls::Base *control)
 
     for(int i=rawkeys::Unknown+1; i < rawkeys::Count; i++)
     {
+        // as onCanvasThink: a modifier is not repeated
+        if(i >= rawkeys::LeftShift && i <= rawkeys::RightSuper)
+            continue;
+
         if(g_rawKeyData.Down[i] && (g_rawKeyData.PressTarget[i] == focusId))
             next=std::min(next, std::nextafter(g_rawKeyData.NextRepeat[i], std::numeric_limits<double>::infinity()));
     }
