@@ -12,6 +12,7 @@
 #include <gweni/terminal/input.h>
 #include <gweni/inputHandler.h>
 #include <gweni/terminal/screen.h>
+#include <gweni/text/cells.h>
 #include <gweni/utility.h>
 
 #include <algorithm>
@@ -183,7 +184,8 @@ bool TerminalCursorLook::operator==(const TerminalCursorLook &o) const
     if(!shown)
         return true;
     return outline == o.outline && shape == o.shape && rect == o.rect && sameColor(fill, o.fill)
-        && sameColor(border, o.border) && glyph == o.glyph && face == o.face && sameColor(glyphColor, o.glyphColor);
+        && sameColor(border, o.border) && glyph == o.glyph && face == o.face && sameColor(glyphColor, o.glyphColor)
+        && composing == o.composing;
 }
 
 namespace internal
@@ -215,6 +217,7 @@ void TerminalRow::bind(size_t line, uint64_t serial, const terminal::LineView &v
     std::vector<TerminalTextRun> runs;
     std::vector<TerminalBackground> backgrounds;
     std::vector<TerminalRule> kinds[4];
+    std::vector<uint32_t> links;
 
     for(size_t c=0; c < count; ++c)
     {
@@ -235,6 +238,8 @@ void TerminalRow::bind(size_t line, uint64_t serial, const terminal::LineView &v
                 backgrounds.push_back({column, 1, background});
         }
 
+        if(cell.linkId != 0 && std::find(links.begin(), links.end(), cell.linkId) == links.end())
+            links.push_back(cell.linkId);
         if(cell.flags & terminal::Hidden)
             continue;
 
@@ -252,6 +257,9 @@ void TerminalRow::bind(size_t line, uint64_t serial, const terminal::LineView &v
         if(cell.flags & terminal::Underline)
             addRule(cell.underline == terminal::UnderlineStyle::Double?TerminalRule::Kind::DoubleUnderline
                 :TerminalRule::Kind::Underline);
+        // the hovered link, underlined while the mouse is over it
+        else if(cell.linkId != 0 && cell.linkId == terminal.getHoveredLink())
+            addRule(TerminalRule::Kind::Underline);
         if(cell.flags & terminal::Strikethrough)
             addRule(TerminalRule::Kind::Strikethrough);
         if(cell.flags & terminal::Overline)
@@ -319,6 +327,7 @@ void TerminalRow::bind(size_t line, uint64_t serial, const terminal::LineView &v
         rules.insert(rules.end(), kind.begin(), kind.end());
 
     m_text.swap(text);
+    m_links.swap(links);
     if(runs != m_runs)
     {
         m_runs.swap(runs);
@@ -383,6 +392,7 @@ GWENI_CONTROL_CONSTRUCTOR(Terminal)
         });
     setItemCount(m_emulator->scrollbackLines()+static_cast<size_t>(m_emulator->rows()));
     setMouseInputEnabled(true);
+    setCursor(cursor::Beam);
     setKeyboardInputEnabled(true);
     setTabable(true);
 }
@@ -742,6 +752,30 @@ void Terminal::barScrollTaken(float amount)
 // back to the end); a notch down that reaches the end follows again.
 bool Terminal::onMouseWheeled(int delta)
 {
+    // reported: a wheel button a notch, a part notch kept for the next
+    if(isMouseReporting() && (input::heldRawModifiers() & rawkeys::ModShift) == 0)
+    {
+        m_wheelReportRemainder+=delta;
+
+        const int notches=m_wheelReportRemainder/60;
+
+        m_wheelReportRemainder-=notches*60;
+
+        const Point mouse=input::getMousePosition();
+        std::string bytes;
+
+        for(int i=0; i < std::abs(notches); ++i)
+        {
+            terminal::MouseEvent event=mouseEventAt(mouse.x, mouse.y);
+
+            event.button=terminal::MouseButton::Wheel;
+            event.action=notches > 0?terminal::MouseAction::Up:terminal::MouseAction::Down;
+            bytes+=m_mouseEncoder.encode(event, m_emulator->modes().mouseProtocol, m_emulator->modes().mouseEncoding,
+                m_emulator->rows(), m_emulator->cols());
+        }
+        emitToProgram(bytes);
+        return true;
+    }
     // the alternate screen has no scrollback: a program there with no
     // mouse reporting gets the wheel as the cursor keys
     if(m_emulator->alternateScreen() && m_emulator->modes().mouseProtocol == terminal::MouseProtocol::None)
@@ -949,8 +983,57 @@ void Terminal::onLostKeyboardFocus()
 {
     ParentClass::onLostKeyboardFocus();
     m_focused=false;
+    m_composition.clear();
     updateCursor();
+    if(m_textInputActive)
+        platform::setTextInputRect(false, Rect());
+    m_textInputActive=false;
     sendFocus(false);
+}
+
+Terminal::~Terminal()
+{
+    // deleted with the focus: the platform's text input is handed back
+    if(m_textInputActive)
+        platform::setTextInputRect(false, Rect());
+}
+
+void Terminal::tellTextInput(bool onScreen, const Rect &cell)
+{
+    if(!onScreen)
+        return;
+
+    const Rect device=localRectToDevice(cell);
+
+    if(m_textInputActive && device == m_textInputRect)
+        return;
+    m_textInputActive=true;
+    m_textInputRect=device;
+    platform::setTextInputRect(true, device);
+}
+
+// An input method's composition is drawn over the cursor and sent only as
+// it is committed, as typing is.
+bool Terminal::onCompositionUpdate(const String &text, int)
+{
+    m_composition=text;
+    updateCursor();
+    return true;
+}
+
+bool Terminal::onCompositionCommit(const String &text)
+{
+    m_composition.clear();
+    updateCursor();
+    sendInput(text);
+    return true;
+}
+
+bool Terminal::onCompositionCancel()
+{
+    m_composition.clear();
+    updateCursor();
+    return true;
 }
 
 // Mode 1004's report, which is no user input: the view stays where it is
@@ -990,6 +1073,9 @@ void Terminal::updateCursor(bool focused)
     const bool blinks=cursor.blinkSet?cursor.blink:m_cursorBlinkDefault;
     const int cols=m_emulator->cols();
     bool onScreen=false;
+    //! the cursor's cell, in the terminal's units, and its column
+    Rect cellRect;
+    int cellColumn=0;
 
     if(cursor.row != m_cursorRow || cursor.col != m_cursorCol)
     {
@@ -1023,6 +1109,8 @@ void Terminal::updateCursor(bool focused)
             onScreen=true;
             cellColors(cell, foreground, background);
             look.rect=Rect(x, static_cast<int>(y), viewport.x+columnX(col+width)-x, m_lineHeight);
+            cellRect=look.rect;
+            cellColumn=col;
             look.face=faceOf(cell.flags);
             if(!blank(cell) && (cell.flags & terminal::Hidden) == 0)
                 look.glyph=cell.text;
@@ -1059,8 +1147,28 @@ void Terminal::updateCursor(bool focused)
         }
     }
 
+    // an input method's text over the cursor's cell and the cells after it,
+    // steady while it is composed
+    const bool composing=onScreen && !m_composition.empty();
+
+    if(composing)
+    {
+        const int cells=std::max(1, static_cast<int>(text::stringCells(m_composition)));
+        const Rect &viewport=getViewport();
+
+        look=TerminalCursorLook();
+        look.composing=true;
+        look.rect=Rect(cellRect.x, cellRect.y, viewport.x+columnX(cellColumn+cells)-cellRect.x, cellRect.h);
+        look.fill=getDefaultBackground();
+        look.border=look.fill;
+        look.glyph=m_composition;
+        look.glyphColor=getDefaultForeground();
+    }
+    if(focused)
+        tellTextInput(onScreen, cellRect);
+
     // the blink runs only while it can show: focused, on screen, blinking
-    const bool blinking=focused && onScreen && blinks;
+    const bool blinking=focused && onScreen && blinks && !composing;
 
     if(blinking)
         m_blink.start(this);
@@ -1069,7 +1177,7 @@ void Terminal::updateCursor(bool focused)
         m_blink.stop(this);
         m_blink.keepLit(this);
     }
-    look.shown=onScreen && m_blink.visible();
+    look.shown=onScreen && (composing || m_blink.visible());
 
     if(look != m_cursorLook)
     {
@@ -1462,8 +1570,28 @@ void Terminal::dragTo(int x, int y)
 // clipboard's too.
 void Terminal::onMouseClickLeft(int x, int y, bool down)
 {
+    // a press the program had is its release too
+    if(!down && m_reportedButton == terminal::MouseButton::Left)
+    {
+        reportButton(x, y, terminal::MouseButton::Left, false);
+        return;
+    }
+    if(down && reportButton(x, y, terminal::MouseButton::Left, true))
+        return;
+
     if(!down)
     {
+        // a press and release on one link with nothing selected between
+        const uint32_t pressed=m_pressedLink;
+
+        m_pressedLink=0;
+        if(pressed != 0 && !m_hasSelection && linkAt(x, y) == pressed)
+        {
+            event::Info info(this);
+
+            info.string=m_emulator->linkUri(pressed);
+            onLinkClicked.call(this, info);
+        }
         if(!m_selecting)
             return;
 
@@ -1495,6 +1623,7 @@ void Terminal::onMouseClickLeft(int x, int y, bool down)
         unitAt(at, m_selectUnit, m_anchorBegin, m_anchorEnd);
         setSelection(m_selectUnit != SelectUnit::Character, m_anchorBegin, m_anchorEnd);
     }
+    m_pressedLink=clicks == 1?linkAt(x, y):0;
     m_selecting=true;
     MouseFocus=this;
 }
@@ -1503,8 +1632,157 @@ void Terminal::onMouseMoved(int x, int y, int deltaX, int deltaY)
 {
     ParentClass::onMouseMoved(x, y, deltaX, deltaY);
 
+    if(m_reportedButton != terminal::MouseButton::None || (isMouseReporting()
+        && (input::heldRawModifiers() & rawkeys::ModShift) == 0))
+    {
+        reportMove(x, y);
+        setHoveredLink(0);
+        return;
+    }
     if(m_selecting && MouseFocus == this)
         dragTo(x, y);
+    setHoveredLink(linkAt(x, y));
+}
+
+void Terminal::onMouseLeave()
+{
+    ParentClass::onMouseLeave();
+    setHoveredLink(0);
+}
+
+bool Terminal::isMouseReporting() const
+{
+    return m_emulator->modes().mouseProtocol != terminal::MouseProtocol::None;
+}
+
+bool Terminal::takesRightPress() const
+{
+    return isMouseReporting() && (input::heldRawModifiers() & rawkeys::ModShift) == 0;
+}
+
+terminal::MouseEvent Terminal::mouseEventAt(int x, int y)
+{
+    terminal::MouseEvent event;
+    const Point local=canvasPosToLocal(Point(x, y));
+    const Rect &viewport=getViewport();
+    const int mods=input::heldRawModifiers();
+
+    event.x=local.x-viewport.x-TextInset;
+    event.y=local.y-viewport.y;
+    if(m_cellWidth > 0.0f)
+        event.col=static_cast<int>(std::floor(event.x/static_cast<double>(m_cellWidth)));
+    if(m_lineHeight > 0)
+        event.row=static_cast<int>(std::floor(event.y/static_cast<double>(m_lineHeight)));
+    event.shift=(mods & rawkeys::ModShift) != 0;
+    event.alt=(mods & rawkeys::ModAlt) != 0;
+    event.ctrl=(mods & rawkeys::ModControl) != 0;
+    return event;
+}
+
+void Terminal::emitToProgram(std::string bytes)
+{
+    if(bytes.empty())
+        return;
+
+    event::Info info(this);
+
+    info.string=std::move(bytes);
+    onInput.call(this, info);
+}
+
+bool Terminal::reportButton(int x, int y, terminal::MouseButton button, bool down)
+{
+    if(down && !takesRightPress())
+        return false;
+    if(!isMouseReporting())
+    {
+        m_reportedButton=terminal::MouseButton::None;
+        return false;
+    }
+
+    terminal::MouseEvent event=mouseEventAt(x, y);
+
+    event.button=button;
+    event.action=down?terminal::MouseAction::Down:terminal::MouseAction::Up;
+    emitToProgram(m_mouseEncoder.encode(event, m_emulator->modes().mouseProtocol, m_emulator->modes().mouseEncoding,
+        m_emulator->rows(), m_emulator->cols()));
+    if(down)
+    {
+        m_reportedButton=button;
+        MouseFocus=this;
+    }
+    else
+    {
+        m_reportedButton=terminal::MouseButton::None;
+        if(MouseFocus == this)
+            MouseFocus=nullptr;
+    }
+    return true;
+}
+
+void Terminal::reportMove(int x, int y)
+{
+    if(!isMouseReporting())
+        return;
+
+    terminal::MouseEvent event=mouseEventAt(x, y);
+
+    event.button=m_reportedButton;
+    event.action=terminal::MouseAction::Move;
+    emitToProgram(m_mouseEncoder.encode(event, m_emulator->modes().mouseProtocol, m_emulator->modes().mouseEncoding,
+        m_emulator->rows(), m_emulator->cols()));
+}
+
+uint32_t Terminal::linkAt(int x, int y)
+{
+    if(getItemCount() == 0 || m_lineHeight <= 0 || m_cellWidth <= 0.0f)
+        return 0;
+
+    const Point local=canvasPosToLocal(Point(x, y));
+    const Rect &viewport=getViewport();
+
+    if(local.x < viewport.x || local.y < viewport.y || local.x >= viewport.x+viewport.w || local.y >= viewport.y+viewport.h)
+        return 0;
+
+    const SelectionPoint at=pointAt(x, y, true);
+    const terminal::LineView view=m_emulator->line(static_cast<size_t>(at.line));
+    int column=std::min(at.column, static_cast<int>(view.cells.size())-1);
+
+    while(column > 0 && view.cells[static_cast<size_t>(column)].width == 0)
+        --column;
+    if(column < 0)
+        return 0;
+
+    const uint32_t link=view.cells[static_cast<size_t>(column)].linkId;
+
+    return (link != 0 && !m_emulator->linkUri(link).empty())?link:0;
+}
+
+// The rows holding the link that was hovered or now is are bound again, so
+// their underline comes or goes; nothing else is.
+void Terminal::setHoveredLink(uint32_t link)
+{
+    if(link == m_hoveredLink)
+        return;
+
+    const uint32_t old=m_hoveredLink;
+
+    m_hoveredLink=link;
+    setCursor(link != 0?cursor::Finger:cursor::Beam);
+    for(size_t i=0; i < poolSize(); ++i)
+    {
+        const size_t item=poolItem(i);
+        const auto *row=static_cast<internal::TerminalRow *>(poolRow(i));
+
+        if(item == NoItem)
+            continue;
+
+        const std::vector<uint32_t> &links=row->getLinks();
+
+        if((old != 0 && std::find(links.begin(), links.end(), old) != links.end())
+            || (link != 0 && std::find(links.begin(), links.end(), link) != links.end()))
+            refreshItem(item);
+    }
 }
 
 // The middle press pastes the primary, the terminal's own selection: no
@@ -1513,6 +1791,13 @@ void Terminal::onMouseClickMiddle(int x, int y, bool down)
 {
     ParentClass::onMouseClickMiddle(x, y, down);
 
+    if(!down && m_reportedButton == terminal::MouseButton::Middle)
+    {
+        reportButton(x, y, terminal::MouseButton::Middle, false);
+        return;
+    }
+    if(down && reportButton(x, y, terminal::MouseButton::Middle, true))
+        return;
     if(down)
         pastePrimary();
 }
@@ -1523,6 +1808,13 @@ void Terminal::onMouseClickRight(int x, int y, bool down)
 {
     ParentClass::onMouseClickRight(x, y, down);
 
+    if(!down && m_reportedButton == terminal::MouseButton::Right)
+    {
+        reportButton(x, y, terminal::MouseButton::Right, false);
+        return;
+    }
+    if(down && reportButton(x, y, terminal::MouseButton::Right, true))
+        return;
     if(!down)
         return;
     if(!getContextMenu())

@@ -65,7 +65,7 @@ size_t cursorPrimitive(const Terminal *terminal)
     std::vector<size_t> texts;
 
     terminal->getSkinControl()->appendIds(primitives, texts);
-    REQUIRE(primitives.size() == 2);
+    REQUIRE(primitives.size() == 3);
     return primitives[1];
 }
 

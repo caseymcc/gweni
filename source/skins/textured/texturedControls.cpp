@@ -1200,7 +1200,7 @@ static void resizePlotPrimitives(renderer::Base *renderer, std::vector<size_t> &
 
 void Terminal::update(renderer::Base *renderer, controls::Base *baseControl)
 {
-    if(m_primitives.size() < 2)
+    if(m_primitives.size() < 3)
         return;
 
     const auto *terminal=static_cast<const controls::Terminal *>(baseControl);
@@ -1248,8 +1248,11 @@ void Terminal::update(renderer::Base *renderer, controls::Base *baseControl)
             renderer->hidePrimitive(m_primitives[1]);
         if(all || m_glyphShown)
             renderer->hideText(m_glyphText);
+        if(all || m_underlineShown)
+            renderer->hidePrimitive(m_primitives[2]);
         m_cursorValid=false;
         m_glyphShown=false;
+        m_underlineShown=false;
         return;
     }
     if(!all && m_cursorValid && m_cursor == look && m_cursorOrigin.x == origin.x && m_cursorOrigin.y == origin.y
@@ -1276,6 +1279,19 @@ void Terminal::update(renderer::Base *renderer, controls::Base *baseControl)
             look.glyph);
         renderer->showText(m_glyphText);
         m_glyphShown=true;
+    }
+
+    // [2] a composition's underline, along its bottom, in front of its glyphs
+    if(look.composing)
+    {
+        renderer->drawIcon(m_primitives[2], gweni::Rect(rect.x, rect.y+rect.h-2, rect.w, 2), 6, 0, look.glyphColor,
+            z+1);
+        m_underlineShown=true;
+    }
+    else if(all || m_underlineShown)
+    {
+        renderer->hidePrimitive(m_primitives[2]);
+        m_underlineShown=false;
     }
     m_cursorValid=true;
     m_cursor=look;

@@ -2069,8 +2069,10 @@ class Terminal:public textured::ControlRegister<Terminal>
 public:
     static void staticInit(TexturedSkin *) { m_staticInit=true; }
 
-    size_t requiredPrimitives() override { return 2; }
-    size_t overlayLayers() override { return 1; }
+    // the background, the cursor, an input method's underline
+    size_t requiredPrimitives() override { return 3; }
+    // the cursor and its glyph, the composition's underline in front of them
+    size_t overlayLayers() override { return 2; }
 
     void update(renderer::Base *renderer, controls::Base *baseControl) override;
     void remove(renderer::Base *renderer, controls::Base *baseControl) override;
@@ -2095,6 +2097,7 @@ private:
     controls::TerminalCursorLook m_cursor;
     gweni::Point m_cursorOrigin;
     int m_cursorZ=0;
+    bool m_underlineShown=false;
     size_t m_glyphText=NoText;
     bool m_glyphShown=false;
 };

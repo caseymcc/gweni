@@ -9653,6 +9653,37 @@ joins lines with `\n` except where one wraps. The clipboard:
   Paste, the way to the clipboard where a browser keeps Ctrl+Shift+C
   (`tests/unit/terminalSelection.cpp`).
 
+**The mouse.** While the program asks for reports (`isMouseReporting()`: modes 9, 1000, 1002
+and 1003, encoded as 1006 and 1016 say) and Shift is not held, the terminal reports the mouse
+and does not select. Reports go through `terminal::MouseEncoder`, which drops a move that
+repeats the last report:
+- the three buttons' presses and releases. A press holds the mouse focus, so its release is
+  reported even off the control;
+- the moves the protocol wants: a drag's under 1002, every move under 1003;
+- the wheel, a report a notch, part notches added up until they make one.
+
+The cell is the viewport's, counted from 0, and the modifiers are the ones held
+(`input::heldRawModifiers()`). These reports are not user input: the view stays where it is.
+While reporting, `takesRightPress()` is true, so a right press goes to the program and opens no
+menu. With Shift held, the mouse is the terminal's own again: selection, the menu and the
+wheel's scroll.
+
+**Links (OSC 8).** Each row keeps the link ids its line's cells hold (`TerminalRow::getLinks`).
+A move over a link sets `getHoveredLink()` and the cursor `cursor::Finger` (`cursor::Beam`
+otherwise). Only the pooled rows that hold the old or the new link are bound again, so their
+underline rule comes or goes and nothing else is written. A press and release on the same link
+with nothing selected fire `onLinkClicked` with its URI (`Emulator::linkUri`). A drag selects
+instead, and gweni opens nothing.
+
+**The input method.** A composition (`onCompositionUpdate`) is drawn in the cursor's place:
+the look's `composing` rect covers its cells from the cursor's, in the default background, its
+text over it in the default foreground. It reuses the cursor's slot and glyph run, adds an
+underline slot at the overlay z+1 (the Terminal renderer's third slot; `overlayLayers()` is 2),
+and does not blink. Nothing is sent until the composition is committed, as UTF-8 through
+`onInput`, or cancelled. While the terminal has the focus, `platform::setTextInputRect()` is
+told the cursor's cell in device px whenever that cell moves. It is let go when the focus
+leaves and when the terminal is deleted (`tests/unit/terminalReporting.cpp`).
+
 **Synchronized output** (mode 2026): while the program has the mode set, `feed()` parses
 and replies but draws nothing. The line edits wait in the emulator, the cursor keeps its
 look and no row is bound, so the frames in between write nothing. Resetting the mode

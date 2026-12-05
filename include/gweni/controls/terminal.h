@@ -12,6 +12,7 @@
 #include <gweni/controls/virtualList.h>
 #include <gweni/platforms/baseRender.h>
 #include <gweni/terminal/emulator.h>
+#include <gweni/terminal/input.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -141,6 +142,11 @@ struct GWENI_EXPORT TerminalCursorLook
     String glyph;
     TerminalFace face=TerminalFace::Regular;
     Color glyphColor;
+    //! An input method's composition (Terminal::onCompositionUpdate()):
+    //! the rect its cells from the cursor's, filled in the default
+    //! background, the glyph its text in the default foreground, and an
+    //! underline along the rect's bottom in that colour
+    bool composing=false;
 
     bool operator==(const TerminalCursorLook &o) const;
     bool operator!=(const TerminalCursorLook &o) const { return !(*this == o); }
@@ -178,6 +184,8 @@ public:
     //! behind the glyphs.
     int getSelectionBegin() const { return m_selectionBegin; }
     int getSelectionEnd() const { return m_selectionEnd; }
+    //! The OSC 8 links (Emulator::linkUri()'s ids) the line's cells hold
+    const std::vector<uint32_t> &getLinks() const { return m_links; }
 
 private:
     friend class controls::Terminal;
@@ -195,6 +203,7 @@ private:
     std::vector<TerminalRule> m_rules;
     int m_selectionBegin=0;
     int m_selectionEnd=0;
+    std::vector<uint32_t> m_links;
 };
 
 }//namespace internal
@@ -233,6 +242,8 @@ public:
     GWENI_CONTROL(Terminal, VirtualList);
 
 public:
+    ~Terminal() override;
+
     //! Units between the viewport's sides and the first and last columns
     static constexpr int TextInset=2;
     //! The grid an emulator starts at before the first layout gives one
@@ -377,6 +388,32 @@ public:
     //! The columns of \p line the selection covers, [begin, end)
     void selectionColumns(size_t line, int &begin, int &end) const;
 
+    //! Mouse reporting (docs/architecture.md -> "The terminal", its mouse):
+    //! while the program asks for it (modes 9, 1000, 1002, 1003, encoded
+    //! as 1006 and 1016 say) and Shift is not held, the three buttons, the
+    //! moves the protocol wants and the wheel (a report a notch) go to the
+    //! program as terminal::MouseEncoder encodes them, the viewport's cell
+    //! from 0 and the modifiers held; nothing selects, and a right press
+    //! opens no menu (takesRightPress()). Shift held, the mouse is the
+    //! terminal's own as without reporting.
+    bool isMouseReporting() const;
+    bool takesRightPress() const override;
+
+    //! The OSC 8 link the mouse is over, 0 for none (Emulator::linkUri()):
+    //! its cells drawn underlined, the cursor cursor::Finger; a press and
+    //! release on it with no drag fire onLinkClicked with its URI
+    uint32_t getHoveredLink() const { return m_hoveredLink; }
+
+    //! An input method's composition, shown inline at the cursor
+    //! (getCursorLook()'s composing) and sent to the program only as it is
+    //! committed, as UTF-8 (onInput); platform::setTextInputRect() is told
+    //! the cursor's cell while the terminal has the focus.
+    bool onCompositionUpdate(const String &text, int caret) override;
+    bool onCompositionCommit(const String &text) override;
+    bool onCompositionCancel() override;
+    const String &getComposition() const { return m_composition; }
+
+    void onMouseLeave() override;
     void onMouseClickLeft(int x, int y, bool down) override;
     void onMouseMoved(int x, int y, int deltaX, int deltaY) override;
     void onMouseClickMiddle(int x, int y, bool down) override;
@@ -473,6 +510,20 @@ private:
     void onCopyItem(event::Info info);
     void onPasteItem(event::Info info);
     void pasteClipboard();
+    //! A button's report to the program; whether reporting took it
+    bool reportButton(int x, int y, terminal::MouseButton button, bool down);
+    void reportMove(int x, int y);
+    //! The cell of the viewport under a canvas point, from 0, and its point
+    //! in device px for SGR pixels
+    terminal::MouseEvent mouseEventAt(int x, int y);
+    //! Bytes to the program that are no user input: the view stays put
+    void emitToProgram(std::string bytes);
+    //! The link under a canvas point, 0 for none
+    uint32_t linkAt(int x, int y);
+    void setHoveredLink(uint32_t link);
+    //! platform::setTextInputRect() told the cursor's cell (in the
+    //! terminal's units), when it moved; nothing off screen
+    void tellTextInput(bool onScreen, const Rect &cell);
     //! The emulator's line edits as the list's, its line count, and the
     //! rows on screen whose line's serial moved bound again
     void syncLines();
@@ -538,6 +589,17 @@ private:
     bool m_copyOnSelect=false;
     String m_primary;
     MenuItem *m_copyItem=nullptr;
+    terminal::MouseEncoder m_mouseEncoder;
+    //! the button a report pressed, None for none
+    terminal::MouseButton m_reportedButton=terminal::MouseButton::None;
+    int m_wheelReportRemainder=0;
+    uint32_t m_hoveredLink=0;
+    //! the link a press landed on, and whether the mouse left it since
+    uint32_t m_pressedLink=0;
+    String m_composition;
+    //! the cell last given to platform::setTextInputRect(), empty for none
+    Rect m_textInputRect;
+    bool m_textInputActive=false;
 };
 
 }//namespace controls
