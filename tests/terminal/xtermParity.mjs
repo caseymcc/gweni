@@ -1,0 +1,450 @@
+// Gweni
+// Copyright (c) 2010 Facepunch Studios
+// MIT License, see LICENSE
+//
+// The terminal parity harness: feeds the same stream files (stream.mjs) to
+// gweni::terminal, through gweni_terminal_dump (tests/terminal/dump.cpp), and
+// to the pinned @xterm/headless, and compares them at every checkpoint: each
+// line's wrapped flag and each cell's text, width, fg, bg (default, 16, 256,
+// RGB), flags (underline style included) and OSC 8 link; the cursor's
+// position, visibility, shape and blink; the active buffer, the title, the
+// bell count, the modes, the scrollback line count and the replies.
+//
+//   node xtermParity.mjs --dump <gweni_terminal_dump[.js]> [--split N]
+//        [--keep <dir>] <stream>...
+//
+// A .js dump (the web tree's) runs on this node. --split N has gweni's side
+// fed N bytes at a time (xterm.js always gets the stream's own chunks), which
+// holds a stream fed byte by byte to the grids of its chunks. --keep writes
+// each side's checkpoints there as <stream>.<gweni|xterm>.jsonl.
+//
+// The oracle is @xterm/headless at the Dockerfile's XTERM_VERSION, found
+// through NODE_PATH (/opt/playwright/node_modules in the image); without it,
+// or at another version, the run fails with one line saying so.
+//
+// What it reads of xterm.js beyond the public API (the version is pinned, so
+// these are stable until it is bumped on purpose):
+// - a cell's attribute words and extended attributes (`cell.fg`'s
+//   FgFlags.UNDERLINE, `cell.extended.ext`'s ExtFlags.UNDERLINE_STYLE bits,
+//   `.urlId`) and a link's URI, `_core._oscLinkService.getLinkData(id)`;
+// - the cursor's visibility, shape and blink, `_core.coreService
+//   .isCursorHidden` and `.decPrivateModes.cursorStyle`/`.cursorBlink`
+//   (undefined until a DECSCUSR: then the options' block and no blink);
+// - the mouse modes, `_core.coreMouseService.activeProtocol`/`.activeEncoding`;
+// - `_core._inputHandler.onColor`: OSC 4/10/11/12 colour queries, which
+//   @xterm/headless parses but does not answer. The browser Terminal answers
+//   them from its ThemeService (src/browser/CoreBrowserTerminal.ts,
+//   _handleColorEvent); colourReply() below is that function over the theme
+//   the stream gives both emulators (ThemeService's defaults otherwise:
+//   foreground #ffffff, background #000000, cursor #ffffff, the ansi colours
+//   of src/browser/Types.ts DEFAULT_ANSI_COLORS), and was checked against
+//   @xterm/xterm 6.0.0 in a Playwright page (#947).
+//
+// Accepted divergences, each with its reason:
+// - (none yet; reflow on resize is #945's "later", decided with the resize
+//   family)
+
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync, mkdirSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { parseStream } from './stream.mjs';
+
+const require = createRequire(import.meta.url);
+const here = dirname(fileURLToPath(import.meta.url));
+
+// The version the image pins, read from the Dockerfile so there is one place
+export function pinnedXtermVersion()
+{
+    const match = /^ARG XTERM_VERSION=(\S+)$/m.exec(readFileSync(join(here, '..', '..', 'Dockerfile'), 'utf8'));
+    if(!match)
+        throw new Error('the Dockerfile has no ARG XTERM_VERSION');
+    return match[1];
+}
+
+export function loadXterm(tool = 'xtermParity')
+{
+    const version = pinnedXtermVersion();
+    let found;
+    try
+    {
+        found = require('@xterm/headless/package.json').version;
+    }
+    catch(e)
+    {
+        console.error(`${tool}: FAIL: cannot load @xterm/headless ${version} (NODE_PATH=${process.env.NODE_PATH ?? ''}); the image pins it in /opt/playwright (rebuild it: ./run_docker.sh -r)`);
+        process.exit(1);
+    }
+    if(found !== version)
+    {
+        console.error(`${tool}: FAIL: @xterm/headless is ${found}, the Dockerfile pins ${version} (NODE_PATH=${process.env.NODE_PATH ?? ''})`);
+        process.exit(1);
+    }
+    return {Terminal: require('@xterm/headless').Terminal, version};
+}
+
+// gweni's text::cellCount as an xterm.js unicode provider, from the dump's
+// --width-table (the compiled table, so the widths are equal by
+// construction). charProperties is UnicodeV6's rule over it: a zero-width
+// codepoint joins the cell before it, keeping that cell's width.
+export function widthProvider(table)
+{
+    const bmp = new Uint8Array(0x10000).fill(1);
+    const high = [];
+    for(const [first, last, width] of table)
+    {
+        if(first < 0x10000)
+            bmp.fill(width, first, Math.min(last, 0xffff) + 1);
+        if(last >= 0x10000)
+            high.push([Math.max(first, 0x10000), last, width]);
+    }
+    const wcwidth = cp =>
+    {
+        if(cp < 0x10000)
+            return bmp[cp];
+        let lo = 0, hi = high.length - 1;
+        while(lo <= hi)
+        {
+            const mid = (lo + hi) >> 1;
+            if(cp < high[mid][0])
+                hi = mid - 1;
+            else if(cp > high[mid][1])
+                lo = mid + 1;
+            else
+                return high[mid][2];
+        }
+        return 1;
+    };
+    // UnicodeService.createPropertyValue / extractWidth
+    const value = (width, join) => ((width & 3) << 1) | (join ? 1 : 0);
+    return {
+        version: 'gweni',
+        wcwidth,
+        charProperties(cp, preceding)
+        {
+            let width = wcwidth(cp);
+            let join = width === 0 && preceding !== 0;
+            if(join)
+            {
+                const old = (preceding >> 1) & 3;
+                if(old === 0)
+                    join = false;
+                else if(old > width)
+                    width = old;
+            }
+            return value(width, join);
+        }
+    };
+}
+
+function runDump(dump, args)
+{
+    const command = dump.endsWith('.js') ? process.execPath : dump;
+    const argv = dump.endsWith('.js') ? [dump, ...args] : args;
+    return execFileSync(command, argv, {maxBuffer: 1 << 30}).toString('utf8');
+}
+
+export function dumpWidthTable(dump)
+{
+    return JSON.parse(runDump(dump, ['--width-table']));
+}
+
+export function runGweni(dump, path, split)
+{
+    const out = runDump(dump, split ? ['--split', String(split), path] : [path]);
+    return out.split('\n').filter(l => l.length).map(l => JSON.parse(l));
+}
+
+const hex = c => c.toString(16).padStart(2, '0');
+
+function defaultTheme()
+{
+    const ansi = ['2e3436', 'cc0000', '4e9a06', 'c4a000', '3465a4', '75507b', '06989a', 'd3d7cf',
+        '555753', 'ef2929', '8ae234', 'fce94f', '729fcf', 'ad7fa8', '34e2e2', 'eeeeec']
+        .map(h => [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4), 16)]);
+    const v = [0x00, 0x5f, 0x87, 0xaf, 0xd7, 0xff];
+    for(let i = 0; i < 216; i++)
+        ansi.push([v[(i / 36) % 6 | 0], v[(i / 6) % 6 | 0], v[i % 6]]);
+    for(let i = 0; i < 24; i++)
+    {
+        const c = 8 + i * 10;
+        ansi.push([c, c, c]);
+    }
+    return {foreground: [255, 255, 255], background: [0, 0, 0], cursor: [255, 255, 255], ansi};
+}
+
+// CoreBrowserTerminal._handleColorEvent over a theme: the reply bytes of one
+// onColor event (REPORT 0, SET 1, RESTORE 2; index 256, 257, 258 the
+// foreground, background and cursor), the sets and restores applied
+function colourReply(event, colours, restore)
+{
+    const rgb = c => `rgb:${hex(c[0]).repeat(2)}/${hex(c[1]).repeat(2)}/${hex(c[2]).repeat(2)}`;
+    const names = {256: ['foreground', '10'], 257: ['background', '11'], 258: ['cursor', '12']};
+    let out = '';
+    for(const req of event)
+    {
+        const special = names[req.index];
+        switch(req.type)
+        {
+        case 0:
+            out += `\x1b]${special ? special[1] : '4;' + req.index};${rgb(special ? colours[special[0]] : colours.ansi[req.index])}\x1b\\`;
+            break;
+        case 1:
+            if(special)
+                colours[special[0]] = req.color.slice(0, 3);
+            else
+                colours.ansi[req.index] = req.color.slice(0, 3);
+            break;
+        case 2:
+            if(req.index === undefined)
+                colours.ansi = restore.ansi.map(c => c.slice());
+            else if(special)
+                colours[special[0]] = restore[special[0]].slice();
+            else
+                colours.ansi[req.index] = restore.ansi[req.index].slice();
+            break;
+        }
+    }
+    return out;
+}
+
+// The dump's colour text for a cell's colour mode and value
+function colourText(mode, value)
+{
+    switch(mode)
+    {
+    case 0x1000000: return `16:${value}`;
+    case 0x2000000: return `256:${value}`;
+    case 0x3000000: return `rgb:${value.toString(16).padStart(6, '0')}`;
+    default: return 'd';
+    }
+}
+
+function flagText(cell)
+{
+    let text = '';
+    if(cell.isBold()) text += 'b';
+    if(cell.isDim()) text += 'f';
+    if(cell.isItalic()) text += 'i';
+    // the style SGR 4 set: ExtendedAttrs.underlineStyle reads DASHED for any
+    // OSC 8 link cell (how xterm.js draws links), so the bits themselves
+    // (ExtFlags.UNDERLINE_STYLE) and FgFlags.UNDERLINE
+    const style = cell.hasExtendedAttrs() ? (cell.extended.ext & 0x1c000000) >> 26 : 0;
+    if((cell.fg & 0x10000000) || style) text += 'u' + (style || 1);
+    if(cell.isInverse()) text += 'v';
+    if(cell.isStrikethrough()) text += 's';
+    if(cell.isInvisible()) text += 'h';
+    if(cell.isBlink()) text += 'k';
+    if(cell.isOverline()) text += 'o';
+    return text;
+}
+
+// xterm.js's side of one checkpoint, in the dump's form
+function snapshot(term, label, state)
+{
+    const core = term._core;
+    const buffer = term.buffer.active;
+    const modes = term.modes;
+    const dec = core.coreService.decPrivateModes;
+    const lines = [];
+    for(let y = 0; y < buffer.length; y++)
+    {
+        const line = buffer.getLine(y);
+        const cells = [];
+        for(let x = 0; x < term.cols; x++)
+        {
+            const cell = line.getCell(x);
+            const urlId = cell.extended?.urlId ?? 0;
+            cells.push([cell.getChars(), cell.getWidth(), colourText(cell.getFgColorMode(), cell.getFgColor()),
+                colourText(cell.getBgColorMode(), cell.getBgColor()), flagText(cell),
+                urlId ? core._oscLinkService.getLinkData(urlId)?.uri ?? '' : '']);
+        }
+        lines.push({wrapped: line.isWrapped, cells});
+    }
+    const result = {
+        label, rows: term.rows, cols: term.cols, buffer: buffer.type,
+        cursor: {row: buffer.cursorY, col: buffer.cursorX, visible: !core.coreService.isCursorHidden,
+            shape: dec.cursorStyle ?? term.options.cursorStyle, blink: dec.cursorBlink ?? term.options.cursorBlink},
+        title: state.title, bells: state.bells,
+        modes: {
+            applicationCursorKeys: modes.applicationCursorKeysMode, applicationKeypad: modes.applicationKeypadMode,
+            bracketedPaste: modes.bracketedPasteMode, insert: modes.insertMode, origin: modes.originMode,
+            wraparound: modes.wraparoundMode, reverseWraparound: modes.reverseWraparoundMode,
+            sendFocus: modes.sendFocusMode, synchronizedOutput: modes.synchronizedOutputMode,
+            mouseProtocol: core.coreMouseService.activeProtocol.toLowerCase(),
+            mouseEncoding: core.coreMouseService.activeEncoding.toLowerCase()
+        },
+        replies: state.replies, scrollback: buffer.length - term.rows, lines
+    };
+    state.replies = '';
+    return result;
+}
+
+// xterm.js's checkpoints of a parsed stream
+export async function runXterm(Terminal, provider, stream)
+{
+    const scrollback = stream.scrollback ?? 10000;
+    const theme = defaultTheme();
+    const state = {replies: '', title: '', bells: 0};
+    const out = [];
+    let term;
+    const open = (rows, cols) =>
+    {
+        term?.dispose();
+        term = new Terminal({rows, cols, scrollback, allowProposedApi: true});
+        term.unicode.register(provider);
+        term.unicode.activeVersion = 'gweni';
+        const colours = {foreground: theme.foreground.slice(), background: theme.background.slice(),
+            cursor: theme.cursor.slice(), ansi: theme.ansi.map(c => c.slice())};
+        state.title = '';
+        state.bells = 0;
+        term.onData(d => { state.replies += d; });
+        term.onTitleChange(t => { state.title = t; });
+        term.onBell(() => { state.bells++; });
+        term._core._inputHandler.onColor(event =>
+        {
+            const reply = colourReply(event, colours, theme);
+            if(reply)
+                term._core.coreService.triggerDataEvent(reply);
+        });
+    };
+    open(stream.rows, stream.cols);
+    for(const record of stream.records)
+    {
+        switch(record.kind)
+        {
+        case 'chunk':
+            await new Promise(resolve => term.write(record.bytes, resolve));
+            break;
+        case 'checkpoint':
+            out.push(snapshot(term, record.label, state));
+            break;
+        case 'resize':
+            term.resize(record.cols, record.rows);
+            break;
+        case 'reset':
+            open(record.rows ?? term.rows, record.cols ?? term.cols);
+            break;
+        }
+    }
+    term.dispose();
+    return out;
+}
+
+// The differences between two checkpoints, as lines of text (at most limit)
+export function diffCheckpoint(gweni, xterm, limit = 20)
+{
+    const diffs = [];
+    const add = text => { if(diffs.length < limit) diffs.push(text); };
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    for(const key of ['rows', 'cols', 'buffer', 'title', 'bells', 'replies', 'scrollback'])
+        if(!same(gweni[key], xterm[key]))
+            add(`${key}: gweni ${JSON.stringify(gweni[key])}, xterm.js ${JSON.stringify(xterm[key])}`);
+    for(const group of ['cursor', 'modes'])
+        for(const key of Object.keys(xterm[group]))
+            if(!same(gweni[group][key], xterm[group][key]))
+                add(`${group}.${key}: gweni ${JSON.stringify(gweni[group][key])}, xterm.js ${JSON.stringify(xterm[group][key])}`);
+    const fields = ['text', 'width', 'fg', 'bg', 'flags', 'link'];
+    const lines = Math.max(gweni.lines.length, xterm.lines.length);
+    for(let y = 0; y < lines; y++)
+    {
+        const a = gweni.lines[y], b = xterm.lines[y];
+        const where = y < xterm.scrollback ? `scrollback ${y}` : `row ${y - xterm.scrollback}`;
+        if(!a || !b)
+        {
+            add(`${where}: only in ${a ? 'gweni' : 'xterm.js'}`);
+            continue;
+        }
+        if(a.wrapped !== b.wrapped)
+            add(`${where} wrapped: gweni ${a.wrapped}, xterm.js ${b.wrapped}`);
+        for(let x = 0; x < Math.max(a.cells.length, b.cells.length); x++)
+        {
+            const ca = a.cells[x], cb = b.cells[x];
+            if(same(ca, cb))
+                continue;
+            if(!ca || !cb)
+            {
+                add(`${where} col ${x}: only in ${ca ? 'gweni' : 'xterm.js'}`);
+                continue;
+            }
+            const parts = fields.filter((f, i) => !same(ca[i], cb[i]))
+                .map(f => `${f} gweni ${JSON.stringify(ca[fields.indexOf(f)])}, xterm.js ${JSON.stringify(cb[fields.indexOf(f)])}`);
+            add(`${where} col ${x}: ${parts.join('; ')}`);
+        }
+    }
+    return diffs;
+}
+
+// Both sides of one stream file: the differences, by checkpoint
+export async function compareStream(xterm, provider, dump, path, {split, keep} = {})
+{
+    const stream = parseStream(readFileSync(path));
+    const ours = runGweni(dump, path, split);
+    const theirs = await runXterm(xterm.Terminal, provider, stream);
+    if(keep)
+    {
+        mkdirSync(keep, {recursive: true});
+        const name = basename(path);
+        writeFileSync(join(keep, `${name}.gweni.jsonl`), ours.map(c => JSON.stringify(c)).join('\n') + '\n');
+        writeFileSync(join(keep, `${name}.xterm.jsonl`), theirs.map(c => JSON.stringify(c)).join('\n') + '\n');
+    }
+    const failures = [];
+    if(ours.length !== theirs.length)
+        failures.push({label: '(all)', diffs: [`checkpoints: gweni ${ours.length}, xterm.js ${theirs.length}`]});
+    for(let i = 0; i < Math.min(ours.length, theirs.length); i++)
+    {
+        const diffs = diffCheckpoint(ours[i], theirs[i]);
+        if(diffs.length)
+            failures.push({label: theirs[i].label, diffs});
+    }
+    return failures;
+}
+
+async function main(argv)
+{
+    let dump, split, keep;
+    const streams = [];
+    for(let i = 0; i < argv.length; i++)
+    {
+        if(argv[i] === '--dump') dump = argv[++i];
+        else if(argv[i] === '--split') split = Number(argv[++i]);
+        else if(argv[i] === '--keep') keep = argv[++i];
+        else if(!argv[i].startsWith('--')) streams.push(argv[i]);
+        else
+        {
+            console.error(`xtermParity: unknown argument ${argv[i]}`);
+            return 2;
+        }
+    }
+    if(!dump || !streams.length)
+    {
+        console.error('usage: node xtermParity.mjs --dump <gweni_terminal_dump[.js]> [--split N] [--keep <dir>] <stream>...');
+        return 2;
+    }
+    const xterm = loadXterm();
+    const provider = widthProvider(dumpWidthTable(dump));
+    let failed = 0;
+    for(const path of streams)
+    {
+        const failures = await compareStream(xterm, provider, dump, path, {split, keep});
+        if(!failures.length)
+        {
+            console.log(`xtermParity: ok ${path} (@xterm/headless ${xterm.version}${split ? `, gweni fed ${split} byte(s) at a time` : ''})`);
+            continue;
+        }
+        failed++;
+        console.log(`xtermParity: FAIL ${path} (@xterm/headless ${xterm.version}): ${failures.length} checkpoint(s) differ`);
+        for(const f of failures)
+        {
+            console.log(`  at checkpoint ${JSON.stringify(f.label)}:`);
+            for(const d of f.diffs)
+                console.log(`    ${d}`);
+        }
+    }
+    return failed ? 1 : 0;
+}
+
+if(process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href)
+    process.exitCode = await main(process.argv.slice(2));

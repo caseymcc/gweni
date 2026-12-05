@@ -1490,6 +1490,17 @@ endif()
 find_package(doctest CONFIG REQUIRED)
 include(doctest)
 
+# gweni_terminal_dump, gweni::terminal's side of the xterm.js parity harness
+# (terminal/dump.cpp, terminal/xtermParity.mjs): headless, no resources. In
+# the web tree it runs under node with the host's files (NODERAWFS), so the
+# wasm build reads the same stream files and is held to the same grids.
+add_executable(gweni_terminal_dump terminal/dump.cpp)
+gweni_set_warnings(gweni_terminal_dump)
+target_link_libraries(gweni_terminal_dump gweni)
+if(EMSCRIPTEN)
+    target_link_options(gweni_terminal_dump PRIVATE -sALLOW_MEMORY_GROWTH=1 -sNODERAWFS=1)
+endif()
+
 # Headless C++ unit tests (doctest) under unit/: no GL context and no resources,
 # so they carry no gpu label and ctest -LE gpu runs them without a lock.
 # Each test case is registered as its own CTest test, so a failure names it.
