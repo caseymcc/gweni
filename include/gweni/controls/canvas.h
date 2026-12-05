@@ -819,6 +819,7 @@ public:
     /// is not offered. A release goes to its press's control (input::
     /// onRawKeyEvent), a capture or not. \return whether it was taken.
     bool inputRawKey(int key, int mods, bool down) override;
+    void inputHeldModifiers(int mods) override;
     /// A character was entered on the keyboard.
     /// \param chr - Unicode character code.
     /// \return Event consumed?

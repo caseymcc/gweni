@@ -17,7 +17,8 @@
  *    within the double-click time of the first);
  *  - the modifiers held (input::heldRawModifiers(), input::isAltDown()) are
  *    readable in a button's hook and in the wheel's, Shift+Alt held through
- *    the GLFW translator's key events;
+ *    the GLFW translator's key events, and Ctrl+Alt+Super as a GLFW button
+ *    event's mods give them (gweni::keys lets Control go under Alt);
  *  - a right press on a control that takes it (Base::takesRightPress) opens
  *    no context menu, its own or its ancestor's, and still reaches its
  *    onMouseClickRight; one that does not take it opens the menu as before.
@@ -272,6 +273,21 @@ TEST_CASE("Mouse input: the modifiers held are readable for the buttons and the 
     scene.click(0, 40, 30);
     CHECK(scene.control->clicks.back().mods == 0);
     CHECK(!scene.control->altSeen);
+}
+
+TEST_CASE("Mouse input: a button event's own modifiers are what its hook reads")
+{
+    Scene scene;
+
+    // Ctrl, Alt and Super held before the window had the keyboard: no key
+    // event told them, the button's mods do
+    scene.move(40, 30);
+    scene.glfw.processMouseButtons(GLFW_MOUSE_BUTTON_MIDDLE, GLFW_PRESS,
+        GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SUPER);
+    scene.glfw.processMouseButtons(GLFW_MOUSE_BUTTON_MIDDLE, GLFW_RELEASE, GLFW_MOD_CONTROL);
+    REQUIRE(scene.control->clicks.size() == 2);
+    CHECK(scene.control->clicks[0].mods == (rawkeys::ModControl|rawkeys::ModAlt|rawkeys::ModSuper));
+    CHECK(scene.control->clicks[1].mods == rawkeys::ModControl);
 }
 
 TEST_CASE("Mouse input: a control that takes the right press opens no context menu")

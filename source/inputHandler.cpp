@@ -86,6 +86,10 @@ struct RawKeyData
 };
 
 static RawKeyData g_rawKeyData;
+// the modifiers held as the translator last told them (setHeldRawModifiers);
+// until it tells any, heldRawModifiers() reads gweni::keys' state
+static int g_heldRawMods=0;
+static bool g_heldRawModsTold=false;
 static Point g_mousePosition;
 // The canvas the mouse last moved on, until it leaves it (onMouseLeft): the
 // one a stale hover may be hit-tested again on.
@@ -107,6 +111,8 @@ void resetPointerState()
 {
     g_keyData=KeyData();
     g_rawKeyData=RawKeyData();
+    g_heldRawMods=0;
+    g_heldRawModsTold=false;
     g_mousePosition=Point(0, 0);
     g_mouseCanvas=nullptr;
     // no last click: the next press is a single click whatever the clock reads
@@ -350,8 +356,20 @@ bool isRawKeyDown(int key)
     return g_rawKeyData.Down[key];
 }
 
+void setHeldRawModifiers(int mods)
+{
+    g_heldRawMods=mods & (rawkeys::ModShift | rawkeys::ModControl | rawkeys::ModAlt | rawkeys::ModSuper);
+    g_heldRawModsTold=true;
+}
+
 int heldRawModifiers()
 {
+    // gweni::keys' state lets Control go under Alt (the translator's AltGr
+    // rule) and lets a held key go once the focus moves, so it is read only
+    // when no translator tells the keyboard's
+    if(g_heldRawModsTold)
+        return g_heldRawMods;
+
     int mods=0;
 
     if(isKeyDown(keys::Shift))

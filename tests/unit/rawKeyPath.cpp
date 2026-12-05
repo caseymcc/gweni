@@ -31,7 +31,12 @@
  *    one outside the top modal gets no raw key, an Escape that closes the
  *    shown popup (the focus outside it) is not offered, and one with the
  *    focus inside the popup is;
- *  - the window losing its focus releases the raw keys held.
+ *  - the window losing its focus releases the raw keys held;
+ *  - the modifiers a repeat carries and input::heldRawModifiers() reads are
+ *    the keyboard's (as the translator tells them): Ctrl with Alt, Super, one
+ *    side let go while the other is held, and across a focus change;
+ *  - a press not offered (the focus does not ask) ends a hold whose release
+ *    was lost, so its control does not repeat it once focused again.
  */
 #include "headlessFixture.h"
 
@@ -559,4 +564,86 @@ TEST_CASE("Raw key path: the window losing its focus releases the raw keys held"
     CHECK(scene.recorder->count(RawKeyAction::Release) == 2);
     CHECK(!input::isRawKeyDown(rawkeys::Insert));
     CHECK(!input::isRawKeyDown(rawkeys::Kp5));
+}
+
+TEST_CASE("Raw key path: the modifiers held are the keyboard's, Ctrl with Alt and Super included")
+{
+    Scene scene;
+
+    // Ctrl+Alt+Up: gweni::keys lets Control go under Alt (the AltGr rule),
+    // the raw path keeps both, and Super, for the press and its repeats
+    scene.glfwKey(GLFW_KEY_LEFT_CONTROL, GLFW_PRESS, 0);
+    scene.glfwKey(GLFW_KEY_LEFT_ALT, GLFW_PRESS, GLFW_MOD_CONTROL);
+    scene.glfwKey(GLFW_KEY_LEFT_SUPER, GLFW_PRESS, GLFW_MOD_CONTROL|GLFW_MOD_ALT);
+    const int all=rawkeys::ModControl|rawkeys::ModAlt|rawkeys::ModSuper;
+    CHECK(input::heldRawModifiers() == all);
+
+    scene.glfwKey(GLFW_KEY_UP, GLFW_PRESS, GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SUPER);
+    scene.recorder->clear();
+    scene.clock+=0.31;
+    scene.frame();
+    REQUIRE(scene.recorder->raw.size() == 1);
+    CHECK((scene.recorder->raw[0].action == RawKeyAction::Repeat));
+    CHECK(scene.recorder->raw[0].mods == all);
+
+    // one side let go while the other is held keeps the bit
+    scene.glfwKey(GLFW_KEY_RIGHT_ALT, GLFW_PRESS, GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SUPER);
+    scene.glfwKey(GLFW_KEY_LEFT_ALT, GLFW_RELEASE, GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SUPER);
+    CHECK(input::heldRawModifiers() == all);
+    scene.glfwKey(GLFW_KEY_RIGHT_ALT, GLFW_RELEASE, GLFW_MOD_CONTROL|GLFW_MOD_ALT|GLFW_MOD_SUPER);
+    CHECK(input::heldRawModifiers() == (rawkeys::ModControl|rawkeys::ModSuper));
+
+    scene.glfwKey(GLFW_KEY_UP, GLFW_RELEASE, GLFW_MOD_CONTROL|GLFW_MOD_SUPER);
+    scene.glfwKey(GLFW_KEY_LEFT_SUPER, GLFW_RELEASE, GLFW_MOD_CONTROL|GLFW_MOD_SUPER);
+    scene.glfwKey(GLFW_KEY_LEFT_CONTROL, GLFW_RELEASE, GLFW_MOD_CONTROL);
+    CHECK(input::heldRawModifiers() == 0);
+}
+
+TEST_CASE("Raw key path: a modifier held stays held when the focus moves")
+{
+    Scene scene;
+
+    scene.other->focus();
+    scene.glfwKey(GLFW_KEY_LEFT_SHIFT, GLFW_PRESS, 0);
+    scene.recorder->focus();
+    scene.frame();
+    CHECK(input::heldRawModifiers() == rawkeys::ModShift);
+
+    // and a key pressed now repeats with it
+    scene.glfwKey(GLFW_KEY_DOWN, GLFW_PRESS, GLFW_MOD_SHIFT);
+    scene.recorder->clear();
+    scene.clock+=0.31;
+    scene.frame();
+    REQUIRE(scene.recorder->raw.size() == 1);
+    CHECK(scene.recorder->raw[0].mods == rawkeys::ModShift);
+
+    // the window losing its focus lets it go
+    scene.glfw.processFocus(false);
+    CHECK(input::heldRawModifiers() == 0);
+}
+
+TEST_CASE("Raw key path: a press not offered ends a hold whose release was lost")
+{
+    Scene scene;
+
+    // the release of the recorder's Backspace is lost
+    scene.glfwKey(GLFW_KEY_BACKSPACE, GLFW_PRESS);
+    REQUIRE(input::isRawKeyDown(rawkeys::Backspace));
+
+    // pressed and let go again over a control that does not ask
+    scene.other->wants=false;
+    scene.other->focus();
+    scene.glfwKey(GLFW_KEY_BACKSPACE, GLFW_PRESS);
+    scene.glfwKey(GLFW_KEY_BACKSPACE, GLFW_RELEASE);
+    CHECK(!input::isRawKeyDown(rawkeys::Backspace));
+
+    // the recorder focused again gets no repeat
+    scene.recorder->focus();
+    scene.recorder->clear();
+    scene.clock+=1.0;
+    scene.frame();
+    scene.clock+=1.0;
+    scene.frame();
+    CHECK(scene.recorder->raw.empty());
+    CHECK(scene.canvas->nextWorkTime() == controls::Canvas::NoWork);
 }

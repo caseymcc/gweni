@@ -2392,14 +2392,17 @@ bool Canvas::inputRawKey(int key, int mods, bool down)
         return input::onRawKeyEvent(nullptr, key, mods, false);
 
     // the capture gets its keys as gweni::keys, the way it always has
+    // A press not offered still ends an earlier hold of the key (its release
+    // was lost), or it would go on repeating to its control once that has
+    // the focus again.
     if(keyboardCaptured() || hidden())
-        return false;
+        return input::onRawKeyEvent(nullptr, key, mods, true);
 
     Base *target=KeyboardFocus;
 
     if(!target || (target->getCanvas() != this) || !target->visible()
         || !modalAllows(target) || !target->wantsRawKeys())
-        return false;
+        return input::onRawKeyEvent(nullptr, key, mods, true);
 
     // An Escape the canvas spends on its own goes the usual way: it cancels
     // a live drag, and it closes the shown popup unless the focus is inside
@@ -2407,7 +2410,7 @@ bool Canvas::inputRawKey(int key, int mods, bool down)
     if(key == rawkeys::Escape)
     {
         if(draganddrop::isDragging() && (draganddrop::dragCanvas() == this))
-            return false;
+            return input::onRawKeyEvent(nullptr, key, mods, true);
 
         if(Base *popup=shownPopup())
         {
@@ -2422,11 +2425,16 @@ bool Canvas::inputRawKey(int key, int mods, bool down)
                 }
             }
             if(!inside)
-                return false;
+                return input::onRawKeyEvent(nullptr, key, mods, true);
         }
     }
 
     return input::onRawKeyEvent(target, key, mods, true);
+}
+
+void Canvas::inputHeldModifiers(int mods)
+{
+    input::setHeldRawModifiers(mods);
 }
 
 bool Canvas::holdsKeyboard() const

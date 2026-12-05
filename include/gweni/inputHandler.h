@@ -69,8 +69,14 @@ inline bool isAltDown()
 }
 
 //! The rawkeys::Mod* bits of the modifiers held now (Shift, Control, Alt,
-//! Command as Super), as a raw key's repeat reports them.
+//! Super), as a raw key's repeat reports them: the ones the translator last
+//! told (setHeldRawModifiers), whatever has the focus and with Ctrl and Alt
+//! held together, or gweni::keys' Shift, Control, Alt and Command when no
+//! translator tells them.
 int GWENI_EXPORT heldRawModifiers();
+//! The modifiers held now, as the translator reads them from the keyboard
+//! (IInputEvent::inputHeldModifiers).
+void GWENI_EXPORT setHeldRawModifiers(int mods);
 //! Whether raw key \p key (rawkeys::) is held after a press a control took
 //! (Base::onRawKey), until its release.
 bool GWENI_EXPORT isRawKeyDown(int key);

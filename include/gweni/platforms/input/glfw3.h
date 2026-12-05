@@ -63,6 +63,7 @@ public:
     ,   m_scale(1.0f)
     ,   m_controlChord(false)
     ,   m_rawChordKey(-1)
+    ,   m_modifierKeys(0)
     {}
 
     void initialize(IInputEvent *c)
@@ -278,6 +279,8 @@ public:
         // repeats while a control has it.
         const bool known = (event.key >= 0) && (event.key <= GLFW_KEY_LAST);
 
+        m_eventCaller->inputHeldModifiers(heldModifiers(event));
+
         if (event.action == GLFW_REPEAT)
             return known && m_keyTaken[(size_t)event.key];
 
@@ -396,6 +399,8 @@ public:
         }
         m_rawTaken.reset();
         m_rawChordKey = -1;
+        m_modifierKeys = 0;
+        m_eventCaller->inputHeldModifiers(0);
         // the app's scene lets its keys go too
         return false;
     }
@@ -455,6 +460,9 @@ public:
         if (!m_eventCaller)
             return false;
 
+        // the modifiers its hooks read (input::heldRawModifiers())
+        m_eventCaller->inputHeldModifiers(mods & (GLFW_MOD_SHIFT | GLFW_MOD_CONTROL
+            | GLFW_MOD_ALT | GLFW_MOD_SUPER));
         return m_eventCaller->inputMouseButton(button, action == GLFW_PRESS);
     }
 
@@ -571,6 +579,36 @@ protected:
     // only this sync lets it go. Linux and macOS never set the Ctrl bit for
     // AltGr/Option. The mods on the Right Alt events themselves are not
     // certain, so a Ctrl one of them presses is released by the next key.
+    // The modifiers held after \p event, as the raw key path reports them
+    // (IInputEvent::inputHeldModifiers): its mods, Ctrl and Alt together
+    // included (unlike syncModifiers), with a modifier key's own bit set by
+    // its press and kept by its release while the other side's key is held
+    // (X11 reports the state before the event, Windows after it).
+    int heldModifiers(const KeyEvent& event)
+    {
+        int mods = event.mods & (GLFW_MOD_SHIFT | GLFW_MOD_CONTROL | GLFW_MOD_ALT | GLFW_MOD_SUPER);
+
+        if ((event.key < GLFW_KEY_LEFT_SHIFT) || (event.key > GLFW_KEY_RIGHT_SUPER))
+            return mods;
+
+        // Shift, Control, Alt, Super on the left, then on the right, in
+        // the order of their GLFW_MOD_ bits
+        const int side = event.key - GLFW_KEY_LEFT_SHIFT;
+        const int both = (1 << side) | (1 << ((side + 4) % 8));
+        const int bit = 1 << (side % 4);
+
+        if (event.action == GLFW_PRESS)
+            m_modifierKeys |= (1 << side);
+        else if (event.action == GLFW_RELEASE)
+            m_modifierKeys &= ~(1 << side);
+
+        if (m_modifierKeys & both)
+            mods |= bit;
+        else
+            mods &= ~bit;
+        return mods;
+    }
+
     void syncModifiers(int mods, unsigned char ownKey)
     {
         const bool alt = (mods & GLFW_MOD_ALT) != 0;
@@ -601,6 +639,9 @@ protected:
     // the GLFW key of a raw press taken with Ctrl or Alt, while it is held:
     // the characters that come meanwhile are its, and dropped; -1 for none
     int m_rawChordKey;
+    // the modifier keys held, a bit per GLFW key from GLFW_KEY_LEFT_SHIFT
+    // (heldModifiers)
+    int m_modifierKeys;
 
 };
 

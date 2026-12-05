@@ -197,6 +197,11 @@ public:
     //! taken. Optional: the default takes nothing, so every key goes the
     //! usual way.
     virtual bool inputRawKey(int /*key*/, int /*mods*/, bool /*down*/) { return false; }
+    //! The modifiers held now (rawkeys::Mod* bits), as the keyboard has
+    //! them, told before each key and button event: what the raw key path's
+    //! repeats and input::heldRawModifiers() read. Optional: the default
+    //! ignores it, and heldRawModifiers() then reads gweni::keys' state.
+    virtual void inputHeldModifiers(int /*mods*/) {}
     virtual bool inputQuit()=0;
 };
 

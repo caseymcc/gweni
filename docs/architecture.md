@@ -8930,6 +8930,16 @@ capture's repeats are as deterministic as its presses; the OS's are dropped.
 `Canvas::nextWorkTime()` wakes for them (`input::nextKeyRepeatTime`).
 - A repeat goes to the press's control only while that control has the focus,
   with the modifiers held then (`input::heldRawModifiers()`).
+- Those modifiers are the keyboard's, as the translator tells them before
+  each key and button event (`IInputEvent::inputHeldModifiers`, from GLFW's
+  mods, a modifier key's own bit kept while its other side is held):
+  Ctrl with Alt, Super, and a modifier held across a change of focus. The
+  `keys::` state, which `isShiftDown()` and `isControlDown()` read, lets
+  Control go under Alt (the AltGr rule) and a held key go once the focus
+  moves; it is read only when no translator tells them.
+- A press that is not offered (the focus does not ask, a capture, an Escape
+  the canvas spends) ends an earlier hold of that key whose release was lost,
+  so its control does not repeat it once focused again.
 - A modifier key is not repeated.
 - The release goes to the press's control, held by id, wherever the focus is
   by then. A deleted control's release goes nowhere.
@@ -8957,9 +8967,10 @@ does not use them (`tests/unit/mouseInput.cpp`):
   before it, so a triple-click reads 3. The double-click hooks keep their own
   rule, measured from the run's first press.
 - A button's or the wheel's hook reads the modifiers held through
-  `input::heldRawModifiers()` and `input::isAltDown()`. The mouse events' own
-  GLFW mods are not synced into the held state, and Shift+wheel is still the
-  horizontal wheel.
+  `input::heldRawModifiers()` and `input::isAltDown()`. A button event's own
+  GLFW mods are what `heldRawModifiers()` reads from it on (they are not
+  synced into the `keys::` state), and Shift+wheel is still the horizontal
+  wheel.
 - While a control's `Base::takesRightPress()` is true, a right press on it or
   on a descendant opens no context menu, its own or an ancestor's, and still
   reaches its `onMouseClickRight`. A terminal reporting the mouse to its
