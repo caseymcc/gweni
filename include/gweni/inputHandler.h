@@ -42,6 +42,15 @@ enum
 bool GWENI_EXPORT isKeyDown(int key);
 bool GWENI_EXPORT isLeftMouseDown();
 bool GWENI_EXPORT isRightMouseDown();
+//! Whether the middle button is down after a press that reached a control.
+bool GWENI_EXPORT isMiddleMouseDown();
+//! The last press's place in its run of clicks: 1 for a single press, 2 for
+//! the second of a double-click, 3 for a triple-click and so on. A press goes
+//! on with the run when it is of the same button, at the same point and
+//! within the double-click time of the press before it; any other starts a
+//! new run. Read it in the press's hook (onMouseClickLeft, ...,
+//! onMouseDoubleClickLeft); it counts every button, the middle one included.
+int GWENI_EXPORT mouseClickCount();
 Point GWENI_EXPORT getMousePosition();
 
 inline bool isShiftDown()

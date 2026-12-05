@@ -1002,6 +1002,18 @@ public:
 
     virtual void onMouseClickLeft(int /*x*/, int /*y*/, bool /*down*/) {}
     virtual void onMouseClickRight(int /*x*/, int /*y*/, bool /*down*/) {}
+    //! The middle button pressed or let go over this control (or, while it
+    //! holds the mouse focus, anywhere: its release off the control comes
+    //! here too). The press has focused and touched it as a left one does.
+    //! input::mouseClickCount() is the press's place in a run of clicks and
+    //! input::heldRawModifiers() the modifiers held, as for every button.
+    virtual void onMouseClickMiddle(int /*x*/, int /*y*/, bool /*down*/) {}
+    //! True while this control takes a right press itself (a terminal
+    //! reporting the mouse to its program): a right press on it, or on one of
+    //! its descendants, opens no context menu, its own or an ancestor's, and
+    //! is delivered as ever (onMouseClickRight). False by default. A long
+    //! press of a finger still opens the menu.
+    virtual bool takesRightPress() const { return false; }
 
     virtual void onMouseDoubleClickLeft(int x, int y)
     {

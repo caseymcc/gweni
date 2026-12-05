@@ -48,6 +48,7 @@ struct KeyData
         Target=nullptr;
         LeftMouseDown=false;
         RightMouseDown=false;
+        MiddleMouseDown=false;
     }
 
     bool KeyState[keys::KeysCount];
@@ -58,6 +59,7 @@ struct KeyData
     controls::Base *Target;
     bool LeftMouseDown;
     bool RightMouseDown;
+    bool MiddleMouseDown;
 
 };
 
@@ -92,6 +94,15 @@ static controls::Base *g_mouseCanvas=nullptr;
 static double g_fLastClickTime[c_MaxMouseButtons];
 static Point g_pntLastClickPos;
 
+// The run of clicks the last press was in (mouseClickCount()): a press of the
+// same button at the same point within c_DoubleClickSpeed of the one before
+// it goes on with the run. Kept apart from the double-click above, whose
+// rule (measured from the run's first press) the controls rely on.
+static int g_clickCount=0;
+static int g_clickButton=-1;
+static double g_clickTime=0;
+static Point g_clickPos;
+
 void resetPointerState()
 {
     g_keyData=KeyData();
@@ -102,6 +113,10 @@ void resetPointerState()
     for(double &time : g_fLastClickTime)
         time=-std::numeric_limits<double>::infinity();
     g_pntLastClickPos=Point(0, 0);
+    g_clickCount=0;
+    g_clickButton=-1;
+    g_clickTime=-std::numeric_limits<double>::infinity();
+    g_clickPos=Point(0, 0);
 }
 
 
@@ -398,6 +413,16 @@ bool isRightMouseDown()
     return g_keyData.RightMouseDown;
 }
 
+bool isMiddleMouseDown()
+{
+    return g_keyData.MiddleMouseDown;
+}
+
+int mouseClickCount()
+{
+    return g_clickCount;
+}
+
 void onMouseMoved(controls::Base *canvas, int x, int y,
     int /*deltaX*/, int /*deltaY*/)
 {
@@ -479,6 +504,19 @@ bool onMouseClicked(controls::Base *canvas, int iMouseButton, bool down)
     {
         controls::Canvas *target=canvas->getCanvas();
 
+        // unless a control on the way up to the menu's owner takes the right
+        // press itself (Base::takesRightPress): the press reached it above
+        for(controls::Base *control=HoveredControl; target && control; control=control->getParent())
+        {
+            if(control->takesRightPress())
+            {
+                target=nullptr;
+                break;
+            }
+            if(control->getContextMenu())
+                break;
+        }
+
         if(target)
         {
             if(controls::Base *owner=target->contextMenuOwnerFor(HoveredControl))
@@ -535,6 +573,22 @@ static bool deliverMouseClick(controls::Base *canvas, int iMouseButton, bool dow
         g_keyData.LeftMouseDown=down;
     else if(iMouseButton == 1)
         g_keyData.RightMouseDown=down;
+    else if(iMouseButton == 2)
+        g_keyData.MiddleMouseDown=down;
+
+    if(down)
+    {
+        const double now=platform::getTimeInSeconds();
+
+        if((iMouseButton == g_clickButton) && (g_mousePosition.x == g_clickPos.x) && (g_mousePosition.y == g_clickPos.y)
+            && ((now-g_clickTime) < c_DoubleClickSpeed))
+            ++g_clickCount;
+        else
+            g_clickCount=1;
+        g_clickButton=iMouseButton;
+        g_clickTime=now;
+        g_clickPos=g_mousePosition;
+    }
 
     // Double click.
     // TODO - Shouldn't double click if mouse has moved significantly
@@ -611,6 +665,10 @@ static bool deliverMouseClick(controls::Base *canvas, int iMouseButton, bool dow
         else
             HoveredControl->onMouseClickRight(g_mousePosition.x, g_mousePosition.y, down);
 
+        return true;
+
+    case 2:
+        HoveredControl->onMouseClickMiddle(g_mousePosition.x, g_mousePosition.y, down);
         return true;
     }
 
