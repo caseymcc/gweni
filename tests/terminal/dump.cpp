@@ -16,6 +16,14 @@
  *    gweni_terminal_dump --width-table          text::cellCount's runs of
  *                                               codepoints whose width is not
  *                                               1, as [[first, last, width],...]
+ *    gweni_terminal_dump --throughput S <stream>...
+ *                                               parse throughput: each stream
+ *                                               run again and again, with no
+ *                                               checkpoint written, for at
+ *                                               least S seconds, then one line
+ *                                               of its MB/s (10^6 bytes of its
+ *                                               chunks a second, its resizes and
+ *                                               resets in the time)
  *
  *  --split N feeds every chunk N bytes at a time (1: a byte at a time), so a
  *  stream's grids can be held to its own grids in chunks. It runs natively
@@ -26,6 +34,7 @@
 #include <gweni/text/cells.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -35,6 +44,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -247,7 +257,8 @@ void widthTable()
 int usage()
 {
     std::fprintf(stderr, "usage: gweni_terminal_dump [--split N] <stream>\n"
-        "       gweni_terminal_dump --width-table\n");
+        "       gweni_terminal_dump --width-table\n"
+        "       gweni_terminal_dump --throughput <seconds> <stream>...\n");
     return 2;
 }
 
@@ -262,18 +273,23 @@ bool readInts(std::istringstream &words, int &a, int &b)
     return static_cast<bool>(words >> a >> b) && a > 0 && b > 0;
 }
 
-//! Runs a stream file: see tests/terminal/stream.mjs for its records
-bool runStream(const std::string &path, size_t split)
+bool readFile(const std::string &path, std::string &data)
 {
     std::ifstream file(path, std::ios::binary);
-    std::string data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+
+    data.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    return file || !data.empty() ? true : fail(path, "cannot read it");
+}
+
+//! Runs a stream file (see tests/terminal/stream.mjs for its records), its
+//! checkpoints written unless quiet; fed counts the chunks' bytes
+bool runStream(const std::string &path, const std::string &data, size_t split, bool quiet=false, size_t *fed=nullptr)
+{
     size_t pos=0;
     std::unique_ptr<Emulator> emulator;
     std::string replies;
     bool header=false;
 
-    if(!file && data.empty())
-        return fail(path, "cannot read it");
     while(pos < data.size())
     {
         const size_t end=data.find('\n', pos);
@@ -317,6 +333,8 @@ bool runStream(const std::string &path, size_t split)
                 return fail(path, "a bad chunk record: "+record);
             for(size_t at=0; at < size; at+=split ? split : size)
                 emulator->feed(data.data()+pos+at, std::min(split ? split : size, size-at));
+            if(fed)
+                *fed+=size;
             pos+=size+1;
         }
         else if(kind == "checkpoint")
@@ -324,7 +342,10 @@ bool runStream(const std::string &path, size_t split)
             std::string label;
 
             std::getline(words >> std::ws, label);
-            checkpoint(*emulator, label, replies);
+            if(quiet)
+                emulator->takeReplies();
+            else
+                checkpoint(*emulator, label, replies);
         }
         else if(kind == "resize")
         {
@@ -355,6 +376,36 @@ bool runStream(const std::string &path, size_t split)
     return true;
 }
 
+//! The streams' parse throughput: each run whole until seconds have passed
+bool throughput(const std::vector<std::string> &paths, double seconds)
+{
+    using Clock=std::chrono::steady_clock;
+
+    for(const std::string &path : paths)
+    {
+        std::string data;
+        size_t fed=0;
+        int runs=0;
+        double elapsed=0;
+
+        if(!readFile(path, data))
+            return false;
+
+        const Clock::time_point start=Clock::now();
+
+        do
+        {
+            if(!runStream(path, data, 0, true, &fed))
+                return false;
+            ++runs;
+            elapsed=std::chrono::duration<double>(Clock::now()-start).count();
+        } while(elapsed < seconds);
+        std::printf("gweni_terminal_dump: throughput %s: %.1f MB/s (%zu bytes a run, %d runs in %.2f s)\n",
+            path.c_str(), static_cast<double>(fed)/elapsed/1e6, fed/static_cast<size_t>(runs), runs, elapsed);
+    }
+    return true;
+}
+
 }//namespace
 
 int main(int argc, char **argv)
@@ -362,6 +413,14 @@ int main(int argc, char **argv)
     size_t split=0;
     std::string path;
 
+    if(argc >= 4 && !std::strcmp(argv[1], "--throughput"))
+    {
+        const double seconds=std::strtod(argv[2], nullptr);
+
+        if(!(seconds > 0))
+            return usage();
+        return throughput(std::vector<std::string>(argv+3, argv+argc), seconds) ? 0 : 1;
+    }
     for(int i=1; i < argc; ++i)
     {
         if(!std::strcmp(argv[i], "--width-table") && argc == 2)
@@ -378,5 +437,7 @@ int main(int argc, char **argv)
     }
     if(path.empty())
         return usage();
-    return runStream(path, split) ? 0 : 1;
+    std::string data;
+
+    return readFile(path, data) && runStream(path, data, split) ? 0 : 1;
 }

@@ -9314,6 +9314,167 @@ window's grid the bytes a page `fetch()`ed and copied into a `Module._malloc` bu
 (the pages export `_malloc`, `_free` and `HEAPU8`); `web_input`'s image check fetches
 a PNG served beside the page that way and finds it in the cell.
 
+## The terminal emulator
+
+`gweni::terminal` (`include/gweni/terminal/`, `source/terminal/`) is a VT/xterm emulator
+with no control and no renderer, for the Terminal control of #945. It depends on
+`gweni/text/cells.h` alone, and it behaves as xterm.js does, cell by cell: the files
+are ports of xterm.js 6.0.0 (`EscapeSequenceParser`, `InputHandler`, `Buffer`,
+`BufferLine`, `CircularList`, `CharsetService`, `OscLinkService`, `Keyboard.ts` and
+`CoreMouseService`, MIT, their notice in each file). Each edge case is decided the way
+xterm.js's own arithmetic decides it, and a pinned `@xterm/headless` holds it to that
+(below).
+
+**The model.** `Emulator` (`emulator.h`) is a `Parser` feeding a `Screen`:
+- `feed(bytes)` takes any split of the bytes: a UTF-8 character, an escape sequence or
+  an OSC string may be cut anywhere.
+- `reset()`, and `reset(rows, cols)` for a stream that starts with "the screen so far",
+  are a fresh emulator at that size. They keep the palette and the title and bell
+  handlers.
+- `resize(rows, cols)` follows xterm.js's `Buffer.resize` with reflow off. Rows
+  shrinking above the cursor go into the scrollback; rows growing take lines back from
+  it while the cursor is at the bottom. Cells a narrower width hides are kept and shown
+  again by a wider one.
+- `line(index)` reads a line out, the scrollback's first and then the screen's, as
+  `CellView`s: text, width, fg and bg (default, 16, 256 or RGB), flags, underline style
+  and OSC 8 link. `cursor()`, `modes()`, `title()`, `bellCount()` and `linkUri()` read
+  the rest of the state.
+- `takeReplies()` empties the reply queue, `setTitleHandler`/`setBellHandler` are the
+  events, and `setPalette` gives the colours the OSC 4/10/11/12 queries are answered
+  from.
+
+The parser is the DEC ANSI state machine as xterm.js's transition table has it, with
+its parameter limits:
+- 32 parameters and 32 sub-parameters, each value capped at 2^31 - 1;
+- C1 controls read as codepoints;
+- OSC and DCS payloads capped at 10 000 000 UTF-16 units;
+- a UTF-8 decoder kept across calls.
+
+A cell keeps xterm.js's encoding: content is the codepoint, the combined flag and the
+width, and fg and bg hold the colour mode, the colour and the flag bits, with the
+extended underline style, underline colour and link id beside them. So `Line::cell`
+past either end reads xterm.js's typed-array zero, and a write there does nothing.
+Lines are indexed as xterm.js indexes its one list, `ybase + y`, where ybase is the
+scrollback's length.
+
+Widths are `text::cellCount`'s, and a combining mark joins the cell before it. Nothing
+is clustered, as in xterm.js without its graphemes addon.
+
+The encoders (`input.h`) are pure functions over the module's own key enum, whose
+values are the DOM keyCodes `Keyboard.ts` switches on:
+- `encodeKey`, equal to xterm.js's `_keyDown` on 2 796 cases;
+- `encodeMouse` and `MouseEncoder` (which keeps the last report, so a repeated move is
+  not sent again), equal to `CoreMouseService` on 6 000 events;
+- `encodePaste`, which strips an embedded `ESC[201~` where xterm.js 6.0.0 leaves it in;
+- `encodeFocus`.
+
+**The serials.** Every line carries a change serial, a stamp from one process-wide
+counter (`Line::serial()`, `Emulator::lineSerial(index)`). A line takes a new stamp
+whenever its cells or its wrapped flag change, since every write goes through
+`Line::setCell` and its siblings. A line that moves keeps its stamp, into the scrollback
+too (`CompressedLine` keeps it). Two lines that differ never share one. So the control
+compares each shown row's serial with the one it drew and rebuilds only the rows whose
+serial moved. A scroll gives every row on screen another line, hence another serial, but
+the lines themselves are not rewritten (`tests/unit/terminalSerials.cpp`).
+
+**The scrollback** is a `std::deque<CompressedLine>` per buffer, capped at the
+emulator's `scrollback` (default `Emulator::DefaultScrollback`, 10 000). A plain cell
+array would be 24 MB at 10 000 x 200 columns.
+
+A `CompressedLine` is the line's UTF-8 text plus runs of cells with equal attributes:
+- Null runs: unprinted cells, which take no text;
+- Plain runs: one codepoint of width 1 a cell;
+- Wide runs: one codepoint of width 2 for each pair of cells;
+- Raw runs: anything else, a combined cell or a zero-width one, its content word and
+  text length kept beside the text.
+
+A 200-cell line of plain text is under 400 bytes against a `Line`'s 4 000
+(`tests/unit/terminalScrollback.cpp`). It reads back with `expand()` cell for cell, with
+its wrapped flag and serial. ED 1 clearing a scrollback line's wrapped flag sets it in
+place, and a write of cells into one (DECALN past a full list, a wide character carried
+from a one-row region at the top) expands it and stores it again.
+
+Each buffer keeps xterm.js's `lines.maxLength`: rows plus the scrollback option for the
+normal buffer. The alternate buffer's is the rows it was last cleared at, never lowered
+while it is unused, so an alternate screen entered after the rows shrank keeps that
+many lines above it, as xterm.js's does.
+
+OSC 8 links live as `OscLinkService` keeps them, by markers on the lines they were
+printed on:
+- the list's inserts, deletes and trims move the markers;
+- ED's line reset and an alternate-screen clear dispose of them;
+- a link whose markers are all gone has no URI any more.
+
+**The parity harness** (`tests/terminal/`). `gweni_terminal_dump` (`dump.cpp`) reads a
+stream file. The format is in `stream.mjs`: a size, then `chunk <n>` records each of
+which is one `feed()`, `checkpoint`, `resize` and `reset`. The dump writes each
+checkpoint as one line of JSON holding:
+- every line's wrapped flag and every cell's text, width, fg, bg, flags and link;
+- the cursor's position, visibility, shape and blink;
+- the active buffer, the title, the bell count, the modes, the scrollback length and
+  the replies.
+
+`--split N` feeds every chunk N bytes at a time. `--width-table` prints `cellCount`'s
+runs of codepoints whose width is not 1. `--throughput S <stream>...` runs each stream
+again and again for S seconds without writing checkpoints, and prints its parse rate.
+In the web tree the same exe is `gweni_terminal_dump.js` (NODERAWFS), run through node.
+
+`xtermParity.mjs` feeds the same chunks to the pinned `@xterm/headless` and diffs the
+two at every checkpoint. The version is the Dockerfile's `XTERM_VERSION`, with
+`@xterm/xterm` at the same version; without the package the run fails with one line.
+
+To compare the grids, it registers the dump's width table as an xterm.js unicode
+provider, so the widths are equal by construction. It turns xterm.js's reflow off
+(`Buffer._isReflowEnabled`) and its logging off. It reads the internals it names in its
+header: the underline bits of `_ext`, `_oscLinkService`, `coreService`'s cursor state,
+`coreMouseService`, and `_inputHandler.onColor`, whose queries headless does not
+answer. The colour replies come from a port of the browser `Terminal`'s
+`_handleColorEvent`, checked against `@xterm/xterm` in a Playwright page.
+
+It treats a dump that crashes, fails or runs over a minute as a difference, and it
+lists the accepted divergences, each with its reason:
+- reflow on resize;
+- xterm.js losing a UTF-8 character split after a 0x80 continuation byte (it is written
+  whole characters);
+- xterm.js throwing on ED 1 at the bottom row with no scrollback;
+- an alternate buffer grown past its stale capacity, which xterm.js leaves a line
+  shorter than its screen;
+- wide characters at the margin with wraparound off, where xterm.js's grid depends on
+  where its writes end.
+
+Two tests run it, and each has a web twin (label `web`, on the wasm dump):
+- **`terminal_xterm_parity`** (`parity.mjs`) makes its streams when it runs:
+  - real programs in a 24 x 80 pty (`ptyStreams.py`): `less -R` over a coloured file, a
+    scripted `bash` session, and Python curses screens like htop's and vim's, the
+    latter again on a terminfo with no `csr`, so ncurses moves lines with IL and DL;
+  - synthetic streams in Ink's and crossterm/ratatui's patterns (`syntheticStreams.mjs`),
+    written from their sources: start-up queries, 2026 brackets, a live region erased
+    and rewritten, ED 3, history inserted through a scroll region, an alternate-screen
+    frame and a stream that starts with a reset to a size.
+
+  Each is compared in its chunks and with the dump fed a byte at a time.
+- **`terminal_xterm_fuzz`** (`fuzz.mjs`) makes one stream per seed (1-300 in ctest,
+  1-150 on the web) from a grammar covering every sequence family, with wide
+  characters, combining marks, stray bytes and random chunk splits, on screens of 1-8
+  rows and 2-24 columns with resizes and resets between segments. It compares each in
+  its chunks and fed a byte at a time. A seed that stops xterm.js's run on an accepted
+  divergence is made again with what reached it left out.
+
+  A failing stream is saved and shrunk to the shortest stream that still differs:
+  - the shortest prefix of its records and of the last chunk;
+  - its chunks merged;
+  - records and byte ranges dropped while it still differs.
+
+  Run by hand as `node tests/terminal/fuzz.mjs --dump <dump> --out <dir> --seeds
+  1-20000`, it found three bugs. A count of 2^31 made CHT loop that many times and
+  overflowed a cursor move, and DECALN missed xterm.js's index wrap over a full list.
+  A DCH deleting one cell too many is shrunk from its seed to 11 bytes.
+
+Parse throughput (release trees, `--throughput 2`, one emulator per run, so a short
+stream counts its construction too): natively about 105-140 MB/s on streams of 0.7-1 MB
+(Ink, crossterm/ratatui, `less`), and 40-60 MB/s on the 1-3 KB ones. The `-Oz` wasm
+build under node does 33-70 MB/s on the long streams and 7-9 MB/s on the short ones.
+
 ## Missing resources: degraded, not fatal
 
 The library reports a resource it cannot load and goes on drawing; it never exits.
