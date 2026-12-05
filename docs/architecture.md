@@ -8059,11 +8059,11 @@ the shipped theme with `"strict": true` added):
 
 ```
 theme strict: 287 of 291 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
-theme strict: 104 of 106 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
+theme strict: 125 of 127 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
 (`theme strict: all 291 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 291 surfaces and 106 text colors set` when there are none at all). A
+`theme strict: all 291 surfaces and 127 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The
@@ -9484,6 +9484,101 @@ Parse throughput (release trees, `--throughput 2`, one emulator per run, so a sh
 stream counts its construction too): natively about 105-140 MB/s on streams of 0.7-1 MB
 (Ink, crossterm/ratatui, `less`), and 40-60 MB/s on the 1-3 KB ones. The `-Oz` wasm
 build under node does 33-70 MB/s on the long streams and 7-9 MB/s on the short ones.
+
+## The terminal
+
+`controls::Terminal` (`include/gweni/controls/terminal.h`, #948) draws a
+`terminal::Emulator` (above) in gweni. It is a fixed-height `VirtualList` with one item a
+line, in `Emulator::line()`'s order: the scrollback first, oldest first, then the screen.
+Its rows are a pool of `internal::TerminalRow`s.
+
+**The grid** is the viewport in mono cells: `cols = floor((w - 2*TextInset) / cell)` and
+`rows = floor(h / lineHeight)`. The cell is read once per font, text layout and scale, as
+the `CodeEditor` reads it. The vertical bar always shows, disabled while the lines fit,
+so a filling scrollback never changes the columns. `contentsPlaced` works the grid out
+from the final viewport and resizes the emulator before the rows are placed, then places
+the contents again at the new line count. `onResize` fires from the next update phase,
+so the app's handler never runs inside a layout pass. `reset(rows, cols)` to a size the
+grid is not takes the grid's at once and fires it there.
+
+**Output.** `feed()` parses at once. The emulator's line edits (`takeLineEdits`) are
+replayed as the list's `removeItems`/`insertItems`, and the list's count is then matched
+at its end. Every pooled row whose line's serial moved since it was bound is bound again
+(`refreshItem`), and no other. So a row whose line only moved keeps it unbound, 1 000
+feeds between two frames are one layout pass, and a repaint of what the screen already
+shows binds nothing.
+
+Following is `setStickToEnd`. A wheel notch, a bar move or a finger scrolling up stops
+it, and scrolling back to the end follows again. A view scrolled up stays on its lines
+while output arrives, because the cap's trims are `removeItems(0, k)`
+(`tests/unit/terminalControl.cpp`).
+
+**A row** (`TerminalRow::bind`) keeps its line as runs, marking itself only when they
+change (Text for the text runs, Background for the rest):
+- a text run per face (regular, bold, italic, bold italic) from its first glyph cell to
+  its last, the cells between that are of another face, blank or hidden filled with
+  spaces. The mono face lays each codepoint in whole cells, so the run's glyphs land on
+  its columns;
+- the foreground colours other than the default as colour spans over each run;
+- a run of cells per background other than the default;
+- a run of cells per underline (double too), strikethrough or overline, in the cells'
+  foreground colour.
+
+The textured `TerminalRow` renderer draws:
+- a slot per background run at the row's z;
+- the text runs at z+2 (z+1 is the selection's);
+- a rule slot (icon kind 6) per line at z+3. A double underline is two lines. The
+  curly, dotted and dashed underline styles are drawn single.
+
+Each slot and run is drawn again only when what it holds changed, so a row bound to a
+line with the same runs writes nothing. The textured `Terminal` renderer draws the
+default background over the control, and the cursor and its glyph at the overlay z, in
+front of every row.
+
+**A cell's colours** (`Terminal::cellColors`):
+1. The foreground and background are resolved from the default, the emulator's 256
+   colours (the palette's 16, the cube and the greys, as OSC 4, 10 and 11 left them) or
+   RGB.
+2. Bold makes the eight normal ANSI colours their bright ones, as xterm.js's
+   `drawBoldTextInBrightColors` does.
+3. Inverse swaps the foreground and the background.
+4. Dim mixes the foreground halfway to the cell's background, opaque. Alpha was the other
+   choice, but a glyph's colour spans take no alpha, and an opaque run stays out of the
+   sorted pass.
+5. Hidden draws no glyph (and no rule), only the background.
+
+**The palette** (`TerminalPalette`) holds:
+- the default foreground and background;
+- the cursor and the glyph under a block cursor;
+- the selection;
+- the 16 ANSI colours.
+
+It is the skin's `Colors.Terminal` (the theme's `Terminal*` text colours, Tokyo Night's
+terminal palette in the textured skin, xterm.js's defaults in the base skin) unless
+`setPalette()` gave the control its own; `clearPalette()` goes back to the skin's. A
+theme edit reaches it through `updateColors()`. They are text colours, not surfaces,
+because the control itself needs every one of them: for inverse, for dim, for the cursor
+and for the emulator's colour replies, and a control cannot read a skin's surfaces. A new
+palette is set on the emulator (`Emulator::setPalette`, so OSC 4/10/11/12 queries are
+answered from it and what the program had set is dropped), and every row on screen is
+bound again.
+
+**The cursor** (`TerminalCursorLook`) is drawn at its cell, one column or a wide
+character's two:
+- **focused**, a block in the cursor colour with the cell's glyph over it in the cursor
+  text colour, or a bar at the cell's left, or an underline at its bottom, each one unit
+  thick;
+- **unfocused**, a hollow block: the cell's own background and glyph inside a one-unit
+  border of the cursor colour.
+
+The shape and blink are `setCursorStyle()`'s (a steady block by default, as xterm.js's
+options default to) until the program sets them: DECSCUSR the shape and blink, mode 12
+the blink (`Cursor::shapeSet`, `blinkSet`). DECTCEM hides the cursor, and so does its
+line not being wholly in the viewport.
+
+The blink is an `internal::CaretBlink`, registered only while the cursor is focused, shown
+and blinking. A move holds the cursor lit. A blink edge marks `StateChange_Caret`, which
+redraws the cursor's slot and its glyph alone (`tests/unit/terminalLook.cpp`).
 
 ## Missing resources: degraded, not fatal
 

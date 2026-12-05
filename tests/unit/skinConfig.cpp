@@ -353,7 +353,7 @@ String joined(std::vector<String> names)
 
 }//namespace
 
-TEST_CASE("TexturedSkin::textColorRegistry names the theme's 106 text colours in this skin")
+TEST_CASE("TexturedSkin::textColorRegistry names the theme's 127 text colours in this skin")
 {
     test::StubRenderer renderer;
     skin::textured::TexturedSkin skin(&renderer);
@@ -362,7 +362,7 @@ TEST_CASE("TexturedSkin::textColorRegistry names the theme's 106 text colours in
     auto registry=skin.textColorRegistry();
 
     // gweni's own, and any an app (another case) added with addTextColor()
-    CHECK(registry.size() == 106+skin::textured::internal::appTextColors().size());
+    CHECK(registry.size() == 127+skin::textured::internal::appTextColors().size());
     CHECK((registry.at("LabelDefault") == &skin.Colors.Label.Default));
     CHECK((registry.at("SelectableDisabled") == &skin.Colors.Selectable.Disabled));
     CHECK((registry.at("StepperNumber") == &skin.Colors.Stepper.Number));
@@ -371,6 +371,10 @@ TEST_CASE("TexturedSkin::textColorRegistry names the theme's 106 text colours in
     CHECK((registry.at("CodeLineNumberCurrent") == &skin.Colors.CodeEditor.LineNumberCurrent));
     CHECK((registry.at("ChartAxisText") == &skin.Colors.Chart.AxisText));
     CHECK((registry.at("ChartMarkerText") == &skin.Colors.Chart.MarkerText));
+    CHECK((registry.at("TerminalBackground") == &skin.Colors.Terminal.Background));
+    CHECK((registry.at("TerminalSelection") == &skin.Colors.Terminal.Selection));
+    CHECK((registry.at("TerminalBlack") == &skin.Colors.Terminal.Ansi[0]));
+    CHECK((registry.at("TerminalBrightWhite") == &skin.Colors.Terminal.Ansi[15]));
     // a colour per token kind, each by its kind's name
     CHECK((registry.at("CodePlain") == &skin.Colors.CodeEditor.Tokens[0]));
     CHECK((registry.at("CodeKeyword") == &skin.Colors.CodeEditor.Tokens[size_t(text::TokenKind::Keyword)]));

@@ -585,6 +585,17 @@ static std::unordered_map<std::string, gweni::Color*> builtInTextColors(decltype
         {"HexViewZeroByte",&Colors.HexView.ZeroByte},{"HexViewAscii",&Colors.HexView.Ascii},
         {"HexViewNonPrintable",&Colors.HexView.NonPrintable},{"HexViewPreviewName",&Colors.HexView.PreviewName},
         {"HexViewPreview",&Colors.HexView.Preview},
+        {"TerminalForeground",&Colors.Terminal.Foreground},{"TerminalBackground",&Colors.Terminal.Background},
+        {"TerminalCursor",&Colors.Terminal.Cursor},{"TerminalCursorText",&Colors.Terminal.CursorText},
+        {"TerminalSelection",&Colors.Terminal.Selection},
+        {"TerminalBlack",&Colors.Terminal.Ansi[0]},{"TerminalRed",&Colors.Terminal.Ansi[1]},
+        {"TerminalGreen",&Colors.Terminal.Ansi[2]},{"TerminalYellow",&Colors.Terminal.Ansi[3]},
+        {"TerminalBlue",&Colors.Terminal.Ansi[4]},{"TerminalMagenta",&Colors.Terminal.Ansi[5]},
+        {"TerminalCyan",&Colors.Terminal.Ansi[6]},{"TerminalWhite",&Colors.Terminal.Ansi[7]},
+        {"TerminalBrightBlack",&Colors.Terminal.Ansi[8]},{"TerminalBrightRed",&Colors.Terminal.Ansi[9]},
+        {"TerminalBrightGreen",&Colors.Terminal.Ansi[10]},{"TerminalBrightYellow",&Colors.Terminal.Ansi[11]},
+        {"TerminalBrightBlue",&Colors.Terminal.Ansi[12]},{"TerminalBrightMagenta",&Colors.Terminal.Ansi[13]},
+        {"TerminalBrightCyan",&Colors.Terminal.Ansi[14]},{"TerminalBrightWhite",&Colors.Terminal.Ansi[15]},
         {"SelectableNormal",&Colors.Selectable.Normal},{"SelectableHover",&Colors.Selectable.Hover},
         {"SelectableSelected",&Colors.Selectable.Selected},{"SelectableDisabled",&Colors.Selectable.Disabled},
         {"NavItemText",&Colors.NavigationItem.Normal},
@@ -1555,6 +1566,22 @@ void TexturedSkin::setThemeColors()
     Colors.HexView.NonPrintable=Muted;
     Colors.HexView.PreviewName=Muted;
     Colors.HexView.Preview=Fg;
+    // a Terminal: Tokyo Night's terminal palette (its kitty and Windows
+    // Terminal themes), on the editor background
+    Colors.Terminal.Foreground=Fg;
+    Colors.Terminal.Background=Bg;
+    Colors.Terminal.Cursor=Fg;
+    Colors.Terminal.CursorText=Bg;
+    Colors.Terminal.Selection=gweni::Color(0x28, 0x34, 0x57);
+    {
+        static const gweni::Color ansi[16]={
+            gweni::Color(0x15, 0x16, 0x1e), Red, Green, Yellow, Blue, Magenta, Cyan, FgDark,
+            Line, gweni::Color(0xff, 0x89, 0x9d), gweni::Color(0x9f, 0xe0, 0x44), gweni::Color(0xfa, 0xba, 0x4a),
+            gweni::Color(0x8d, 0xb0, 0xff), gweni::Color(0xc7, 0xa9, 0xff), gweni::Color(0xa4, 0xda, 0xff), Fg};
+
+        for(size_t i=0; i < 16; ++i)
+            Colors.Terminal.Ansi[i]=ansi[i];
+    }
     // the hover is the background alone, so hovering writes no glyph slot
     Colors.Selectable.Normal=Fg;
     Colors.Selectable.Hover=Fg;

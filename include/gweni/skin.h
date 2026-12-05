@@ -498,6 +498,25 @@ public:
             gweni::Color PreviewName{0x80, 0x80, 0x80};
             gweni::Color Preview{0x00, 0x00, 0x00};
         } HexView;
+        //! A Terminal's colours (controls::TerminalPalette, unless the
+        //! control was given its own): the default foreground and
+        //! background, the cursor and the glyph under a block cursor, the
+        //! selection, and the 16 ANSI colours (SGR 30-37 and 90-97, the
+        //! palette's first 16; the 240 others are computed). xterm.js's
+        //! defaults here, the tango 16 on black.
+        struct Terminal_t
+        {
+            gweni::Color Foreground{0xff, 0xff, 0xff};
+            gweni::Color Background{0x00, 0x00, 0x00};
+            gweni::Color Cursor{0xff, 0xff, 0xff};
+            gweni::Color CursorText{0x00, 0x00, 0x00};
+            gweni::Color Selection{0x4d, 0x4d, 0x4d};
+            gweni::Color Ansi[16]={
+                {0x2e, 0x34, 0x36}, {0xcc, 0x00, 0x00}, {0x4e, 0x9a, 0x06}, {0xc4, 0xa0, 0x00},
+                {0x34, 0x65, 0xa4}, {0x75, 0x50, 0x7b}, {0x06, 0x98, 0x9a}, {0xd3, 0xd7, 0xcf},
+                {0x55, 0x57, 0x53}, {0xef, 0x29, 0x29}, {0x8a, 0xe2, 0x34}, {0xfc, 0xe9, 0x4f},
+                {0x72, 0x9f, 0xcf}, {0xad, 0x7f, 0xa8}, {0x34, 0xe2, 0xe2}, {0xee, 0xee, 0xec}};
+        } Terminal;
 
         //! A Selectable row's text, by its state.
         struct Selectable_t

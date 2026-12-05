@@ -7,6 +7,7 @@
 #ifndef _gweni_controls_terminal_h_
 #define _gweni_controls_terminal_h_
 
+#include <gweni/controls/caretBlink.h>
 #include <gweni/controls/virtualList.h>
 #include <gweni/platforms/baseRender.h>
 #include <gweni/terminal/emulator.h>
@@ -70,6 +71,78 @@ struct GWENI_EXPORT TerminalBackground
     bool operator!=(const TerminalBackground &o) const { return !(*this == o); }
 };
 
+//! A run of cells with a line through, under or over it, in the cells'
+//! foreground colour: SGR 4 (single; its curly, dotted and dashed styles drawn
+//! single), 21 or 4:2 (double), 9 and 53
+struct GWENI_EXPORT TerminalRule
+{
+    enum class Kind : uint8_t
+    {
+        Underline,
+        DoubleUnderline,
+        Strikethrough,
+        Overline
+    };
+
+    Kind kind=Kind::Underline;
+    int column=0;
+    int columns=0;
+    Color color;
+
+    bool operator==(const TerminalRule &o) const
+    {
+        return kind == o.kind && column == o.column && columns == o.columns && color.r == o.color.r
+            && color.g == o.color.g && color.b == o.color.b && color.a == o.color.a;
+    }
+    bool operator!=(const TerminalRule &o) const { return !(*this == o); }
+};
+
+//! A terminal's colours (Terminal::setPalette()): the default foreground and
+//! background, the cursor's fill and the glyph under a block cursor, the
+//! selection, and the 16 ANSI colours, the palette's first 16 (the 6x6x6
+//! cube and the 24 greys after them are computed, as xterm.js computes them).
+//! By default the skin's (skin::Base Colors.Terminal: the theme's Terminal*
+//! text colours).
+struct GWENI_EXPORT TerminalPalette
+{
+    Color foreground;
+    Color background;
+    Color cursor;
+    Color cursorText;
+    Color selection;
+    Color ansi[16];
+
+    bool operator==(const TerminalPalette &o) const;
+    bool operator!=(const TerminalPalette &o) const { return !(*this == o); }
+};
+
+//! What the cursor draws (Terminal::getCursorLook()), in the terminal's own
+//! units: nothing while it is not shown (DECTCEM hid it, its line is not
+//! wholly in the viewport, or a blink has it dark); focused, a block filled
+//! in the cursor colour with the cell's glyph over it in the cursor text
+//! colour, a bar at the cell's left or an underline at its bottom, each one
+//! unit thick; unfocused, a hollow block: the cell's own background inside a
+//! one-unit border of the cursor colour, with its glyph in its own colour.
+struct GWENI_EXPORT TerminalCursorLook
+{
+    bool shown=false;
+    bool outline=false;
+    terminal::CursorShape shape=terminal::CursorShape::Block;
+    //! The cell, one or two columns wide, in the terminal's units
+    Rect rect;
+    //! The block's or the outline's fill, the bar or the underline
+    Color fill;
+    //! The outline's border (the cursor colour)
+    Color border;
+    //! The glyph a block or an outline draws over its fill; empty for none
+    String glyph;
+    TerminalFace face=TerminalFace::Regular;
+    Color glyphColor;
+
+    bool operator==(const TerminalCursorLook &o) const;
+    bool operator!=(const TerminalCursorLook &o) const { return !(*this == o); }
+};
+
 namespace internal
 {
 
@@ -93,6 +166,7 @@ public:
     uint64_t getSerial() const { return m_serial; }
     const std::vector<TerminalTextRun> &getTextRuns() const { return m_runs; }
     const std::vector<TerminalBackground> &getBackgrounds() const { return m_backgrounds; }
+    const std::vector<TerminalRule> &getRules() const { return m_rules; }
     //! The line's text, a space for a cell with nothing printed in it and
     //! nothing for a wide character's second column, its trailing blanks kept
     const String &getText() const { return m_text; }
@@ -108,6 +182,7 @@ private:
     String m_text;
     std::vector<TerminalTextRun> m_runs;
     std::vector<TerminalBackground> m_backgrounds;
+    std::vector<TerminalRule> m_rules;
 };
 
 }//namespace internal
@@ -130,8 +205,16 @@ private:
 //!
 //! The vertical bar always shows (disabled while the lines fit), so the
 //! scrollback filling never changes the columns. The control draws its
-//! default background (the textured skin's Terminal); the rows draw their
-//! runs over it.
+//! default background and the cursor (the textured skin's Terminal); the
+//! rows draw their cells over the background.
+//!
+//! A cell's colours (cellColors()): its foreground and background resolved
+//! (the default, the 256 colours of the emulator's palette, which OSC 4, 10
+//! and 11 change, or RGB), bold making the eight normal ANSI colours their
+//! bright ones as xterm.js's drawBoldTextInBrightColors does, inverse
+//! swapping them, dim mixing the foreground halfway to the background
+//! (opaque, so a dim run stays out of the sorted pass: a glyph's colour
+//! spans take no alpha), and hidden drawing no glyph.
 class GWENI_EXPORT Terminal: public VirtualList
 {
 public:
@@ -184,11 +267,43 @@ public:
     //! A column's left edge in a row's units: TextInset+floor(column*cell)
     int columnX(int column) const;
 
-    //! A cell's colour as drawn: the default foreground or background, one of
-    //! the emulator's palette (Emulator::colors(), OSC 4 included), or RGB
+    //! A colour as drawn: the default foreground or background, one of the
+    //! emulator's palette (Emulator::colors(), OSC 4, 10 and 11 included), or RGB
     Color resolveColor(const terminal::Color &color, bool foreground) const;
     Color getDefaultForeground() const;
     Color getDefaultBackground() const;
+    //! A cell's foreground and background as drawn, its bold, inverse and
+    //! dim applied (the class comment)
+    void cellColors(const terminal::CellView &cell, Color &foreground, Color &background) const;
+
+    //! The colours, its own (setPalette()) or the skin's (Colors.Terminal),
+    //! which a theme edit reaches through updateColors(). The emulator
+    //! answers the program's colour queries from them (Emulator::setPalette:
+    //! what OSC 4, 10, 11 and 12 had set is dropped).
+    void setPalette(const TerminalPalette &palette);
+    //! Back to the skin's colours
+    void clearPalette();
+    bool hasOwnPalette() const { return m_ownPalette; }
+    const TerminalPalette &getPalette() const { return m_palette; }
+    //! The skin's colours as a palette
+    static TerminalPalette skinPalette(const skin::Base *skin);
+
+    //! The cursor's shape and blink while the program sets none (DECSCUSR
+    //! sets them, mode 12 the blink; DECTCEM hides the cursor). Default: a
+    //! block that does not blink, as xterm.js's options default to.
+    void setCursorStyle(terminal::CursorShape shape, bool blink);
+    terminal::CursorShape getCursorShape() const { return m_cursorShape; }
+    bool getCursorBlink() const { return m_cursorBlinkDefault; }
+    //! The cursor as it draws now (the renderer reads it)
+    const TerminalCursorLook &getCursorLook() const { return m_cursorLook; }
+    //! The cursor's blink is registered (focused, shown and blinking)
+    bool isCursorBlinking() const { return m_blink.running(); }
+
+    void updateColors() override;
+    void onKeyboardFocus() override;
+    void onLostKeyboardFocus() override;
+    void updateCaretBlink() override;
+    double nextCaretBlinkTime() override;
 
     //! The bytes for the program (info.string): the replies to its queries,
     //! and (#948's keys) what the user typed
@@ -240,6 +355,13 @@ private:
     void followIfAtEnd();
     bool metricsCurrent(skin::Base *skin) const;
     void readMetrics(skin::Base *skin);
+    void applyPalette(const TerminalPalette &palette);
+    //! The cursor's look from the emulator, the layout and the focus (\p
+    //! focused: whether it counts as focused; a lost focus is still the
+    //! control's while onLostKeyboardFocus() runs), marked when it changed,
+    //! and the blink registered while it can blink
+    void updateCursor(bool focused);
+    void updateCursor() { updateCursor(m_focused); }
 
     std::unique_ptr<terminal::Emulator> m_emulator;
     size_t m_scrollback=terminal::Emulator::DefaultScrollback;
@@ -257,6 +379,17 @@ private:
     bool m_resizePosted=false;
     size_t m_binds=0;
     std::vector<terminal::LineEdit> m_edits;
+    TerminalPalette m_palette;
+    bool m_ownPalette=false;
+    bool m_paletteApplied=false;
+    terminal::CursorShape m_cursorShape=terminal::CursorShape::Block;
+    bool m_cursorBlinkDefault=false;
+    TerminalCursorLook m_cursorLook;
+    //! where the cursor last was, which a move holds lit
+    int m_cursorRow=-1;
+    int m_cursorCol=-1;
+    bool m_focused=false;
+    internal::CaretBlink m_blink;
 };
 
 }//namespace controls

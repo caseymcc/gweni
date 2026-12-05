@@ -186,6 +186,8 @@ Cursor Emulator::cursor() const
     cursor.visible=!m_impl->screen->cursorHidden();
     cursor.shape=m_impl->screen->cursorShape();
     cursor.blink=m_impl->screen->cursorBlink();
+    cursor.shapeSet=m_impl->screen->cursorShapeSet();
+    cursor.blinkSet=m_impl->screen->cursorBlinkSet();
     return cursor;
 }
 

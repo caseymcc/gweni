@@ -49,7 +49,46 @@ bool blank(const terminal::CellView &cell)
     return cell.text.empty() || cell.text == " ";
 }
 
+Color mix(const Color &a, const Color &b)
+{
+    const auto half=[](unsigned char x, unsigned char y)
+        {
+            return static_cast<unsigned char>((static_cast<unsigned>(x)+y+1)/2);
+        };
+
+    return Color(half(a.r, b.r), half(a.g, b.g), half(a.b, b.b), 255);
+}
+
+uint32_t packed(const Color &color)
+{
+    return static_cast<uint32_t>(color.r) << 16 | static_cast<uint32_t>(color.g) << 8 | color.b;
+}
+
 }//namespace
+
+bool TerminalPalette::operator==(const TerminalPalette &o) const
+{
+    if(!sameColor(foreground, o.foreground) || !sameColor(background, o.background) || !sameColor(cursor, o.cursor)
+        || !sameColor(cursorText, o.cursorText) || !sameColor(selection, o.selection))
+        return false;
+    for(size_t i=0; i < 16; ++i)
+    {
+        if(!sameColor(ansi[i], o.ansi[i]))
+            return false;
+    }
+    return true;
+}
+
+bool TerminalCursorLook::operator==(const TerminalCursorLook &o) const
+{
+    if(shown != o.shown)
+        return false;
+    // a cursor not shown draws nothing, whatever else it holds
+    if(!shown)
+        return true;
+    return outline == o.outline && shape == o.shape && rect == o.rect && sameColor(fill, o.fill)
+        && sameColor(border, o.border) && glyph == o.glyph && face == o.face && sameColor(glyphColor, o.glyphColor);
+}
 
 namespace internal
 {
@@ -59,11 +98,13 @@ GWENI_CONTROL_CONSTRUCTOR(TerminalRow)
     setMouseInputEnabled(false);
 }
 
-// The line as runs: per face, from its first cell with a glyph to its last,
-// the cells between of another face (or blank) spaces, each foreground colour
-// other than the default a span; the backgrounds other than the default as
-// runs of cells. A wide character's second column (width 0) adds nothing:
-// its first column's codepoint takes both cells.
+// The line as runs, each cell in the colours cellColors() gives it: per face,
+// from its first cell with a glyph to its last, the cells between of another
+// face (or blank, or hidden) spaces, each foreground colour other than the
+// default a span; the backgrounds other than the default as runs of cells;
+// the underlines, double underlines, strikethroughs and overlines as runs of
+// cells of one colour, in that order. A wide character's second column
+// (width 0) adds no text: its first column's codepoint takes both cells.
 void TerminalRow::bind(size_t line, uint64_t serial, const terminal::LineView &view)
 {
     m_line=line;
@@ -71,30 +112,63 @@ void TerminalRow::bind(size_t line, uint64_t serial, const terminal::LineView &v
 
     const Terminal &terminal=*m_terminal;
     const Color defaultFg=terminal.getDefaultForeground();
+    const Color defaultBg=terminal.getDefaultBackground();
     const size_t count=view.cells.size();
+    std::vector<Color> foregrounds(count);
     String text;
     std::vector<TerminalTextRun> runs;
     std::vector<TerminalBackground> backgrounds;
+    std::vector<TerminalRule> kinds[4];
 
     for(size_t c=0; c < count; ++c)
     {
         const terminal::CellView &cell=view.cells[c];
+        const int column=static_cast<int>(c);
+        Color background;
 
+        terminal.cellColors(cell, foregrounds[c], background);
         if(cell.width != 0)
             text+=cell.text.empty()?String(" "):cell.text;
 
-        if(cell.bg.mode != terminal::Color::Mode::Default)
+        if(!sameColor(background, defaultBg))
         {
-            const Color color=terminal.resolveColor(cell.bg, false);
-            const int column=static_cast<int>(c);
-
             if(!backgrounds.empty() && backgrounds.back().column+backgrounds.back().columns == column
-                && sameColor(backgrounds.back().color, color))
+                && sameColor(backgrounds.back().color, background))
                 ++backgrounds.back().columns;
             else
-                backgrounds.push_back({column, 1, color});
+                backgrounds.push_back({column, 1, background});
         }
+
+        if(cell.flags & terminal::Hidden)
+            continue;
+
+        const auto addRule=[&](TerminalRule::Kind kind)
+            {
+                std::vector<TerminalRule> &rules=kinds[static_cast<size_t>(kind)];
+
+                if(!rules.empty() && rules.back().column+rules.back().columns == column
+                    && sameColor(rules.back().color, foregrounds[c]))
+                    ++rules.back().columns;
+                else
+                    rules.push_back({kind, column, 1, foregrounds[c]});
+            };
+
+        if(cell.flags & terminal::Underline)
+            addRule(cell.underline == terminal::UnderlineStyle::Double?TerminalRule::Kind::DoubleUnderline
+                :TerminalRule::Kind::Underline);
+        if(cell.flags & terminal::Strikethrough)
+            addRule(TerminalRule::Kind::Strikethrough);
+        if(cell.flags & terminal::Overline)
+            addRule(TerminalRule::Kind::Overline);
     }
+
+    const auto glyph=[&view](size_t c, TerminalFace face)
+        {
+            const terminal::CellView &cell=view.cells[c];
+
+            return cell.width != 0 && !blank(cell) && (cell.flags & terminal::Hidden) == 0
+                && faceOf(cell.flags) == face;
+        };
 
     for(int f=0; f < 4; ++f)
     {
@@ -104,9 +178,7 @@ void TerminalRow::bind(size_t line, uint64_t serial, const terminal::LineView &v
 
         for(size_t c=0; c < count; ++c)
         {
-            const terminal::CellView &cell=view.cells[c];
-
-            if(cell.width == 0 || blank(cell) || faceOf(cell.flags) != face)
+            if(!glyph(c, face))
                 continue;
             first=std::min(first, c);
             last=c;
@@ -124,10 +196,7 @@ void TerminalRow::bind(size_t line, uint64_t serial, const terminal::LineView &v
 
             if(cell.width == 0)
                 continue;
-
-            const bool mine=!blank(cell) && faceOf(cell.flags) == face;
-
-            if(!mine)
+            if(!glyph(c, face))
             {
                 // a cell of another face, a wide one two
                 run.text.append(static_cast<size_t>(std::max(1, cell.width)), ' ');
@@ -135,15 +204,12 @@ void TerminalRow::bind(size_t line, uint64_t serial, const terminal::LineView &v
             }
 
             const size_t begin=run.text.size();
+            const Color &color=foregrounds[c];
 
             run.text+=cell.text;
-
-            const Color color=terminal.resolveColor(cell.fg, true);
-
             if(sameColor(color, defaultFg))
                 continue;
-            if(!run.spans.empty() && run.spans.back().end == begin && run.spans.back().color.r == color.r
-                && run.spans.back().color.g == color.g && run.spans.back().color.b == color.b)
+            if(!run.spans.empty() && run.spans.back().end == begin && sameColor(run.spans.back().color, color))
                 run.spans.back().end=run.text.size();
             else
                 run.spans.push_back({begin, run.text.size(), color});
@@ -151,15 +217,21 @@ void TerminalRow::bind(size_t line, uint64_t serial, const terminal::LineView &v
         runs.push_back(std::move(run));
     }
 
+    std::vector<TerminalRule> rules;
+
+    for(std::vector<TerminalRule> &kind : kinds)
+        rules.insert(rules.end(), kind.begin(), kind.end());
+
     m_text.swap(text);
     if(runs != m_runs)
     {
         m_runs.swap(runs);
         addStateChange(StateChange_Text);
     }
-    if(backgrounds != m_backgrounds)
+    if(backgrounds != m_backgrounds || rules != m_rules)
     {
         m_backgrounds.swap(backgrounds);
+        m_rules.swap(rules);
         addStateChange(StateChange_Background);
     }
 }
@@ -217,6 +289,7 @@ void Terminal::feed(const char *bytes, size_t size)
 
     m_emulator->feed(bytes, size);
     syncLines();
+    updateCursor();
     sendReplies();
 }
 
@@ -232,6 +305,7 @@ void Terminal::reset(int rows, int cols)
     if(fitEmulatorToGrid())
         fireResized();
     syncLines();
+    updateCursor();
 }
 
 void Terminal::setScrollbackLines(size_t lines)
@@ -239,7 +313,7 @@ void Terminal::setScrollbackLines(size_t lines)
     if(lines == m_scrollback)
         return;
 
-    const terminal::Palette palette=m_emulator->colors();
+    const terminal::Palette palette=m_emulator->screen().palette();
     const int rows=m_emulator->rows();
     const int cols=m_emulator->cols();
 
@@ -248,6 +322,7 @@ void Terminal::setScrollbackLines(size_t lines)
     m_emulator->setPalette(palette);
     installHandlers();
     syncLines();
+    updateCursor();
 }
 
 void Terminal::sendReplies()
@@ -453,6 +528,230 @@ Color Terminal::resolveColor(const terminal::Color &color, bool foreground) cons
     return getDefaultForeground();
 }
 
+void Terminal::cellColors(const terminal::CellView &cell, Color &foreground, Color &background) const
+{
+    terminal::Color fg=cell.fg;
+
+    // xterm.js's drawBoldTextInBrightColors
+    if((cell.flags & terminal::Bold) && fg.mode == terminal::Color::Mode::Palette16 && fg.value < 8)
+        fg.value+=8;
+    foreground=resolveColor(fg, true);
+    background=resolveColor(cell.bg, false);
+    if(cell.flags & terminal::Inverse)
+        std::swap(foreground, background);
+    if(cell.flags & terminal::Dim)
+        foreground=mix(foreground, background);
+}
+
+TerminalPalette Terminal::skinPalette(const skin::Base *skin)
+{
+    TerminalPalette palette;
+
+    if(!skin)
+        return palette;
+
+    const auto &colors=skin->Colors.Terminal;
+
+    palette.foreground=colors.Foreground;
+    palette.background=colors.Background;
+    palette.cursor=colors.Cursor;
+    palette.cursorText=colors.CursorText;
+    palette.selection=colors.Selection;
+    for(size_t i=0; i < 16; ++i)
+        palette.ansi[i]=colors.Ansi[i];
+    return palette;
+}
+
+void Terminal::setPalette(const TerminalPalette &palette)
+{
+    m_ownPalette=true;
+    if(m_paletteApplied && palette == m_palette)
+        return;
+    applyPalette(palette);
+}
+
+void Terminal::clearPalette()
+{
+    m_ownPalette=false;
+    if(skin::Base *skin=getSkin())
+    {
+        const TerminalPalette palette=skinPalette(skin);
+
+        if(!m_paletteApplied || palette != m_palette)
+            applyPalette(palette);
+    }
+}
+
+// The emulator answers from it, its cube and greys its own; every row is
+// bound again, its colours being in its runs.
+void Terminal::applyPalette(const TerminalPalette &palette)
+{
+    terminal::Palette colors;
+
+    colors.foreground=packed(palette.foreground);
+    colors.background=packed(palette.background);
+    colors.cursor=packed(palette.cursor);
+    for(size_t i=0; i < 16; ++i)
+        colors.ansi[i]=packed(palette.ansi[i]);
+    m_palette=palette;
+    m_paletteApplied=true;
+    m_emulator->setPalette(colors);
+    refresh();
+    addStateChange(StateChange_Background);
+    updateCursor();
+}
+
+// The skin's colours, as a theme edit changes them, unless it has its own.
+void Terminal::updateColors()
+{
+    ParentClass::updateColors();
+
+    skin::Base *skin=getSkin();
+
+    if(!skin)
+        return;
+    if(m_ownPalette)
+    {
+        if(!m_paletteApplied)
+            applyPalette(m_palette);
+        return;
+    }
+
+    const TerminalPalette palette=skinPalette(skin);
+
+    if(!m_paletteApplied || palette != m_palette)
+        applyPalette(palette);
+}
+
+void Terminal::setCursorStyle(terminal::CursorShape shape, bool blink)
+{
+    m_cursorShape=shape;
+    m_cursorBlinkDefault=blink;
+    updateCursor();
+}
+
+void Terminal::onKeyboardFocus()
+{
+    ParentClass::onKeyboardFocus();
+    m_focused=true;
+    m_blink.keepLit(this);
+    updateCursor();
+}
+
+void Terminal::onLostKeyboardFocus()
+{
+    ParentClass::onLostKeyboardFocus();
+    m_focused=false;
+    updateCursor();
+}
+
+void Terminal::updateCaretBlink()
+{
+    m_blink.step(this);
+    updateCursor();
+}
+
+double Terminal::nextCaretBlinkTime()
+{
+    return m_blink.nextEdge(this);
+}
+
+void Terminal::updateCursor(bool focused)
+{
+    TerminalCursorLook look;
+    const terminal::Cursor cursor=m_emulator->cursor();
+    const terminal::CursorShape shape=cursor.shapeSet?cursor.shape:m_cursorShape;
+    const bool blinks=cursor.blinkSet?cursor.blink:m_cursorBlinkDefault;
+    const int cols=m_emulator->cols();
+    bool onScreen=false;
+
+    if(cursor.row != m_cursorRow || cursor.col != m_cursorCol)
+    {
+        // a cursor that moved is lit, and held lit a while
+        m_cursorRow=cursor.row;
+        m_cursorCol=cursor.col;
+        m_blink.keepLit(this);
+    }
+
+    if(cursor.visible && m_lineHeight > 0 && m_cellWidth > 0.0f && cols > 0)
+    {
+        const Rect &viewport=getViewport();
+        const size_t line=m_emulator->scrollbackLines()+static_cast<size_t>(std::max(cursor.row, 0));
+        const int64_t y=viewport.y+static_cast<int64_t>(line)*m_lineHeight-getVerticalScrollOffset();
+
+        if(line < getItemCount() && y >= viewport.y && y+m_lineHeight <= viewport.y+viewport.h)
+        {
+            const terminal::LineView view=m_emulator->line(line);
+            int col=std::min(std::max(cursor.col, 0), cols-1);
+
+            // on a wide character's second column: the character
+            if(col > 0 && view.cells[static_cast<size_t>(col)].width == 0)
+                --col;
+
+            const terminal::CellView &cell=view.cells[static_cast<size_t>(col)];
+            const int width=cell.width == 2?2:1;
+            const int x=viewport.x+columnX(col);
+            Color foreground;
+            Color background;
+
+            onScreen=true;
+            cellColors(cell, foreground, background);
+            look.rect=Rect(x, static_cast<int>(y), viewport.x+columnX(col+width)-x, m_lineHeight);
+            look.face=faceOf(cell.flags);
+            if(!blank(cell) && (cell.flags & terminal::Hidden) == 0)
+                look.glyph=cell.text;
+
+            const Color cursorColor=rgb(m_emulator->colors().cursor);
+
+            if(!focused)
+            {
+                look.outline=true;
+                look.fill=background;
+                look.border=cursorColor;
+                look.glyphColor=foreground;
+            }
+            else
+            {
+                look.shape=shape;
+                look.fill=cursorColor;
+                switch(shape)
+                {
+                case terminal::CursorShape::Block:
+                    look.glyphColor=m_palette.cursorText;
+                    break;
+                case terminal::CursorShape::Bar:
+                    look.rect.w=1;
+                    look.glyph.clear();
+                    break;
+                case terminal::CursorShape::Underline:
+                    look.rect.y+=look.rect.h-1;
+                    look.rect.h=1;
+                    look.glyph.clear();
+                    break;
+                }
+            }
+        }
+    }
+
+    // the blink runs only while it can show: focused, on screen, blinking
+    const bool blinking=focused && onScreen && blinks;
+
+    if(blinking)
+        m_blink.start(this);
+    else
+    {
+        m_blink.stop(this);
+        m_blink.keepLit(this);
+    }
+    look.shown=onScreen && m_blink.visible();
+
+    if(look != m_cursorLook)
+    {
+        m_cursorLook=look;
+        addStateChange(StateChange_Caret);
+    }
+}
+
 Color Terminal::getDefaultForeground() const
 {
     return rgb(m_emulator->colors().foreground);
@@ -499,6 +798,8 @@ void Terminal::readMetrics(skin::Base *skin)
 
 void Terminal::calculateSize(skin::Base *skin, Dim dim)
 {
+    if(dim == Dim::X && !m_paletteApplied)
+        updateColors();
     if(dim == Dim::X && !metricsCurrent(skin))
     {
         PlacementScope placement;
@@ -532,6 +833,8 @@ void Terminal::contentsPlaced(skin::Base *skin)
         }
     }
     ParentClass::contentsPlaced(skin);
+    // the cursor's place in the viewport, at the offset placed
+    updateCursor();
 }
 
 }//namespace controls

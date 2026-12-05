@@ -110,6 +110,10 @@ struct Cursor
     bool visible=true;
     CursorShape shape=CursorShape::Block;
     bool blink=false;
+    //! The program chose the shape (DECSCUSR 1-6), and the blink (DECSCUSR,
+    //! or mode 12 set): a viewer's own cursor style yields to what is set
+    bool shapeSet=false;
+    bool blinkSet=false;
 };
 
 enum class MouseProtocol : uint8_t

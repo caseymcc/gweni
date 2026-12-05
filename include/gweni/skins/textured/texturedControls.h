@@ -10,6 +10,7 @@
 #include "gweni/controls/hexView.h"
 #include "gweni/controls/nodeGraph.h"
 #include "gweni/controls/sequencer.h"
+#include "gweni/controls/terminal.h"
 #include "gweni/controls/timeline.h"
 
 #include <algorithm>
@@ -2056,27 +2057,58 @@ public:
 };
 
 // A Terminal: [0] its default background over its bounds (the terminal's
-// own colour, Terminal::getDefaultBackground()), flat and square; its rows
-// draw their cells over it.
+// own colour, Terminal::getDefaultBackground()), flat and square, which its
+// rows draw their cells over; [1] the cursor (Terminal::getCursorLook()), a
+// flat rect, or a one-unit border round the cell's background while
+// unfocused, and a text run of the glyph under a block or a hollow cursor,
+// both at the overlay z after its subtree, in front of every row. Each is
+// drawn again only when what it draws changed, so a blink writes the
+// cursor's slot and its glyph alone.
 class Terminal:public textured::ControlRegister<Terminal>
 {
 public:
     static void staticInit(TexturedSkin *) { m_staticInit=true; }
 
+    size_t requiredPrimitives() override { return 2; }
+    size_t overlayLayers() override { return 1; }
+
     void update(renderer::Base *renderer, controls::Base *baseControl) override;
+    void remove(renderer::Base *renderer, controls::Base *baseControl) override;
+    void appendIds(std::vector<size_t> &primitiveIds, std::vector<size_t> &textIds) const override
+    {
+        primitiveIds.insert(primitiveIds.end(), m_primitives.begin(), m_primitives.end());
+        if(m_glyphText != NoText)
+            textIds.push_back(m_glyphText);
+    }
 
     inline static const std::string_view name="Terminal";
+
+private:
+    static constexpr size_t NoText=static_cast<size_t>(-1);
+
+    DrawnOpacity m_drawnOpacity;
+    bool m_backgroundValid=false;
+    gweni::Rect m_backgroundRect;
+    Color m_backgroundColor;
+    int m_backgroundZ=0;
+    bool m_cursorValid=false;
+    controls::TerminalCursorLook m_cursor;
+    gweni::Point m_cursorOrigin;
+    int m_cursorZ=0;
+    size_t m_glyphText=NoText;
+    bool m_glyphShown=false;
 };
 
 // A Terminal's row (controls::internal::TerminalRow): a slot per background
-// run at the row's z, then a text run per face run, its glyphs in front of
-// the backgrounds, in the face's font, its foreground colours as colour
-// spans over the default foreground. update() resizes both lists to the
-// row's runs and keeps what it last drew in each: on a frame that marks the
-// row's creation, visibility or geometry (or at new opacity levels) it draws
-// every slot and run, otherwise only one whose rect, colour, z, text, font,
-// spans or place is not the one drawn, so a row bound to a line with the
-// same runs writes nothing.
+// run at the row's z, then a text run per face run at z+2 (z+1 is the
+// selection's), in the face's font, its foreground colours as colour spans
+// over the default foreground, and a rule slot (icon kind 6) per line of an
+// underline (two for a double one), strikethrough or overline at z+3, over
+// the glyphs. update() resizes the lists to the row's runs and keeps what it
+// last drew in each: on a frame that marks the row's creation, visibility or
+// geometry (or at new opacity levels) it draws every slot and run, otherwise
+// only one whose rect, colour, z, text, font, spans or place is not the one
+// drawn, so a row bound to a line with the same runs writes nothing.
 class TerminalRow:public textured::ControlRegister<TerminalRow>
 {
 public:
@@ -2084,6 +2116,8 @@ public:
 
     // nothing up front: the lists follow the runs
     size_t requiredPrimitives() override { return 0; }
+    // the backgrounds, the selection, the glyphs, the rules
+    size_t depthLayers() override { return 4; }
 
     void update(renderer::Base *renderer, controls::Base *baseControl) override;
     void remove(renderer::Base *renderer, controls::Base *baseControl) override;
@@ -2091,6 +2125,7 @@ public:
     void appendIds(std::vector<size_t> &primitiveIds, std::vector<size_t> &textIds) const override
     {
         primitiveIds.insert(primitiveIds.end(), m_primitives.begin(), m_primitives.end());
+        primitiveIds.insert(primitiveIds.end(), m_rulePrimitives.begin(), m_rulePrimitives.end());
         textIds.insert(textIds.end(), m_texts.begin(), m_texts.end());
     }
 
@@ -2123,8 +2158,9 @@ private:
     std::vector<Drawn> m_drawn;
     std::vector<size_t> m_texts;
     std::vector<Run> m_runs;
-    //! the background slots are shown
-    bool m_shown=false;
+    //! a slot per rule line, and what it holds
+    std::vector<size_t> m_rulePrimitives;
+    std::vector<Drawn> m_rulesDrawn;
 };
 
 // A CodeEditor's line-number gutter: [0] its backdrop (CodeGutter); its

@@ -346,6 +346,9 @@ public:
     bool cursorHidden() const {return m_cursorHidden;}
     CursorShape cursorShape() const;
     bool cursorBlink() const;
+    //! DECSCUSR set the shape; DECSCUSR set the blink or mode 12 is set
+    bool cursorShapeSet() const {return m_cursorStyle >= 0;}
+    bool cursorBlinkSet() const {return m_cursorBlink >= 0 || m_optionCursorBlink;}
     const std::string &title() const {return m_title;}
     size_t bellCount() const {return m_bells;}
     //! A link's URI by its id (OscLinkService.getLinkData()), empty for none

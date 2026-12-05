@@ -1200,21 +1200,95 @@ static void resizePlotPrimitives(renderer::Base *renderer, std::vector<size_t> &
 
 void Terminal::update(renderer::Base *renderer, controls::Base *baseControl)
 {
-    if(m_primitives.empty())
+    if(m_primitives.size() < 2)
         return;
 
     const auto *terminal=static_cast<const controls::Terminal *>(baseControl);
+    const unsigned int sc=baseControl->getStateChange();
+    const bool all=m_drawnOpacity.moved(renderer) || (sc&(controls::StateChange_Created
+        |controls::StateChange_Visibility|controls::StateChange_Geometry)) != 0;
     const Rect bounds=baseControl->getRenderBounds();
+    const bool visible=baseControl->visible() && bounds.w > 0 && bounds.h > 0;
 
-    if(!baseControl->visible() || bounds.w <= 0 || bounds.h <= 0)
+    // [0] the background
+    if(!visible)
     {
-        renderer->hidePrimitive(m_primitives[0]);
-        return;
+        if(all || m_backgroundValid)
+            renderer->hidePrimitive(m_primitives[0]);
+        m_backgroundValid=false;
+    }
+    else
+    {
+        const Color color=terminal->getDefaultBackground();
+        const int z=baseControl->getZIndex();
+
+        if(all || !m_backgroundValid || !(m_backgroundRect == bounds) || !(m_backgroundColor == color)
+            || m_backgroundZ != z)
+        {
+            renderer->drawRoundedRect(m_primitives[0], bounds, 0.0f, 0.0f, color, color, color, z);
+            m_backgroundValid=true;
+            m_backgroundRect=bounds;
+            m_backgroundColor=color;
+            m_backgroundZ=z;
+        }
     }
 
-    const Color color=terminal->getDefaultBackground();
+    // [1] the cursor and its glyph, in front of every row
+    const controls::TerminalCursorLook &look=terminal->getCursorLook();
+    const bool shown=visible && look.shown;
+    const int z=baseControl->getOverlayZIndex();
+    const gweni::Point origin(bounds.x, bounds.y);
 
-    renderer->drawRoundedRect(m_primitives[0], bounds, 0.0f, 0.0f, color, color, color, baseControl->getZIndex());
+    if(m_glyphText == NoText)
+        renderer->generateTextPrimitive(m_glyphText);
+
+    if(!shown)
+    {
+        if(all || m_cursorValid)
+            renderer->hidePrimitive(m_primitives[1]);
+        if(all || m_glyphShown)
+            renderer->hideText(m_glyphText);
+        m_cursorValid=false;
+        m_glyphShown=false;
+        return;
+    }
+    if(!all && m_cursorValid && m_cursor == look && m_cursorOrigin.x == origin.x && m_cursorOrigin.y == origin.y
+        && m_cursorZ == z)
+        return;
+
+    const Rect rect(origin.x+look.rect.x, origin.y+look.rect.y, look.rect.w, look.rect.h);
+
+    if(look.outline)
+        renderer->drawRoundedRect(m_primitives[1], rect, 0.0f, 1.0f, look.fill, look.fill, look.border, z);
+    else
+        renderer->drawRoundedRect(m_primitives[1], rect, 0.0f, 0.0f, look.fill, look.fill, look.fill, z);
+
+    if(look.glyph.empty())
+    {
+        if(all || m_glyphShown)
+            renderer->hideText(m_glyphText);
+        m_glyphShown=false;
+    }
+    else
+    {
+        renderer->setDrawColor(look.glyphColor);
+        renderer->renderText(m_glyphText, terminal->faceFont(look.face), gweni::Point(rect.x, rect.y), z,
+            look.glyph);
+        renderer->showText(m_glyphText);
+        m_glyphShown=true;
+    }
+    m_cursorValid=true;
+    m_cursor=look;
+    m_cursorOrigin=origin;
+    m_cursorZ=z;
+}
+
+void Terminal::remove(renderer::Base *renderer, controls::Base *)
+{
+    if(m_glyphText != NoText)
+        renderer->releaseTextPrimitive(m_glyphText);
+    m_glyphText=NoText;
+    releasePrimitives(renderer);
 }
 
 void TerminalRow::update(renderer::Base *renderer, controls::Base *baseControl)
@@ -1240,11 +1314,18 @@ void TerminalRow::update(renderer::Base *renderer, controls::Base *baseControl)
                 renderer->hidePrimitive(m_primitives[i]);
             m_drawn[i].valid=false;
         }
+        for(size_t i=0; i < m_rulesDrawn.size(); ++i)
+        {
+            if(all || m_rulesDrawn[i].valid)
+                renderer->hidePrimitive(m_rulePrimitives[i]);
+            m_rulesDrawn[i].valid=false;
+        }
         return;
     }
 
     const std::vector<controls::TerminalTextRun> &runs=row->getTextRuns();
     const std::vector<controls::TerminalBackground> &backgrounds=row->getBackgrounds();
+    const std::vector<controls::TerminalRule> &rules=row->getRules();
     const Rect &bounds=baseControl->getRenderBounds();
     const int z=baseControl->getZIndex();
     const Color foreground=terminal->getDefaultForeground();
@@ -1273,16 +1354,16 @@ void TerminalRow::update(renderer::Base *renderer, controls::Base *baseControl)
         const gweni::Point pos(bounds.x+terminal->columnX(want.column), bounds.y);
 
         if(all || !run.valid || run.text != want.text || run.font != font || run.spans != want.spans
-            || !(run.color == foreground) || run.pos.x != pos.x || run.pos.y != pos.y || run.zIndex != z)
+            || !(run.color == foreground) || run.pos.x != pos.x || run.pos.y != pos.y || run.zIndex != z+2)
         {
             renderer->setDrawColor(foreground);
-            renderer->renderText(m_texts[i], font, pos, z, want.text, want.spans);
+            renderer->renderText(m_texts[i], font, pos, z+2, want.text, want.spans);
             run.text=want.text;
             run.font=font;
             run.spans=want.spans;
             run.color=foreground;
             run.pos=pos;
-            run.zIndex=z;
+            run.zIndex=z+2;
         }
         if(all || !run.valid || !run.shown)
         {
@@ -1311,10 +1392,72 @@ void TerminalRow::update(renderer::Base *renderer, controls::Base *baseControl)
         drawn.color=want.color;
         drawn.zIndex=z;
     }
+
+    // the rules' lines: a rule runs through the middle of its two-unit rect,
+    // an underline one unit under the baseline (a double one's second two
+    // under it), a strikethrough a third of the ascender above it, an
+    // overline along the row's top
+    struct Want
+    {
+        gweni::Rect rect;
+        Color color;
+    };
+    std::vector<Want> wants;
+
+    if(!rules.empty())
+    {
+        const int ascender=renderer->fontMetrics(terminal->faceFont(controls::TerminalFace::Regular)).ascender;
+        const int baseline=bounds.y+ascender;
+
+        for(const controls::TerminalRule &rule : rules)
+        {
+            const int x=bounds.x+terminal->columnX(rule.column);
+            const int w=bounds.x+terminal->columnX(rule.column+rule.columns)-x;
+
+            switch(rule.kind)
+            {
+            case controls::TerminalRule::Kind::Underline:
+                wants.push_back({gweni::Rect(x, baseline, w, 2), rule.color});
+                break;
+            case controls::TerminalRule::Kind::DoubleUnderline:
+                wants.push_back({gweni::Rect(x, baseline, w, 2), rule.color});
+                wants.push_back({gweni::Rect(x, baseline+2, w, 2), rule.color});
+                break;
+            case controls::TerminalRule::Kind::Strikethrough:
+                wants.push_back({gweni::Rect(x, baseline-std::max(1, (ascender+1)/3)-1, w, 2), rule.color});
+                break;
+            case controls::TerminalRule::Kind::Overline:
+                wants.push_back({gweni::Rect(x, bounds.y-1, w, 2), rule.color});
+                break;
+            }
+        }
+    }
+
+    resizePlotPrimitives(renderer, m_rulePrimitives, wants.size());
+    m_rulesDrawn.resize(wants.size());
+
+    for(size_t i=0; i < wants.size(); ++i)
+    {
+        Drawn &drawn=m_rulesDrawn[i];
+
+        if(!all && drawn.valid && drawn.rect == wants[i].rect && drawn.color == wants[i].color
+            && drawn.zIndex == z+3)
+            continue;
+
+        renderer->drawIcon(m_rulePrimitives[i], wants[i].rect, 6, 0, wants[i].color, z+3);
+        drawn.valid=true;
+        drawn.rect=wants[i].rect;
+        drawn.color=wants[i].color;
+        drawn.zIndex=z+3;
+    }
 }
 
 void TerminalRow::remove(renderer::Base *renderer, controls::Base *)
 {
+    for(size_t id:m_rulePrimitives)
+        renderer->releasePrimitive(id);
+    m_rulePrimitives.clear();
+    m_rulesDrawn.clear();
     for(size_t id:m_texts)
         renderer->releaseTextPrimitive(id);
     m_texts.clear();

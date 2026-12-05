@@ -9,148 +9,19 @@
  * and never for a new size in units that keeps it; reset(rows, cols) to
  * another size takes the grid's at once and fires it, to the grid's does
  * not. Output that changes one row binds that row alone and writes only its
- * slots and runs; a repaint of the screen with what it already shows binds
- * and writes nothing; 1 000 feed() calls between two frames lay out in one
- * pass and bind each changed row once; a one-line scroll binds the new line
- * alone; a view scrolled up keeps its lines on screen while output arrives
- * and the scrollback's cap drops lines; the rows hold the line's runs (a
- * face run per bold or italic word, foreground spans, background runs);
- * the title, the bell and the replies to a query come out as events; and a
- * deleted terminal gives back every id it took.
+ * slots and runs (and the cursor's, which moved with it); a repaint of the
+ * screen with what it already shows binds and writes nothing; 1 000 feed()
+ * calls between two frames lay out in one pass and bind each changed row
+ * once; a one-line scroll binds the new line alone; a view scrolled up keeps
+ * its lines on screen while output arrives and the scrollback's cap drops
+ * lines; the rows hold the line's runs (a face run per bold or italic word,
+ * foreground spans, background runs); the title, the bell and the replies to
+ * a query come out as events; and a deleted terminal gives back every id
+ * it took.
  */
-#include "headlessFixture.h"
+#include "terminalFixture.h"
 
-#include <gweni/controls/terminal.h>
-#include <gweni/primitiveIds.h>
-#include <gweni/skins/textured/texturedSkin.h>
-
-#include <doctest/doctest.h>
-
-#include <set>
-#include <string>
-#include <vector>
-
-using namespace gweni;
-using controls::Terminal;
-using controls::internal::TerminalRow;
-
-namespace
-{
-
-//! Whole-unit mono metrics: a 7-unit cell, a 14-unit line
-struct MonoRenderer: test::StubRenderer
-{
-    Point measureText(const Font &, const String &text) override
-    {
-        ++measures;
-        return Point(static_cast<int>(7*text.size()), 14);
-    }
-
-    int lineHeight(const Font &) override
-    {
-        ++lineHeights;
-        return 14;
-    }
-};
-
-struct Scene: event::Handler
-{
-    MonoRenderer renderer;
-    skin::textured::TexturedSkin skin{&renderer};
-    controls::Canvas *canvas=nullptr;
-    Terminal *terminal=nullptr;
-    std::vector<Point> resizes;
-    std::vector<std::string> inputs;
-    std::vector<std::string> titles;
-    int bells=0;
-    int maxPasses=0;
-
-    explicit Scene(int width=600, int height=300)
-    {
-        canvas=new controls::Canvas(&skin);
-        canvas->setSize(1000, 700);
-        terminal=canvas->newChild<Terminal>();
-        terminal->setBounds(10, 10, width, height);
-        terminal->onResize.add(this, &Scene::onResize);
-        terminal->onInput.add(this, &Scene::onInput);
-        terminal->onTitle.add(this, &Scene::onTitle);
-        terminal->onBell.add(this, &Scene::onBell);
-        frame();
-        frame();
-    }
-
-    Scene(const Scene &)=delete;
-    Scene &operator=(const Scene &)=delete;
-
-    ~Scene()
-    {
-        HoveredControl=nullptr;
-        KeyboardFocus=nullptr;
-        MouseFocus=nullptr;
-        delete canvas;
-    }
-
-    void onResize(event::Info info) { resizes.push_back(info.point); }
-    void onInput(event::Info info) { inputs.push_back(info.string); }
-    void onTitle(event::Info info) { titles.push_back(info.string); }
-    void onBell(event::Info) { ++bells; }
-
-    void frame()
-    {
-        canvas->updateCanvas();
-        canvas->renderCanvas();
-        maxPasses=std::max(maxPasses, canvas->getLayoutStats().passes);
-    }
-
-    int rows() const { return terminal->getGridRows(); }
-    int cols() const { return terminal->getGridCols(); }
-
-    //! The row on screen at a screen row, its line the scrollback's plus it
-    TerminalRow *screenRow(int row) const
-    {
-        const size_t line=terminal->getEmulator().scrollbackLines()+static_cast<size_t>(row);
-        auto *shown=gweni_cast<TerminalRow>(terminal->rowForItem(line));
-
-        REQUIRE(shown != nullptr);
-        return shown;
-    }
-
-    void ids(const controls::Base *control, std::set<size_t> &primitives, std::set<size_t> &texts) const
-    {
-        std::vector<size_t> p;
-        std::vector<size_t> t;
-
-        if(control->getSkinControl())
-            control->getSkinControl()->appendIds(p, t);
-        primitives.insert(p.begin(), p.end());
-        texts.insert(t.begin(), t.end());
-    }
-
-    //! Each screen row "row <i>" in its row, a frame after
-    void fill()
-    {
-        std::string bytes="\x1b[H";
-
-        for(int row=0; row < rows(); ++row)
-            bytes+="\x1b["+std::to_string(row+1)+";1Hrow "+std::to_string(row);
-        terminal->feed(bytes);
-        frame();
-        frame();
-    }
-};
-
-size_t livePrimitives() { return primitiveIdCount()-releasedPrimitiveIdCount(); }
-size_t liveTexts() { return textIdCount()-releasedTextIdCount(); }
-
-//! The line's text, its trailing blanks cut
-std::string trimmed(const String &text)
-{
-    const size_t end=text.find_last_not_of(' ');
-
-    return end == String::npos?std::string():text.substr(0, end+1);
-}
-
-}//namespace
+using namespace test_terminal;
 
 TEST_CASE("Terminal control: the grid is the viewport in cells, and onResize fires only when it changes")
 {
@@ -227,6 +98,8 @@ TEST_CASE("Terminal control: output that changes one row binds and writes that r
 
     terminal->feed("\x1b[4;1Hchanged");
     scene.ids(row, primitives, texts);
+    // the cursor, which moved with it
+    scene.ids(terminal, primitives, texts);
     scene.frame();
 
     CHECK(terminal->getBindCount() == binds+1);
