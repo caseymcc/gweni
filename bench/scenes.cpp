@@ -26,6 +26,7 @@
 #include <gweni/controls/scrollControl.h>
 #include <gweni/controls/textBox.h>
 #include <gweni/controls/sequencer.h>
+#include <gweni/controls/terminal.h>
 #include <gweni/controls/timeline.h>
 #include <gweni/controls/treeControl.h>
 #include <gweni/controls/treeTable.h>
@@ -1773,6 +1774,122 @@ private:
 };
 
 //-----------------------------------------------------------------------------
+// terminal-redraw, terminal-flood and terminal-scroll: a Terminal 800x420 (a
+// 112-odd by 30-odd grid in the mono face), its scrollback capped at N lines
+// and filled to the cap in the first warm-up frame, once the terminal has its
+// grid (it does not reflow, so lines written before would stay at the
+// emulator's first 80 columns). A line's text is a function of its distance
+// from the end, never of N, so the lines on screen are the same at any N.
+//
+// terminal-redraw changes --k screen rows a frame (default 8), each written
+// again where it is with the cursor saved and restored round them, as a TUI
+// repaints its changed lines: k rows bound, their slots written, no scroll.
+// terminal-flood writes FloodLines coloured lines a frame (about 4 KB):
+// the screen scrolls by them, every shown row is bound again, and the cap
+// drops as many lines from the scrollback's front (removeItems(0, k)).
+// terminal-scroll scrolls the view up the scrollback a line a frame: one row
+// comes into view and is bound, the rest move.
+//-----------------------------------------------------------------------------
+std::string terminalBenchLine(int k)
+{
+    static const char *const words[]={"build", "ok", "warning:", "src/terminal.cpp", "ctest", "passed",
+        "the", "agent", "reads", "a", "file", "and", "runs", "its", "tests", "0.42s"};
+    const unsigned h=unsigned(k)*2654435761u;
+    std::string text=format("\x1b[33m%04d\x1b[0m ", ((k%10000)+10000)%10000);
+    const int count=4+int((h>>8)%12u);
+
+    for(int i=0; i < count; ++i)
+    {
+        const char *word=words[(unsigned(k)*7+unsigned(i)*3)%16];
+
+        if(i%5 == 2)
+            text+=format("\x1b[%dm", 31+int((h>>(i%16))%6u))+word+"\x1b[0m ";
+        else
+            text+=std::string(word)+" ";
+    }
+    return text;
+}
+
+class TerminalScene: public Scene
+{
+public:
+    enum class Mode { Redraw, Flood, Scroll };
+
+    explicit TerminalScene(Mode mode): m_mode(mode) {}
+
+    //! terminal-flood's lines a frame
+    static constexpr int FloodLines=48;
+
+    void build(SceneContext &ctx) override
+    {
+        m_terminal=ctx.canvas->newChild<controls::Terminal>();
+        place(m_terminal, 10, 10, 800, 420);
+        m_terminal->setScrollbackLines(size_t(std::max(ctx.n, 1)));
+        m_lines=std::max(ctx.n, 1);
+    }
+
+    void step(SceneContext &ctx, int frame) override
+    {
+        const int rows=m_terminal->getGridRows();
+
+        // the first warm-up frame, the grid known: the scrollback to its cap
+        // and the screen below it, line i (lines-1-i) from the end
+        if(!m_filled)
+        {
+            const int lines=m_lines+rows;
+            std::string fill;
+
+            for(int i=0; i < lines; ++i)
+                fill+=terminalBenchLine(-1-(lines-1-i))+"\r\n";
+            m_terminal->feed(fill);
+            m_filled=true;
+            return;
+        }
+
+        switch(m_mode)
+        {
+        case Mode::Redraw:
+        {
+            const int k=std::max(1, std::min(ctx.k, rows));
+            std::string bytes="\x1b" "7";
+
+            for(int i=0; i < k; ++i)
+                bytes+=format("\x1b[%d;1H\x1b[2K", 1+(i*rows)/k)+terminalBenchLine(frame*k+i);
+            m_terminal->feed(bytes+"\x1b" "8");
+            break;
+        }
+        case Mode::Flood:
+        {
+            std::string bytes;
+
+            for(int i=0; i < FloodLines; ++i)
+                bytes+=terminalBenchLine(m_fed++)+"\r\n";
+            m_terminal->feed(bytes);
+            break;
+        }
+        case Mode::Scroll:
+            // the next warm-up frame, the fill laid out at the end: a
+            // following terminal keeps its end at the bottom every layout
+            if(m_terminal->isFollowing())
+            {
+                m_terminal->setFollowing(false);
+                break;
+            }
+            m_terminal->setVerticalScrollOffset(std::max(0,
+                m_terminal->getVerticalScrollOffset()-m_terminal->getLineHeight()));
+            break;
+        }
+    }
+
+private:
+    Mode m_mode;
+    controls::Terminal *m_terminal=nullptr;
+    int m_lines=0;
+    int m_fed=0;
+    bool m_filled=false;
+};
+
+//-----------------------------------------------------------------------------
 // chart-append: a Chart filling the canvas, its x range fixed to 0..N+64 and
 // its value range to 0..100, the legend off, with one line series of N points
 // (x = i, y a function of i). Each frame, warm-up included, appends the next
@@ -2188,6 +2305,15 @@ const std::vector<SceneInfo> &scenes()
         {"log-append-capped", "append 17 rows a frame to a following LogView of N rows capped at 2000",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new LogAppendScene(LogAppendScene::Mode::Capped)); }},
+        {"terminal-redraw", "rewrite K rows of a Terminal's screen a frame, its scrollback N lines at the cap",
+            true, 1000, 3, 20, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new TerminalScene(TerminalScene::Mode::Redraw)); }, false, 8},
+        {"terminal-flood", "feed 48 coloured lines a frame to a following Terminal, its scrollback N lines at the cap",
+            true, 1000, 3, 20, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new TerminalScene(TerminalScene::Mode::Flood)); }},
+        {"terminal-scroll", "scroll a Terminal's view up its N-line scrollback a line a frame",
+            true, 1000, 3, 20, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new TerminalScene(TerminalScene::Mode::Scroll)); }},
         {"clipped-scroll", "six 400x200 ScrollControls of N Button rows between them, scrolled to the middle, settled",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new ClippedScrollScene()); }},

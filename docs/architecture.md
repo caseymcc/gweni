@@ -9709,6 +9709,21 @@ their nearest whole-pixel edge, half a pixel off at most; at a scale with no who
 7 (1.1) the run starts where it is. `--scenario terminal` scans it at 1, 1.25 and 1.5
 (`cells_glyphs`, `cells_background`, `cells_selection`).
 
+**What a frame costs.** `gweni_bench`'s `terminal-redraw`, `terminal-flood` and
+`terminal-scroll` (scaling=local, so `bench_scaling` holds every work counter of a frame
+with 10 000 scrollback lines to what it is with 1 000) are an 800x420 terminal (a 30-odd by
+110-odd grid) whose scrollback is filled to its cap of N lines. Measured in the release tree
+(60 frames, the median of three runs under `render` and `quiet`, N 1000): rewriting 8 rows
+costs 20 µs of parse (input), 40 µs of update, 105 µs of render and 480 µs of flush; a
+one-line scroll 1, 17, 44 and 540 µs; and a flood frame of 48 coloured lines (4.3 KB, the
+screen scrolled by more than its height, every row bound again, the cap dropping 48) 110,
+150, 425 and 570 µs, so parse and draw run at about 3.4 MB/s, where parsing alone, 39 MB/s
+here, is #947's 40-60 MB/s for short streams. llvmpipe rasterises about 1 ms more in each
+(`gpu_us`, the CPU's, not a GPU's). The target this sets: a flood frame of that size parses
+and draws in under 2 ms of a 16.7 ms frame, so the control takes 260 KB/s of output at 60
+frames a second on the screen it draws, and its cost follows the bytes and the rows on
+screen, never the scrollback.
+
 **What it is held to.** `ControlTest --scenario terminal --require-one-pass` (`controltest_terminal`,
 its `_vulkan`, `_scale125` and `_scale150` variants, `controltest_verify_layout_terminal` and
 `controltest_verify_idle_terminal`; the function's comment lists the checks) holds the change
