@@ -9693,6 +9693,31 @@ resets the mode, so a program that never resets it is not frozen. A row the list
 during a hold (a scroll by the user) for a line the list has not been told of is bound
 empty (`tests/unit/terminalInput.cpp`).
 
+**On the device grid.** A background run and the selection are rects of the grid's cells,
+`columnX(c)` from the row's x, each edge snapped as `translate()` snaps one. A text run's glyphs are
+placed differently: at the run's origin, snapped, plus each glyph's pen scaled and rounded on its
+own (`measuredPenShifts`), relative to the origin, so that a moved run is translated whole. Two
+roundings do not add up to one: at 1.25 or 1.5, a run starting at a column whose device x is
+fractional put the cells after it a pixel off the rects. So the textured `TerminalRow` renderer
+starts each run at the nearest column at or left of its first glyph whose device x is whole, up
+to 7 columns, the columns added blanks (`wholePixelLead`; they may lie left of the first column,
+since blanks draw nothing). From a whole-pixel origin the two roundings agree on every cell while
+the cell is a whole number of canvas units (the mono face's advance at its size, a coverage
+font's whole-pixel pens). Where the face is SDF (the 11 px mono face at a scale of 1.64 or more,
+18 device px) the pens are not rounded, so the cells are at fractional device px and a rect is
+their nearest whole-pixel edge, half a pixel off at most; at a scale with no whole column within
+7 (1.1) the run starts where it is. `--scenario terminal` scans it at 1, 1.25 and 1.5
+(`cells_glyphs`, `cells_background`, `cells_selection`).
+
+**What it is held to.** `ControlTest --scenario terminal --require-one-pass` (`controltest_terminal`,
+its `_vulkan`, `_scale125` and `_scale150` variants, `controltest_verify_layout_terminal` and
+`controltest_verify_idle_terminal`; the function's comment lists the checks) holds the change
+tracking: one row changed binds and writes that row alone, an unchanged repaint writes nothing,
+1 000 feeds are one frame binding one row, mode 2026 draws nothing until its reset or its second,
+a one-line scroll writes within the shown rows, output scrolled up at the cap moves nothing,
+`onResize` fires on a grid change only, a blink edge writes the cursor's slots alone, and every
+settled frame writes nothing and runs no animation.
+
 **TerminalDemo** (`examples/demo/terminal.{h,cpp}`, the shell's "Terminal", the README
 gallery) plays a script written from code: a list of steps, each a time from the start
 and what it writes, worked out from the terminal's grid at the time it is due (a TUI's

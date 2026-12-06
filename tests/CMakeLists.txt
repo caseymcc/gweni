@@ -292,13 +292,14 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # and picker, the curve editor's key and tangent drags, zoom, pan and
     # added key, the sequencer's drags, scrub, zoom, pan and deletes, a
     # finger's taps, drag-scrolls and pans, an input method's
-    # compositions, and lazy pages built, kept and released
+    # compositions, lazy pages built, kept and released, and the terminal's
+    # output, holds, scroll and resizes
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch spinner navigation-rail board field-validation segmented
             tree-table tree-table-live split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
-            gradient-editor curve-editor sequencer touch ime lazy-pages)
+            gradient-editor curve-editor sequencer touch ime lazy-pages terminal)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
@@ -326,7 +327,7 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # the scenarios that change what is shown at run time, and failed if it
     # wrote a slot, uploaded anything or changed a pixel (--verify-idle): a
     # change the canvas does not report as work would show late in a window
-    foreach(idle_scenario interaction tooltip context-menu depth-view stats-overlay rich-text)
+    foreach(idle_scenario interaction tooltip context-menu depth-view stats-overlay rich-text terminal)
         string(REPLACE "-" "_" idle_name "${idle_scenario}")
         add_test(NAME controltest_verify_idle_${idle_name}
             COMMAND $<TARGET_FILE:ControlTest> --headless --scenario ${idle_scenario}
@@ -430,6 +431,30 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # scrolled off screen and back, and the cap while detached each touch only
     # what they may, settled frames write nothing, and the pool and ids are the
     # same at both counts
+    # TerminalDemo's Terminal, the clock frozen but stepped by hand for mode
+    # 2026's timeout and the blink: one row's change writes that row's slots,
+    # an unchanged repaint nothing, 1 000 feeds one frame binding one row, 2026
+    # holds until its reset or its second, a one-line scroll no more than the
+    # shown rows, output scrolled up at the cap moves nothing but the bar,
+    # onResize only for a grid change, a blink edge the cursor's slots alone,
+    # the background and selection runs on their glyphs' device cells, the
+    # symbols as glyphs, bold, the palette and a theme edit, and the ids back
+    # (runTerminalScenario's comment); again at 1.25 and 1.5, where a text run
+    # is started on a whole device pixel to keep its glyphs on the cells
+    gweni_whole_app_test(controltest_terminal 120
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario terminal --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/terminal@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+    foreach(terminal_scale 125 150)
+        math(EXPR terminal_whole "${terminal_scale} / 100")
+        math(EXPR terminal_part "${terminal_scale} % 100")
+        gweni_whole_app_test(controltest_terminal_scale${terminal_scale} 120
+            COMMAND $<TARGET_FILE:ControlTest> --headless --scenario terminal --require-one-pass
+                --scale ${terminal_whole}.${terminal_part}
+                --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/terminal_scale${terminal_scale}@VARIANT@
+            WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+    endforeach()
+
     gweni_whole_app_test(controltest_log_view 120
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario log-view --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/log-view@VARIANT@

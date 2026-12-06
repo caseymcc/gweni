@@ -1307,6 +1307,31 @@ void Terminal::remove(renderer::Base *renderer, controls::Base *)
     releasePrimitives(renderer);
 }
 
+namespace
+{
+
+// How many columns before `column` a text run must start for its origin to be
+// a whole device pixel (rowX the row's x in its parent, as the renderer offsets
+// it): 0 when it already is, or when none of the 7 before it is (a scale such
+// as 1.1, where only a rounding of each glyph against the grid would agree).
+// The columns added are blanks, so they may lie left of the first column.
+int wholePixelLead(renderer::Base *renderer, int rowX, controls::Terminal *terminal, int column)
+{
+    const float scale=renderer->scale();
+    const int origin=renderer->getRenderOffset().x+rowX;
+
+    for(int lead=0; lead <= 7; ++lead)
+    {
+        const float x=static_cast<float>(origin+terminal->columnX(column-lead))*scale;
+
+        if(x == std::floor(x))
+            return lead;
+    }
+    return 0;
+}
+
+}//namespace
+
 void TerminalRow::update(renderer::Base *renderer, controls::Base *baseControl)
 {
     auto *row=static_cast<controls::internal::TerminalRow *>(baseControl);
@@ -1370,16 +1395,35 @@ void TerminalRow::update(renderer::Base *renderer, controls::Base *baseControl)
         const controls::TerminalTextRun &want=runs[i];
         Run &run=m_runs[i];
         const gweni::Font font=terminal->faceFont(want.face);
-        const gweni::Point pos(bounds.x+terminal->columnX(want.column), bounds.y);
+        // A run's glyphs are placed at its origin, snapped, plus each pen
+        // scaled and rounded on its own, while a background or the selection
+        // snaps its cell's edges: the two agree on every cell only when the
+        // origin is a whole device pixel. At a scale like 1.25 or 1.5 the run
+        // starts that many blank columns to its left (at most 7, none where
+        // no column is whole), so its glyphs land on the cells the rects do.
+        const int lead=wholePixelLead(renderer, bounds.x, terminal, want.column);
+        const gweni::Point pos(bounds.x+terminal->columnX(want.column-lead), bounds.y);
+        gweni::String text=want.text;
+        std::vector<renderer::ColorSpan> spans=want.spans;
 
-        if(all || !run.valid || run.text != want.text || run.font != font || run.spans != want.spans
+        if(lead > 0)
+        {
+            text.insert(0, static_cast<size_t>(lead), ' ');
+            for(renderer::ColorSpan &span : spans)
+            {
+                span.begin+=static_cast<size_t>(lead);
+                span.end+=static_cast<size_t>(lead);
+            }
+        }
+
+        if(all || !run.valid || run.text != text || run.font != font || run.spans != spans
             || !(run.color == foreground) || run.pos.x != pos.x || run.pos.y != pos.y || run.zIndex != z+2)
         {
             renderer->setDrawColor(foreground);
-            renderer->renderText(m_texts[i], font, pos, z+2, want.text, want.spans);
-            run.text=want.text;
+            renderer->renderText(m_texts[i], font, pos, z+2, text, spans);
+            run.text=text;
             run.font=font;
-            run.spans=want.spans;
+            run.spans=spans;
             run.color=foreground;
             run.pos=pos;
             run.zIndex=z+2;

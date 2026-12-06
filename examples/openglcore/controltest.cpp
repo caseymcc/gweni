@@ -200,7 +200,7 @@
  *                       chart | timeline |
  *                       inspector |
  *                       stats-overlay | depth-view | zoom-panel |
- *                       node-graph | code-editor | log-view |
+ *                       node-graph | code-editor | log-view | terminal |
  *                       chip-badge | navigation-rail | flow | board |
  *                       switch | spinner | image-grid | segmented |
  *                       split-button | breadcrumb | toolbar |
@@ -980,6 +980,18 @@
  *                 inside the form and changing no pixel above the field; the
  *                 form gives its ids back. Every settled frame writes and
  *                 changes nothing. Exits non-zero if any check is no.
+ *    terminal     TerminalDemo's Terminal, its script stopped, the clock frozen
+ *                 but stepped by hand for the 2026 timeout and the blink: one
+ *                 row changed, the screen written again as it is, 1 000
+ *                 feed() calls in one frame, mode 2026 held and timed out, a
+ *                 one-line scroll, output scrolled up at the cap, a narrower
+ *                 terminal keeping and losing its grid, a blink edge, the
+ *                 background and selection runs scanned against their
+ *                 glyphs' device columns, Claude Code's symbols, bold, the
+ *                 palette and a theme edit (terminal.png at the end). One line
+ *                   terminal settled=yes|no ... ids_back=yes|no
+ *                 reports the checks (runTerminalScenario's comment); exits
+ *                 non-zero if any check is no.
  *    log-view     LogViewDemo's log filled with 1 000 and then 100 000 events,
  *                 the clock frozen, the demo's stream stopped and the idle
  *                 re-measure off; at each count: 3 appends while following,
@@ -1989,6 +2001,7 @@
 #include <gweni/controls/scrollBarButton.h>
 #include <gweni/controls/comboBox.h>
 #include <gweni/controls/codeEditor.h>
+#include <gweni/text/cells.h>
 #include <gweni/controls/codeView.h>
 #include <gweni/controls/virtualList.h>
 #include <gweni/controls/dataTable.h>
@@ -2321,7 +2334,7 @@ static void printUsage(std::ostream &out)
          "                     | plot-histogram | plot-lines | knob | sequencer | chart | timeline\n"
          "                     | inspector\n"
          "                     | stats-overlay | depth-view | zoom-panel\n"
-         "                     | node-graph | code-editor | log-view | chip-badge\n"
+         "                     | node-graph | code-editor | log-view | terminal | chip-badge\n"
          "                     | navigation-rail | flow | board | switch | spinner\n"
          "                     | image-grid | segmented | split-button | breadcrumb\n"
          "                     | toolbar | range-slider | stepper | code-view\n"
@@ -3300,7 +3313,7 @@ static bool runSteps(Session &s, const std::vector<Step> &steps, const std::stri
 //-----------------------------------------------------------------------------
 enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typing, Clip, TextSize, Scale,
     ToolTip, ContextMenu, Popup, Dialog, Toast, VirtualList, VirtualListVariable, DataTableVirtual, TreeTable, TreeTableLive, HideShow, DemoLabels, DemoCycle, PlotHistogram,
-    PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView,
+    PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, Spinner, FieldValidation, ImageGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
     OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages };
@@ -3350,6 +3363,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "node-graph") scenario=Scenario::NodeGraph;
     else if(name == "code-editor") scenario=Scenario::CodeEditor;
     else if(name == "log-view") scenario=Scenario::LogView;
+    else if(name == "terminal") scenario=Scenario::Terminal;
     else if(name == "chip-badge") scenario=Scenario::ChipBadge;
     else if(name == "translucency") scenario=Scenario::Translucency;
     else if(name == "navigation-rail") scenario=Scenario::NavigationRail;
@@ -25185,6 +25199,618 @@ static bool runLogViewScenario(Session &s, const std::string &shotDir, bool &pas
 }
 
 //-----------------------------------------------------------------------------
+// --scenario terminal: TerminalDemo's Terminal, its script stopped and its
+// screen filled with lines of the scenario's own, the clock frozen (stepped by
+// hand where a check waits on time). Each output is one frame, held to the
+// part of the terminal it may touch by the ids it writes and the pixels it
+// changes:
+// - one row changed (the cursor saved and restored round it) binds that row
+//   alone, writes its slots and glyphs alone and changes no pixel outside it;
+// - the whole screen written again with what it shows writes nothing;
+// - 1 000 feed() calls between two frames, each one cell of one row, are
+//   drawn in the next frame, which binds that row alone, and the frame after
+//   writes nothing;
+// - under mode 2026 a change draws nothing until the mode is reset, and a
+//   hold never reset is drawn once SyncHoldSeconds have passed;
+// - a line fed at the screen's bottom (a one-line scroll) writes no more than
+//   the shown rows', the bar's and the terminal's own slots;
+// - scrolled up, 10 lines more with the scrollback at its cap (the cap
+//   dropping 10) change no pixel outside the bar;
+// - a 1-unit narrower terminal that keeps its grid fires no onResize, a
+//   narrower one that loses columns fires one with the new grid;
+// - focused, a blink edge writes the terminal's own slots alone (the
+//   cursor's), with one animation run, and unfocused a settled frame runs none;
+// - background runs and the selection land on the device columns of their
+//   cells' glyphs: each run is the grid's cells snapped to device px, and a
+//   full block's ink (its first pixel at least half covered, each block after
+//   a blank cell) starts at the same offset from its snapped cell at column
+//   1, at the run's first column and at the column after the run, so the
+//   glyphs' cells are that grid too; at whatever --scale the run is at
+//   (terminal_scale150 at 1.5, terminal_scale125 at 1.25);
+// - Claude Code's ⏺ ⎿ ⏵ ⏸ ⧉ ✅ draw as glyphs, unlike a codepoint no face has;
+//   bold text has more ink than regular; setPalette() and a theme edit of
+//   TerminalBackground recolour an empty cell;
+// and every settled frame writes nothing and runs no animation, and the demo
+// gives its ids back. One `terminal` line of name=yes|no on stdout.
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+struct TerminalResizeCounter: gweni::event::Handler
+{
+    int calls=0;
+    gweni::Point last;
+
+    void onResize(gweni::event::Info info)
+    {
+        ++calls;
+        last=info.point;
+    }
+};
+
+}//namespace
+
+static gweni::controls::internal::TerminalRow *terminalScreenRow(gweni::controls::Terminal *terminal, int row)
+{
+    const size_t line=terminal->getEmulator().scrollbackLines()+static_cast<size_t>(row);
+
+    return gweni::gweni_cast<gweni::controls::internal::TerminalRow>(terminal->rowForItem(line));
+}
+
+// The terminal's own ids (its background, the cursor and its glyph run).
+static void terminalOwnIds(gweni::controls::Terminal *terminal, std::set<size_t> &prims, std::set<size_t> &texts)
+{
+    if(const gweni::skin::Control *own=terminal->getSkinControl())
+    {
+        std::vector<size_t> primitiveIds, textIds;
+
+        own->appendIds(primitiveIds, textIds);
+        prims.insert(primitiveIds.begin(), primitiveIds.end());
+        texts.insert(textIds.begin(), textIds.end());
+    }
+}
+
+// The ids of every pooled row's subtree.
+static void terminalRowIds(gweni::controls::Terminal *terminal, std::set<size_t> &prims, std::set<size_t> &texts)
+{
+    for(gweni::controls::Base *row : terminal->getRows())
+        subtreeIds(row, prims, texts);
+}
+
+// A screen row's text, its trailing blanks dropped.
+static std::string terminalRowText(gweni::controls::Terminal *terminal, int row)
+{
+    const gweni::terminal::Emulator &emulator=terminal->getEmulator();
+    std::string text;
+
+    for(const gweni::terminal::CellView &cell : emulator.line(emulator.scrollbackLines()+static_cast<size_t>(row)).cells)
+    {
+        if(cell.width > 0)
+            text+=cell.text.empty()?std::string(" "):cell.text;
+    }
+    while(!text.empty() && text.back() == ' ')
+        text.pop_back();
+    return text;
+}
+
+static gweni::Color framePixel(const Session &s, const std::vector<uint8_t> &frame, int x, int y)
+{
+    const size_t at=(static_cast<size_t>(y)*s.pixels.x+static_cast<size_t>(x))*4;
+
+    return gweni::Color(frame[at], frame[at+1], frame[at+2], frame[at+3]);
+}
+
+static bool nearColor(const gweni::Color &a, const gweni::Color &b, int within)
+{
+    return std::abs(int(a.r)-int(b.r)) <= within && std::abs(int(a.g)-int(b.g)) <= within
+        && std::abs(int(a.b)-int(b.b)) <= within;
+}
+
+// The first and last device column along a screen row's middle whose pixel is
+// within `within` of a colour, -1 for none.
+static std::pair<int, int> terminalRowRun(const Session &s, const std::vector<uint8_t> &frame,
+    gweni::controls::Terminal *terminal, int row, const gweni::Color &color, int within)
+{
+    gweni::controls::Base *shown=terminalScreenRow(terminal, row);
+    std::pair<int, int> run(-1, -1);
+
+    if(!shown)
+        return run;
+
+    const gweni::Rect bounds=shown->getCanvasBounds();
+    const int y=devicePixels(gweni::Point(0, bounds.y+bounds.h/2), s.scale).y;
+    const int from=devicePixels(gweni::Point(bounds.x, 0), s.scale).x;
+    const int to=devicePixels(gweni::Point(bounds.x+bounds.w, 0), s.scale).x;
+
+    for(int x=std::max(0, from); x < std::min(to, s.pixels.x); ++x)
+    {
+        if(nearColor(framePixel(s, frame, x, y), color, within))
+        {
+            if(run.first < 0)
+                run.first=x;
+            run.second=x;
+        }
+    }
+    return run;
+}
+
+// The first device column from a column's cell on along a screen row's middle
+// whose pixel is at least half covered by a glyph in the default foreground
+// (nearer to it than to the background: an edge's faint anti-aliasing can
+// reach into the pixel before its cell), -1 for none.
+static int terminalRowInk(const Session &s, const std::vector<uint8_t> &frame,
+    gweni::controls::Terminal *terminal, int row, int column)
+{
+    gweni::controls::Base *shown=terminalScreenRow(terminal, row);
+
+    if(!shown)
+        return -1;
+
+    const gweni::Rect bounds=shown->getCanvasBounds();
+    const int y=devicePixels(gweni::Point(0, bounds.y+bounds.h/2), s.scale).y;
+    // from the cell before, which is blank
+    const int from=devicePixels(gweni::Point(bounds.x+terminal->columnX(column-1), 0), s.scale).x;
+    const gweni::Color background=terminal->getDefaultBackground();
+    const gweni::Color ink=terminal->getDefaultForeground();
+    const auto distance=[](const gweni::Color &a, const gweni::Color &b)
+        {
+            return std::abs(int(a.r)-int(b.r))+std::abs(int(a.g)-int(b.g))+std::abs(int(a.b)-int(b.b));
+        };
+
+    for(int x=std::max(0, from); x < s.pixels.x; ++x)
+    {
+        const gweni::Color pixel=framePixel(s, frame, x, y);
+
+        if(distance(pixel, ink) < distance(pixel, background))
+            return x;
+    }
+    return -1;
+}
+
+// The device pixels of one cell of a screen row, as RGB bytes.
+static std::vector<uint8_t> terminalCellPixels(const Session &s, const std::vector<uint8_t> &frame,
+    gweni::controls::Terminal *terminal, int row, int column)
+{
+    std::vector<uint8_t> cell;
+    gweni::controls::Base *shown=terminalScreenRow(terminal, row);
+
+    if(!shown)
+        return cell;
+
+    const gweni::Rect bounds=shown->getCanvasBounds();
+    const gweni::Point topLeft=devicePixels(gweni::Point(bounds.x+terminal->columnX(column), bounds.y), s.scale);
+    const gweni::Point bottomRight=devicePixels(
+        gweni::Point(bounds.x+terminal->columnX(column+1), bounds.y+bounds.h), s.scale);
+
+    for(int y=topLeft.y; y < bottomRight.y && y < s.pixels.y; ++y)
+    {
+        for(int x=topLeft.x; x < bottomRight.x && x < s.pixels.x; ++x)
+        {
+            const gweni::Color c=framePixel(s, frame, x, y);
+
+            cell.push_back(c.r);
+            cell.push_back(c.g);
+            cell.push_back(c.b);
+        }
+    }
+    return cell;
+}
+
+// The pixels of a cell that are not the background's.
+static size_t inkPixels(const std::vector<uint8_t> &cell, const gweni::Color &background)
+{
+    size_t ink=0;
+
+    for(size_t i=0; i+2 < cell.size(); i+=3)
+    {
+        if(!nearColor(gweni::Color(cell[i], cell[i+1], cell[i+2]), background, 8))
+            ++ink;
+    }
+    return ink;
+}
+
+static bool runTerminalScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    using gweni::skin::textured::TexturedSkin;
+    using gweni::tools::ThemeEditor;
+
+    s.freezeClock=true;
+
+    InteractionChecks checks;
+    checks.scenario="terminal";
+
+    const size_t idsBefore=livePrimitiveIds();
+    gweni::controls::Base *control=addControl(s, "TerminalDemo");
+    auto *demo=gweni::gweni_cast<gweni::TerminalDemo>(control);
+
+    if(!demo || !demo->terminal())
+    {
+        std::cerr<<"ControlTest: terminal: TerminalDemo has no terminal\n";
+        return false;
+    }
+
+    gweni::controls::Terminal *terminal=demo->terminal();
+    TerminalResizeCounter resizes;
+
+    s.label="terminal";
+    demo->stopScript();
+    terminal->onResize.add(&resizes, &TerminalResizeCounter::onResize);
+    renderFrames(s, s.frames);
+
+    const int rows=terminal->getGridRows();
+    const int cols=terminal->getGridCols();
+
+    if(rows < 12 || cols < 40)
+    {
+        std::cerr<<"ControlTest: terminal: a "<<rows<<"x"<<cols<<" grid is too small for the scenario\n";
+        return false;
+    }
+
+    {
+        std::string fill;
+
+        for(int i=0; i < rows-1; ++i)
+            fill+="line "+std::to_string(i)+"\r\n";
+        terminal->feed(fill);
+    }
+    renderFrames(s, 2);
+
+    std::vector<uint8_t> scratch;
+    const auto settle=[&]() { return settleCodeEditor(s, scratch); };
+
+    checks.check("settled", settle() == 0 && s.canvas->getUpdateStats().animsRun == 0,
+        "a settled frame wrote something or ran an animation");
+
+    // One row changed, the cursor where it was: that row's slots alone.
+    {
+        gweni::controls::internal::TerminalRow *row=terminalScreenRow(terminal, 2);
+        std::set<size_t> prims, texts;
+        const std::vector<uint8_t> before=framePixels(s);
+        const size_t binds=terminal->getBindCount();
+
+        if(row)
+            subtreeIds(row, prims, texts);
+        terminal->feed("\x1b" "7\x1b[3;1Hchanged row\x1b" "8");
+
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        const size_t outside=row?differencesOutsideRects(s, before, frame.pixels, {row->getCanvasBounds()}):1;
+
+        checks.check("one_row", row && frame.written > 0 && idsWithin(frame.primitives, prims)
+            && idsWithin(frame.texts, texts) && outside == 0 && frame.passes <= 1
+            && terminal->getBindCount() == binds+1,
+            "a one-row change bound "+std::to_string(terminal->getBindCount()-binds)+" rows, wrote outside its row or"
+            " changed "+std::to_string(outside)+" pixels outside it");
+        checks.check("settled_one_row", settle() == 0, "a settled frame after the row's change wrote something");
+    }
+
+    // The screen written again as it is: nothing.
+    {
+        std::string repaint="\x1b" "7";
+
+        for(int r=0; r < rows; ++r)
+            repaint+="\x1b["+std::to_string(r+1)+";1H\x1b[2K"+terminalRowText(terminal, r);
+        repaint+="\x1b" "8";
+        terminal->feed(repaint);
+
+        const CodeEditorFrame frame=codeEditorFrame(s);
+
+        checks.check("repaint_same", frame.written == 0,
+            "the screen written again as it was wrote "+std::to_string(frame.written)+" slots");
+    }
+
+    // 1 000 feeds between two frames: one frame, one row bound.
+    {
+        gweni::controls::internal::TerminalRow *row=terminalScreenRow(terminal, 5);
+        std::set<size_t> prims, texts;
+        const size_t binds=terminal->getBindCount();
+        std::string expected(40, ' ');
+
+        if(row)
+            subtreeIds(row, prims, texts);
+        terminal->feed("\x1b" "7");
+        for(int i=0; i < 1000; ++i)
+        {
+            const char c=static_cast<char>('a'+i%26);
+
+            terminal->feed("\x1b[6;"+std::to_string(1+i%40)+"H"+std::string(1, c));
+            expected[static_cast<size_t>(i%40)]=c;
+        }
+        terminal->feed("\x1b" "8");
+
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        std::string want=expected;
+
+        while(!want.empty() && want.back() == ' ')
+            want.pop_back();
+        checks.check("thousand_feeds", row && terminalRowText(terminal, 5) == want && frame.passes <= 1
+            && terminal->getBindCount() == binds+1 && idsWithin(frame.primitives, prims)
+            && idsWithin(frame.texts, texts),
+            "1 000 feeds bound "+std::to_string(terminal->getBindCount()-binds)+" rows or wrote outside their row");
+        checks.check("settled_thousand", settle() == 0, "the frame after the 1 000 feeds wrote something");
+    }
+
+    // Mode 2026: held until the reset, and a hold never reset for its second.
+    {
+        gweni::controls::internal::TerminalRow *row=terminalScreenRow(terminal, 7);
+        const std::string before=row?row->getText():std::string();
+
+        terminal->feed("\x1b[?2026h\x1b" "7\x1b[8;1Hheld output\x1b" "8");
+
+        CodeEditorFrame frame=codeEditorFrame(s);
+
+        checks.check("sync_held", frame.written == 0 && row && row->getText() == before,
+            "output under mode 2026 was drawn before the reset");
+        terminal->feed("\x1b[?2026l");
+        frame=codeEditorFrame(s);
+        checks.check("sync_reset", frame.written > 0 && row && row->getText() != before,
+            "the reset of mode 2026 drew nothing");
+
+        const std::string reset=row?row->getText():std::string();
+
+        terminal->feed("\x1b[?2026h\x1b" "7\x1b[8;1Hstuck output\x1b" "8");
+        g_clockSteps+=int64_t(std::floor((gweni::controls::Terminal::SyncHoldSeconds-0.1)/g_frameStep));
+        frame=codeEditorFrame(s);
+
+        const bool stillHeld=frame.written == 0 && row && row->getText() == reset;
+
+        g_clockSteps+=int64_t(std::ceil(0.2/g_frameStep));
+        frame=codeEditorFrame(s);
+        checks.check("sync_timeout", stillHeld && row && row->getText() != reset && frame.written > 0
+            && !terminal->isOutputHeld(), "a hold never reset was not drawn once its second had passed");
+        terminal->feed("\x1b[?2026l");
+        checks.check("settled_sync", settle() == 0, "a settled frame after mode 2026 wrote something");
+    }
+
+    // A line fed at the bottom: the screen scrolls by one.
+    {
+        std::set<size_t> prims, texts;
+
+        terminalRowIds(terminal, prims, texts);
+        terminalOwnIds(terminal, prims, texts);
+        if(gweni::controls::Base *bar=findControl(terminal, "VerticalScrollBar", 0))
+            subtreeIds(bar, prims, texts);
+        terminal->feed("\x1b["+std::to_string(rows)+";1H\r\nscrolled in");
+
+        const CodeEditorFrame frame=codeEditorFrame(s);
+
+        // a row bound to a line with more runs takes their slots in the frame
+        terminalRowIds(terminal, prims, texts);
+        terminalOwnIds(terminal, prims, texts);
+
+        checks.check("one_line_scroll", frame.written > 0 && idsWithin(frame.primitives, prims)
+            && idsWithin(frame.texts, texts) && frame.passes <= 1,
+            "a one-line scroll wrote a slot outside the shown rows, the bar and the terminal");
+        checks.check("settled_scroll", settle() == 0, "a settled frame after the scroll wrote something");
+    }
+
+    // Scrolled up while output arrives and the cap drops lines: nothing moves
+    // but the bar.
+    {
+        terminal->setScrollbackLines(60);
+        for(int i=0; i < 100; ++i)
+            terminal->feed("history "+std::to_string(i)+"\r\n");
+        renderFrames(s, 2);
+        terminal->onMouseWheeled(360);
+        renderFrames(s, 2);
+        settle();
+
+        gweni::controls::Base *bar=findControl(terminal, "VerticalScrollBar", 0);
+        const std::vector<uint8_t> before=framePixels(s);
+
+        for(int i=0; i < 10; ++i)
+            terminal->feed("more "+std::to_string(i)+"\r\n");
+
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        const size_t outside=differencesOutsideRects(s, before, frame.pixels,
+            {bar?bar->getCanvasBounds():gweni::Rect()});
+
+        checks.check("scrolled_up_stays", !terminal->isFollowing() && terminal->getEmulator().scrollbackLines() == 60
+            && outside == 0, std::to_string(outside)+" pixels changed outside the bar as lines arrived scrolled up");
+        checks.check("settled_scrolled_up", settle() == 0, "a settled frame scrolled up wrote something");
+        terminal->setFollowing(true);
+        terminal->setScrollbackLines(gweni::terminal::Emulator::DefaultScrollback);
+        renderFrames(s, 2);
+        settle();
+    }
+
+    // onResize: never for a pixel change that keeps the grid, once for one
+    // that changes it.
+    {
+        const gweni::Padding padding=demo->getPadding();
+        bool kept=false;
+        bool quiet=true;
+
+        resizes.calls=0;
+        for(int step=1; step <= 2 && !kept; ++step)
+        {
+            const int gridCols=terminal->getGridCols();
+            gweni::Padding narrower=padding;
+
+            narrower.right+=step;
+            demo->setPadding(narrower);
+            renderFrames(s, 2);
+            if(terminal->getGridCols() == gridCols && terminal->getGridRows() == rows)
+            {
+                kept=true;
+                quiet=resizes.calls == 0;
+            }
+            resizes.calls=0;
+        }
+
+        gweni::Padding narrower=padding;
+
+        narrower.right+=static_cast<int>(terminal->getCellWidth()*5.0f)+2;
+        demo->setPadding(narrower);
+        renderFrames(s, 2);
+
+        const int newCols=terminal->getGridCols();
+
+        checks.check("resize_kept_grid", kept && quiet, "a pixel change that kept the grid fired onResize");
+        checks.check("resize_new_grid", newCols < cols && resizes.calls == 1 && resizes.last.x == newCols
+            && resizes.last.y == terminal->getGridRows(),
+            "a narrower grid fired onResize "+std::to_string(resizes.calls)+" times");
+        demo->setPadding(padding);
+        renderFrames(s, 2);
+        settle();
+    }
+
+    // The blink: a blink edge writes the terminal's own slots alone.
+    {
+        std::set<size_t> prims, texts;
+
+        // a blinking block (the default cursor does not blink, as xterm.js's)
+        terminal->setCursorStyle(gweni::terminal::CursorShape::Block, true);
+        terminal->focus();
+        renderFrames(s, 1);
+        terminalOwnIds(terminal, prims, texts);
+        settle();
+        g_clockSteps+=int64_t(std::ceil((gweni::controls::internal::CaretBlink::SolidTime
+            +gweni::controls::internal::CaretBlink::Period*0.5)/g_frameStep));
+
+        const CodeEditorFrame frame=codeEditorFrame(s);
+
+        terminalOwnIds(terminal, prims, texts);
+
+        checks.check("blink", frame.written > 0 && idsWithin(frame.primitives, prims) && idsWithin(frame.texts, texts)
+            && s.canvas->getUpdateStats().animsRun == 1,
+            "a blink edge wrote a slot outside the cursor's or ran another animation");
+        terminal->unfocus();
+        renderFrames(s, 1);
+        checks.check("settled_unfocused", settle() == 0 && s.canvas->getUpdateStats().animsRun == 0,
+            "unfocused, a settled frame wrote something or ran an animation");
+    }
+
+    // The look: background runs and the selection on their glyphs' device
+    // columns, the symbols as glyphs, bold, the palette and a theme edit.
+    {
+        const gweni::Color blue=terminal->getPalette().ansi[4];
+        const int from=10, to=20;
+        const std::string blocks(30, ' ');
+
+        terminal->feed("\x1b[2J\x1b[H");
+        // row 1: a background run; row 2: full blocks at column 1, the run's
+        // first column and the one after it, each after a blank cell, in one
+        // text run; row 3: spaces to select
+        terminal->feed("\x1b[2;"+std::to_string(from+1)+"H\x1b[44m"+std::string(size_t(to-from), ' ')+"\x1b[0m");
+        terminal->feed("\x1b[3;2H█\x1b[3;"+std::to_string(from+1)+"H█\x1b[3;"+std::to_string(to+1)+"H█");
+        // row 6: the symbols, each followed by a space; row 7: a codepoint no
+        // face has; row 9: regular and bold
+        terminal->feed("\x1b[7;1H⏺ ⎿ ⏵ ⏸ ⧉ ✅ \x1b[8;1H\U0010fffd");
+        terminal->feed("\x1b[10;1HWWWW\x1b[1mWWWW\x1b[0m");
+        terminal->select(terminal->getEmulator().scrollbackLines()+3, from,
+            terminal->getEmulator().scrollbackLines()+3, to);
+        renderFrames(s, 2);
+
+        const std::vector<uint8_t> frame=framePixels(s);
+        const auto rect=terminalRowRun(s, frame, terminal, 1, blue, 0);
+        const auto selection=terminalRowRun(s, frame, terminal, 3, terminal->getPalette().selection, 0);
+        // the grid's cells in device px, and each block's ink from its cell's
+        const int rowX=terminalScreenRow(terminal, 2)?terminalScreenRow(terminal, 2)->getCanvasBounds().x:0;
+        const auto cellX=[&](int column)
+            {
+                return devicePixels(gweni::Point(rowX+terminal->columnX(column), 0), s.scale).x;
+            };
+        const std::pair<int, int> cells(cellX(from), cellX(to)-1);
+        const int bearing=terminalRowInk(s, frame, terminal, 2, 1)-cellX(1);
+        const int atFrom=terminalRowInk(s, frame, terminal, 2, from)-cellX(from);
+        const int atTo=terminalRowInk(s, frame, terminal, 2, to)-cellX(to);
+        const std::string grid=std::to_string(cells.first)+".."+std::to_string(cells.second);
+
+        checks.check("cells_glyphs", bearing >= -1 && bearing <= 1 && atFrom == bearing && atTo == bearing,
+            "the blocks' ink starts "+std::to_string(bearing)+", "+std::to_string(atFrom)+" and "
+            +std::to_string(atTo)+" px from their grid cells");
+        checks.check("cells_background", rect == cells, "the background run is device columns "
+            +std::to_string(rect.first)+".."+std::to_string(rect.second)+", its cells "+grid);
+        checks.check("cells_selection", selection == cells, "the selection is device columns "
+            +std::to_string(selection.first)+".."+std::to_string(selection.second)+", its cells "+grid);
+        terminal->clearSelection();
+
+        const gweni::Color background=terminal->getDefaultBackground();
+        const std::vector<uint8_t> missing=terminalCellPixels(s, frame, terminal, 7, 0);
+        bool symbols=inkPixels(missing, background) > 0;
+        int column=0;
+
+        for(const char *symbol : {"⏺", "⎿", "⏵", "⏸", "⧉", "✅"})
+        {
+            const std::vector<uint8_t> cell=terminalCellPixels(s, frame, terminal, 6, column);
+
+            if(cell == missing || inkPixels(cell, background) == 0)
+            {
+                std::cerr<<"ControlTest: terminal: "<<symbol<<" draws as the missing glyph or nothing\n";
+                symbols=false;
+            }
+            column+=gweni::text::stringCells(symbol)+1;
+        }
+        checks.check("symbols", symbols, "a symbol drew as the missing glyph");
+
+        size_t regular=0, bold=0;
+
+        for(int c=0; c < 4; ++c)
+        {
+            regular+=inkPixels(terminalCellPixels(s, frame, terminal, 9, c), background);
+            bold+=inkPixels(terminalCellPixels(s, frame, terminal, 9, 4+c), background);
+        }
+        checks.check("bold", bold > regular, "bold W has "+std::to_string(bold)+" ink pixels, regular "
+            +std::to_string(regular));
+
+        // an empty cell's colour, at the screen's last row
+        const auto emptyCell=[&](const std::vector<uint8_t> &pixels)
+            {
+                const std::vector<uint8_t> cell=terminalCellPixels(s, pixels, terminal, rows-2, cols-2);
+
+                return cell.size() >= 3?gweni::Color(cell[0], cell[1], cell[2]):gweni::Color();
+            };
+        gweni::controls::TerminalPalette palette=terminal->getPalette();
+
+        palette.background=gweni::Color(0x20, 0x60, 0x30);
+        terminal->setPalette(palette);
+        renderFrames(s, 2);
+        checks.check("palette", nearColor(emptyCell(framePixels(s)), palette.background, 0),
+            "setPalette() left an empty cell in its old colour");
+        terminal->clearPalette();
+        renderFrames(s, 2);
+
+        TexturedSkin *skin=dynamic_cast<TexturedSkin *>(s.canvas->getSkin());
+
+        if(skin)
+        {
+            const TexturedSkin::ThemeValues defaults=skin->captureTheme();
+            TexturedSkin::ThemeValues edited=defaults;
+            const gweni::Color themed(0x50, 0x20, 0x40);
+
+            edited.textColors.at("TerminalBackground")=themed;
+            skin->applyTheme(edited);
+            ThemeEditor::applyToCanvas(s.canvas, false);
+            renderFrames(s, 2);
+            checks.check("theme", nearColor(emptyCell(framePixels(s)), themed, 0),
+                "a theme edit of TerminalBackground left an empty cell in its old colour");
+            skin->applyTheme(defaults);
+            ThemeEditor::applyToCanvas(s.canvas, false);
+            renderFrames(s, 2);
+        }
+        else
+            checks.check("theme", false, "the canvas's skin is not the textured skin");
+        checks.check("settled_look", settle() == 0, "a settled frame after the look's checks wrote something");
+    }
+
+    const bool shot=shoot(s, shotDir+"/terminal.png");
+
+    terminal->onResize.removeHandler(&resizes);
+    forgetMouse(s);
+    dropControl(s, control);
+    renderFrames(s, 1);
+    checks.check("ids_back", livePrimitiveIds() == idsBefore, "the demo did not give its primitive ids back");
+
+    std::cout<<"terminal";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second ? "yes" : "no");
+    std::cout<<"\n";
+    passed=checks.allPassed();
+    return shot;
+}
+
+//-----------------------------------------------------------------------------
 // --scenario data-table-virtual: DataTableVirtualDemo at 1 000 and 100 000
 // records
 //
@@ -29420,6 +30046,15 @@ int main(int argc, char *argv[])
             ok=runCodeEditorScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // an edit or a scroll touched more than its lines: a failing assertion
+            break;
+        }
+
+        case Scenario::Terminal:
+        {
+            bool passed=false;
+            ok=runTerminalScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // an output, a hold or a resize did more than it may: a failing assertion
             break;
         }
 
