@@ -536,6 +536,8 @@ private:
     bool metricsCurrent(skin::Base *skin) const;
     void readMetrics(skin::Base *skin);
     void applyPalette(const TerminalPalette &palette);
+    void drawnColorsChanged();
+    size_t lineCount() const;
     //! The cursor's look from the emulator, the layout and the focus (\p
     //! focused: whether it counts as focused; a lost focus is still the
     //! control's while onLostKeyboardFocus() runs), marked when it changed,

@@ -417,9 +417,28 @@ void Terminal::feed(const char *bytes, size_t size)
     if(size == 0)
         return;
 
+    const terminal::Palette before=m_emulator->colors();
+
     m_emulator->feed(bytes, size);
+    // OSC 4, 10, 11 and their resets: the text already there takes them
+    if(std::memcmp(&before, &m_emulator->colors(), sizeof(before)) != 0)
+        drawnColorsChanged();
     outputChanged();
     sendReplies();
+}
+
+// The colours rows are drawn in changed (the palette, the program's OSC
+// colours): the default foreground and the selection's colour are no part
+// of a row's runs, so every pooled row is marked to draw again, besides
+// being bound again for the colours its runs hold, and the terminal for its
+// background and the cursor.
+void Terminal::drawnColorsChanged()
+{
+    refresh();
+    for(size_t i=0; i < poolSize(); ++i)
+        poolRow(i)->addStateChange(StateChange_Text|StateChange_Background);
+    addStateChange(StateChange_Background);
+    updateCursorLook();
 }
 
 // Under synchronized output (mode 2026) the program draws a frame and then
@@ -634,6 +653,8 @@ void Terminal::syncLines()
 {
     const size_t count=m_emulator->scrollbackLines()+static_cast<size_t>(m_emulator->rows());
 
+    const bool hadSelection=m_hasSelection || m_selecting;
+
     if(!m_emulator->takeLineEdits(m_edits))
     {
         // every index is another line's
@@ -669,6 +690,9 @@ void Terminal::syncLines()
         insertItems(getItemCount(), count-getItemCount());
     else if(getItemCount() > count)
         removeItems(count, getItemCount()-count);
+    // the selection's columns, once the pool shows the items it moved to
+    if(hadSelection && !m_edits.empty())
+        selectionToRows();
 
     // the rows whose line changed since they were bound, and those alone
     for(size_t i=0; i < poolSize(); ++i)
@@ -936,9 +960,7 @@ void Terminal::applyPalette(const TerminalPalette &palette)
     m_palette=palette;
     m_paletteApplied=true;
     m_emulator->setPalette(colors);
-    refresh();
-    addStateChange(StateChange_Background);
-    updateCursorLook();
+    drawnColorsChanged();
 }
 
 // The skin's colours, as a theme edit changes them, unless it has its own.
@@ -1275,6 +1297,14 @@ void Terminal::contentsPlaced(skin::Base *skin)
 // it lives with the lines, not the rows: the rows are told the columns it
 // covers of their line as they are bound and when it changes.
 
+// The lines both the list and the emulator have: under a mode 2026 hold the
+// list keeps its count while held output may have shrunk the emulator's
+// lines (ED 3, a clear), and no index past them is read.
+size_t Terminal::lineCount() const
+{
+    return std::min(getItemCount(), m_emulator->scrollbackLines()+static_cast<size_t>(m_emulator->rows()));
+}
+
 bool Terminal::hasSelection() const
 {
     return m_hasSelection;
@@ -1335,7 +1365,7 @@ void Terminal::clearSelection()
 
 void Terminal::selectAll()
 {
-    const size_t count=getItemCount();
+    const size_t count=lineCount();
 
     if(count == 0)
         return;
@@ -1398,7 +1428,6 @@ void Terminal::shiftSelection(const terminal::LineEdit &edit)
         m_hasSelection=false;
         m_selectionBegin=m_selectionEnd=SelectionPoint();
     }
-    selectionToRows();
 }
 
 String Terminal::getSelectedText() const
@@ -1408,7 +1437,7 @@ String Terminal::getSelectedText() const
     if(!m_hasSelection)
         return text;
 
-    const long long count=static_cast<long long>(getItemCount());
+    const long long count=static_cast<long long>(lineCount());
 
     for(long long line=m_selectionBegin.line; line <= m_selectionEnd.line && line < count; ++line)
     {
@@ -1464,7 +1493,7 @@ void Terminal::pastePrimary()
 Terminal::SelectionPoint Terminal::pointAt(int x, int y, bool cell)
 {
     SelectionPoint point;
-    const size_t count=getItemCount();
+    const size_t count=lineCount();
 
     if(count == 0 || m_lineHeight <= 0 || m_cellWidth <= 0.0f)
         return point;
@@ -1484,10 +1513,10 @@ Terminal::SelectionPoint Terminal::pointAt(int x, int y, bool cell)
 void Terminal::unitAt(SelectionPoint at, SelectUnit unit, SelectionPoint &begin, SelectionPoint &end) const
 {
     const int cols=m_emulator->cols();
-    const size_t count=getItemCount();
+    const size_t count=lineCount();
 
     begin=end=at;
-    if(unit == SelectUnit::Character || count == 0)
+    if(unit == SelectUnit::Character || count == 0 || at.line < 0 || at.line >= static_cast<long long>(count))
         return;
 
     if(unit == SelectUnit::Line)
@@ -1592,12 +1621,14 @@ void Terminal::onMouseClickLeft(int x, int y, bool down)
             info.string=m_emulator->linkUri(pressed);
             onLinkClicked.call(this, info);
         }
+        // a drag a buffer switch, a resize or a deleted line ended still
+        // lets go of the mouse
+        if(MouseFocus == this && m_reportedButton == terminal::MouseButton::None)
+            MouseFocus=nullptr;
         if(!m_selecting)
             return;
 
         m_selecting=false;
-        if(MouseFocus == this)
-            MouseFocus=nullptr;
         if(m_hasSelection)
         {
             m_primary=getSelectedText();
@@ -1673,6 +1704,13 @@ terminal::MouseEvent Terminal::mouseEventAt(int x, int y)
         event.col=static_cast<int>(std::floor(event.x/static_cast<double>(m_cellWidth)));
     if(m_lineHeight > 0)
         event.row=static_cast<int>(std::floor(event.y/static_cast<double>(m_lineHeight)));
+    // on the grid, as xterm.js's getCoords clamps it: a drag let go past an
+    // edge, or a press in the inset, is its edge cell's
+    event.col=std::min(std::max(event.col, 0), std::max(m_emulator->cols()-1, 0));
+    event.row=std::min(std::max(event.row, 0), std::max(m_emulator->rows()-1, 0));
+    if(m_cellWidth > 0.0f)
+        event.x=std::min(std::max(event.x, 0), std::max(static_cast<int>(m_cellWidth*m_emulator->cols())-1, 0));
+    event.y=std::min(std::max(event.y, 0), std::max(m_lineHeight*m_emulator->rows()-1, 0));
     event.shift=(mods & rawkeys::ModShift) != 0;
     event.alt=(mods & rawkeys::ModAlt) != 0;
     event.ctrl=(mods & rawkeys::ModControl) != 0;
@@ -1696,6 +1734,10 @@ bool Terminal::reportButton(int x, int y, terminal::MouseButton button, bool dow
         return false;
     if(!isMouseReporting())
     {
+        // a release whose press was reported, reporting off since: the
+        // capture goes with it
+        if(!down && m_reportedButton != terminal::MouseButton::None && MouseFocus == this)
+            MouseFocus=nullptr;
         m_reportedButton=terminal::MouseButton::None;
         return false;
     }
@@ -1735,7 +1777,7 @@ void Terminal::reportMove(int x, int y)
 
 uint32_t Terminal::linkAt(int x, int y)
 {
-    if(getItemCount() == 0 || m_lineHeight <= 0 || m_cellWidth <= 0.0f)
+    if(lineCount() == 0 || m_lineHeight <= 0 || m_cellWidth <= 0.0f)
         return 0;
 
     const Point local=canvasPosToLocal(Point(x, y));

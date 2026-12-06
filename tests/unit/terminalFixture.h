@@ -81,6 +81,17 @@ struct MonoRenderer: test::StubRenderer
         test::StubRenderer::drawIcon(primitiveId, rect, kind, direction, color, zIndex);
     }
 
+    //! Records the draw colour each text id was last written in (textColors)
+    using test::StubRenderer::renderText;
+    void renderText(size_t textId, const Font &font, Point pos, int zIndex, const String &text,
+        const std::vector<renderer::ColorSpan> &spans) override
+    {
+        textColors[textId]=drawColor;
+        test::StubRenderer::renderText(textId, font, pos, zIndex, text, spans);
+    }
+
+    //! each text id's draw colour at its last renderText with spans
+    std::map<size_t, Color> textColors;
     //! each primitive id's last rounded rect, and its last icon (the
     //! kind in borderWidth)
     std::map<size_t, Drawn> rects;
