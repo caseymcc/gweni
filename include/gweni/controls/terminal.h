@@ -496,7 +496,8 @@ private:
         Line
     };
     //! The line and the nearest cell edge under a canvas point (\p cell: the
-    //! cell under it instead), the line clamped to the list's
+    //! cell under it instead), the line clamped to lineCount(), the lines
+    //! both the list and the emulator have
     SelectionPoint pointAt(int x, int y, bool cell);
     //! The unit at \p at (a cell for Word and Line), [begin, end)
     void unitAt(SelectionPoint at, SelectUnit unit, SelectionPoint &begin, SelectionPoint &end) const;

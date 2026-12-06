@@ -4,10 +4,12 @@
  * MIT License, see LICENSE
  *
  * The fixture of the controls::Terminal unit tests (tests/unit/terminal
- * Control.cpp, terminalLook.cpp): a Terminal on a canvas under the textured
- * skin, on a stub renderer with whole-unit mono metrics (a 7-unit cell, a
- * 14-unit line) that records each slot's last rounded rect and rule, with
- * the terminal's events collected and helpers for its rows and ids.
+ * Control.cpp, terminalLook.cpp, terminalInput.cpp, terminalSelection.cpp,
+ * terminalReporting.cpp, terminalEdges.cpp): a Terminal on a canvas under
+ * the textured skin, on a stub renderer with whole-unit mono metrics (a
+ * 7-unit cell, a 14-unit line) that records each slot's last rounded rect
+ * and rule and each text id's draw colour, with the terminal's events
+ * collected and helpers for its rows and ids.
  */
 #ifndef _gweni_tests_unit_terminalFixture_h_
 #define _gweni_tests_unit_terminalFixture_h_
