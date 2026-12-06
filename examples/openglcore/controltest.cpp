@@ -28447,6 +28447,137 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char *gweni_web_set_image(int cell, const 
     return result.c_str();
 }
 
+//! The window canvas's TerminalDemo, or null
+static gweni::TerminalDemo *windowTerminalDemo(gweni::controls::Base *control)
+{
+    if(auto *demo=gweni::gweni_cast<gweni::TerminalDemo>(control))
+        return demo;
+    for(gweni::controls::Base *child : control->getChildren())
+    {
+        if(gweni::TerminalDemo *demo=windowTerminalDemo(child))
+            return demo;
+    }
+    return nullptr;
+}
+
+namespace
+{
+
+//! What the window's Terminal sent (onInput) and the links clicked in it
+//! (onLinkClicked) since gweni_web_terminal("watch")
+struct WebTerminalWatch: gweni::event::Handler
+{
+    std::string input;
+    std::vector<std::string> links;
+    size_t terminalId=0;
+
+    void onInput(gweni::event::Info info) { input+=info.string; }
+    void onLink(gweni::event::Info info) { links.push_back(info.string); }
+};
+
+WebTerminalWatch g_webTerminal;
+
+std::string hexBytes(const std::string &bytes)
+{
+    static const char digits[]="0123456789abcdef";
+    std::string hex;
+
+    for(unsigned char c : bytes)
+    {
+        hex+=digits[c>>4];
+        hex+=digits[c&15];
+    }
+    return hex;
+}
+
+}//namespace
+
+//! The window's TerminalDemo (ControlTest.html?control=TerminalDemo), driven
+//! by a page (tests/web/interactive.mjs): \p query is one of
+//! - "watch": the demo's script stopped (the terminal reset, as
+//!   --terminal-cmd stops it), what the terminal sends and the links clicked
+//!   in it recorded from now; "grid=<rows>x<cols>";
+//! - "feed <bytes>": the bytes fed to the terminal, as a program's output;
+//! - "input": what it sent since the watch or the last "clear", in hex;
+//! - "clear": forgets that; "links": the urls clicked, one a line;
+//! - "cell <row> <col>": the canvas point (logical units) at the middle of
+//!   that cell of the screen, "x,y";
+//! - "state": "composing=<0|1> selection=<0|1> primary=<hex> focus=<0|1>".
+//! "no terminal" without one, "?" for another query.
+extern "C" EMSCRIPTEN_KEEPALIVE const char *gweni_web_terminal(const char *query)
+{
+    static std::string result;
+    gweni::TerminalDemo *demo=g_canvas?windowTerminalDemo(g_canvas):nullptr;
+    gweni::controls::Terminal *terminal=demo?demo->terminal():nullptr;
+    const std::string q=query?query:"";
+
+    if(!terminal)
+        return "no terminal";
+    if(q == "watch")
+    {
+        demo->stopScript();
+        if(g_webTerminal.terminalId != terminal->getControlId())
+        {
+            g_webTerminal.terminalId=terminal->getControlId();
+            terminal->onInput.add(&g_webTerminal, &WebTerminalWatch::onInput);
+            terminal->onLinkClicked.add(&g_webTerminal, &WebTerminalWatch::onLink);
+        }
+        g_webTerminal.input.clear();
+        g_webTerminal.links.clear();
+        result="grid="+std::to_string(terminal->getGridRows())+"x"+std::to_string(terminal->getGridCols());
+    }
+    else if(q.rfind("feed ", 0) == 0)
+    {
+        terminal->feed(q.substr(5));
+        result="fed";
+    }
+    else if(q == "input")
+        result=hexBytes(g_webTerminal.input);
+    else if(q == "clear")
+    {
+        g_webTerminal.input.clear();
+        result="cleared";
+    }
+    else if(q == "links")
+    {
+        result.clear();
+        for(const std::string &link : g_webTerminal.links)
+            result+=link+"\n";
+    }
+    else if(q.rfind("cell ", 0) == 0)
+    {
+        int row=0, column=0;
+
+        result="no row";
+        if(std::sscanf(q.c_str()+5, "%d %d", &row, &column) == 2)
+        {
+            const size_t line=terminal->getEmulator().scrollbackLines()+static_cast<size_t>(row);
+
+            for(gweni::controls::Base *child : terminal->getChildren())
+            {
+                auto *rowControl=gweni::gweni_cast<gweni::controls::internal::TerminalRow>(child);
+
+                if(!rowControl || !rowControl->visible() || rowControl->getLine() != line)
+                    continue;
+
+                const gweni::Rect bounds=rowControl->getCanvasBounds();
+                const int x=bounds.x+terminal->columnX(column)+static_cast<int>(terminal->getCellWidth()/2);
+
+                result=std::to_string(x)+","+std::to_string(bounds.y+bounds.h/2);
+                break;
+            }
+        }
+    }
+    else if(q == "state")
+        result="composing="+std::string(terminal->getComposition().empty()?"0":"1")
+            +" selection="+(terminal->hasSelection()?"1":"0")
+            +" primary="+hexBytes(terminal->getPrimary())
+            +" focus="+(gweni::KeyboardFocus == terminal?"1":"0");
+    else
+        result="?";
+    return result.c_str();
+}
+
 //! Opens the window canvas's depth view (\p on 1) or closes it (0); any other
 //! value leaves it as it is. Returns "view=open" or "view=closed", after. The
 //! gallery page's "Depth view" checkbox calls it (tools/site/controltest.html).

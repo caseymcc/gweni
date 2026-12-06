@@ -13,7 +13,7 @@
 //  src= and href= that is not a link to another page or an absolute URL), and
 //  for each Emscripten script X.js the X.wasm and X.data it fetches. It prints
 //  one line per file and a total per page, then the lazy package
-//  (resources-lazy/, the CJK face) as its own rows, in no page's total: a
+//  (resources-lazy/, the CJK and symbol faces) as its own rows, in no page's total: a
 //  window fetches it only once it shows text that misses it. With --budget it
 //  exits 1 unless
 //  the budget page's gzip total (the larger of the two encodings, so it holds
@@ -63,7 +63,8 @@ export function encodedSizes(bytes)
 }
 
 // The lazy package's files, {files: [{path, raw, gzip, brotli}], raw, gzip,
-// brotli}: what a window fetches when it first shows CJK, loaded by no page
+// brotli}: what a window fetches, a face at a time, when it first shows a
+// glyph only that face has (CJK, a symbol), loaded by no page
 export function lazySizes(site)
 {
     const total = { files: [], raw: 0, gzip: 0, brotli: 0 };
@@ -141,7 +142,7 @@ function main()
     }
     if(lazy.files.length)
     {
-        console.log('lazy package (fetched by a window once it shows CJK; in no page\'s total):');
+        console.log('lazy package (each face fetched by a window once it shows a glyph only that face has; in no page\'s total):');
         for(const f of lazy.files)
             console.log(row(`  ${f.path}`, f));
     }

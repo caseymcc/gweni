@@ -7,7 +7,7 @@
 //  demo, driven in the image's headless Chromium with real input events
 //  (Playwright's mouse and keyboard, which the page receives as a person's).
 //
-//      node tests/web/interactive.mjs [--out <dir>] <dir holding ControlTest.html and OpenGLCore.html>
+//      node tests/web/interactive.mjs [--out <dir>] [--only <check>,...] <dir holding ControlTest.html and OpenGLCore.html>
 //
 //  Each page runs its window (app::initGlfwContext on emscripten-glfw, one
 //  idle loop through app::runWindowLoop, a frame only when the canvas has
@@ -46,6 +46,33 @@
 //               prevents every keydown it handles but Ctrl+C, V and X) and
 //               Ctrl+Shift+V's default left alone, so the browser fires the
 //               paste event gweni's paste reads
+//    terminal   TerminalDemo, its script stopped and what its Terminal sends
+//               recorded (ControlTest's gweni_web_terminal), two lines with
+//               an OSC 8 link fed to it: a click focuses it and the page's
+//               text field (platform::setTextInputRect); "ls -la", "é" and
+//               Return are sent as their UTF-8 and a CR; F1..F8 and Ctrl+R,
+//               L, F, S and P send xterm's bytes, each keydown prevented;
+//               F9..F12 (the tools', each pressed twice) send nothing and are
+//               prevented; a double-click selects "hello" (the primary),
+//               after which Ctrl+C still sends ^C and leaves the clipboard
+//               alone and Ctrl+Shift+C puts "hello" there (read back with
+//               navigator.clipboard.readText()); Ctrl+Shift+V sends the
+//               clipboard's text, bracketed once mode 2004 is set, and a
+//               middle click the selection; an input method's composition
+//               through CDP (Input.imeSetComposition) shows in the pixels and
+//               sends nothing, its commit (Input.insertText) its UTF-8; the
+//               mouse on the link makes the canvas's cursor "pointer" and a
+//               click on it tells onLinkClicked its url once; nothing on the
+//               page's stderr
+//    xterm      the same page with @xterm/xterm (the image's XTERM_VERSION)
+//               loaded into it: each of a list of keys and chords (printable
+//               keys, the editing and cursor keys with modifiers, F1..F8,
+//               control and Alt chords), pressed into xterm.js's own textarea
+//               and then into the focused Terminal, sends the same bytes
+//               (xterm.js's onData, the Terminal's onInput), and again for
+//               the cursor and keypad keys with the application cursor and
+//               keypad modes written to both; xterm.js sending nothing for a
+//               key fails it too (the page did not reach it)
 //    wheel      ScrollControlDemo: a wheel notch over the first ScrollControl
 //               moves its inner panel up
 //    board      BoardDemo: a horizontal wheel (mouse.wheel(100, 0), the
@@ -152,6 +179,7 @@
 //
 
 import { createServer } from 'node:http';
+import { createRequire } from 'node:module';
 import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -161,7 +189,7 @@ import { decodePng, encodePng } from './png.mjs';
 import { isSwiftShader, launchOptions, loadPlaywright } from './probe.mjs';
 import { runPage } from './run.mjs';
 
-const usage = 'usage: node interactive.mjs [--out <dir>] <dir holding ControlTest.html and OpenGLCore.html>';
+const usage = 'usage: node interactive.mjs [--out <dir>] [--only <check>,...] <dir holding ControlTest.html and OpenGLCore.html>';
 const outputPanel = 96;     // the shell's #output height, CSS px
 
 let failures = 0;
@@ -1314,14 +1342,322 @@ async function checkCjkShell(s)
     await context.close();
 }
 
+// The window's TerminalDemo (gweni_web_terminal): its script stopped, what
+// its terminal sends recorded
+const terminalQuery = (page, query) => page.evaluate(q => Module.ccall('gweni_web_terminal', 'string', ['string'], [q]), query);
+const terminalInput = async page => Buffer.from(await terminalQuery(page, 'input'), 'hex').toString('latin1');
+// a byte string shown with its control bytes escaped, for a failure
+const shownBytes = bytes => JSON.stringify(bytes).replace(/\\u00([0-9a-f]{2})/g, '\\x$1');
+const utf8Bytes = text => Buffer.from(text, 'utf8').toString('latin1');
+// The CSS point at the middle of a cell of the terminal's screen
+async function terminalCell(page, row, column)
+{
+    const at = await terminalQuery(page, `cell ${row} ${column}`);
+    const match = /^(-?\d+),(-?\d+)$/.exec(at);
+    return match ? { x: Number(match[1]), y: Number(match[2]) } : null;
+}
+// the link the terminal check feeds, answered by the context's route when
+// the demo opens it (platform::openUrl, window.open)
+const terminalLink = 'https://gweni.test/terminal-doc';
+
+// A key pressed with the terminal focused: the bytes it sent, and whether its
+// keydown's default was prevented by the time it bubbled to the window.
+async function terminalKey(page, s, press)
+{
+    await terminalQuery(page, 'clear');
+    await page.evaluate(() => { window.gweniKeys = []; });
+    await page.keyboard.press(press);
+    await s.frames(page);
+    const keys = await page.evaluate(() => window.gweniKeys);
+    return { bytes: await terminalInput(page), prevented: keys.length > 0 && keys[0].prevented, seen: keys.length > 0 };
+}
+
+async function checkTerminal(s)
+{
+    const opened = await s.open('terminal', 'ControlTest.html?control=TerminalDemo', { width: 800, height: 600 + outputPanel },
+        1, false, ['clipboard-read', 'clipboard-write'],
+        context => context.route(`${terminalLink}**`, route => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>doc</title>' })));
+    if(!opened)
+        return;
+    const { page, context } = opened;
+    const problems = [];
+    const grid = await terminalQuery(page, 'watch');
+    if(!/^grid=\d+x\d+$/.test(grid))
+    {
+        fail('terminal', `gweni_web_terminal("watch") said "${grid}"`);
+        await context.close();
+        return;
+    }
+    // a line to select and a link, as a program writes them
+    await terminalQuery(page, `feed hello world\r\nsee \x1b]8;;${terminalLink}\x1b\\the docs\x1b]8;;\x1b\\ here\r\n`);
+    await s.frames(page);
+    await page.evaluate(() =>
+    {
+        window.gweniKeys = [];
+        window.addEventListener('keydown', e => window.gweniKeys.push({ key: e.key, prevented: e.defaultPrevented }));
+    });
+
+    // focused by a click on an empty row
+    const empty = await terminalCell(page, 8, 10);
+    await page.mouse.click(empty.x, empty.y);
+    await s.frames(page);
+    const state = await terminalQuery(page, 'state');
+    const field = await page.evaluate(() => !!Module.gweniInput && document.activeElement === Module.gweniInput.field);
+    if(!state.includes('focus=1'))
+        problems.push(`a click on the terminal left it unfocused (${state})`);
+    if(!field)
+        problems.push('the focused terminal did not focus the page\'s text field (platform::setTextInputRect), where an input method types');
+
+    // typed text, "é" from a key of no US layout, and Return
+    await terminalQuery(page, 'clear');
+    await page.keyboard.type('ls -la');
+    await typeEAcute(context, page);
+    await page.keyboard.press('Enter');
+    await s.frames(page);
+    const typed = await terminalInput(page);
+    if(typed !== utf8Bytes('ls -laé') + '\r')
+        problems.push(`typing "ls -laé" and Return sent ${shownBytes(typed)}`);
+
+    // F1..F8 and Ctrl+R, L, F, S, P: their bytes, each default prevented
+    const keyBytes = { F1: '\x1bOP', F2: '\x1bOQ', F3: '\x1bOR', F4: '\x1bOS', F5: '\x1b[15~', F6: '\x1b[17~', F7: '\x1b[18~', F8: '\x1b[19~',
+        'Control+r': '\x12', 'Control+l': '\x0c', 'Control+f': '\x06', 'Control+s': '\x13', 'Control+p': '\x10' };
+    for(const [press, bytes] of Object.entries(keyBytes))
+    {
+        const got = await terminalKey(page, s, press);
+        if(got.bytes !== bytes)
+            problems.push(`${press} sent ${shownBytes(got.bytes)}, not ${shownBytes(bytes)}`);
+        if(!got.prevented)
+            problems.push(`${press}'s keydown ${got.seen ? 'was not prevented' : 'never reached the window'}`);
+    }
+    // F9..F12, ControlTest's tool keys, pressed twice each (a tool opened and
+    // closed): prevented, and nothing sent
+    for(const press of toolKeys)
+    {
+        for(let i = 0; i < 2; ++i)
+        {
+            const got = await terminalKey(page, s, press);
+            if(got.bytes !== '' || !got.prevented)
+                problems.push(`${press} (a tool key) sent ${shownBytes(got.bytes)}${got.prevented ? '' : ', its keydown not prevented'}`);
+        }
+    }
+    const refocus = await terminalQuery(page, 'state');
+    if(!refocus.includes('focus=1'))
+    {
+        await page.mouse.click(empty.x, empty.y);
+        await s.frames(page);
+    }
+
+    // a double-click on "hello" selects it (the primary); Ctrl+C sends ^C and
+    // copies nothing, Ctrl+Shift+C copies it
+    await page.waitForTimeout(600);
+    const hello = await terminalCell(page, 0, 2);
+    await page.mouse.dblclick(hello.x, hello.y);
+    await s.frames(page);
+    const selected = await terminalQuery(page, 'state');
+    if(!selected.includes('selection=1') || !selected.includes(`primary=${Buffer.from('hello').toString('hex')}`))
+        problems.push(`a double-click on "hello" left ${selected}`);
+    await page.evaluate(() => navigator.clipboard.writeText('before the copy'));
+    const ctrlC = await terminalKey(page, s, 'Control+c');
+    const afterCtrlC = await page.evaluate(() => navigator.clipboard.readText());
+    if(ctrlC.bytes !== '\x03')
+        problems.push(`Ctrl+C with a selection sent ${shownBytes(ctrlC.bytes)}, not ^C`);
+    if(afterCtrlC !== 'before the copy')
+        problems.push(`Ctrl+C put ${JSON.stringify(afterCtrlC)} on the clipboard`);
+    const copy = await terminalKey(page, s, 'Control+Shift+C');
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    if(copy.bytes !== '' || copied !== 'hello')
+        problems.push(`Ctrl+Shift+C sent ${shownBytes(copy.bytes)} and left ${JSON.stringify(copied)} on the clipboard, not "hello"`);
+
+    // Ctrl+Shift+V pastes the clipboard, bracketed once the program asks (2004)
+    const clip = 'pasted ü ✓';
+    await page.evaluate(t => navigator.clipboard.writeText(t), clip);
+    const paste = await terminalKey(page, s, 'Control+Shift+V');
+    if(paste.bytes !== utf8Bytes(clip))
+        problems.push(`Ctrl+Shift+V sent ${shownBytes(paste.bytes)}, not ${shownBytes(utf8Bytes(clip))}`);
+    await terminalQuery(page, 'feed \x1b[?2004h');
+    await s.frames(page);
+    const bracketed = await terminalKey(page, s, 'Control+Shift+V');
+    if(bracketed.bytes !== '\x1b[200~' + utf8Bytes(clip) + '\x1b[201~')
+        problems.push(`Ctrl+Shift+V under mode 2004 sent ${shownBytes(bracketed.bytes)}`);
+    // a middle click pastes the selection (bracketed still)
+    await terminalQuery(page, 'clear');
+    await page.mouse.click(empty.x, empty.y, { button: 'middle' });
+    await s.frames(page);
+    const middle = await terminalInput(page);
+    if(middle !== '\x1b[200~hello\x1b[201~')
+        problems.push(`a middle click sent ${shownBytes(middle)}, not the selection "hello" bracketed`);
+    await terminalQuery(page, 'feed \x1b[?2004l');
+
+    // an input method: nothing sent while it composes, its commit as UTF-8
+    const cdp = await context.newCDPSession(page);
+    await terminalQuery(page, 'clear');
+    const shotRect = { x: 0, y: 0, width: 800, height: 600 };
+    const beforeIme = await page.screenshot({ clip: shotRect });
+    await cdp.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 });
+    await s.frames(page);
+    const composing = await terminalQuery(page, 'state');
+    const composingShot = await s.shot(page, shotRect, 'terminal_composing');
+    const composingSent = await terminalInput(page);
+    if(!composing.includes('composing=1') || composingSent !== '' || composingShot.equals(beforeIme))
+        problems.push(`composing "にほ" left ${composing}, sent ${shownBytes(composingSent)}, pixels ${composingShot.equals(beforeIme) ? 'unchanged' : 'changed'}`);
+    await cdp.send('Input.insertText', { text: 'にほん' });
+    await s.frames(page);
+    const committed = await terminalInput(page);
+    const afterCommit = await terminalQuery(page, 'state');
+    if(committed !== utf8Bytes('にほん') || !afterCommit.includes('composing=0'))
+        problems.push(`the commit of "にほん" sent ${shownBytes(committed)} and left ${afterCommit}`);
+
+    // a click on the OSC 8 link
+    await page.waitForTimeout(600);
+    const link = await terminalCell(page, 1, 6);
+    await page.mouse.move(link.x, link.y);
+    await s.frames(page);
+    const linkShot = await s.shot(page, shotRect, 'terminal_link_hover');
+    const cursor = await page.evaluate(() => Module.canvas.style.cursor);
+    await page.mouse.down();
+    await page.mouse.up();
+    await s.frames(page);
+    const links = await terminalQuery(page, 'links');
+    if(links !== `${terminalLink}\n`)
+        problems.push(`a click on the link told ${JSON.stringify(links)}, not ${terminalLink} once`);
+    if(cursor !== 'pointer')
+        problems.push(`the canvas's cursor over the link was "${cursor}", not "pointer"`);
+
+    const stderr = await page.evaluate(() => window.gweniRun.output.filter(line => line.stream !== 'stdout').map(line => line.text));
+    if(stderr.length)
+        problems.push(`the page wrote to stderr: ${JSON.stringify(stderr)}`);
+    if(problems.length)
+        fail('terminal', problems.join('; '));
+    else
+        pass('terminal', `typed text and Return, F1..F8 and Ctrl+R, L, F, S, P sent and prevented, F9..F12 left to the tools, `
+            + `Ctrl+C ^C, Ctrl+Shift+C copied ${JSON.stringify(copied)}, Ctrl+Shift+V and a middle click pasted (bracketed under 2004), `
+            + `"にほ" composed inline and "にほん" committed, the link clicked`);
+    void linkShot;
+    await context.close();
+}
+
+// The keys the xterm check presses into both terminals: printable keys,
+// the editing and cursor keys with their modifiers, F1..F8 (F9..F12 are
+// ControlTest's tools) and control and Alt chords; not Ctrl+W, T and N, which
+// the browser keeps, nor Shift with PageUp, PageDown, Home and End or Insert,
+// which both terminals keep for their scrollback and paste.
+const xtermKeys = [
+    'a', 'Z', '7', 'Space', 'Shift+Digit1', 'Slash', 'Enter', 'Shift+Enter', 'Backspace', 'Tab', 'Shift+Tab', 'Escape',
+    'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown', 'Insert', 'Delete',
+    'Shift+ArrowUp', 'Control+ArrowLeft', 'Alt+ArrowRight', 'Control+Shift+ArrowDown', 'Control+Home', 'Alt+End',
+    'Control+Delete', 'Shift+Delete', 'Control+PageUp',
+    'F1', 'F2', 'F3', 'F4', 'F5', 'F6', 'F7', 'F8', 'Shift+F1', 'Control+F5', 'Alt+F8', 'Control+Shift+F3',
+    'Control+a', 'Control+c', 'Control+d', 'Control+e', 'Control+k', 'Control+l', 'Control+r', 'Control+u', 'Control+z',
+    'Control+Space', 'Control+BracketLeft', 'Control+Backslash', 'Control+BracketRight',
+    'Alt+a', 'Alt+b', 'Alt+Shift+F', 'Alt+Period', 'Alt+Backspace', 'Alt+Enter', 'Control+Backspace',
+];
+
+// ... and again in the application cursor and keypad modes (DECCKM, DECKPAM)
+// The keypad's digits and point are not pressed: Playwright's layout has
+// NumLock off, where the browser names Numpad0 "Insert" and xterm.js sends
+// Insert's bytes, while the raw key path carries no NumLock state, so the
+// Terminal sees kp-0 and no character (a NumLock-on keypad types its digits
+// in both).
+const xtermApplicationKeys = ['ArrowUp', 'ArrowLeft', 'Home', 'End', 'Shift+ArrowDown', 'Control+ArrowRight', 'Enter', 'F1',
+    'NumpadAdd', 'NumpadSubtract', 'NumpadMultiply', 'NumpadDivide', 'NumpadEnter'];
+
+// The same keys pressed in the same page into @xterm/xterm (the image's pinned
+// XTERM_VERSION, beside Playwright on NODE_PATH) and into the window's
+// Terminal: every key's bytes the same, xterm.js's onData against the
+// Terminal's onInput (gweni_web_terminal): in the normal modes, then with
+// the application cursor and keypad modes written to both, as a program sets
+// them.
+async function checkTerminalXterm(s)
+{
+    const opened = await s.open('xterm', 'ControlTest.html?control=TerminalDemo', { width: 800, height: 600 + outputPanel });
+    if(!opened)
+        return;
+    const { page, context } = opened;
+    const grid = await terminalQuery(page, 'watch');
+    let xtermSource;
+    try
+    {
+        xtermSource = readFileSync(createRequire(import.meta.url).resolve('@xterm/xterm'), 'utf8');
+    }
+    catch(e)
+    {
+        fail('xterm', `no @xterm/xterm beside Playwright (${e.message}): the image's XTERM_VERSION`);
+        await context.close();
+        return;
+    }
+    await page.addScriptTag({ content: xtermSource });
+    const made = await page.evaluate(() =>
+    {
+        if(typeof Terminal !== 'function')
+            return false;
+        const host = document.createElement('div');
+        host.style.cssText = 'position: fixed; left: 0; top: 600px; width: 400px; height: 90px; overflow: hidden';
+        document.body.appendChild(host);
+        window.gweniXterm = { term: new Terminal({ cols: 40, rows: 4 }), data: '' };
+        window.gweniXterm.term.open(host);
+        window.gweniXterm.term.onData(d => { window.gweniXterm.data += d; });
+        return true;
+    });
+    if(!made)
+    {
+        fail('xterm', 'xterm.js loaded into the page defines no Terminal');
+        await context.close();
+        return;
+    }
+
+    // each round's mode written to both, then its keys pressed into xterm.js
+    // (its own textarea focused) and into the Terminal (focused by a click)
+    const rounds = [{ mode: '', keys: xtermKeys }, { mode: '\x1b[?1h\x1b=', keys: xtermApplicationKeys }];
+    const xterm = {};
+    const differ = [];
+    let same = 0;
+    for(const [index, round] of rounds.entries())
+    {
+        await page.evaluate(mode => new Promise(done => window.gweniXterm.term.write(mode, done)), round.mode);
+        await terminalQuery(page, `feed ${round.mode}`);
+        await page.evaluate(() => window.gweniXterm.term.focus());
+        for(const press of round.keys)
+        {
+            await page.evaluate(() => { window.gweniXterm.data = ''; });
+            await page.keyboard.press(press);
+            await page.waitForTimeout(20);
+            xterm[`${index} ${press}`] = await page.evaluate(() => window.gweniXterm.data);
+        }
+        const cell = await terminalCell(page, 4, 4);
+        await page.mouse.click(cell.x, cell.y);
+        await s.frames(page);
+        for(const press of round.keys)
+        {
+            const got = await terminalKey(page, s, press);
+            const want = xterm[`${index} ${press}`];
+            if(got.bytes === want)
+                ++same;
+            else
+                differ.push(`${press}${round.mode ? ' (DECCKM, DECKPAM)' : ''}: xterm.js ${shownBytes(want)}, the Terminal ${shownBytes(got.bytes)}`);
+        }
+        // the click's time passed, so the next round's is no double-click
+        await page.waitForTimeout(600);
+    }
+    const unsent = Object.keys(xterm).filter(key => xterm[key] === '').map(key => key.slice(key.indexOf(' ') + 1));
+    if(unsent.length)
+        differ.push(`xterm.js sent nothing for ${unsent.join(', ')} (the page did not reach it)`);
+    if(differ.length)
+        fail('xterm', `${grid}: ${differ.join('; ')}`);
+    else
+        pass('xterm', `${same} keys and chords, the same bytes from xterm.js and the Terminal, in the normal and the application cursor and keypad modes`);
+    await context.close();
+}
+
 async function main()
 {
     const argv = process.argv.slice(2);
-    let out = null, dir = null;
+    let out = null, dir = null, only = null;
     for(let i = 0; i < argv.length; ++i)
     {
         if(argv[i] === '--out' && i + 1 < argv.length)
             out = argv[++i];
+        else if(argv[i] === '--only' && i + 1 < argv.length)
+            only = argv[++i].split(',');
         else if(!argv[i].startsWith('--') && dir === null)
             dir = argv[i];
         else
@@ -1344,28 +1680,38 @@ async function main()
     const browser = await chromium.launch(launchOptions(true));
     const s = new Session(browser, `http://127.0.0.1:${server.address().port}`, out);
     const controlPage = join(dir, 'ControlTest.html');
+    // each check by the name it reports (hidpi runs resize too, opengl nocjk)
+    const checks = [
+        ['idle', () => checkIdle(s)],
+        ['button', () => checkButton(s)],
+        ['typing', () => checkTyping(s)],
+        ['clipboard', () => checkClipboard(s)],
+        ['codeview', () => checkCodeViewCopy(s)],
+        ['codeeditor', () => checkCodeEditor(s)],
+        ['rawinput', () => checkRawInput(s)],
+        ['terminal', () => checkTerminal(s)],
+        ['xterm', () => checkTerminalXterm(s)],
+        ['wheel', () => checkWheel(s)],
+        ['board', () => checkBoard(s)],
+        ['cursor', () => checkCursor(s)],
+        ['hidpi', () => checkHiDpi(s, controlPage)],
+        ['scale', () => checkScale(s, controlPage)],
+        ['usage', () => checkUsage(s)],
+        ['opengl', () => checkOpenGLCore(s)],
+        ['stats', () => checkStatsButton(s)],
+        ['depth', () => checkDepthButton(s)],
+        ['image', () => checkImage(s)],
+        ['cjk', () => checkCjk(s, controlPage)],
+        ['cjkfail', () => checkCjkFail(s, controlPage)],
+        ['cjkshell', () => checkCjkShell(s)],
+    ];
     try
     {
-        await checkIdle(s);
-        await checkButton(s);
-        await checkTyping(s);
-        await checkClipboard(s);
-        await checkCodeViewCopy(s);
-        await checkCodeEditor(s);
-        await checkRawInput(s);
-        await checkWheel(s);
-        await checkBoard(s);
-        await checkCursor(s);
-        await checkHiDpi(s, controlPage);
-        await checkScale(s, controlPage);
-        await checkUsage(s);
-        await checkOpenGLCore(s);
-        await checkStatsButton(s);
-        await checkDepthButton(s);
-        await checkImage(s);
-        await checkCjk(s, controlPage);
-        await checkCjkFail(s, controlPage);
-        await checkCjkShell(s);
+        for(const [name, run] of checks)
+        {
+            if(!only || only.includes(name))
+                await run();
+        }
     }
     finally
     {

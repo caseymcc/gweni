@@ -9773,6 +9773,31 @@ for 0.3 s, so a `--type` and a `--key` reach it as a user's would. Deleting the 
 hangs the program up (`SIGHUP`, then `SIGKILL`) and joins the reader
 (`tests/terminalPty.cmake`, `controltest_terminal_pty`).
 
+**In a page.** The Terminal is the same control in a browser, with the browser's own rules
+on its keys and clipboard:
+- Its keys come by the raw key path, so emscripten-glfw prevents every keydown's default
+  but Ctrl+C, V and X's: F1..F12 and Ctrl+R, L, F, S and P are the terminal's, and Ctrl+W,
+  T and N never reach the page (the browser keeps them, as from xterm.js). F9..F12 are
+  ControlTest's and OpenGLCore's tools before the terminal.
+- Focused, it asks for the page's hidden text field at the cursor's cell
+  (`platform::setTextInputRect`), where an input method composes; its composition is the
+  terminal's (`onCompositionUpdate`), sent only when committed.
+- Ctrl+Shift+C fires no copy event, so the copy is `navigator.clipboard.writeText` from the
+  keydown's own handler (`platform::setClipboardText` in a page). Ctrl+Shift+V's default
+  is left alone, so the browser's paste event answers it. A middle click pastes the
+  primary, which is the terminal's own and needs no clipboard-read permission.
+- Chrome on a desktop may keep Ctrl+Shift+C for its inspector before the page sees it,
+  which no headless run can show. Where it does, the right-click menu's Copy is the way to
+  the clipboard.
+
+`web_input`'s `terminal` check drives TerminalDemo in ControlTest.html through those paths.
+Its `xterm` check loads the pinned `@xterm/xterm` into the same page and presses the same
+76 keys and chords into both, in the normal and the application cursor and keypad modes,
+and every key's bytes are the same. The keypad's digits are left out: Playwright's layout
+has NumLock off, where the browser names Numpad0 "Insert" and xterm.js sends Insert's
+bytes, while the raw key path carries no NumLock state, so the Terminal sees kp-0 with no
+character and sends nothing. A NumLock-on keypad types its digits in both.
+
 ## Missing resources: degraded, not fatal
 
 The library reports a resource it cannot load and goes on drawing; it never exits.

@@ -993,15 +993,21 @@ with nothing taken to be cached (`tools/site/sizes.mjs`). It exits 1 if the
 gallery page's gzip total is over its `BUDGET_BYTES`, 8 MB. Measured with DejaVu
 Sans Mono in `resources/` (#604), which adds its 341 kB (0.20 MB gzip) to each
 page's `.data`, and OpenSans Bold, Italic and BoldItalic (#590), which add 651 kB
-(0.35 MB gzip) more. The lazy package is a row of its own, in no page's total (#605,
-which adds about 6 kB gzip to the pages themselves):
+(0.35 MB gzip) more, and DejaVu Sans Mono Bold, Oblique and BoldOblique (#948), the
+Terminal's faces, which add 838 kB (0.50 MB gzip) more. The lazy package is rows of its
+own, in no page's total (#605, which adds about 6 kB gzip to the pages themselves; the
+four Noto symbol faces of #948, each fetched on the first glyph only it has):
 
 | page | raw | gzip | brotli |
 |---|---|---|---|
-| `controltest.html` (`ControlTest.wasm` 4572 kB, `.data` 1709 kB, `.js` 161 kB) | 6.46 MB | 2.58 MB | 1.83 MB |
-| `demo.html` (`OpenGLCore.wasm` 3391 kB, `.data` 1709 kB, `.js` 160 kB) | 5.27 MB | 2.26 MB | 1.58 MB |
+| `controltest.html` (`ControlTest.wasm` 5921 kB, `.data` 2577 kB, `.js` 172 kB) | 8.68 MB | 3.50 MB | 2.37 MB |
+| `demo.html` (`OpenGLCore.wasm` 4220 kB, `.data` 2577 kB, `.js` 170 kB) | 6.98 MB | 3.03 MB | 2.01 MB |
 | `index.html` (with the 144 kB preview) | 0.15 MB | 0.14 MB | 0.14 MB |
 | lazy package: `resources-lazy/DroidSansFallbackFull.ttf`, fetched on the first CJK shown | 4.03 MB | 2.15 MB | 1.70 MB |
+| lazy package: `NotoSansSymbols2-Regular.ttf` (⏺ ⎿ ⏵ ⏸ ⧉ among them) | 1.23 MB | 0.54 MB | 0.44 MB |
+| lazy package: `NotoSansSymbols-Regular.ttf` | 0.37 MB | 0.21 MB | 0.18 MB |
+| lazy package: `NotoSansMath-Regular.ttf` | 1.02 MB | 0.49 MB | 0.40 MB |
+| lazy package: `NotoEmoji-Regular.ttf` (✅ among them) | 1.98 MB | 1.23 MB | 1.09 MB |
 
 The release web tree is `-Oz` for this: at CMake's `-O3`, `ControlTest.wasm` is
 3041 kB (1080 kB gzip), against `-Oz`'s 2566 kB (975 kB gzip), and a
