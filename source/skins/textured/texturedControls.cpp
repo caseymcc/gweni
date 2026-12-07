@@ -6826,7 +6826,7 @@ void CurvePlot::update(renderer::Base *renderer, controls::Base *baseControl)
         auto axisLines=[&](double lo, double hi, float length, float labelGap, bool vertical,
             std::vector<double> &majors, double &majorStep)
         {
-            const double minorStep=controls::axis::niceStep(hi-lo, std::max(1, int(length/GridMinGap)));
+            const double minorStep=editor->minorStep(vertical?Dim::X:Dim::Y);
 
             majorStep=controls::axis::niceStep(hi-lo, std::max(1, int(length/labelGap)));
             majors=controls::axis::valueTicks(lo, hi, majorStep);

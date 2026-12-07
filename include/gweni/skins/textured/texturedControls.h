@@ -1750,7 +1750,7 @@ public:
     //! A Hermite span's segments: one per this many units of its chord.
     static constexpr float SegmentLength=10.0f;
     static constexpr float LineThickness=1.5f;
-    static constexpr float GridMinGap=12.0f;
+    static constexpr float GridMinGap=controls::CurveEditor::GridMinGap;
     static constexpr float LabelGapX=64.0f;
     static constexpr float LabelGapY=32.0f;
     //! Layers above z: the grid, the fill, then the curves', then the keys,

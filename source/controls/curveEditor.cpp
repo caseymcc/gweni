@@ -7,6 +7,7 @@
 
 #include <gweni/controls/curveEditor.h>
 #include <gweni/controls/canvas.h>
+#include <gweni/controls/chartAxis.h>
 #include <gweni/controls/dragNumber.h>
 #include <gweni/controls/menu.h>
 #include <gweni/controls/menuItem.h>
@@ -605,6 +606,64 @@ double CurveEditor::scaleX() const
 double CurveEditor::scaleY() const
 {
     return double(std::max(1, m_plot->getHeight()))/(m_y1-m_y0);
+}
+
+double CurveEditor::minorStep(Dim dim) const
+{
+    const double span=(dim == Dim::X)?m_x1-m_x0:m_y1-m_y0;
+    const int length=(dim == Dim::X)?m_plot->getWidth():m_plot->getHeight();
+
+    return axis::niceStep(span, std::max(1, int(float(length)/GridMinGap)));
+}
+
+bool CurveEditor::snapAxis(double value, Dim dim, double &target) const
+{
+    target=value;
+    const double scale=(dim == Dim::X)?scaleX():scaleY();
+    double best=std::numeric_limits<double>::infinity();
+    bool found=false;
+    auto consider=[&](double candidate)
+    {
+        const double distance=std::abs(candidate-value)*scale;
+
+        if((distance <= SnapDistance) && (distance < best))
+        {
+            target=candidate;
+            best=distance;
+            found=true;
+        }
+    };
+
+    // The nearest multiple among the ticks axis::valueTicks() draws, with
+    // its endpoint slack, without building a vector of the whole grid.
+    const double step=minorStep(dim);
+    const double lo=(dim == Dim::X)?m_x0:m_y0;
+    const double hi=(dim == Dim::X)?m_x1:m_y1;
+    const double first=std::ceil(lo/step-1e-4);
+    const double last=std::floor(hi/step+1e-4);
+
+    if((first <= last) && (last-first <= 100000.0))
+        consider(std::clamp(std::round(value/step), first, last)*step);
+
+    if(dim == Dim::X)
+    {
+        const double window=SnapDistance/scale;
+
+        for(const CurveEntry &entry : m_curves)
+        {
+            const Curve &curve=*entry.curve;
+
+            // Only keys in the on-screen radius, found by time. Selected
+            // keys move together and must never attract their own drag.
+            for(size_t i=firstKeyFrom(curve, value-window);
+                (i < curve.keyCount()) && (curve.key(i).time <= value+window); ++i)
+            {
+                if(!std::binary_search(entry.selected.begin(), entry.selected.end(), i))
+                    consider(curve.key(i).time);
+            }
+        }
+    }
+    return found;
 }
 
 PointF CurveEditor::curveToLocal(const CurvePoint &point) const

@@ -180,6 +180,10 @@ public:
     static constexpr float HandleHitRadius=5.0f;
     //! How far above or below a curve a double-click adds a key to it.
     static constexpr float CurveHitDistance=6.0f;
+    //! The snap radius in plot units, independent of the view's zoom.
+    static constexpr int SnapDistance=6;
+    //! The minimum gap between the grid's minor ticks, in plot units.
+    static constexpr float GridMinGap=12.0f;
     //! The narrowest span the view keeps on each axis.
     static constexpr double MinViewSpan=1e-9;
     //! The footer row under the plot.
@@ -221,6 +225,8 @@ public:
     //! Plot units per curve unit on each axis.
     double scaleX() const;
     double scaleY() const;
+    //! The minor grid step on an axis, shared by its drawing and snap search.
+    double minorStep(Dim dim) const;
     //! Zooms by \p factorX and \p factorY (above 1 in) about \p at, a point in
     //! the plot's units: the curve point drawn there stays there.
     void zoomAt(double factorX, double factorY, const gweni::PointF &at);
@@ -386,6 +392,11 @@ protected:
     InputCapture *startPan(int button);
     //! Every dragged key to its press position plus (\p dt, \p dv).
     void applyDrag(double dt, double dv);
+    //! The nearest minor tick or, on X, unselected key time within
+    //! SnapDistance plot units of \p value. Ticks win exact ties; otherwise
+    //! the first curve's first key wins. With none, \p target stays at value
+    //! and this returns false. The search changes no curve or drawing state.
+    bool snapAxis(double value, Dim dim, double &target) const;
     //! A user's tangent of \p ref, its out one or its in one.
     void setTangent(const CurveKeyRef &ref, bool out, double slope);
     void onTimeFieldChanged(event::Info info);
