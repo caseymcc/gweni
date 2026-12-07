@@ -309,3 +309,50 @@ TEST_CASE("SearchComboBox limit: setSelectedIndices keeps the first picks and no
     openList(scene, box);
     CHECK(rowsEnabled(box) == std::vector<int>{1, 1, 1, 1, 1, 1});
 }
+
+TEST_CASE("SearchComboBox limit: an option's label typed past it is refused as the field resolves")
+{
+    Scene scene;
+    SearchComboBox *box=scene.box();
+    Counter refused;
+    Counter changes;
+
+    box->setAllowCustomValue(true);
+    refused.listen(box->onPickRefused);
+    changes.listen(box->onSelectionChange);
+    box->setSelectedIndices({0, 1});
+    scene.frame();
+    box->getField()->focus();
+    scene.frame();
+    scene.type("Option 4");
+
+    // the focus leaving resolves the text: past the limit it picks nothing
+    box->getField()->unfocus();
+    scene.frame();
+    CHECK(box->getSelectedIndices() == std::vector<int>{0, 1});
+    CHECK(changes.calls == 0);
+    CHECK(refused.calls == 1);
+    CHECK(refused.last == 4);
+    CHECK(box->isCustomValueRefused());
+}
+
+TEST_CASE("SearchComboBox limit: a pick taken away under a lowered limit shows its row disabled")
+{
+    Scene scene;
+    SearchComboBox *box=scene.box();
+
+    box->setMaxSelected(0);
+    box->setSelectedIndices({0, 1, 2});
+    box->setMaxSelected(2);
+    scene.frame();
+    REQUIRE(box->atSelectionLimit());
+    openList(scene, box);
+    CHECK(rowsEnabled(box) == std::vector<int>{1, 1, 1, 0, 0, 0});
+
+    // still at the limit with two picks: the row taken away is one it refuses
+    scene.clickOn(rowAt(box, 2));
+    CHECK(box->getSelectedIndices() == std::vector<int>{0, 1});
+    REQUIRE(box->atSelectionLimit());
+    REQUIRE(box->isListOpen());
+    CHECK(rowsEnabled(box) == std::vector<int>{1, 1, 0, 0, 0, 0});
+}

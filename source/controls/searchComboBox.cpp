@@ -1148,6 +1148,14 @@ void SearchComboBox::resolveText()
         {
             const bool add=!isPicked(option);
 
+            // past the limit, refused as a row's pick is: the text stays
+            if(add && limitRefuses(static_cast<size_t>(option)))
+            {
+                setRefused(true);
+                firePickRefused(option);
+                return;
+            }
+
             if(add)
                 togglePick(option);
             clearQuery();
@@ -1908,7 +1916,11 @@ void SearchComboBox::refreshCheck(int index)
         if((item < m_filter.shownKeys().size()) && (m_filter.rowKey(item) == static_cast<size_t>(index)))
         {
             if(auto *row=gweni_cast<internal::SearchComboBoxRow>(control))
+            {
                 row->setChecked(isPicked(index));
+                // a pick taken away while still at a lowered limit is refused
+                row->setDisabled(limitRefuses(static_cast<size_t>(index)));
+            }
         }
     }
 }

@@ -279,8 +279,8 @@ private:
 //! under a header row of its text, the categories in the order first given,
 //! each one's options in option order (FilteredList groups the matches). A
 //! header row is in the same pool, bound like any row; it takes no
-//! highlight, selection or press, Up, Down, PageUp and PageDown pass over
-//! it, and while filtering a category with no match shows no header. Closed,
+//! highlight, selection or press, Up and Down pass over it, and while
+//! filtering a category with no match shows no header. Closed,
 //! Up and Down step through the options in that order.
 //!
 //! Icons (addOption()'s fourth argument, Option::icon, an image under the
