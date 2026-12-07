@@ -167,7 +167,6 @@ void SearchComboBoxRow::setIcon(const String &icon, bool column)
             m_icon->setPlacement(Placement::Owner);
             m_icon->setScaleMode(ImageScaleMode::Fit);
             m_icon->setMouseInputEnabled(false);
-            m_icon->setSize(SearchComboBox::IconSize, SearchComboBox::IconSize);
         }
     }
 
@@ -195,6 +194,13 @@ void SearchComboBoxRow::arrange(skin::Base *skin, Dim dim)
             placeChild(m_icon, Rect(bounds.x, (getHeight()-size)/2, size, size));
     }
     ParentClass::arrange(skin, dim);
+}
+
+void SearchComboBoxRow::onMouseClickLeft(int x, int y, bool down)
+{
+    if(!down && isDisabled() && !m_header && m_box && containsCanvasPoint(x, y))
+        m_box->rowRefused(this);
+    ParentClass::onMouseClickLeft(x, y, down);
 }
 
 void SearchComboBoxRow::onMouseMoved(int x, int y, int deltaX, int deltaY)
@@ -774,7 +780,6 @@ void SearchComboBox::updateIcon()
         m_icon->setPlacement(Placement::Owner);
         m_icon->setScaleMode(ImageScaleMode::Fit);
         m_icon->setMouseInputEnabled(false);
-        m_icon->setSize(IconSize, IconSize);
     }
 
     const int left=ChevronInset+(column?IconSize+IconGap:0);
@@ -1870,6 +1875,25 @@ void SearchComboBox::limitChanged()
 
     if((position != VirtualList::NoItem) && !m_filter.isHighlightable(position))
         m_filter.highlight(VirtualList::NoItem, false);
+}
+
+void SearchComboBox::rowRefused(internal::SearchComboBoxRow *row)
+{
+    if(!m_rows || isDisabled())
+        return;
+
+    const size_t item=m_rows->itemForRow(row);
+
+    if(item >= shownRowCount())
+        return;
+
+    const size_t key=m_filter.rowKey(item);
+
+    if(!limitRefuses(key))
+        return;
+    if(key == AddRowKey)
+        setRefused(true);
+    firePickRefused((key == AddRowKey)?NoOption:static_cast<int>(key));
 }
 
 void SearchComboBox::refreshCheck(int index)

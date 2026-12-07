@@ -8,7 +8,8 @@
  *
  *  Below the limit every row is enabled and picks. At it the unpicked rows
  *  are bound disabled and the picked ones stay enabled; a click on an
- *  unpicked row picks nothing and fires onPickRefused with its option once;
+ *  unpicked row (disabled: Button's press ignores it) and a press reaching
+ *  one anyway pick nothing and each fire onPickRefused with its option once;
  *  Down and Up move the highlight over the picked rows alone, and a
  *  highlight on a row the limit takes is taken away. A chip's x and
  *  Backspace in the empty field lift it: the rows are enabled again and the
@@ -183,10 +184,12 @@ TEST_CASE("SearchComboBox limit: at it the unpicked rows are disabled and refuse
     REQUIRE(box->isListOpen());
     CHECK(rowsEnabled(box) == std::vector<int>{0, 1, 0, 1, 0, 0});
 
-    // a click past the limit picks nothing
+    // a click past the limit picks nothing and is reported
     scene.clickOn(rowAt(box, 4));
     CHECK(box->getSelectedIndices() == std::vector<int>{1, 3});
     CHECK(changes.calls == 2);
+    CHECK(refused.calls == 1);
+    CHECK(refused.last == 4);
 
     // a press reaching an unpicked row anyway (the list's onItemPressed) is
     // refused and reported
@@ -196,7 +199,7 @@ TEST_CASE("SearchComboBox limit: at it the unpicked rows are disabled and refuse
     box->getOptionsList()->onItemPressed.call(box->getOptionsList(), press);
     scene.frame();
     CHECK(box->getSelectedIndices() == std::vector<int>{1, 3});
-    CHECK(refused.calls == 1);
+    CHECK(refused.calls == 2);
     CHECK(refused.last == 5);
 }
 

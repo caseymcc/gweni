@@ -1698,14 +1698,18 @@
  *                   markdown-images idle_work=0 ids_left=0 textures_left=0 passed=yes|no
  *                 Exits non-zero if any check fails, naming it on stderr.
  *    search-combo SearchComboDemo, the clock frozen (search-combo.png): the
- *                 searchable box's references at 30 and then 3 000, "-001"
- *                 typed into its field at each (options 10..19 at both);
- *                 the plain box opened, Down and Return; the plain
- *                 multi-select box opened and its options picked in turn
- *                 until a chip wraps. One line
+ *                 searchable box's references, under a header per kind, at
+ *                 30 and then 3 000, "-0010" typed into its field at each
+ *                 (option 10 alone at both) and a Backspace (options 10..19
+ *                 at both, five headers over them); the plain box opened,
+ *                 Down and Return; the plain multi-select box opened and its
+ *                 options picked in turn until a chip wraps; the categorised
+ *                 box opened, Down and "png" typed; the limited box (at most
+ *                 3) opened, a third and a fourth label picked, a chip's x
+ *                 and a pick again. One line
  *                   search-combo keystroke_same=yes|no ... ids_back=yes|no
  *                          keystroke_30: prims=N ... keystroke_3000: ...
- *                 reports the checks: the "1"'s frame writes, renders,
+ *                 reports the checks: the Backspace's frame writes, renders,
  *                 changes, measures and lays out the same at both counts, with the
  *                 same pool and list controls and no id made, in one pass,
  *                 writing inside the box and its list alone and no more
@@ -1717,8 +1721,16 @@
  *                 that frame, in one pass, writing the box's, its list's and
  *                 the moved controls' ids alone (and the column's children's
  *                 own slots, whose clip box the taller column changes);
- *                 settled frames write nothing; the demo gives every id
- *                 back. Exits non-zero if any check is no.
+ *                 Down from README.md passes over the Images header onto
+ *                 logo.png, writing those two rows' ids alone; "png" shows
+ *                 the Images header alone over its two files; the third
+ *                 pick reaches the limit with every unpicked row disabled,
+ *                 writing inside the box, its list and the event label;
+ *                 a click on a disabled row picks nothing and the demo is
+ *                 told of the refusal; a chip's x lifts the limit (every
+ *                 row enabled) and the next pick is taken; settled frames
+ *                 write nothing; the demo gives every id back. Exits
+ *                 non-zero if any check is no.
  *    command-palette CommandPaletteDemo, the clock frozen (command-palette.png):
  *                 Ctrl+Shift+P, Down and Return; then at the demo's first 50
  *                 commands and at those and 4 950 "Tasks: Run Task NNNN"
@@ -11025,7 +11037,8 @@ static std::string pathUnder(gweni::controls::Base *root, gweni::controls::Base 
     return "-";
 }
 
-// The primitive and text ids every control under control holds.
+// The primitive and text ids every control under control holds (an
+// ImagePanel draws its own slot, outside its skin Control).
 static void subtreeIds(gweni::controls::Base *control, std::set<size_t> &primitives, std::set<size_t> &texts)
 {
     if(const gweni::skin::Control *skinControl=control->getSkinControl())
@@ -11036,6 +11049,9 @@ static void subtreeIds(gweni::controls::Base *control, std::set<size_t> &primiti
         primitives.insert(primitiveIds.begin(), primitiveIds.end());
         texts.insert(textIds.begin(), textIds.end());
     }
+    if(auto *image=gweni::gweni_cast<gweni::controls::ImagePanel>(control);
+       image && (image->primitiveId() != std::numeric_limits<size_t>::max()))
+        primitives.insert(image->primitiveId());
     for(gweni::controls::Base *child : control->getActualChildren())
         subtreeIds(child, primitives, texts);
 }
@@ -15415,14 +15431,18 @@ static bool runCodeViewScenario(Session &s, const std::string &shotDir, bool &pa
 // --scenario search-combo: SearchComboDemo's boxes, the clock frozen
 //
 // The searchable box's list is a VirtualList of pooled rows over the options'
-// data, so a keystroke's frame costs what the rows on screen cost whatever the
-// option count: typed at 30 and at 3 000 options, "-001" leaves the same ten
-// options (10..19) and its "1" writes, renders, changes and lays out the same,
+// data, its header rows in the same pool, so a keystroke's frame costs what
+// the rows on screen cost whatever the option count: typed at 30 and at 3 000
+// options, "-0010" and a Backspace leave the same ten options (10..19) under
+// the same five headers, and the Backspace writes, renders, changes and lays
+// out the same,
 // with the same pool, the same controls and no id made or freed. The
 // highlight moving writes its two rows alone; a pick closes the list and gives
 // the frame before opening back but the box's text; a chip that wraps a
 // multi-select box onto a second row grows it, the open list at its new
-// bottom in that frame.
+// bottom in that frame. The keys pass over a category's header and a filter
+// shows only the headers with a match beneath; at the limited box's limit
+// the unpicked rows are disabled and refuse a pick, and a chip's x lifts it.
 //-----------------------------------------------------------------------------
 
 namespace
@@ -15518,7 +15538,10 @@ static bool runSearchComboScenario(Session &s, const std::string &shotDir, bool 
 
             clickMouse(s, field.x, field.y);
             renderFrames(s, 1);
-            typeText(s, "-00");
+            // "-0010": option 10 alone at both counts, so the rows before the
+            // measured keystroke are the same too (grouped by kind, "-00"
+            // would show another first group at each count)
+            typeText(s, "-0010");
             renderFrames(s, 1);
             idleWork+=settleCodeEditor(s, pixels);
 
@@ -15530,7 +15553,8 @@ static bool runSearchComboScenario(Session &s, const std::string &shotDir, bool 
             const size_t idsHeld=livePrimitiveIds()+liveTextIds();
             const size_t measuresBefore=gweni::controls::measureTextCalls();
 
-            typeText(s, "1");
+            glfwKey(s, GLFW_KEY_BACKSPACE, GLFW_PRESS, 0);
+            glfwKey(s, GLFW_KEY_BACKSPACE, GLFW_RELEASE, 0);
 
             const CodeEditorFrame frame=codeEditorFrame(s);
             SearchKeystroke key;
@@ -15700,6 +15724,155 @@ static bool runSearchComboScenario(Session &s, const std::string &shotDir, bool 
         && wrap.passes == 1,
         "no pick wrapped a chip onto a second row with the open list at the box's new bottom ("
         +std::to_string(listY)+" for "+std::to_string(boxBottom)+") in one pass ("+std::to_string(wrap.passes)+")");
+    glfwKey(s, GLFW_KEY_ESCAPE, GLFW_PRESS, 0);
+    glfwKey(s, GLFW_KEY_ESCAPE, GLFW_RELEASE, 0);
+    renderFrames(s, 1);
+    forgetMouse(s);
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, pixels);
+
+    // (5) the categorised box: Down passes over a header, writing the two
+    // option rows' ids alone
+    gweni::controls::SearchComboBox *files=demo->fileBox();
+    const gweni::Point filesAt(files->getCanvasBounds().x+files->getWidth()-8, centreOf(files).y);
+    using gweni::controls::FilteredList;
+
+    clickMouse(s, filesAt.x, filesAt.y);
+    renderFrames(s, 1);
+    moveMouse(s, s.size.x-4, s.size.y-4);
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, pixels);
+
+    const std::vector<size_t> fileRows=files->getShownRowKeys();
+    // README.md (no category), then the Images header and its two files
+    const bool headersShown=files->isListOpen() && fileRows.size() == 10
+        && FilteredList::isHeaderKey(fileRows[1]) && FilteredList::isHeaderKey(fileRows[4])
+        && FilteredList::isHeaderKey(fileRows[7]) && files->getHighlightedRow() == 0;
+    gweni::controls::Base *readmeRow=files->getOptionsList()->rowForItem(0);
+    gweni::controls::Base *logoRow=files->getOptionsList()->rowForItem(2);
+    std::set<size_t> skipPrims, skipTexts;
+
+    if(readmeRow && logoRow)
+    {
+        subtreeIds(readmeRow, skipPrims, skipTexts);
+        subtreeIds(logoRow, skipPrims, skipTexts);
+    }
+    glfwKey(s, GLFW_KEY_DOWN, GLFW_PRESS, 0);
+    glfwKey(s, GLFW_KEY_DOWN, GLFW_RELEASE, 0);
+
+    const CodeEditorFrame skipped=codeEditorFrame(s);
+
+    checks.check("down_skips_header", headersShown && readmeRow && logoRow && files->getHighlightedRow() == 2
+        && files->getHighlightedIndex() == 1 && idsWithin(skipped.primitives, skipPrims)
+        && idsWithin(skipped.texts, skipTexts) && !skipped.primitives.empty(),
+        "the categorised list did not show its headers, or Down from README.md did not pass over the Images "
+        "header onto logo.png writing those two rows alone (row "+std::to_string(files->getHighlightedRow())+")");
+    idleWork+=settleCodeEditor(s, pixels);
+
+    // (6) a filter: only the categories with a match beneath show a header
+    typeText(s, "png");
+    renderFrames(s, 1);
+
+    const std::vector<size_t> pngRows=files->getShownRowKeys();
+    size_t pngHeaders=0;
+
+    for(size_t key : pngRows)
+        pngHeaders+=FilteredList::isHeaderKey(key)?1:0;
+    checks.check("filter_hides_header", pngRows.size() == 3 && FilteredList::isHeaderKey(pngRows[0])
+        && files->getCategories()[FilteredList::headerCategory(pngRows[0])] == "Images" && pngHeaders == 1
+        && files->getHighlightedRow() == 1,
+        "\"png\" showed "+std::to_string(pngRows.size())+" rows with "+std::to_string(pngHeaders)
+        +" headers, not the Images header over its two files");
+    glfwKey(s, GLFW_KEY_ESCAPE, GLFW_PRESS, 0);
+    glfwKey(s, GLFW_KEY_ESCAPE, GLFW_RELEASE, 0);
+    renderFrames(s, 1);
+    files->getField()->unfocus();
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, pixels);
+
+    // (7) the limit: the third pick disables the unpicked rows, a fourth is
+    // refused, a chip's x lifts it
+    gweni::controls::SearchComboBox *limited=demo->limitedBox();
+    const gweni::Point limitedAt(limited->getCanvasBounds().x+limited->getWidth()-8, centreOf(limited).y);
+    auto unpickedDisabled=[&](bool disabled)
+        {
+            bool all=limited->isListOpen();
+
+            for(size_t option=0; option < limited->getOptionCount(); ++option)
+            {
+                gweni::controls::Base *row=limited->getOptionsList()->rowForItem(option);
+
+                if(!row)
+                    return false;
+                all=all && (row->isDisabled() == (disabled && !limited->isPicked(static_cast<int>(option))));
+            }
+            return all;
+        };
+
+    clickMouse(s, limitedAt.x, limitedAt.y);
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, pixels);
+
+    const bool belowLimit=!limited->atSelectionLimit() && unpickedDisabled(false);
+    std::set<size_t> limitPrims, limitTexts;
+
+    subtreeIds(limited, limitPrims, limitTexts);
+    subtreeIds(limited->getList(), limitPrims, limitTexts);
+    // the demo's label names the picks
+    subtreeIds(demo->eventLabel(), limitPrims, limitTexts);
+
+    // option 1, "blocked": the third
+    gweni::controls::Base *blockedRow=limited->getOptionsList()->rowForItem(1);
+    const gweni::Point blockedAt=blockedRow?centreOf(blockedRow):gweni::Point(0, 0);
+
+    clickMouse(s, blockedAt.x, blockedAt.y);
+
+    const CodeEditorFrame reached=codeEditorFrame(s);
+    // the new chip's ids are the box's now
+    subtreeIds(limited, limitPrims, limitTexts);
+    checks.check("limit_disables", belowLimit && blockedRow && limited->atSelectionLimit()
+        && limited->getSelectedIndices() == std::vector<int>{0, 2, 1} && unpickedDisabled(true)
+        && idsWithin(reached.primitives, limitPrims) && idsWithin(reached.texts, limitTexts),
+        "the third pick did not reach the limit with the unpicked rows disabled, inside the box and its list");
+    moveMouse(s, s.size.x-4, s.size.y-4);
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, pixels);
+
+    // option 3, "design": refused
+    gweni::controls::Base *designRow=limited->getOptionsList()->rowForItem(3);
+    const gweni::Point designAt=designRow?centreOf(designRow):gweni::Point(0, 0);
+
+    clickMouse(s, designAt.x, designAt.y);
+    renderFrames(s, 1);
+    checks.check("limit_refuses", designRow && limited->getSelectedIndices() == std::vector<int>{0, 2, 1}
+        && demo->lastEvent().find("At most") == 0 && unpickedDisabled(true),
+        "a fourth pick was taken, or the demo was not told of its refusal (\""+demo->lastEvent()+"\")");
+    moveMouse(s, s.size.x-4, s.size.y-4);
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, pixels);
+
+    // the first chip's x: the limit lifted, the rows enabled, a pick taken
+    const std::vector<gweni::controls::Chip *> limitChips=limited->getChips();
+    gweni::controls::Base *remove=limitChips.empty()?nullptr:limitChips.front()->getRemoveButton();
+
+    if(remove)
+    {
+        const gweni::Point at=centreOf(remove);
+
+        clickMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+    }
+
+    const bool lifted=remove && !limited->atSelectionLimit() && limited->getSelectedIndices() == std::vector<int>{2, 1}
+        && unpickedDisabled(false);
+
+    if(designRow)
+    {
+        clickMouse(s, designAt.x, designAt.y);
+        renderFrames(s, 1);
+    }
+    checks.check("limit_lifts", lifted && limited->getSelectedIndices() == std::vector<int>{2, 1, 3},
+        "a chip's x did not lift the limit, or the pick after it was not taken");
     glfwKey(s, GLFW_KEY_ESCAPE, GLFW_PRESS, 0);
     glfwKey(s, GLFW_KEY_ESCAPE, GLFW_RELEASE, 0);
     renderFrames(s, 1);

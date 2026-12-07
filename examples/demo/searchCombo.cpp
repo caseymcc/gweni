@@ -51,6 +51,13 @@ String SearchComboDemo::referenceLabel(size_t index)
     return String(kinds[index%5])+"/"+words[(index*7)%12]+"-"+number;
 }
 
+String SearchComboDemo::referenceCategory(size_t index)
+{
+    static const char *const headers[]={"Features", "Fixes", "Docs", "Releases", "Tasks"};
+
+    return headers[index%5];
+}
+
 bool SearchComboDemo::validHost(const String &text)
 {
     if(text.empty() || (text.front() == '.') || (text.back() == '.') || (text.find('.') == String::npos))
@@ -99,7 +106,7 @@ GWENI_CONTROL_CONSTRUCTOR(SearchComboDemo)
         m_plain->onSelection.add(this, &SearchComboDemo::onPicked);
     }
 
-    caption(column, "Searchable: 300 references (type to filter)");
+    caption(column, "Searchable: 300 references by kind (type to filter)");
     m_references=box(column);
     m_references->setFilterable(true);
     setReferenceCount(ReferenceCount);
@@ -111,6 +118,15 @@ GWENI_CONTROL_CONSTRUCTOR(SearchComboDemo)
     m_hosts->setAllowCustomValue(true);
     m_hosts->onSelection.add(this, &SearchComboDemo::onPicked);
     m_hosts->onCustomValue.add(this, &SearchComboDemo::onHost);
+
+    caption(column, "Categories and icons");
+    m_files=box(column);
+    m_files->setFilterable(true);
+    m_files->setOptions({{"README.md", "", "", "test16.png"},
+        {"logo.png", "", "Images", "gwen.png"}, {"banner.png", "", "Images", "gwen.png"},
+        {"guide.md", "", "Documents", "test16.png"}, {"notes.txt", "", "Documents", "test16.png"},
+        {"main.cpp", "", "Code", "test16.png"}, {"canvas.h", "", "Code", "test16.png"}});
+    m_files->onSelection.add(this, &SearchComboDemo::onPicked);
 
     caption(column, "Multi-select");
     m_tags=box(column);
@@ -129,6 +145,17 @@ GWENI_CONTROL_CONSTRUCTOR(SearchComboDemo)
     m_areas->setSelectedIndices({0, 2, 5, 6});
     m_areas->onSelectionChange.add(this, &SearchComboDemo::onPicksChanged);
 
+    caption(column, "Multi-select, at most three labels");
+    m_limited=box(column);
+    m_limited->setMultiSelect(true);
+    m_limited->setMaxSelected(LabelLimit);
+    m_limited->setOptions({{"urgent", "", "", "gwen.png"}, {"blocked", "", "", "gwen.png"},
+        {"review", "", "", "test16.png"}, {"design", "", "", "test16.png"}, {"backend", "", "", "test16.png"},
+        {"frontend", "", "", "test16.png"}});
+    m_limited->setSelectedIndices({0, 2});
+    m_limited->onSelectionChange.add(this, &SearchComboDemo::onPicksChanged);
+    m_limited->onPickRefused.add(this, &SearchComboDemo::onRefused);
+
     m_event=column->newChild<controls::Label>();
     m_event->setDock(DockPosition::Top);
     m_event->setMargin(Margin(0, 10, 0, 0));
@@ -141,7 +168,7 @@ void SearchComboDemo::setReferenceCount(size_t count)
 
     options.reserve(count);
     for(size_t i=0; i < count; ++i)
-        options.push_back({referenceLabel(i), ""});
+        options.push_back({referenceLabel(i), "", referenceCategory(i)});
     m_references->setOptions(std::move(options));
 }
 
@@ -190,6 +217,11 @@ void SearchComboDemo::onPicksChanged(event::Info info)
     for(const String &value : changed->getSelectedValues())
         text+=(text.empty()?"":", ")+value;
     say("Picks: "+(text.empty()?String("none"):text));
+}
+
+void SearchComboDemo::onRefused(event::Info)
+{
+    say("At most "+std::to_string(LabelLimit)+" labels: take one away first");
 }
 
 }//namespace gweni

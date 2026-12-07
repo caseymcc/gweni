@@ -135,6 +135,9 @@ public:
 
     //! The icon at the left of its icon column, centred down the row.
     void arrange(skin::Base *skin, Dim dim) override;
+    //! Disabled by the box's selection limit, a click's release tells the
+    //! box of the refused pick (Button's press ignores a disabled row).
+    void onMouseClickLeft(int x, int y, bool down) override;
 
     //! A real move of the mouse over it highlights its option; a hover that
     //! only follows the rows scrolling under a resting mouse does not, so
@@ -680,6 +683,8 @@ protected:
     bool limitRefuses(size_t key) const;
     //! The limit reached or left: the shown rows bound again.
     void limitChanged();
+    //! A click on a row the limit disabled: its refusal reported.
+    void rowRefused(internal::SearchComboBoxRow *row);
     void firePickRefused(int index);
     //! The row showing option \p index checked or not.
     void refreshCheck(int index);
