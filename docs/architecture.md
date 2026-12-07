@@ -4396,6 +4396,22 @@ two programs and the draws. What follows describes both together:
   notch or a hundredth of the track, with the usual Shift and Alt factors.
   `tests/unit/sliderMapping.cpp` covers the headless mapping, extreme and constant
   ranges, both orientations' paths, hard values and cancelling back to them.
+- **The slider's typed entry and default.** Ctrl+click or double-click on the
+  thumb or track opens an owner-placed `internal::DragNumberTextBox`, through
+  `TypedEntryOwner`. Its selected text is the full-precision number without
+  display units. Return or lost focus commits a valid changed number through
+  the hard limits; Escape cancels. Invalid or untouched text keeps the value.
+  Opening begins one `ValueEditor` edit, a changed commit updates it once, then
+  commits; cancelling fires Cancel. Opening mid-drag first commits the drag.
+  Disabling cancels typed entry; hiding commits through focus loss.
+  The box is created once and reused, above the slider's existing children.
+  Opening and closing lay out inside the slider in one pass, keeping its size.
+  `setDefaultValue()` adds one skin slot, a tick opposite the notch ticks at
+  the mapped, rounded thumb position; `clearDefaultValue()` returns that slot.
+  Finite defaults outside the soft range pin to an end. A drag writes neither
+  the track nor the marker: only the thumb and changed value glyphs.
+  `tests/unit/sliderEntry.cpp` covers both orientations, gestures, lifecycle,
+  owner layout, marker geometry, slot reuse, local drag writes and teardown.
 - **The slider's value text.** `Slider::setValueFormat("%.2f")` shows the value as text
   (imgui's SliderFloat), formatted with `snprintf` from `getFloatValue()`. The format is
   checked first (`Slider::validValueFormat`): exactly one conversion of a double (`f F e

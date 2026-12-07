@@ -11,6 +11,7 @@
 #include <gweni/controls/base.h>
 #include <gweni/controls/button.h>
 #include <gweni/controls/dragger.h>
+#include <gweni/controls/dragNumber.h>
 #include <gweni/controls/text.h>
 #include <gweni/controls/valueEditor.h>
 #include <gweni/controls/sliderMapping.h>
@@ -46,6 +47,7 @@ public:
     //! Tells its Slider of the press and the release (a drag's start and
     //! end, a track press's too: the track presses its thumb).
     void onMouseClickLeft(int x, int y, bool down) override;
+    void onMouseDoubleClickLeft(int x, int y) override;
     //! Lets the mouse go without a release (Escape cancelling the drag).
     void cancelDrag();
 
@@ -56,7 +58,7 @@ protected:
 
 }//namespace internal
 
-class GWENI_EXPORT Slider: public Base
+class GWENI_EXPORT Slider: public Base, public internal::TypedEntryOwner
 {
     GWENI_CONTROL(Slider, Base);
 
@@ -223,6 +225,12 @@ public:
     //! Changing scale keeps the value, then snaps it if notches are enabled.
     bool setScale(Scale scale);
     Scale getScale() const { return m_mapping.scale(); }
+    //! An optional tick at this value's mapped track position (one slot).
+    //! Finite values outside the soft range pin the marker to an endpoint.
+    void setDefaultValue(float value);
+    void clearDefaultValue();
+    bool hasDefaultValue() const { return m_hasDefault; }
+    float getDefaultValue() const { return m_defaultValue; }
     //! Shared mapping, including clamping to the track. Keys and notches step
     //! positions, so equally spaced Log positions are geometric values.
     float positionForValue(float value) const { return m_mapping.positionForValue(value); }
@@ -235,6 +243,16 @@ public:
 
     void onMouseClickLeft(int /*x*/, int /*y*/, bool /*down*/) override
     {}
+    void onMouseDoubleClickLeft(int x, int y) override;
+    //! Used by both the track and thumb before starting a drag.
+    bool typedEntryPress(bool down);
+    //! Opens the shared numeric textbox, selected and focused. Return or
+    //! lost focus commits within the hard range; Escape cancels.
+    void beginEdit();
+    void commitEdit(bool refocus=true) override;
+    void cancelEdit(bool refocus=true) override;
+    bool isEditing() const { return m_editing; }
+    internal::DragNumberTextBox *getEditBox() const { return m_editBox; }
 
     //! Right and Up step the value up by getKeyStep(), Left and Down down,
     //! ten times that with Shift and a tenth with Alt (snapped to the
@@ -314,6 +332,15 @@ protected:
     internal::Text *m_valueText=nullptr;
     //! A vertical slider's text column, from its last X measure.
     int m_valueColumn=0;
+    bool m_hasDefault=false;
+    float m_defaultValue=0.0f;
+    bool m_editing=false;
+    internal::DragNumberTextBox *m_editBox=nullptr;
+    String m_editStartText;
+    enum class EditFocus { Field, Drop, Leave };
+    void endEdit(bool commit, EditFocus after);
+    void onEditLostFocus(event::Info);
+    void placeEditBox();
 };
 
 }//namespace controls

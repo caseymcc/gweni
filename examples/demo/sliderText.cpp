@@ -53,6 +53,7 @@ GWENI_CONTROL_CONSTRUCTOR(SliderTextDemo)
         {
             slider->setNotchCount(row.notches);
             slider->setClampToNotches(true);
+            slider->setDefaultValue(7.0f);
         }
 
         slider->setValueFormat(row.format);
@@ -66,6 +67,7 @@ GWENI_CONTROL_CONSTRUCTOR(SliderTextDemo)
     slider->setRange(-50, 50);
     slider->setFloatValue(10);
     slider->setValueFormat("%+.1f");
+    slider->setDefaultValue(-20.0f);
 }
 
 }//namespace gweni

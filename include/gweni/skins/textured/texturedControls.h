@@ -2755,7 +2755,7 @@ public:
 // one is drawn in the slider's track column (getTrackBounds()); the text is
 // the slider's own Text child. The tick count can change after
 // generate(), so update() grows or shrinks this control's own slot list to
-// 1+ticks itself; requiredPrimitives() is only the track.
+// 1+ticks+default-marker itself; requiredPrimitives() is only the track.
 class Slider:public textured::ControlRegister<Slider>
 {
 public:

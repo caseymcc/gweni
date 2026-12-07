@@ -3115,7 +3115,8 @@ void Slider::update(renderer::Base *renderer, controls::Base *baseControl)
     const int notches=slider->getClampToNotches()?slider->getNotchCount():0;
     const size_t ticks=(notches > 0)?size_t(notches)+1:0;
 
-    resizePrimitives(renderer, 1+ticks);
+    const bool marker=slider->hasDefaultValue();
+    resizePrimitives(renderer, 1+ticks+size_t(marker));
 
     // The track runs between the thumb's centre at either end of its travel,
     // in the slider's track column (all of it but a vertical value text's).
@@ -3125,11 +3126,31 @@ void Slider::update(renderer::Base *renderer, controls::Base *baseControl)
     // With a value text a horizontal track is a field the thumb's height and
     // the slider's length, the text centred in it (imgui's SliderFloat).
     const bool field=horizontal && slider->getValueTextControl();
-    const gweni::Rect track=trackRect(r, bar, horizontal, field, ticks);
+    const gweni::Rect track=trackRect(r, bar, horizontal, field, ticks+size_t(marker));
 
     tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::SliderTrack, track);
 
     paintTicks(renderer, m_primitives.data()+1, baseControl, r, track, bar, horizontal, field, notches, ticks);
+
+    if(marker)
+    {
+        const size_t id=m_primitives[1+ticks];
+        if(!slider->visible())
+            renderer->hidePrimitive(id);
+        else
+        {
+            // Opposite the notch ticks, clear of the track's depth. Its
+            // centre uses exactly the thumb's rounded value/position map.
+            const float position=slider->positionForValue(slider->getDefaultValue());
+            const int span=std::max(0, horizontal?r.w-bar.w:r.h-bar.h);
+            const int at=controls::Slider::thumbOffset(span, horizontal?position:1.0f-position);
+            const gweni::Rect tick=horizontal?
+                gweni::Rect(r.x+bar.w/2+at-1, std::max(r.y, track.y-TickLength-1), 2, TickLength):
+                gweni::Rect(std::max(r.x, track.x-TickLength-1), r.y+bar.h/2+at-1, TickLength, 2);
+            const Color color=slider->isDisabled()?tokyonight::SliderNotch.top:tokyonight::SliderThumb.border;
+            renderer->drawRoundedRect(id, tick, 0, 0, color, color, color, slider->getZIndex());
+        }
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////

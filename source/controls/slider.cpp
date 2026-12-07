@@ -8,6 +8,7 @@
 #include <gweni/controls/slider.h>
 #include <gweni/controls/dragNumber.h>
 #include <gweni/inputHandler.h>
+#include <gweni/controls/canvas.h>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -28,6 +29,9 @@ GWENI_CONTROL_CONSTRUCTOR(SliderBar)
 
 void SliderBar::onMouseClickLeft(int x, int y, bool down)
 {
+    if(Slider *slider=gweni_cast<Slider>(getParent()))
+        if(slider->typedEntryPress(down))
+            return;
     const bool wasDepressed=m_depressed;
 
     ParentClass::onMouseClickLeft(x, y, down);
@@ -35,6 +39,12 @@ void SliderBar::onMouseClickLeft(int x, int y, bool down)
         return;
     if(Slider *slider=gweni_cast<Slider>(getParent()))
         slider->thumbPressed(down);
+}
+
+void SliderBar::onMouseDoubleClickLeft(int x, int y)
+{
+    if(Slider *slider=gweni_cast<Slider>(getParent()))
+        slider->onMouseDoubleClickLeft(x, y);
 }
 
 void SliderBar::cancelDrag()
@@ -79,6 +89,8 @@ GWENI_CONTROL_CONSTRUCTOR(Slider)
 
 void Slider::setDisabled(bool active)
 {
+    if(active)
+        cancelEdit(false);
     // a drag the disable stops keeps the value it reached
     if(active && m_sliderBar->isDepressed())
     {
@@ -174,7 +186,7 @@ float Slider::getKeyStep()
 
 void Slider::keyStep(float direction)
 {
-    if(isDisabled())
+    if(isDisabled() || m_editing)
         return;
 
     float factor=1.0f;
@@ -288,6 +300,127 @@ void Slider::placeValueText()
     if(m_valueText)
         placeChild(m_valueText, valueTextBounds(getWidth(), getHeight(), getTrackBounds().w,
             isHorizontal(), m_valueText->getPreferredSize()));
+    placeEditBox();
+}
+
+void Slider::placeEditBox()
+{
+    if(m_editBox)
+    {
+        const int height=isHorizontal()?getHeight():std::min(getHeight(), 24);
+        placeChild(m_editBox, 0, (getHeight()-height)/2, getWidth(), height);
+    }
+}
+
+bool Slider::typedEntryPress(bool down)
+{
+    if(isDisabled() || m_editing)
+        return true;
+    if(down && input::isControlDown())
+    {
+        beginEdit();
+        return true;
+    }
+    return false;
+}
+
+void Slider::onMouseDoubleClickLeft(int, int)
+{
+    beginEdit();
+}
+
+void Slider::beginEdit()
+{
+    if(m_editing || isDisabled())
+        return;
+    if(m_sliderBar->isDepressed())
+    {
+        m_sliderBar->cancelDrag();
+        m_edits.commit();
+    }
+    if(!m_editBox)
+    {
+        m_editBox=newChild<internal::DragNumberTextBox>();
+        m_editBox->setOwner(this);
+        m_editBox->setPlacement(Placement::Owner);
+        m_editBox->onLostFocusCaller.add(this, &Slider::onEditLostFocus);
+        invalidate();
+    }
+    m_editing=true;
+    // Full precision, without the display format's units or rounding.
+    m_editStartText=ValueEditor::numberText(getFloatValue());
+    m_editBox->setText(m_editStartText, false);
+    m_editBox->getUndoStack().clear();
+    m_editBox->bringToFrontKeepingLayout();
+    m_editBox->setHidden(false);
+    m_editBox->focus();
+    m_editBox->onSelectAll(m_editBox);
+    if(Canvas *canvas=getCanvas())
+        canvas->hoverMayHaveMoved();
+    m_edits.begin();
+}
+
+void Slider::commitEdit(bool refocus)
+{
+    endEdit(true, refocus?EditFocus::Field:EditFocus::Drop);
+}
+
+void Slider::cancelEdit(bool refocus)
+{
+    endEdit(false, refocus?EditFocus::Field:EditFocus::Drop);
+}
+
+void Slider::endEdit(bool commit, EditFocus after)
+{
+    if(!m_editing)
+        return;
+    m_editing=false;
+    double typed=0;
+    const bool apply=commit && m_editBox->getText() != m_editStartText
+        && DragNumber::parseNumber(m_editBox->getText(), typed);
+    m_editBox->setHidden(true);
+    if(KeyboardFocus == m_editBox)
+    {
+        if(after == EditFocus::Field)
+            focus();
+        else if(after == EditFocus::Drop)
+            m_editBox->unfocus();
+    }
+    if(Canvas *canvas=getCanvas())
+        canvas->hoverMayHaveMoved();
+    if(!commit)
+    {
+        m_edits.cancel();
+        return;
+    }
+    const float before=m_number;
+    if(apply)
+        setFloatValue(float(typed));
+    if(m_number != before)
+        m_edits.update();
+    m_edits.commit();
+}
+
+void Slider::onEditLostFocus(event::Info)
+{
+    endEdit(true, EditFocus::Leave);
+}
+
+void Slider::setDefaultValue(float value)
+{
+    if(!std::isfinite(value) || (m_hasDefault && m_defaultValue == value))
+        return;
+    m_hasDefault=true;
+    m_defaultValue=value;
+    redraw();
+}
+
+void Slider::clearDefaultValue()
+{
+    if(!m_hasDefault)
+        return;
+    m_hasDefault=false;
+    redraw();
 }
 
 // One conversion of a double, with the flags, width and precision snprintf
@@ -402,6 +535,8 @@ bool Slider::setValueFormat(const String &format)
         // After the thumb, so it is numbered, and drawn, over it.
         m_valueText=newChild<internal::Text>();
         m_valueText->setPlacement(Placement::Owner);
+        if(m_editBox)
+            m_editBox->bringToFrontKeepingLayout();
         updateColors();
         addStateChange(StateChange_Background);
     }
