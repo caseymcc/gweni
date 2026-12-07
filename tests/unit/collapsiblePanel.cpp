@@ -6,7 +6,8 @@
  *  controls::CollapsiblePanel on a real Canvas, driven through the input
  *  handler, with the textured CollapsiblePanelHeader renderer on a recording
  *  StubRenderer:
- *  - a new panel is expanded and docked Top, its title the header's text, and
+ *  - a new panel is expanded and docked Top, its title the header's title
+ *    Label's text, and
  *    a child made on the panel goes into its content (getContent());
  *  - setExpanded() hides or shows the content and fires nothing, and the
  *    state it has marks nothing; collapsed, the panel is its header's height,
@@ -17,17 +18,34 @@
  *  - disabled, a click, Space and Return toggle nothing and fire nothing, and
  *    the header is no Tab stop and gives up the focus;
  *  - the chevron is drawn at the header's z+1, right while collapsed and down
- *    while expanded, and a settled frame writes no slot;
+ *    while expanded, a settled frame writes no slot, and a hover writes no
+ *    glyph slot of the title or the description;
  *  - panels nest: a collapsed inner panel stays collapsed when its outer one
  *    is collapsed and expanded again;
  *  - a toggle lays out in one pass, entering neither the header nor the
  *    subtree of a sibling below the panel, which only moves; a collapse
- *    enters nothing of the content.
+ *    enters nothing of the content;
+ *  - setDescription() shows a second line under the title, growing the
+ *    header, in the Description colour (TitleDisabled while disabled), and
+ *    "" hides it, giving the height back;
+ *  - a header action is a Button right of the title column whose click fires
+ *    its own onPressCaller once and toggles nothing; a disabled panel's
+ *    actions are disabled;
+ *  - setBuilder(): a collapsed panel builds nothing until its first expand,
+ *    which builds once into the content; an expanded one builds at once; with
+ *    Release::WhenHidden a collapse releases it and the next expand builds
+ *    again;
+ *  - setStateKey(): with nothing stored it writes the current state; each
+ *    change, the user's or setExpanded()'s, is written; a second canvas's
+ *    panel under the same key takes the stored state and fires nothing, a
+ *    stored "expanded" opens a collapsed panel; an empty key stops the
+ *    writes.
  */
 #include "headlessFixture.h"
 
 #include <gweni/controls/collapsiblePanel.h>
 #include <gweni/inputHandler.h>
+#include <gweni/platforms/platform.h>
 #include <gweni/skins/textured/texturedControls.h>
 
 #include <doctest/doctest.h>
@@ -61,7 +79,7 @@ public:
     std::vector<Icon> icons;
 };
 
-//! The textured skin's header renderer, a StubControl for the rest.
+//! The textured skin's header and Text renderers, a StubControl for the rest.
 class PanelSkin: public test::StubSkin
 {
 public:
@@ -71,6 +89,8 @@ public:
     {
         if(typeName == "CollapsiblePanelHeader")
             return std::make_unique<skin::textured::CollapsiblePanelHeader>();
+        if(typeName == "Text")
+            return std::make_unique<skin::textured::Text>();
         return StubSkin::getControlRenderer(typeName);
     }
 };
@@ -133,6 +153,10 @@ struct Scene
 
     Scene()
     {
+        // colours of their own, so a check tells them apart
+        skin.Colors.CollapsiblePanel.Title=Color(0xc0, 0xca, 0xf5);
+        skin.Colors.CollapsiblePanel.TitleDisabled=Color(0x56, 0x5f, 0x89);
+        skin.Colors.CollapsiblePanel.Description=Color(0xa9, 0xb1, 0xd6);
         canvas=new controls::Canvas(&skin);
         canvas->setSize(300, 400);
     }
@@ -215,7 +239,7 @@ TEST_CASE("CollapsiblePanel: a new panel is expanded, docked Top, and holds what
     CHECK(panel->isExpanded());
     CHECK((panel->getDock() == DockPosition::Top));
     CHECK(panel->getTitle() == "Transform");
-    CHECK(panel->getHeader()->getText() == "Transform");
+    CHECK(panel->getHeader()->getTitleLabel()->getText() == "Transform");
     CHECK(child->getActualParent() == panel->getContent());
     CHECK(panel->getContent()->visible());
     CHECK(panel->getHeader()->isTabable());
@@ -366,6 +390,16 @@ TEST_CASE("CollapsiblePanel: the chevron points right while collapsed and down w
 
     scene.frame();
     CHECK(scene.renderer.frameStats().primitiveSlotsWritten == 0);
+
+    // a hover repaints the band, not the title's glyphs
+    panel->setDescription("A second line");
+    scene.frame();
+    const Point at=panel->getHeader()->localPosToCanvas(Point(4, 4));
+    scene.canvas->inputMouseMoved(at.x, at.y, 0, 0);
+    scene.frame();
+    CHECK(HoveredControl == panel->getHeader());
+    CHECK(scene.renderer.frameStats().primitiveSlotsWritten > 0);
+    CHECK(scene.renderer.frameStats().textSlotsWritten == 0);
 }
 
 TEST_CASE("CollapsiblePanel: panels nest, an inner panel keeping its own state")
@@ -426,4 +460,215 @@ TEST_CASE("CollapsiblePanel: a toggle lays out in one pass, the siblings below o
     CHECK(stats.passes == 1);
     CHECK(belowChild->entered == 0);
     CHECK(below->getY() == y);
+}
+
+TEST_CASE("CollapsiblePanel: setDescription shows a second line under the title, and empty hides it")
+{
+    Scene scene;
+    controls::CollapsiblePanel *panel=scene.canvas->newChild<controls::CollapsiblePanel>();
+
+    panel->setTitle("Lighting");
+    scene.frame();
+
+    controls::internal::CollapsiblePanelHeader *header=panel->getHeader();
+    const int oneLine=header->getHeight();
+
+    CHECK(header->getDescriptionLabel() == nullptr);
+    CHECK(panel->getDescription().empty());
+
+    panel->setDescription("Shadows and ambient occlusion");
+    scene.frame();
+
+    controls::Label *description=header->getDescriptionLabel();
+
+    REQUIRE(description);
+    CHECK(panel->getDescription() == "Shadows and ambient occlusion");
+    CHECK(description->visible());
+    CHECK(header->getHeight() > oneLine);
+    // under the title, in the header's own units
+    const Rect title=header->getTitleLabel()->getBounds();
+    CHECK(description->getY() >= title.y+title.h);
+    CHECK((description->getTextColor() == scene.skin.Colors.CollapsiblePanel.Description));
+    CHECK((header->getTitleLabel()->getTextColor() == scene.skin.Colors.CollapsiblePanel.Title));
+
+    panel->setDisabled(true);
+    CHECK((description->getTextColor() == scene.skin.Colors.CollapsiblePanel.TitleDisabled));
+    CHECK((header->getTitleLabel()->getTextColor() == scene.skin.Colors.CollapsiblePanel.TitleDisabled));
+    panel->setDisabled(false);
+
+    panel->setDescription("");
+    scene.frame();
+    CHECK_FALSE(description->visible());
+    CHECK(panel->getDescription().empty());
+    CHECK(header->getHeight() == oneLine);
+}
+
+TEST_CASE("CollapsiblePanel: a header action takes its own click and toggles nothing")
+{
+    Scene scene;
+    controls::CollapsiblePanel *panel=scene.canvas->newChild<controls::CollapsiblePanel>();
+    Counter changed, first, second;
+
+    changed.listen(panel->onExpandedChanged);
+    panel->setTitle("Material");
+    controls::Button *reset=panel->addHeaderAction("Reset");
+    controls::Button *more=panel->addHeaderAction("More");
+
+    first.listen(reset->onPressCaller);
+    second.listen(more->onPressCaller);
+    panel->newChild<Probe>();
+    scene.frame();
+
+    controls::internal::CollapsiblePanelHeader *header=panel->getHeader();
+
+    REQUIRE(header->getActions());
+    CHECK(reset->getParent() == header->getActions());
+    CHECK(reset->getText() == "Reset");
+    // the row at the header's right, the actions in the order they came
+    const Point resetAt=reset->localPosToCanvas(Point(0, 0));
+    const Point moreAt=more->localPosToCanvas(Point(0, 0));
+    const Point titleEnd=header->getTitleLabel()->localPosToCanvas(Point(header->getTitleLabel()->getWidth(), 0));
+    CHECK(resetAt.x >= titleEnd.x);
+    CHECK(moreAt.x > resetAt.x);
+    CHECK(more->localPosToCanvas(Point(more->getWidth(), 0)).x <= header->localPosToCanvas(Point(header->getWidth(), 0)).x);
+    CHECK(reset->getHeight() > 0);
+
+    scene.click(reset);
+    CHECK(first.calls == 1);
+    CHECK(second.calls == 0);
+    CHECK(panel->isExpanded());
+    CHECK(changed.calls == 0);
+
+    scene.click(more);
+    CHECK(second.calls == 1);
+    CHECK(panel->isExpanded());
+    CHECK(changed.calls == 0);
+
+    // the header itself still toggles
+    scene.click(header->getTitleLabel());
+    CHECK_FALSE(panel->isExpanded());
+    CHECK(changed.calls == 1);
+
+    panel->setDisabled(true);
+    CHECK(reset->isDisabled());
+    CHECK(more->isDisabled());
+    panel->setDisabled(false);
+    CHECK_FALSE(reset->isDisabled());
+}
+
+TEST_CASE("CollapsiblePanel: setBuilder builds the content on the first expand")
+{
+    Scene scene;
+    controls::CollapsiblePanel *panel=scene.canvas->newChild<controls::CollapsiblePanel>();
+    int builds=0;
+
+    panel->setExpanded(false);
+    panel->setBuilder([&builds](controls::LazyPage *page) {
+        ++builds;
+        page->newChild<Probe>();
+    });
+    scene.frame();
+    CHECK(builds == 0);
+    CHECK(panel->getContent()->getChildren().empty());
+
+    panel->setExpanded(true);
+    scene.frame();
+    CHECK(builds == 1);
+    CHECK(panel->getContent()->getChildren().size() == 1);
+    CHECK(panel->getContent()->isBuilt());
+
+    // kept (Release::Never): no second build
+    panel->setExpanded(false);
+    scene.frame();
+    panel->setExpanded(true);
+    scene.frame();
+    CHECK(builds == 1);
+
+    // an expanded, shown panel builds at once
+    controls::CollapsiblePanel *shown=scene.canvas->newChild<controls::CollapsiblePanel>();
+    int shownBuilds=0;
+
+    shown->setBuilder([&shownBuilds](controls::LazyPage *) { ++shownBuilds; });
+    CHECK(shownBuilds == 1);
+}
+
+TEST_CASE("CollapsiblePanel: a builder with Release::WhenHidden is released on collapse and built again")
+{
+    Scene scene;
+    controls::CollapsiblePanel *panel=scene.canvas->newChild<controls::CollapsiblePanel>();
+    controls::LazyPage::Options options;
+    int builds=0, releases=0;
+
+    options.release=controls::LazyPage::Release::WhenHidden;
+    options.releaseDelay=0.0;
+    options.releaser=[&releases](controls::LazyPage *) { ++releases; };
+    panel->setBuilder([&builds](controls::LazyPage *page) {
+        ++builds;
+        page->newChild<Probe>();
+    }, options);
+    scene.frame();
+    CHECK(builds == 1);
+
+    panel->setExpanded(false);
+    scene.frame();
+    scene.frame();
+    CHECK(releases == 1);
+    CHECK_FALSE(panel->getContent()->isBuilt());
+    CHECK(panel->getContent()->getChildren().empty());
+
+    panel->setExpanded(true);
+    scene.frame();
+    CHECK(builds == 2);
+    CHECK(panel->getContent()->getChildren().size() == 1);
+}
+
+TEST_CASE("CollapsiblePanel: setStateKey keeps the expansion in the platform's storage")
+{
+    platform::setStorageFile("");
+    {
+        Scene scene;
+        controls::CollapsiblePanel *panel=scene.canvas->newChild<controls::CollapsiblePanel>();
+
+        // nothing stored: the current state is written
+        panel->setStateKey("inspector/transform");
+        CHECK(panel->getStateKey() == "inspector/transform");
+        CHECK(platform::storageGet("inspector/transform") == std::optional<String>("expanded"));
+        scene.frame();
+
+        scene.click(panel->getHeader());
+        CHECK_FALSE(panel->isExpanded());
+        CHECK(platform::storageGet("inspector/transform") == std::optional<String>("collapsed"));
+
+        panel->setExpanded(true);
+        CHECK(platform::storageGet("inspector/transform") == std::optional<String>("expanded"));
+        panel->setExpanded(false);
+        CHECK(platform::storageGet("inspector/transform") == std::optional<String>("collapsed"));
+    }
+    {
+        // a second canvas reads it back, firing nothing
+        Scene scene;
+        controls::CollapsiblePanel *panel=scene.canvas->newChild<controls::CollapsiblePanel>();
+        Counter changed;
+
+        changed.listen(panel->onExpandedChanged);
+        REQUIRE(panel->isExpanded());
+        panel->setStateKey("inspector/transform");
+        CHECK_FALSE(panel->isExpanded());
+        CHECK_FALSE(panel->getContent()->visible());
+        CHECK(changed.calls == 0);
+
+        // a stored "expanded" opens a collapsed one
+        controls::CollapsiblePanel *other=scene.canvas->newChild<controls::CollapsiblePanel>();
+
+        other->setExpanded(false);
+        REQUIRE(platform::storageSet("inspector/material", "expanded"));
+        other->setStateKey("inspector/material");
+        CHECK(other->isExpanded());
+
+        // an empty key stops the writes
+        panel->setStateKey("");
+        panel->setExpanded(true);
+        CHECK(platform::storageGet("inspector/transform") == std::optional<String>("collapsed"));
+    }
+    platform::setStorageFile("");
 }

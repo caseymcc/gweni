@@ -7542,9 +7542,10 @@ void CollapsiblePanelHeader::update(renderer::Base *renderer, controls::Base *ba
     if(baseControl->visible() && r.w > 0 && r.h > 0)
     {
         // kind 1's directions: 0 down, 3 right
-        const int column=std::min(controls::internal::CollapsiblePanelHeader::ChevronColumn, r.w);
-        const int sz=std::min(column, r.h)*4/10;
-        const gweni::Rect chevron{ r.x+(column-sz)/2, r.y+(r.h-sz)/2, sz, sz };
+        gweni::Rect chevron=header->getChevronRect();
+
+        chevron.x+=r.x;
+        chevron.y+=r.y;
 
         renderer->drawIcon(m_primitives[1], chevron, 1, header->isExpanded()?0:3, glyph,
             baseControl->getZIndex()+1);

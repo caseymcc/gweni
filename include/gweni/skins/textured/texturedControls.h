@@ -2983,10 +2983,11 @@ public:
 
 // A CollapsiblePanel's header: [0] its band (CollapsiblePanelHeader, -Hover,
 // -Down or -Disabled by state, the border CollapsiblePanelHeaderFocus's
-// while focused) and [1] the chevron (icon kind 1) at getZIndex()+1, centred
-// in the header's ChevronColumn, right while the panel is collapsed and down
-// while it is expanded, in Colors.CollapsiblePanel.Chevron (ChevronDisabled
-// while disabled). Its Text child draws the title.
+// while focused) and [1] the chevron (icon kind 1) at getZIndex()+1, in its
+// getChevronRect(), right while the panel is collapsed and down while it is
+// expanded, in Colors.CollapsiblePanel.Chevron (ChevronDisabled while
+// disabled). Its title and description Labels and its actions draw
+// themselves.
 class CollapsiblePanelHeader:public textured::ControlRegister<CollapsiblePanelHeader>
 {
 public:
