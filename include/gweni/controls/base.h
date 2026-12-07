@@ -929,10 +929,10 @@ public:
     //! lays nothing out and calls no invalidate(). At 0 nothing of it is
     //! drawn, but it still lays out, hit-tests and takes the focus: hide()
     //! removes a control.
-    void setOpacity(float surface, float text);
+    virtual void setOpacity(float surface, float text);
     //! Drops this control's own setting: it inherits its parent's effective
     //! levels again (1 with no parent).
-    void clearOpacity();
+    virtual void clearOpacity();
     //! Whether setOpacity() set this control's own levels.
     bool hasOwnOpacity() const { return m_ownOpacity; }
     //! The levels setOpacity() set, 1 without an own setting.

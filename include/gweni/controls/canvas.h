@@ -1049,6 +1049,8 @@ protected:
     void updateAnchoredMenus();
     /// Follows persistent panels whose anchors moved without a layout pass.
     void updateFloatingPanels();
+    /// Geometric hover, also for pass-through panels and after a layout move.
+    void updateFloatingPanelHover();
     /// Before each layout pass the app runs (layoutEntryCounted(): not one
     /// for setExcludedFromStats() subtrees alone): invalidates the open Popup,
     /// the anchored floating panels and the open anchored menus, so the pass
@@ -1146,6 +1148,8 @@ protected:
     /// See addOverlay().
     std::vector<Base *> m_overlays;
     std::vector<Base *> m_floatingPanels;
+    Point m_panelPointer;
+    bool m_panelPointerInside=false;
     /// The current pass re-dirtied layout, and the first control that did.
     bool m_passRedirtied=false;
     const char *m_passCulpritType=nullptr;

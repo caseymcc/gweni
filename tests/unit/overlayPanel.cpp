@@ -13,6 +13,11 @@
  *  Pass-through background/gaps add no hit-test visit; an interactive child
  *  gets its click, a decorative one passes through. Opacity uses Base's
  *  inherited levels and marks only its subtree with no layout or animation.
+ *  A stepped clock and recording skin verify the auto-hide timer, local
+ *  primitive/glyph writes, fade reversal and hover through gaps, hidden and
+ *  detached cleanup, opacity restoration, and idle endpoints. Shared header
+ *  toggles fire user-only events; collapse keeps the anchor and fixed expanded
+ *  request, including an animated reveal, in one layout pass.
  */
 #include "headlessFixture.h"
 
@@ -23,6 +28,8 @@
 #include <gweni/controls/toolTip.h>
 #include <gweni/controls/zoomPanel.h>
 #include <gweni/inputHandler.h>
+#include <gweni/anim.h>
+#include <gweni/platforms/platform.h>
 
 #include <doctest/doctest.h>
 
@@ -33,19 +40,51 @@ using controls::PopupPlacement;
 
 namespace
 {
+class DrawControl: public test::StubControl
+{
+public:
+    using test::StubControl::StubControl;
+    void update(renderer::Base *renderer, controls::Base *control) override
+    {
+        for(size_t id : m_primitives)
+            renderer->drawFilledRect(id, control->getRenderBounds(), control->getZIndex());
+        std::vector<size_t> primitives, texts;
+        appendIds(primitives, texts);
+        for(size_t id : texts)
+            renderer->renderText(id, Font(), Point(0, 0), control->getZIndex(), "ab");
+    }
+};
+
+class DrawSkin: public test::StubSkin
+{
+public:
+    using test::StubSkin::StubSkin;
+    std::unique_ptr<skin::Control> getControlRenderer(std::string type) override
+    {
+        const bool text=type == test::StubText::getTypeNameStatic();
+        return std::make_unique<DrawControl>(this, text, std::move(type));
+    }
+};
+
 struct Scene
 {
     test::StubRenderer renderer;
-    test::StubSkin skin{&renderer};
+    DrawSkin skin{&renderer};
     controls::Canvas canvas{&skin};
+    double clock=0.0;
 
-    Scene() { canvas.setSize(400, 300); }
+    Scene()
+    {
+        platform::setTimeSource([this]() { return clock; });
+        canvas.setSize(400, 300);
+    }
     ~Scene()
     {
         HoveredControl=nullptr;
         MouseFocus=nullptr;
         KeyboardFocus=nullptr;
         controls::setLayoutVerify(false);
+        platform::setTimeSource(nullptr);
     }
     void frame()
     {
@@ -61,6 +100,19 @@ struct Scene
         panel->setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
         panel->setSize(80, 40);
         return panel;
+    }
+    void step(double seconds)
+    {
+        clock+=seconds;
+        frame();
+    }
+    void settled()
+    {
+        frame();
+        CHECK(canvas.getUpdateStats().animsRun == 0);
+        CHECK(canvas.getLayoutStats().passes == 0);
+        CHECK(renderer.frameStats().primitiveSlotsWritten == 0);
+        CHECK(renderer.frameStats().textSlotsWritten == 0);
     }
 };
 
@@ -271,6 +323,8 @@ TEST_CASE("OverlayPanel: pass-through gaps take no visits and interactive childr
     app->setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
     app->setBounds(0, 0, 80, 40);
     auto *panel=scene.panel();
+    panel->setHeight(100);
+    app->setHeight(100);
     panel->setAnchor(Corner::TopLeft);
     panel->setPassThrough(true);
     auto *button=panel->newChild<controls::Button>();
@@ -287,7 +341,12 @@ TEST_CASE("OverlayPanel: pass-through gaps take no visits and interactive childr
     CHECK(panel->getControlAt(2, 2) == nullptr);
     CHECK(input::hitTestVisits() == visits);
     CHECK(scene.canvas.getControlAt(55, 5) == app);
-    CHECK(scene.canvas.getControlAt(15, 10) == button);
+    const Rect buttonRect=button->getCanvasBounds();
+    CHECK(scene.canvas.getControlAt(buttonRect.x+2, buttonRect.y+2) == button);
+    const Rect content=panel->getContent()->getCanvasBounds();
+    const size_t gapVisits=input::hitTestVisits();
+    CHECK(panel->getControlAt(content.x+1, content.y+1) == nullptr);
+    CHECK(input::hitTestVisits() == gapVisits);
     auto click=[&](int x, int y)
     {
         scene.canvas.inputMouseMoved(x, y, 0, 0);
@@ -297,7 +356,7 @@ TEST_CASE("OverlayPanel: pass-through gaps take no visits and interactive childr
     click(2, 2);
     CHECK(appClicks.calls == 1);
     CHECK(childClicks.calls == 0);
-    click(15, 10);
+    click(buttonRect.x+2, buttonRect.y+2);
     CHECK(appClicks.calls == 1);
     CHECK(childClicks.calls == 1);
     panel->setPassThrough(false);
@@ -326,4 +385,258 @@ TEST_CASE("OverlayPanel: opacity marks its subtree alone without layout or anima
     const size_t rendered=controls::getChangeStats().visited;
     scene.frame();
     CHECK(controls::getChangeStats().visited == rendered);
+}
+
+namespace
+{
+void subtreeIds(controls::Base *control, std::vector<size_t> &primitives, std::vector<size_t> &texts)
+{
+    if(const skin::Control *skin=control->getSkinControl())
+        skin->appendIds(primitives, texts);
+    for(auto *child : control->getActualChildren())
+        subtreeIds(child, primitives, texts);
+}
+
+void onlyPanelWritten(Scene &scene, OverlayPanel *panel)
+{
+    std::vector<size_t> primitives, texts;
+    subtreeIds(panel, primitives, texts);
+    for(size_t id : scene.renderer.writtenPrimitiveIds())
+        CHECK(std::find(primitives.begin(), primitives.end(), id) != primitives.end());
+    for(const auto &written : scene.renderer.writtenTextIds())
+        CHECK(std::find(texts.begin(), texts.end(), written.textId) != texts.end());
+    CHECK(scene.canvas.getLayoutStats().passes == 0);
+}
+}
+
+TEST_CASE("OverlayPanel: auto-hide waits on a timer then fades only its subtree and settles")
+{
+    Scene scene;
+    auto *app=scene.canvas.newChild<controls::Button>();
+    app->setBounds(10, 10, 80, 25);
+    auto *panel=scene.panel();
+    auto *text=panel->newChild<test::StubText>();
+    text->setSize(20, 10);
+    panel->setOpacity(0.8f, 0.6f);
+    scene.frame();
+    scene.settled();
+    panel->setAutoHide(1.0);
+    scene.frame();
+    CHECK_FALSE(panel->isFading());
+    CHECK(anim::activeCount(panel) == 0);
+    CHECK(scene.canvas.nextWorkTime() == doctest::Approx(1.0));
+    scene.step(0.99);
+    CHECK(panel->getFade() == 1.0f);
+    CHECK(scene.canvas.getUpdateStats().animsRun == 0);
+    CHECK(scene.renderer.frameStats().primitiveSlotsWritten == 0);
+    scene.step(0.01);
+    REQUIRE(panel->isFading());
+    CHECK(anim::activeCount(panel) == 1);
+    for(int frame=1; frame <= 12; ++frame)
+    {
+        scene.clock=1.0+frame*(OverlayPanel::FadeSeconds/12);
+        scene.frame();
+        onlyPanelWritten(scene, panel);
+        CHECK(scene.renderer.frameStats().primitiveSlotsWritten > 0);
+        CHECK(scene.renderer.frameStats().textSlotsWritten > 0);
+        CHECK(text->effectiveSurfaceOpacity() == panel->effectiveSurfaceOpacity());
+        CHECK(app->effectiveSurfaceOpacity() == 1.0f);
+    }
+    CHECK(panel->getFade() == 0.0f);
+    CHECK(panel->effectiveTextOpacity() == 0.0f);
+    CHECK_FALSE(panel->hidden());
+    CHECK_FALSE(panel->isFading());
+    CHECK(anim::activeCount(panel) == 0);
+    scene.settled();
+    CHECK(scene.canvas.nextWorkTime() == controls::Canvas::NoWork);
+}
+
+TEST_CASE("OverlayPanel: hover restores pass-through gaps and reverses a fade from its current level")
+{
+    Scene scene;
+    auto *panel=scene.panel();
+    panel->setAnchor(Corner::TopLeft, Point(10, 10));
+    panel->setPassThrough(true);
+    scene.frame();
+    panel->setAutoHide(0.5);
+    scene.step(0.5);
+    scene.step(OverlayPanel::FadeSeconds/2);
+    const float from=panel->getFade();
+    REQUIRE(from == doctest::Approx(0.5f));
+    // Padding is pass-through but still counts as being over the panel.
+    scene.canvas.inputMouseMoved(12, 12, 0, 0);
+    CHECK(HoveredControl != panel);
+    CHECK(panel->getFade() == from);
+    scene.step(OverlayPanel::FadeSeconds/4);
+    CHECK(panel->getFade() > from);
+    scene.step(OverlayPanel::FadeSeconds/4+0.001);
+    CHECK(panel->getFade() == 1.0f);
+    scene.step(2.0);
+    CHECK(panel->getFade() == 1.0f);
+    scene.settled();
+    // A move between descendants is not an exit or a new deadline.
+    const Rect header=panel->getHeader()->getCanvasBounds();
+    scene.canvas.inputMouseMoved(header.x+4, header.y+4, 0, 0);
+    scene.step(2.0);
+    CHECK(panel->getFade() == 1.0f);
+    scene.canvas.inputMouseLeave();
+    scene.frame(); // drain the header's hover paint
+    const double due=scene.clock+0.5;
+    CHECK(scene.canvas.nextWorkTime() == doctest::Approx(due));
+    scene.step(0.49);
+    CHECK_FALSE(panel->isFading());
+    scene.step(0.01);
+    scene.step(OverlayPanel::FadeSeconds+0.001);
+    CHECK(panel->getFade() == 0.0f);
+    scene.canvas.inputMouseMoved(12, 12, 0, 0);
+    scene.step(OverlayPanel::FadeSeconds+0.001);
+    CHECK(panel->getFade() == 1.0f);
+    scene.settled();
+    // A panel moved under a resting pointer restores without another move.
+    panel->setAnchor(Corner::BottomRight);
+    scene.frame();
+    scene.step(0.5);
+    scene.step(OverlayPanel::FadeSeconds+0.001);
+    CHECK(panel->getFade() == 0.0f);
+    panel->setAnchor(Corner::TopLeft, Point(10, 10));
+    scene.frame();
+    scene.step(OverlayPanel::FadeSeconds+0.001);
+    CHECK(panel->getFade() == 1.0f);
+}
+
+TEST_CASE("OverlayPanel: auto-hide cancels hidden detached and deleted work and starts fresh on show")
+{
+    Scene scene;
+    auto *panel=scene.panel();
+    scene.frame();
+    panel->setAutoHide(1.0);
+    panel->hide();
+    scene.frame();
+    CHECK(scene.canvas.nextWorkTime() == controls::Canvas::NoWork);
+    scene.step(2.0);
+    CHECK(anim::activeCount(panel) == 0);
+    panel->show();
+    scene.frame();
+    CHECK(scene.canvas.nextWorkTime() == doctest::Approx(scene.clock+1.0));
+    scene.step(1.0);
+    REQUIRE(panel->isFading());
+    panel->hide();
+    CHECK_FALSE(panel->isFading());
+    CHECK(anim::activeCount(panel) == 0);
+    panel->show();
+    scene.frame();
+    CHECK(panel->getFade() == 1.0f);
+    scene.step(1.0);
+    REQUIRE(panel->isFading());
+    panel->setParent(nullptr);
+    CHECK_FALSE(panel->isFading());
+    scene.frame();
+    scene.step(2.0);
+    panel->setParent(&scene.canvas);
+    scene.frame();
+    CHECK(scene.canvas.nextWorkTime() == doctest::Approx(scene.clock+1.0));
+    delete panel;
+    scene.frame();
+    scene.step(2.0);
+    CHECK(scene.canvas.nextWorkTime() == controls::Canvas::NoWork);
+}
+
+TEST_CASE("OverlayPanel: auto-hide preserves app opacity and disabling restores inheritance")
+{
+    Scene scene;
+    scene.canvas.setOpacity(0.7f, 0.9f);
+    auto *panel=scene.panel();
+    auto *independent=panel->newChild<controls::Base>();
+    independent->setOpacity(0.3f);
+    scene.frame();
+    panel->setAutoHide(0.5);
+    scene.step(0.5);
+    scene.step(OverlayPanel::FadeSeconds/2);
+    CHECK(panel->effectiveSurfaceOpacity() == doctest::Approx(0.35f));
+    controls::Base *asBase=panel;
+    asBase->setOpacity(0.4f, 0.2f);
+    CHECK(panel->effectiveSurfaceOpacity() == doctest::Approx(0.2f));
+    CHECK(panel->effectiveTextOpacity() == doctest::Approx(0.1f));
+    asBase->clearOpacity();
+    CHECK(panel->effectiveSurfaceOpacity() == doctest::Approx(0.35f));
+    panel->setOpacity(0.4f, 0.2f);
+    CHECK(panel->effectiveSurfaceOpacity() == doctest::Approx(0.2f));
+    CHECK(panel->effectiveTextOpacity() == doctest::Approx(0.1f));
+    panel->clearOpacity();
+    CHECK(panel->effectiveSurfaceOpacity() == doctest::Approx(0.35f));
+    panel->setAutoHide(0);
+    CHECK_FALSE(panel->isFading());
+    CHECK_FALSE(panel->hasOwnOpacity());
+    CHECK(panel->effectiveSurfaceOpacity() == doctest::Approx(0.7f));
+    CHECK(independent->effectiveSurfaceOpacity() == doctest::Approx(0.3f));
+    panel->setOpacity(0.6f, 0.4f);
+    panel->setAutoHide(0.5);
+    scene.step(0.5);
+    scene.step(OverlayPanel::FadeSeconds+0.001);
+    CHECK(panel->getFade() == 0.0f);
+    panel->setOpacity(0.8f, 0.5f); // an app change while fully faded
+    CHECK(panel->effectiveSurfaceOpacity() == 0.0f);
+    panel->setAutoHide(-1);
+    CHECK(panel->effectiveSurfaceOpacity() == doctest::Approx(0.8f));
+    CHECK(panel->effectiveTextOpacity() == doctest::Approx(0.5f));
+    scene.frame();
+    scene.settled();
+}
+
+TEST_CASE("OverlayPanel: collapse keeps the anchor and expanded request with user-only header events")
+{
+    for(bool verify : {false, true})
+    {
+        controls::setLayoutVerify(verify);
+        const size_t failures=controls::layoutVerifyFailures();
+        Scene scene;
+        auto *panel=scene.panel();
+        panel->setSize(180, 150);
+        panel->setTitle("View settings");
+        panel->setAnchor(Corner::BottomRight, Point(-10, -10));
+        auto *child=panel->newChild<controls::Button>();
+        child->setDock(DockPosition::Top);
+        child->setText("Grid");
+        auto *action=panel->addHeaderAction("?");
+        Clicks changes;
+        panel->onExpandedChanged.add(&changes, &Clicks::click);
+        scene.frame();
+        CHECK(child->getActualParent() == panel->getContent());
+        REQUIRE(panel->getHeight() == 150);
+        const int bottom=panel->getY()+panel->getHeight();
+        panel->setExpanded(false);
+        scene.frame();
+        CHECK_FALSE(panel->getContent()->visible());
+        CHECK(panel->getHeight() == panel->getHeader()->getHeight()+12);
+        CHECK(panel->getY()+panel->getHeight() == bottom);
+        CHECK(changes.calls == 0);
+        scene.settled();
+        const Rect header=panel->getHeader()->getCanvasBounds();
+        scene.canvas.inputMouseMoved(header.x+4, header.y+4, 0, 0);
+        scene.canvas.inputMouseButton(0, true);
+        scene.canvas.inputMouseButton(0, false);
+        scene.frame();
+        CHECK(panel->isExpanded());
+        CHECK(panel->getHeight() == 150);
+        CHECK(changes.calls == 1);
+        panel->getHeader()->onKeySpace(false);
+        scene.frame();
+        CHECK_FALSE(panel->isExpanded());
+        CHECK(changes.calls == 2);
+        action->onPress(event::Info(action));
+        CHECK_FALSE(panel->isExpanded());
+        CHECK(changes.calls == 2);
+        // The shared reveal hook also respects the fixed expanded height.
+        panel->setAnimated(true);
+        panel->setExpanded(true);
+        scene.step(controls::CollapsiblePanel::RevealSeconds/2);
+        CHECK(panel->getHeight() > panel->getHeader()->getHeight()+12);
+        CHECK(panel->getHeight() < 150);
+        CHECK(panel->getY()+panel->getHeight() == bottom);
+        scene.step(controls::CollapsiblePanel::RevealSeconds);
+        CHECK(panel->getHeight() == 150);
+        scene.frame();
+        scene.settled();
+        CHECK(controls::layoutVerifyFailures() == failures);
+    }
 }

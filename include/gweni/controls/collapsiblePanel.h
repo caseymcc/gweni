@@ -249,11 +249,14 @@ public:
     //! state changed.
     gweni::event::Caller onExpandedChanged;
 
+protected:
+    //! The revealed content height. A floating panel with a fixed expanded
+    //! height can reveal that room instead of its content's preferred height.
+    virtual int shownContentHeight() const;
+
 private:
     internal::CollapsiblePanelHeader *m_header=nullptr;
     internal::CollapsiblePanelContent *m_content=nullptr;
-    //! The content's height that shows at m_reveal.
-    int shownContentHeight() const;
     //! The reveal toward the state's end: a move, or a jump.
     void moveReveal();
     //! The reveal at \p reveal, the panel invalidated if its height changed.

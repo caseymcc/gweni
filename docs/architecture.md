@@ -465,9 +465,39 @@ frame runs no layout or animation and renders no control.
 
 `setPassThrough(true)` lets the background and gaps pass input to the app;
 only mouse-enabled children take it. The panel adds no hit-test visit and
-does not enter children outside the pointer's bounds. `Base::setOpacity()`
-sets the panel and its contents' levels through the existing opacity path,
-with no layout.
+does not enter children outside the pointer's bounds. Mouse-disabled structural
+parts (including its content) are searched without a visit, so a content gap
+stays transparent too. `setOpacity()` sets the panel and its contents' levels
+through the existing opacity path, with no layout.
+
+It derives from `CollapsiblePanel`, reusing its header, actions, content,
+lazy builder and user-only `onExpandedChanged` event. `setTitle()` names its
+header; children made on the panel go into `getContent()`. `setExpanded(false)`
+folds it to the header plus its padding, preserving its anchor and expanded
+request. A fixed requested height is its expanded height; the reveal hook uses
+the room under the header for an animated fold too. Neither the app's expansion
+setter nor its opacity setter fires a change event.
+
+`setAutoHide(seconds)` waits that long with no mouse in its bounds, then fades
+to zero over `OverlayPanel::FadeSeconds` (0.2 seconds). The canvas tracks this
+geometrically, including pass-through gaps, after input and after layout:
+moving under a resting pointer restores it too. A modal blocks this hover.
+The delay is a single owned `Canvas::after()` timer, cancelled on entry; no
+animation runs while waiting. Only an actual fade registers an animation.
+Hover fades back to the app's opacity, turning a partial fade around from its
+current level. Every fade step uses the existing opacity setter, writes only
+changed slots in the panel subtree and lays nothing out. At zero, the panel
+still hit-tests, so hovering restores it. Once either end is reached the
+animation is cancelled; settled open and faded frames write no slots.
+
+The app's `OverlayPanel::setOpacity(surface, text)` changes its unfaded levels
+even during a fade, including calls through `Base*`; the two-level opacity
+setter and `clearOpacity()` are virtual so this dispatches normally.
+`clearOpacity()` restores inheritance. The fade multiplies
+these levels, leaving a descendant's own opacity independent as usual.
+Zero, negative or non-finite auto-hide delays disable the feature and restore
+the app's levels. Hiding or detaching cancels its timer and fade; showing or
+attaching starts a fresh delay. Deleting it cancels the owned timer and animation.
 
 #### The popup: a panel next to an anchor, one per canvas
 

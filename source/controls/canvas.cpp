@@ -555,6 +555,7 @@ void Canvas::doThink()
         layoutCanvas();
 
     input::onCanvasThink(this);
+    updateFloatingPanelHover();
     noteMeasureCalls();
 }
 
@@ -1073,6 +1074,9 @@ bool Canvas::deliverMouseMoved(int x, int y, int deltaX, int deltaY)
     // x and y are logical units already: the platform input layer maps window
     // coordinates through the scale (input::GLFW3::setWindowMetrics).
     input::onMouseMoved(this, x, y, deltaX, deltaY);
+    m_panelPointer=Point(x, y);
+    m_panelPointerInside=true;
+    updateFloatingPanelHover();
 
     // A live drag takes the move: the hover stays where it was, and no control
     // hears the move but the drag's target.
@@ -1781,6 +1785,20 @@ void Canvas::updateFloatingPanels()
     {
         if(auto *overlay=gweni_cast<OverlayPanel>(panel))
             overlay->followAnchor();
+    }
+}
+
+void Canvas::updateFloatingPanelHover()
+{
+    for(Base *panel : m_floatingPanels)
+    {
+        if(auto *overlay=gweni_cast<OverlayPanel>(panel))
+        {
+            const Rect &rect=panel->getBounds();
+            overlay->updateMouseOver(m_panelPointerInside && visible() && panel->visible()
+                && modalAllows(panel) && m_panelPointer.x >= rect.x && m_panelPointer.y >= rect.y
+                && m_panelPointer.x < rect.x+rect.w && m_panelPointer.y < rect.y+rect.h);
+        }
     }
 }
 
@@ -2679,6 +2697,8 @@ bool Canvas::inputMouseLeave()
         return false;
 
     input::onMouseLeft(this);
+    m_panelPointerInside=false;
+    updateFloatingPanelHover();
     // the scene is told too
     return false;
 }
