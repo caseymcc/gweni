@@ -1953,11 +1953,133 @@ uint32_t TreeTableReorder::variantAfterEdit(size_t gap, uint32_t variant) const
     return static_cast<uint32_t>(std::clamp<size_t>(variant, minDepth, maxDepth));
 }
 
-std::vector<uint64_t> TreeTableReorder::draggedKeys() const
+// The tree may be going (the adapter is its body's): a pending timer is left
+// to fire as nothing, or to go with its owner, the tree
+TreeTableReorder::~TreeTableReorder()
 {
-    if(dragSource() != this)
-        return {};
-    return {dragKey()};
+    *m_alive=false;
+}
+
+void TreeTableReorder::dragChanged()
+{
+    if(dragSource() == this)
+    {
+        if(m_dragKeys.empty())
+            takeDragKeys();
+        return;
+    }
+    m_dragKeys.clear();
+}
+
+void TreeTableReorder::takeDragKeys()
+{
+    const NodeId pressed=static_cast<NodeId>(dragKey());
+
+    m_dragKeys.assign(1, dragKey());
+    if(!m_tree->isMultiSelect())
+        return;
+
+    const ItemSelection::Keys selection=m_tree->getSelection();
+
+    if(selection.count(dragKey()) == 0)
+        return;
+
+    // the selected nodes no other selected one holds, each with its path of
+    // app-order child indexes from the roots, sorted by it: the tree's order
+    std::vector<std::pair<std::vector<size_t>, uint64_t>> nodes;
+
+    for(uint64_t key : selection)
+    {
+        const TreeTable::Node *node=m_tree->getNode(static_cast<NodeId>(key));
+        bool held=false;
+        std::vector<size_t> path;
+
+        if(!node)
+            continue;
+        for(const TreeTable::Node *at=node; at; at=m_tree->getNode(at->parent))
+        {
+            if(at != node && selection.count(at->id) != 0)
+            {
+                held=true;
+                break;
+            }
+
+            const std::vector<NodeId> &siblings=(at->parent == TreeTable::Root) ? m_tree->m_roots
+                : m_tree->getNode(at->parent)->children;
+
+            path.push_back(static_cast<size_t>(std::find(siblings.begin(), siblings.end(), at->id)
+                -siblings.begin()));
+        }
+        if(held)
+            continue;
+        std::reverse(path.begin(), path.end());
+        nodes.emplace_back(std::move(path), key);
+    }
+
+    std::sort(nodes.begin(), nodes.end());
+    m_dragKeys.clear();
+    for(const auto &node : nodes)
+        m_dragKeys.push_back(node.second);
+    if(m_dragKeys.empty())
+        m_dragKeys.assign(1, static_cast<uint64_t>(pressed));
+}
+
+void TreeTableReorder::cancelExpand()
+{
+    if(m_expandTimer)
+    {
+        if(Canvas *canvas=m_tree->getCanvas())
+            canvas->cancel(m_expandTimer);
+    }
+    m_expandTimer=TimerHandle();
+    m_expandNode=TreeTable::NoNode;
+}
+
+void TreeTableReorder::gapChanged()
+{
+    NodeId node=TreeTable::NoNode;
+
+    // a drop into a collapsed node with children, allowed or not
+    if(dropTarget() == this && gapVariant() == IntoVariant)
+    {
+        const TreeTable::Node *into=m_tree->getNode(m_tree->nodeForItem(gap()));
+
+        if(into && !into->expanded && into->hasChildren)
+            node=into->id;
+    }
+
+    if(node == m_expandNode)
+        return;
+
+    cancelExpand();
+    if(node == TreeTable::NoNode)
+        return;
+
+    Canvas *canvas=m_tree->getCanvas();
+
+    if(!canvas)
+        return;
+
+    std::shared_ptr<bool> alive=m_alive;
+
+    m_expandNode=node;
+    m_expandTimer=canvas->after(ExpandDelay, [this, alive]()
+        {
+            if(*alive)
+                expandHeld();
+        }, m_tree);
+}
+
+void TreeTableReorder::expandHeld()
+{
+    const NodeId node=m_expandNode;
+
+    m_expandTimer=TimerHandle();
+    m_expandNode=TreeTable::NoNode;
+
+    // still the place: the timer is cancelled as it changes
+    if(dropTarget() == this && gapVariant() == IntoVariant && m_tree->nodeForItem(gap()) == node)
+        m_tree->setExpanded(node, true);
 }
 
 std::vector<uint64_t> TreeTableReorder::keysOf(Reorderable *source)
@@ -1965,7 +2087,7 @@ std::vector<uint64_t> TreeTableReorder::keysOf(Reorderable *source)
     if(!source)
         return {};
     if(auto *tree=dynamic_cast<TreeTableReorder *>(source))
-        return tree->draggedKeys();
+        return (dragSource() == source) ? tree->draggedKeys() : std::vector<uint64_t>{};
     if(dragSource() != source)
         return {};
     return {source->dragKey()};
@@ -2164,7 +2286,14 @@ size_t TreeTableReorder::dropDepth() const
 bool TreeTableReorder::reportDrop(Reorderable *source, size_t /*sourceIndex*/, size_t gap, uint32_t variant)
 {
     const Place place=resolve(source, gap, variant);
-    const std::vector<uint64_t> keys=keysOf(source);
+    std::vector<uint64_t> keys=keysOf(source);
+
+    // selected nodes the app removed during the drag are not reported
+    if(source == this)
+    {
+        keys.erase(std::remove_if(keys.begin(), keys.end(),
+            [this](uint64_t key) { return !m_tree->getNode(static_cast<NodeId>(key)); }), keys.end());
+    }
 
     if(!place.valid || keys.empty() || intoOwnSubtree(source, keys, place.parent))
         return false;

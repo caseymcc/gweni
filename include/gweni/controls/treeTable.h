@@ -7,7 +7,10 @@
 #ifndef _gweni_controls_treetable_h_
 #define _gweni_controls_treetable_h_
 
+#include <gweni/controls/canvas.h>
 #include <gweni/controls/dataTable.h>
+
+#include <memory>
 
 #include <unordered_map>
 
@@ -494,8 +497,21 @@ private:
 //! A drop into a dragged node or under it is refused (no indicator, the No
 //! cursor); a drop where the node is reports nothing. setCanDrop's rule is
 //! asked once per change of the place, with the dragged keys, the parent and
-//! the index. Escape cancels, as for every Reorderable. A press on a row
-//! selects it, as it does without dragging.
+//! the index. Escape cancels, as for every Reorderable. A drag selects
+//! nothing (a row selects on its release, which the drop takes).
+//!
+//! With multi-selection, a drag of a selected node drags the selection: every
+//! selected node but those under another selected one (they go with it), in
+//! the tree's order (the app's, depth first), taken as the drag starts; the
+//! veil is over the pressed node's row. A drag of a node that is not selected
+//! drags it alone.
+//!
+//! A collapsed node with children (or advertised ones, setHasChildren) that a
+//! drop would go into for ExpandDelay seconds of the canvas clock expands
+//! (a canvas timer, set as the place becomes it and cancelled as it changes),
+//! asking a lazy node for its children (onChildrenRequested); the place stays
+//! into it. Auto-scroll is Reorderable's: the cursor in the viewport's top or
+//! bottom band scrolls the tree.
 class GWENI_EXPORT TreeTableReorder: public VirtualListReorder
 {
 public:
@@ -522,7 +538,11 @@ public:
         NodeId parent, size_t index)>;
     using NodesDropHandler=std::function<void(const NodeDrop &)>;
 
+    //! How long a drop into a collapsed node is held before it expands
+    static constexpr double ExpandDelay=0.7;
+
     explicit TreeTableReorder(TreeTable *tree);
+    ~TreeTableReorder() override;
 
     TreeTable *getTree() const { return m_tree; }
 
@@ -534,7 +554,9 @@ public:
     void setOnNodesDropped(NodesDropHandler handler) { m_onNodesDropped=std::move(handler); }
 
     //! The keys of this tree's drag (empty when none is live from it)
-    std::vector<uint64_t> draggedKeys() const;
+    const std::vector<uint64_t> &draggedKeys() const { return m_dragKeys; }
+    //! The collapsed node waiting to expand (NoNode for none)
+    NodeId expandPending() const { return m_expandNode; }
 
     //! While this tree is the drop target and shows a place: the parent and
     //! index a drop there gives, whether it is into a node, and the depth of
@@ -554,8 +576,15 @@ protected:
     Rect indicatorRect(size_t gap, uint32_t variant) const override;
     bool indicatorFramesItem(size_t gap, uint32_t variant) const override;
     bool reportDrop(Reorderable *source, size_t sourceIndex, size_t gap, uint32_t variant) override;
+    void gapChanged() override;
+    void dragChanged() override;
 
 private:
+    //! The drag's keys: the pressed node, or the selection holding it
+    void takeDragKeys();
+    void cancelExpand();
+    void expandHeld();
+
     //! A drop place resolved: the parent, the index in its app-order children
     //! once the dragged nodes left, and the depth the nodes get
     struct Place
@@ -578,6 +607,11 @@ private:
     TreeTable *m_tree;
     CanDropNodes m_canDropNodes;
     NodesDropHandler m_onNodesDropped;
+    std::vector<uint64_t> m_dragKeys;
+    NodeId m_expandNode=TreeTable::NoNode;
+    TimerHandle m_expandTimer;
+    //! Read by the timer's function, so one firing after this is gone does nothing
+    std::shared_ptr<bool> m_alive=std::make_shared<bool>(true);
 };
 
 }//namespace controls
