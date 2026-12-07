@@ -7,6 +7,7 @@
 
 #include <gweni/controls/searchComboBox.h>
 #include <gweni/controls/canvas.h>
+#include <gweni/controls/imagePanel.h>
 #include <gweni/skin.h>
 
 #include <algorithm>
@@ -143,6 +144,57 @@ void SearchComboBoxRow::setHeader(bool header)
 
     m_header=header;
     redraw();
+}
+
+// The column's room in the row's left text padding, set when the column comes
+// or goes (the box's options gain or lose their icons), so a bind that keeps
+// it lays nothing out.
+void SearchComboBoxRow::setIcon(const String &icon, bool column)
+{
+    if(column != m_iconColumn)
+    {
+        m_iconColumn=column;
+
+        Padding padding=getTextPadding();
+        const int room=SearchComboBox::IconSize+SearchComboBox::IconGap;
+
+        padding.left+=column?room:-room;
+        setTextPadding(padding);
+
+        if(column && !m_icon)
+        {
+            m_icon=newChild<ImagePanel>();
+            m_icon->setPlacement(Placement::Owner);
+            m_icon->setScaleMode(ImageScaleMode::Fit);
+            m_icon->setMouseInputEnabled(false);
+            m_icon->setSize(SearchComboBox::IconSize, SearchComboBox::IconSize);
+        }
+    }
+
+    if(!m_icon)
+        return;
+
+    if(column && !icon.empty())
+        m_icon->setImage(icon);
+    else
+        m_icon->clearImage();
+}
+
+// Where the column starts: the inset a row's text has without it.
+void SearchComboBoxRow::arrange(skin::Base *skin, Dim dim)
+{
+    if(m_icon)
+    {
+        const Rect &bounds=m_icon->getBounds();
+        const int size=SearchComboBox::IconSize;
+        const int left=getTextPadding().left-size-SearchComboBox::IconGap;
+
+        if(dim == Dim::X)
+            placeChild(m_icon, Rect(std::max(0, left), bounds.y, size, size));
+        else
+            placeChild(m_icon, Rect(bounds.x, (getHeight()-size)/2, size, size));
+    }
+    ParentClass::arrange(skin, dim);
 }
 
 void SearchComboBoxRow::onMouseMoved(int x, int y, int deltaX, int deltaY)
@@ -430,10 +482,14 @@ size_t SearchComboBox::categoryIndex(const String &category)
     return m_categories.size()-1;
 }
 
-void SearchComboBox::addOption(const String &label, const String &name, const String &category)
+void SearchComboBox::addOption(const String &label, const String &name, const String &category,
+    const String &icon)
 {
-    m_options.push_back({label, name, category});
+    m_options.push_back({label, name, category, icon});
     m_filter.addText(label, categoryIndex(category));
+
+    if(!icon.empty() && (m_iconCount++ == 0))
+        updateIcon();
     m_picked.push_back(0);
     // a new label in this box's width
     invalidate();
@@ -506,8 +562,18 @@ void SearchComboBox::setOptions(std::vector<Option> options)
     m_filter.clearTexts();
     m_categories.clear();
 
+    const bool hadIcons=(m_iconCount > 0);
+
+    m_iconCount=0;
+
     for(const Option &option : m_options)
+    {
         m_filter.addText(option.label, categoryIndex(option.category));
+        m_iconCount+=option.icon.empty()?0:1;
+    }
+
+    if(hadIcons != (m_iconCount > 0))
+        updateIcon();
 
     m_picked.assign(m_options.size(), 0);
 
@@ -691,6 +757,43 @@ void SearchComboBox::showSelection()
     }
     else
         setText(text);
+
+    updateIcon();
+}
+
+// The column's room in the text inset, so the field and the text start after
+// it; the box's width counts it (calculateSize()).
+void SearchComboBox::updateIcon()
+{
+    const bool column=(m_iconCount > 0) && !m_multi;
+
+    if(column && !m_icon)
+    {
+        m_icon=newChild<ImagePanel>();
+        m_icon->setPlacement(Placement::Owner);
+        m_icon->setScaleMode(ImageScaleMode::Fit);
+        m_icon->setMouseInputEnabled(false);
+        m_icon->setSize(IconSize, IconSize);
+    }
+
+    const int left=ChevronInset+(column?IconSize+IconGap:0);
+    Padding padding=getTextPadding();
+
+    if(padding.left != left)
+    {
+        padding.left=left;
+        setTextPadding(padding);
+    }
+
+    if(!m_icon)
+        return;
+
+    const Option *option=column?selectedOption():nullptr;
+
+    if(option && !option->icon.empty())
+        m_icon->setImage(option->icon);
+    else
+        m_icon->clearImage();
 }
 
 void SearchComboBox::setRefused(bool refused)
@@ -1160,6 +1263,16 @@ void SearchComboBox::setFont(const gweni::Font &font)
 // box's own would.
 void SearchComboBox::arrange(skin::Base *skin, Dim dim)
 {
+    if(m_icon)
+    {
+        const Rect &bounds=m_icon->getBounds();
+
+        if(dim == Dim::X)
+            placeChild(m_icon, Rect(m_padding.left+ChevronInset, bounds.y, IconSize, IconSize));
+        else
+            placeChild(m_icon, Rect(bounds.x, (getHeight()-IconSize)/2, IconSize, IconSize));
+    }
+
     if(m_multi)
     {
         std::vector<Rect> chips;
@@ -1248,6 +1361,7 @@ void SearchComboBox::bindRow(Base *control, size_t item)
 
         row->setText(header?m_categories[FilteredList::headerCategory(key)]:String(noMatchesText()));
         row->setHeader(header);
+        row->setIcon(String(), hasIcons());
         row->setDisabled(true);
         row->setHighlighted(false);
         row->setChecked(false);
@@ -1256,6 +1370,7 @@ void SearchComboBox::bindRow(Base *control, size_t item)
 
     row->setText((key == AddRowKey)?addRowText(m_filter.query()):m_options[key].label);
     row->setHeader(false);
+    row->setIcon((key == AddRowKey)?String():m_options[key].icon, hasIcons());
     row->setDisabled(false);
     row->setHighlighted(item == m_filter.highlightPosition());
     row->setChecked((key != AddRowKey) && isPicked(static_cast<int>(key)));
@@ -1566,6 +1681,25 @@ void SearchComboBox::addPick(int index, const String &text)
     chip->setTabable(false);
     chip->setDisabled(isDisabled());
     chip->onRemove.add(this, &SearchComboBox::chipRemoved);
+
+    // the option's icon before the label, at the rows' icon size (Button's
+    // image is the texture's size)
+    if((index != NoOption) && !m_options[index].icon.empty())
+    {
+        chip->setImage(m_options[index].icon);
+
+        if(ImagePanel *icon=chip->getImagePanel())
+        {
+            icon->setScaleMode(ImageScaleMode::Fit);
+            icon->setMouseInputEnabled(false);
+            icon->setSize(IconSize, IconSize);
+
+            Padding padding=chip->getTextPadding();
+
+            padding.left=icon->getMargin().left+IconSize+IconGap;
+            chip->setTextPadding(padding);
+        }
+    }
 
     Pick pick;
 

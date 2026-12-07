@@ -72,6 +72,8 @@ public:
     virtual void setImage(const String &name, bool center=false);
     //! The image setImage() set, empty for none.
     String getImageName() const;
+    //! The panel setImage() made, null with no image (to size it).
+    ImagePanel *getImagePanel() const { return m_image; }
 
     void sizeToContents() override;
     void postLayout(skin::Base *skin) override;

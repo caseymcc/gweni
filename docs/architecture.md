@@ -6369,6 +6369,13 @@ two programs and the draws. What follows describes both together:
   `shownKeys()` is the matches themselves and nothing is grouped, so the palette's path
   is the one it was. SearchComboBox binds a header in the same pool
   (`SearchComboBoxRow::setHeader`, disabled, in `SearchComboHeaderText`).
+  Option icons (`Option::icon`, an image under the resources) are the search combo box's
+  alone: once any option has one, each pooled row makes one owner-placed `ImagePanel`
+  (`SearchComboBox::IconSize` square) the first time it is bound and keeps it, its text
+  inset by the column, so a keystroke makes no control and a row whose icon stays
+  changes nothing (a row shown another icon loads it); a single-select box keeps a
+  column before its text with the selection's icon, a multi-select pick's chip its
+  option's icon at the same size (`Button::getImagePanel()`).
 
   *The scorer.* `text::fuzzyMatch(query, text, score)` and `text::fuzzyRank`
   (`include/gweni/text/fuzzyMatch.h`, after fzf's and VS Code's, kept small) read both

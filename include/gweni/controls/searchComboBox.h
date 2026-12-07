@@ -124,6 +124,17 @@ public:
     //! redraws it.
     void setHeader(bool header);
     bool isHeader() const { return m_header; }
+    //! The option's icon (an image under the resources, "" for none) in an
+    //! icon column of SearchComboBox::IconSize at the row's left, kept while
+    //! \p column is on (the box's options have icons). The icon panel is made
+    //! the first time the column is on and kept, so binding the row again
+    //! makes no control; the same icon again changes nothing.
+    void setIcon(const String &icon, bool column);
+    //! The icon's panel, or null before the column was first on.
+    ImagePanel *getIconPanel() const { return m_icon; }
+
+    //! The icon at the left of its icon column, centred down the row.
+    void arrange(skin::Base *skin, Dim dim) override;
 
     //! A real move of the mouse over it highlights its option; a hover that
     //! only follows the rows scrolling under a resting mouse does not, so
@@ -138,6 +149,8 @@ private:
     bool m_highlighted=false;
     bool m_checked=false;
     bool m_header=false;
+    bool m_iconColumn=false;
+    ImagePanel *m_icon=nullptr;
 };
 
 //! A filterable SearchComboBox's text field: a TextBox over the box's text
@@ -267,6 +280,13 @@ private:
 //! it, and while filtering a category with no match shows no header. Closed,
 //! Up and Down step through the options in that order.
 //!
+//! Icons (addOption()'s fourth argument, Option::icon, an image under the
+//! resources): once any option has one, every row keeps an IconSize column
+//! at its left (an icon panel made once per pooled row, so a keystroke makes
+//! no control; a row shown another icon loads it), a single-select box keeps
+//! one before its text showing the selection's icon, and a multi-select pick's
+//! chip shows its option's icon before its label.
+//!
 //! The value is data, not an index: an app may replace the options at any
 //! time (setOptions(), clearOptions() and addOption(), an async search's
 //! results from onTextChangedCaller). The selection, and each multi-select
@@ -295,6 +315,9 @@ public:
         //! Empty for none; else the list shows it under a header of this
         //! text (the class).
         String category;
+        //! An image under the resources, "" for none: shown in its row and
+        //! on the box (or its chip) when picked (the class).
+        String icon;
     };
 
     //! The list (closed or open) goes with the box.
@@ -308,6 +331,10 @@ public:
     static constexpr size_t MaxShownRows=10;
     //! A row's text padding above and below its line (a MenuItem's).
     static constexpr int RowPaddingY=4;
+    //! An option icon's side, in its row, on the box and on a chip, and the
+    //! units between it and the text.
+    static constexpr int IconSize=16;
+    static constexpr int IconGap=4;
     //! A picked row's check: its side, and its inset from the row's right
     //! edge, inside the row's right text padding (RowPaddingRight).
     static constexpr int CheckSize=10;
@@ -321,7 +348,8 @@ public:
     //! no free-text value) is selected, with no event (as
     //! ComboBox::addItem), unless the field holds what the user typed, which
     //! it keeps, as setOptions() does.
-    void addOption(const String &label, const String &name="", const String &category="");
+    void addOption(const String &label, const String &name="", const String &category="",
+        const String &icon="");
     //! Replaces the options. The selection stays on an equal option (the
     //! same label and name) among them, else it is held (the class); with
     //! nothing selected the first option is, unless the field holds what the
@@ -454,6 +482,12 @@ public:
     //! The categories, in the order they were first given (a header's
     //! category indexes it).
     const std::vector<String> &getCategories() const { return m_categories; }
+    //! Whether any option has an icon: the rows and a single-select box then
+    //! keep an icon column.
+    bool hasIcons() const { return m_iconCount > 0; }
+    //! The box's icon panel (the selection's icon), or null before any
+    //! option had an icon.
+    ImagePanel *getIconPanel() const { return m_icon; }
     bool isAddRowShown() const { return m_addRow; }
     //! Whether the Add row is the highlighted one.
     bool isAddRowHighlighted() const { return m_addRow && (m_filter.highlightPosition() == m_filter.shownKeys().size()); }
@@ -638,6 +672,10 @@ protected:
     //! in the unfiltered list's order (NoOption: the first or last), or
     //! NoOption past the end: what Up and Down select on a closed box.
     int adjacentOption(int index, int direction) const;
+    //! The icon column on the box, and the selection's icon in it: a
+    //! single-select box with icons keeps the column (its text inset after
+    //! it), a multi-select one leaves icons to its chips.
+    void updateIcon();
     //! The options changed: the lower-cased labels, and while the list is
     //! open the shown options again with every row bound again.
     void optionsChanged();
@@ -648,6 +686,10 @@ protected:
     std::vector<Option> m_options;
     //! The options' categories, each once, in the order first given.
     std::vector<String> m_categories;
+    //! How many options have an icon, and the box's icon panel (made with
+    //! the first one).
+    size_t m_iconCount=0;
+    ImagePanel *m_icon=nullptr;
     //! The shared list part: each option's label lower-cased, the query, the
     //! shown options (matched by substring), the Add or "No matches" row
     //! after them, the highlight and the rows' binding.
