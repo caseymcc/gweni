@@ -113,6 +113,7 @@
 #include <gweni/controls/slider.h>
 #include <gweni/controls/spinner.h>
 #include <gweni/controls/splitButton.h>
+#include <gweni/controls/splitContainer.h>
 #include <gweni/controls/splitterBar.h>
 #include <gweni/controls/statusBar.h>
 #include <gweni/controls/stepper.h>

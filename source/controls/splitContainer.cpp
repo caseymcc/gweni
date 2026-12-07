@@ -1,0 +1,288 @@
+/*
+  * Gweni
+  * Copyright (c) 2010 Facepunch Studios
+  * See license in gweni.h
+ */
+
+#include <gweni/gweni.h>
+#include <gweni/controls/splitContainer.h>
+#include <gweni/platforms/commonPlatform.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace gweni
+{
+namespace controls
+{
+
+int SplitState::room(int extent) const
+{
+    return std::max(0, extent-barSize);
+}
+
+int SplitState::wantedPosition(int extent) const
+{
+    const int r=room(extent);
+    int pos;
+
+    if(fixedPane == 0)
+        pos=fixedSize;
+    else if(fixedPane == 1)
+        pos=r-fixedSize;
+    else
+        pos=static_cast<int>(std::lround(r*static_cast<double>(fraction)));
+    return std::clamp(pos, 0, r);
+}
+
+namespace
+{
+
+//! \p pos kept to the minimums of \p state along a room \p r: inside
+//! [min0, r-min1] while that is not empty, else the room shared in the
+//! minimums' proportion.
+int clampToMinimums(const SplitState &state, int pos, int r)
+{
+    const int lo=std::max(0, state.minimum[0]);
+    const int hiRoom=std::max(0, state.minimum[1]);
+    const int hi=r-hiRoom;
+
+    if(lo <= hi)
+        return std::clamp(pos, lo, hi);
+
+    const int total=lo+hiRoom;
+    const int shared=total > 0 ?
+        static_cast<int>(std::lround(static_cast<double>(r)*lo/total)) : r/2;
+
+    return std::clamp(shared, 0, r);
+}
+
+}//namespace
+
+int SplitState::position(int extent) const
+{
+    const int r=room(extent);
+
+    if(collapsed == 0)
+        return 0;
+    if(collapsed == 1)
+        return r;
+    return clampToMinimums(*this, wantedPosition(extent), r);
+}
+
+SplitState::Geometry SplitState::geometry(int extent) const
+{
+    Geometry g;
+
+    extent=std::max(0, extent);
+    g.bar=std::min(std::max(0, barSize), extent);
+    g.barPos=position(extent);
+    g.first=g.barPos;
+    g.secondPos=g.barPos+g.bar;
+    g.second=std::max(0, extent-g.secondPos);
+    return g;
+}
+
+void SplitState::setPosition(int pos, int extent)
+{
+    const int r=room(extent);
+
+    collapsed=NoPane;
+    pos=clampToMinimums(*this, std::clamp(pos, 0, r), r);
+
+    if(fixedPane == 0)
+        fixedSize=pos;
+    else if(fixedPane == 1)
+        fixedSize=r-pos;
+    else if(r > 0)
+        fraction=static_cast<float>(pos)/r;
+}
+
+GWENI_CONTROL_CONSTRUCTOR(SplitContainer)
+{
+    // The bar and the panes are placed by layout() (Placement::Owner), in
+    // this control's own coordinates, so the bar needs no restrictToParent.
+    for(int i=0; i < 2; ++i)
+    {
+        m_panes[i]=newChild<controls::Base>(i == 0 ? "first" : "second");
+        m_panes[i]->setPlacement(Placement::Owner);
+    }
+
+    m_bar=newChild<SplitterBar>("bar");
+    m_bar->setPlacement(Placement::Owner);
+    m_bar->restrictToParent(false);
+    m_bar->setCursor(cursor::SizeWE);
+}
+
+void SplitContainer::stateChanged()
+{
+    invalidate();
+}
+
+void SplitContainer::setOrientation(Orientation orientation)
+{
+    if(m_orientation == orientation)
+        return;
+
+    m_orientation=orientation;
+    m_bar->setCursor(isVertical() ? cursor::SizeNS : cursor::SizeWE);
+    stateChanged();
+}
+
+controls::Base *SplitContainer::getPane(int i) const
+{
+    GWENI_ASSERT_MSG(i == 0 || i == 1, "SplitContainer::getPane out of range");
+    return m_panes[i];
+}
+
+void SplitContainer::setPane(int i, controls::Base *control)
+{
+    GWENI_ASSERT_MSG(i == 0 || i == 1, "SplitContainer::setPane out of range");
+
+    controls::Base *old=m_panes[i];
+
+    if(old == control)
+        return;
+
+    if(old)
+    {
+        if(m_ownPane[i])
+            old->delayedDelete();
+        else
+        {
+            old->setPlacement(Placement::Parent);
+            old->setHidden(false);
+        }
+    }
+
+    m_panes[i]=control;
+    m_ownPane[i]=false;
+
+    if(control)
+    {
+        control->setDock(DockPosition::None);
+        control->setPlacement(Placement::Owner);
+        control->setParent(this);
+        control->setHidden(isCollapsed(i));
+    }
+    stateChanged();
+}
+
+void SplitContainer::setSplitFraction(float fraction)
+{
+    fraction=std::clamp(fraction, 0.0f, 1.0f);
+
+    if(m_state.fixedPane == SplitState::NoPane && m_state.fraction == fraction)
+        return;
+
+    m_state.fixedPane=SplitState::NoPane;
+    m_state.fraction=fraction;
+    stateChanged();
+}
+
+void SplitContainer::setFixedSize(int pane, int units)
+{
+    if(pane != 0 && pane != 1)
+    {
+        if(m_state.fixedPane == SplitState::NoPane)
+            return;
+
+        m_state.fixedPane=SplitState::NoPane;
+        stateChanged();
+        return;
+    }
+
+    units=std::max(0, units);
+
+    if(m_state.fixedPane == pane && m_state.fixedSize == units)
+        return;
+
+    m_state.fixedPane=pane;
+    m_state.fixedSize=units;
+    stateChanged();
+}
+
+void SplitContainer::setMinimumSize(int pane, int units)
+{
+    GWENI_ASSERT_MSG(pane == 0 || pane == 1, "SplitContainer::setMinimumSize out of range");
+
+    units=std::max(0, units);
+
+    if(m_state.minimum[pane] == units)
+        return;
+
+    m_state.minimum[pane]=units;
+    stateChanged();
+}
+
+int SplitContainer::getMinimumSize(int pane) const
+{
+    GWENI_ASSERT_MSG(pane == 0 || pane == 1, "SplitContainer::getMinimumSize out of range");
+    return m_state.minimum[pane];
+}
+
+void SplitContainer::setBarSize(int units)
+{
+    units=std::max(0, units);
+
+    if(m_state.barSize == units)
+        return;
+
+    m_state.barSize=units;
+    stateChanged();
+}
+
+void SplitContainer::setCollapsed(int pane, bool collapsed)
+{
+    GWENI_ASSERT_MSG(pane == 0 || pane == 1, "SplitContainer::setCollapsed out of range");
+
+    const int next=collapsed ? pane : (m_state.collapsed == pane ? SplitState::NoPane : m_state.collapsed);
+
+    if(next == m_state.collapsed)
+        return;
+
+    m_state.collapsed=next;
+
+    for(int i=0; i < 2; ++i)
+    {
+        if(m_panes[i])
+            m_panes[i]->setHidden(m_state.collapsed == i);
+    }
+    stateChanged();
+}
+
+int SplitContainer::splitExtent() const
+{
+    return isVertical() ? getHeight() : getWidth();
+}
+
+int SplitContainer::getSplitPosition() const
+{
+    return m_state.position(splitExtent());
+}
+
+void SplitContainer::layout(skin::Base * /*skin*/)
+{
+    const SplitState::Geometry g=m_state.geometry(splitExtent());
+    const int across=isVertical() ? getWidth() : getHeight();
+
+    // A part placed along the split: (pos, size) on the split's axis, the
+    // whole of the other.
+    auto place=[&](controls::Base *control, int pos, int size)
+    {
+        if(!control)
+            return;
+
+        if(isVertical())
+            placeChild(control, 0, pos, across, size);
+        else
+            placeChild(control, pos, 0, size, across);
+    };
+
+    place(m_panes[0], 0, g.first);
+    place(m_bar, g.barPos, g.bar);
+    place(m_panes[1], g.secondPos, g.second);
+}
+
+}//namespace controls
+}//namespace gweni
