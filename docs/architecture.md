@@ -9428,9 +9428,11 @@ RangeSlider's, a SearchComboBox's, the HSV picker's, a DateEdit's and TimeEdit's
 ColorEdit follows a paste on its open picker. A disabled editor, or a disabled part, takes no
 paste, though it may keep the focus. Text that does not parse, or the value already shown,
 changes nothing and fires nothing (blank text, an empty clipboard, is no value, so a CurveEditor
-keeps its keys, but for two: the TextBox family's value is its text, so blank text empties
-the box, and a DateEdit or TimeEdit with `setAllowEmpty(true)` takes it as its empty value); an answer that comes after its editor was deleted does
-nothing (the editor looked up again by its id). The parts take them where the focus is: a
+keeps its keys, except where empty is a value: the TextBox family's value is its text, so blank
+text empties the box; a multi-select SearchComboBox, and SegmentedButtons in `Multi` mode or
+with `setAllowNone(true)`, take it as nothing selected; and a DateEdit or TimeEdit with
+`setAllowEmpty(true)` takes it as its empty value); an answer that comes after its editor was
+deleted does nothing (the editor looked up again by its id). The parts take them where the focus is: a
 RangeSlider's thumbs, a VectorField's fields (each its own component), a ColorEdit's swatch
 (which a press now focuses), a segment, a CheckBoxWithLabel's box, the HSV picker's box
 and hue strip, a GradientEditor's handles, a CurveEditor's plot. A focused ColorPicker
