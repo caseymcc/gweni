@@ -9,6 +9,7 @@
 #include "gweni/controls/checkBox.h"
 #include "gweni/controls/codeEditor.h"
 #include "gweni/controls/collapsiblePanel.h"
+#include "gweni/controls/drawer.h"
 #include "gweni/controls/logView.h"
 #include "gweni/controls/terminal.h"
 #include "gweni/controls/scrollBarButton.h"
@@ -937,6 +938,58 @@ void OverlayPanel::update(renderer::Base *renderer, controls::Base *baseControl)
 {
     if(!m_primitives.empty())
         tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::Panel);
+}
+
+void DrawerContent::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    if(!m_primitives.empty())
+        tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::Panel);
+}
+
+void DrawerStrip::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    if(m_primitives.size() < 2)
+        return;
+
+    auto *strip=static_cast<controls::internal::DrawerStrip *>(baseControl);
+    const auto &colors=baseControl->getSkin()->Colors.CollapsiblePanel;
+    const tokyonight::Surface *state;
+    gweni::Color glyph=colors.Chevron;
+
+    if(strip->isDisabled())
+    {
+        state=&tokyonight::CollapsiblePanelHeaderDisabled;
+        glyph=colors.ChevronDisabled;
+    }
+    else if(strip->isDepressed())
+        state=&tokyonight::CollapsiblePanelHeaderDown;
+    else if(strip->isHovered())
+        state=&tokyonight::CollapsiblePanelHeaderHover;
+    else
+        state=&tokyonight::CollapsiblePanelHeader;
+
+    tokyonight::Surface surface=*state;
+
+    if(!strip->isDisabled() && strip->isFocussed())
+    {
+        surface.border=tokyonight::CollapsiblePanelHeaderFocus.border;
+        surface.borderWidth=tokyonight::CollapsiblePanelHeaderFocus.borderWidth;
+    }
+    tokyonight::paintSurface(renderer, &m_primitives[0], baseControl, surface);
+
+    const gweni::Rect r=baseControl->getRenderBounds();
+
+    if(baseControl->visible() && r.w > 0 && r.h > 0)
+    {
+        gweni::Rect chevron=strip->getChevronRect();
+
+        chevron.x+=r.x;
+        chevron.y+=r.y;
+        renderer->drawIcon(m_primitives[1], chevron, 1, strip->getChevronDirection(), glyph,
+            baseControl->getZIndex()+1);
+    }
+    else
+        renderer->hidePrimitive(m_primitives[1]);
 }
 
 size_t Panel::Normal;
@@ -8750,6 +8803,8 @@ template class ControlRegister<SplitButtonArrow>;
 template class ControlRegister<RightArrow>;
 template class ControlRegister<Panel>;
 template class ControlRegister<OverlayPanel>;
+template class ControlRegister<DrawerContent>;
+template class ControlRegister<DrawerStrip>;
 template class ControlRegister<PageControl>;
 template class ControlRegister<TabControlInner>;
 template class ControlRegister<CollapsibleList>;

@@ -12,6 +12,7 @@
 #include <gweni/controls/menuStrip.h>
 #include <gweni/controls/popup.h>
 #include <gweni/controls/overlayPanel.h>
+#include <gweni/controls/drawer.h>
 #include <gweni/dragAndDrop.h>
 #include <gweni/controls/toolTip.h>
 #include <gweni/controls/toast.h>
@@ -1638,6 +1639,9 @@ void Canvas::enterFollowers()
         auto *overlay=gweni_cast<OverlayPanel>(panel);
         if(overlay && overlay->getAnchor() && !overlay->hidden())
             overlay->invalidate();
+        // a drawer's sheet is placed beside its drawer's strip
+        else if(!overlay && !panel->hidden() && gweni_cast<internal::DrawerSheet>(panel))
+            panel->invalidate();
     }
 
     for(Menu *menu : m_anchoredMenus)
@@ -1785,6 +1789,8 @@ void Canvas::updateFloatingPanels()
     {
         if(auto *overlay=gweni_cast<OverlayPanel>(panel))
             overlay->followAnchor();
+        else if(auto *sheet=gweni_cast<internal::DrawerSheet>(panel))
+            sheet->followDrawer();
     }
 }
 

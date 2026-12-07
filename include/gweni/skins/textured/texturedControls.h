@@ -665,6 +665,32 @@ public:
     inline static const std::string_view name="OverlayPanel";
 };
 
+// A Drawer's content: the Panel surface, as an OverlayPanel's.
+class DrawerContent:public textured::ControlRegister<DrawerContent>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+    inline static const std::string_view name="DrawerContent";
+};
+
+// A Drawer's strip: [0] its band (the CollapsiblePanelHeader surfaces by
+// state, CollapsiblePanelHeaderFocus's border while focused) and [1] the
+// chevron (icon kind 1, getChevronDirection()) at getZIndex()+1 in
+// Colors.CollapsiblePanel.Chevron (ChevronDisabled while disabled).
+class DrawerStrip:public textured::ControlRegister<DrawerStrip>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+
+    size_t requiredPrimitives() override { return 2; }
+    size_t depthLayers() override { return 2; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="DrawerStrip";
+};
+
 class Panel:public textured::ControlRegister<Panel>
 {
 public:
