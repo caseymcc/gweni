@@ -102,7 +102,8 @@ public:
 //! mouse move over it makes it). It takes no keyboard focus, so a press on it
 //! leaves the focus where it was; a click picks its option (the list's
 //! onItemPressed). Disabled, it is the "No matches" row: Button's disabled
-//! text colour, no highlight, a press that does nothing.
+//! text colour, no highlight, a press that does nothing; or, a header too, a
+//! category's header row, the same in the skin's SearchComboHeaderText.
 class GWENI_EXPORT SearchComboBoxRow: public VirtualListRow
 {
 public:
@@ -119,6 +120,10 @@ public:
     //! picked; a change redraws it.
     void setChecked(bool checked);
     bool isChecked() const { return m_checked; }
+    //! Whether it shows a category's header (disabled too); a change
+    //! redraws it.
+    void setHeader(bool header);
+    bool isHeader() const { return m_header; }
 
     //! A real move of the mouse over it highlights its option; a hover that
     //! only follows the rows scrolling under a resting mouse does not, so
@@ -132,6 +137,7 @@ private:
     SearchComboBox *m_box=nullptr;
     bool m_highlighted=false;
     bool m_checked=false;
+    bool m_header=false;
 };
 
 //! A filterable SearchComboBox's text field: a TextBox over the box's text
@@ -252,6 +258,15 @@ private:
 //! closed box open the list. The open list follows the box's new bottom edge
 //! in the frame a chip wraps or goes.
 //!
+//! Categories (addOption()'s third argument, Option::category; one level):
+//! the list shows the options with no category first, then each category's
+//! under a header row of its text, the categories in the order first given,
+//! each one's options in option order (FilteredList groups the matches). A
+//! header row is in the same pool, bound like any row; it takes no
+//! highlight, selection or press, Up, Down, PageUp and PageDown pass over
+//! it, and while filtering a category with no match shows no header. Closed,
+//! Up and Down step through the options in that order.
+//!
 //! The value is data, not an index: an app may replace the options at any
 //! time (setOptions(), clearOptions() and addOption(), an async search's
 //! results from onTextChangedCaller). The selection, and each multi-select
@@ -277,6 +292,9 @@ public:
     {
         String label;
         String name;
+        //! Empty for none; else the list shows it under a header of this
+        //! text (the class).
+        String category;
     };
 
     //! The list (closed or open) goes with the box.
@@ -303,7 +321,7 @@ public:
     //! no free-text value) is selected, with no event (as
     //! ComboBox::addItem), unless the field holds what the user typed, which
     //! it keeps, as setOptions() does.
-    void addOption(const String &label, const String &name="");
+    void addOption(const String &label, const String &name="", const String &category="");
     //! Replaces the options. The selection stays on an equal option (the
     //! same label and name) among them, else it is held (the class); with
     //! nothing selected the first option is, unless the field holds what the
@@ -426,11 +444,23 @@ public:
     //! those the query matches, every option for an empty one. The list may
     //! show one row after them that is no option: the Add row
     //! (isAddRowShown()), or with no match and no free text "No matches".
+    //! With categories these are the matches in the matcher's order, not
+    //! the rows' (getShownRowKeys()).
     const std::vector<size_t> &getShownOptions() const { return m_filter.matches(); }
+    //! What the open list's rows show, before the row after them: an
+    //! option's index or a header's key (FilteredList::isHeaderKey(),
+    //! headerCategory()); the shown options with no categories.
+    const std::vector<size_t> &getShownRowKeys() const { return m_filter.shownKeys(); }
+    //! The categories, in the order they were first given (a header's
+    //! category indexes it).
+    const std::vector<String> &getCategories() const { return m_categories; }
     bool isAddRowShown() const { return m_addRow; }
     //! Whether the Add row is the highlighted one.
-    bool isAddRowHighlighted() const { return m_addRow && (m_filter.highlightPosition() == m_filter.matches().size()); }
-    //! The open list's rows: the shown options and the row after them.
+    bool isAddRowHighlighted() const { return m_addRow && (m_filter.highlightPosition() == m_filter.shownKeys().size()); }
+    //! The highlighted row's position, or VirtualList::NoItem.
+    size_t getHighlightedRow() const { return m_filter.highlightPosition(); }
+    //! The open list's rows: the shown options, their headers and the row
+    //! after them.
     size_t shownRowCount() const;
     //! The option the keys move through the open list, or NoOption.
     int getHighlightedIndex() const { return m_filter.highlightedOption(); }
@@ -601,6 +631,13 @@ protected:
     //! A row was moved over: its option becomes the highlight, not scrolled
     //! to (it is on screen).
     void rowHovered(internal::SearchComboBoxRow *row);
+    //! The index of \p category among m_categories, added if new
+    //! (FilteredList::NoCategory for an empty one or past MaxCategories).
+    size_t categoryIndex(const String &category);
+    //! The option before (\p direction -1) or after (1) option \p index
+    //! in the unfiltered list's order (NoOption: the first or last), or
+    //! NoOption past the end: what Up and Down select on a closed box.
+    int adjacentOption(int index, int direction) const;
     //! The options changed: the lower-cased labels, and while the list is
     //! open the shown options again with every row bound again.
     void optionsChanged();
@@ -609,6 +646,8 @@ protected:
     int optionsTextWidth();
 
     std::vector<Option> m_options;
+    //! The options' categories, each once, in the order first given.
+    std::vector<String> m_categories;
     //! The shared list part: each option's label lower-cased, the query, the
     //! shown options (matched by substring), the Add or "No matches" row
     //! after them, the highlight and the rows' binding.

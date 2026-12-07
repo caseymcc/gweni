@@ -548,6 +548,7 @@ static std::unordered_map<std::string, gweni::Color*> builtInTextColors(decltype
         {"AxisTagText",&Colors.AxisTagText},
         {"BadgeText",&Colors.BadgeText},
         {"SearchComboRefusedText",&Colors.SearchComboRefusedText},
+        {"SearchComboHeaderText",&Colors.SearchComboHeaderText},
         {"CommandPaletteCategoryText",&Colors.CommandPaletteCategoryText},
         {"CommandPaletteShortcutText",&Colors.CommandPaletteShortcutText},
         {"ChipNeutralText",&Colors.Chip.Neutral},{"ChipAccentText",&Colors.Chip.Accent},
@@ -1489,6 +1490,7 @@ void TexturedSkin::setThemeColors()
     // a refused free-text value in a SearchComboBox's field
     Colors.SearchComboRefusedText=tokyonight::Red;
     // a CommandPalette row's category and shortcut, dimmer than its label
+    Colors.SearchComboHeaderText=FgDark;
     Colors.CommandPaletteCategoryText=FgDark;
     Colors.CommandPaletteShortcutText=Muted;
     // a Chip's text is its tone's or palette entry's full colour (its fill and

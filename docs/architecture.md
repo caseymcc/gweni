@@ -6359,6 +6359,16 @@ two programs and the draws. What follows describes both together:
   another key, telling the others their highlight alone. The owner keeps what an option
   is (a label and a name, a command) and binds its own rows. SearchComboBox was moved
   onto it with its counters, pixels and scenario line byte for byte as before.
+  Categories (one level, `addText(text, category)`): with any option in one, `match()`
+  groups the matches by a stable counting sort, O(matches + categories), into
+  `shownKeys()`: those in no category first, then each category in index order behind
+  a header key (`headerKey(c)`, `isHeaderKey()`: the top bit of `size_t` plus the
+  category, clear of the owner's keys near `NoItem`), a category with no match getting
+  no header. A header takes no highlight: `step()` and `page()` pass over it,
+  `highlight()` on it is none, `rowHovered()` leaves the highlight. With no category,
+  `shownKeys()` is the matches themselves and nothing is grouped, so the palette's path
+  is the one it was. SearchComboBox binds a header in the same pool
+  (`SearchComboBoxRow::setHeader`, disabled, in `SearchComboHeaderText`).
 
   *The scorer.* `text::fuzzyMatch(query, text, score)` and `text::fuzzyRank`
   (`include/gweni/text/fuzzyMatch.h`, after fzf's and VS Code's, kept small) read both
@@ -8432,11 +8442,11 @@ the shipped theme with `"strict": true` added):
 
 ```
 theme strict: 298 of 302 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
-theme strict: 130 of 132 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
+theme strict: 131 of 133 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
 (`theme strict: all 302 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 302 surfaces and 132 text colors set` when there are none at all). A
+`theme strict: all 302 surfaces and 133 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The

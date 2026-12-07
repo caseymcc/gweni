@@ -419,6 +419,8 @@ public:
         //! A free-text SearchComboBox's field showing a text its
         //! onCustomValue handler refused.
         gweni::Color SearchComboRefusedText{0xc0, 0x00, 0x00};
+        //! A SearchComboBox list's category header row.
+        gweni::Color SearchComboHeaderText{0x80, 0x80, 0x80};
         //! A CommandPalette row's category ("View:") and its shortcut text,
         //! both dimmer than its label.
         gweni::Color CommandPaletteCategoryText{0x80, 0x80, 0x80};

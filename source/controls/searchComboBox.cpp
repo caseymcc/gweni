@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <exception>
+#include <utility>
 
 namespace gweni
 {
@@ -135,6 +136,15 @@ void SearchComboBoxRow::setChecked(bool checked)
     redraw();
 }
 
+void SearchComboBoxRow::setHeader(bool header)
+{
+    if(m_header == header)
+        return;
+
+    m_header=header;
+    redraw();
+}
+
 void SearchComboBoxRow::onMouseMoved(int x, int y, int deltaX, int deltaY)
 {
     ParentClass::onMouseMoved(x, y, deltaX, deltaY);
@@ -147,7 +157,9 @@ void SearchComboBoxRow::updateColors()
 {
     const auto &colors=getSkin()->Colors.Button;
 
-    if(isDisabled())
+    if(m_header)
+        setTextColor(getSkin()->Colors.SearchComboHeaderText);
+    else if(isDisabled())
         setTextColor(colors.Disabled);
     else if(m_highlighted)
         setTextColor(colors.Hover);
@@ -400,10 +412,28 @@ constexpr size_t AddRowKey=static_cast<size_t>(-2);
 constexpr size_t NoMatchKey=static_cast<size_t>(-3);
 }
 
-void SearchComboBox::addOption(const String &label, const String &name)
+size_t SearchComboBox::categoryIndex(const String &category)
 {
-    m_options.push_back({label, name});
-    m_filter.addText(label);
+    if(category.empty())
+        return FilteredList::NoCategory;
+
+    for(size_t i=0; i < m_categories.size(); ++i)
+    {
+        if(m_categories[i] == category)
+            return i;
+    }
+
+    if(m_categories.size() >= FilteredList::MaxCategories)
+        return FilteredList::NoCategory;
+
+    m_categories.push_back(category);
+    return m_categories.size()-1;
+}
+
+void SearchComboBox::addOption(const String &label, const String &name, const String &category)
+{
+    m_options.push_back({label, name, category});
+    m_filter.addText(label, categoryIndex(category));
     m_picked.push_back(0);
     // a new label in this box's width
     invalidate();
@@ -474,9 +504,10 @@ void SearchComboBox::setOptions(std::vector<Option> options)
 
     m_options=std::move(options);
     m_filter.clearTexts();
+    m_categories.clear();
 
     for(const Option &option : m_options)
-        m_filter.addText(option.label);
+        m_filter.addText(option.label, categoryIndex(option.category));
 
     m_picked.assign(m_options.size(), 0);
 
@@ -773,12 +804,14 @@ void SearchComboBox::matchOptions()
     m_exactPos=VirtualList::NoItem;
 
     const std::vector<size_t> &matches=m_filter.matches();
+    // positions are rows: with categories, the headers among them
+    const std::vector<size_t> &keys=m_filter.shownKeys();
 
     if(!query.empty())
     {
-        for(size_t i=0; i < matches.size(); ++i)
+        for(size_t i=0; i < keys.size(); ++i)
         {
-            if(m_filter.lowerText(matches[i]).size() == query.size())
+            if(!FilteredList::isHeaderKey(keys[i]) && (m_filter.lowerText(keys[i]).size() == query.size()))
             {
                 m_exactPos=i;
                 break;
@@ -813,7 +846,7 @@ size_t SearchComboBox::firstHighlight() const
     if(m_exactPos != VirtualList::NoItem)
         return m_exactPos;
 
-    return (m_filter.highlightableCount() > 0)?0:VirtualList::NoItem;
+    return m_filter.firstHighlightable();
 }
 
 void SearchComboBox::optionsChanged()
@@ -857,12 +890,16 @@ void SearchComboBox::showList(bool edited)
     if(edited)
         position=firstHighlight();
     else if(m_selected != NoOption)
-        position=static_cast<size_t>(m_selected);
+        position=m_filter.hasCategories()?m_filter.positionOf(static_cast<size_t>(m_selected)):
+            static_cast<size_t>(m_selected);
 
     m_filter.setHighlightState(position);
     m_rows->setRowHeight(rowHeight());
     m_rows->setItemCount(shownRowCount());
     m_rows->refresh();
+    // a category's first option: its header in view too
+    if((position != VirtualList::NoItem) && (position > 0) && FilteredList::isHeaderKey(m_filter.rowKey(position-1)))
+        m_rows->scrollToItem(position-1);
     m_rows->scrollToItem((position == VirtualList::NoItem)?0:position);
     m_list->openNextTo(this, PopupPlacement::Below, 0);
 }
@@ -1205,9 +1242,12 @@ void SearchComboBox::bindRow(Base *control, size_t item)
 
     const size_t key=m_filter.rowKey(item);
 
-    if(key == NoMatchKey)
+    if((key == NoMatchKey) || FilteredList::isHeaderKey(key))
     {
-        row->setText(noMatchesText());
+        const bool header=(key != NoMatchKey);
+
+        row->setText(header?m_categories[FilteredList::headerCategory(key)]:String(noMatchesText()));
+        row->setHeader(header);
         row->setDisabled(true);
         row->setHighlighted(false);
         row->setChecked(false);
@@ -1215,6 +1255,7 @@ void SearchComboBox::bindRow(Base *control, size_t item)
     }
 
     row->setText((key == AddRowKey)?addRowText(m_filter.query()):m_options[key].label);
+    row->setHeader(false);
     row->setDisabled(false);
     row->setHighlighted(item == m_filter.highlightPosition());
     row->setChecked((key != AddRowKey) && isPicked(static_cast<int>(key)));
@@ -1257,7 +1298,7 @@ void SearchComboBox::pickPosition(size_t position)
         return;
     }
 
-    if(key == NoMatchKey)
+    if((key == NoMatchKey) || FilteredList::isHeaderKey(key))
         return;
 
     if(m_multi)
@@ -1287,6 +1328,49 @@ void SearchComboBox::rowHovered(internal::SearchComboBoxRow *row)
     m_filter.rowHovered(row);
 }
 
+// The options in the order an unfiltered list shows them: those in no
+// category first, then each category's, each group in option order. Without
+// categories that is option order (an index step); with them a scan, O(options).
+int SearchComboBox::adjacentOption(int index, int direction) const
+{
+    const int count=static_cast<int>(m_options.size());
+
+    if(count == 0)
+        return NoOption;
+
+    if(!m_filter.hasCategories())
+    {
+        if(index == NoOption)
+            return (direction > 0)?0:count-1;
+
+        const int next=index+direction;
+
+        return ((next >= 0) && (next < count))?next:NoOption;
+    }
+
+    // (group, index): group 0 for no category, c+1 for category c
+    auto rank=[this](int option)
+        {
+            const size_t category=m_filter.category(static_cast<size_t>(option));
+
+            return std::make_pair((category == FilteredList::NoCategory)?size_t(0):category+1, option);
+        };
+    const bool none=(index == NoOption);
+    const auto at=none?std::make_pair(size_t(0), 0):rank(index);
+    int best=NoOption;
+
+    for(int i=0; i < count; ++i)
+    {
+        const auto r=rank(i);
+
+        if(!none && ((direction > 0)?!(at < r):!(r < at)))
+            continue;
+        if((best == NoOption) || ((direction > 0)?(r < rank(best)):(rank(best) < r)))
+            best=i;
+    }
+    return best;
+}
+
 bool SearchComboBox::onKeyUp(bool down)
 {
     if(!down || isDisabled())
@@ -1296,8 +1380,13 @@ bool SearchComboBox::onKeyUp(bool down)
         m_filter.step(-1);
     else if(m_multi)
         openList();
-    else if(m_selected > 0)
-        select(m_selected-1, true);
+    else if(m_selected != NoOption)
+    {
+        const int previous=adjacentOption(m_selected, -1);
+
+        if(previous != NoOption)
+            select(previous, true);
+    }
 
     return true;
 }
@@ -1312,9 +1401,14 @@ bool SearchComboBox::onKeyDown(bool down)
     else if(m_multi)
         openList();
     else if((m_selected == NoOption) && !m_options.empty())
-        select(0, true);
-    else if((m_selected != NoOption) && (static_cast<size_t>(m_selected)+1 < m_options.size()))
-        select(m_selected+1, true);
+        select(adjacentOption(NoOption, 1), true);
+    else if(m_selected != NoOption)
+    {
+        const int next=adjacentOption(m_selected, 1);
+
+        if(next != NoOption)
+            select(next, true);
+    }
 
     return true;
 }
@@ -1477,7 +1571,7 @@ void SearchComboBox::addPick(int index, const String &text)
 
     pick.option=index;
     pick.custom=(index == NoOption);
-    pick.value=pick.custom?Option{text, String()}:m_options[index];
+    pick.value=pick.custom?Option{text, String(), String()}:m_options[index];
     pick.chip=chip;
     m_picks.push_back(std::move(pick));
 
@@ -1563,7 +1657,7 @@ void SearchComboBox::refreshCheck(int index)
     {
         const size_t item=m_rows->itemForRow(control);
 
-        if((item < m_filter.matches().size()) && (static_cast<int>(m_filter.matches()[item]) == index))
+        if((item < m_filter.shownKeys().size()) && (m_filter.rowKey(item) == static_cast<size_t>(index)))
         {
             if(auto *row=gweni_cast<internal::SearchComboBoxRow>(control))
                 row->setChecked(isPicked(index));
