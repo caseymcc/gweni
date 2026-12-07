@@ -59,8 +59,6 @@ GWENI_CONTROL_CONSTRUCTOR(Slider)
     // does not count in the size this control asks for.
     m_sliderBar->setPlacement(Placement::Owner);
     m_sliderBar->onDragged.add(this, &Slider::onMoved);
-    m_min=0.0f;
-    m_max=1.0f;
     m_clampToNotches=false;
     m_numNotches=5;
     m_value=0.0f;
@@ -115,7 +113,7 @@ void Slider::updateValueTextColor(internal::Text *text, Base *owner)
 // pressed (the drag's first motion begins the edit, a change or not).
 void Slider::onMoved(event::Info)
 {
-    const float before=m_value;
+    const float before=m_number;
     const bool user=m_sliderBar->isDepressed();
 
     // the Begin comes before the change, so a composite forwarding it
@@ -123,7 +121,7 @@ void Slider::onMoved(event::Info)
     if(user)
         m_edits.begin();
     setValueInternal(calculateValue());
-    if(user && m_edits.isEditing() && m_value != before)
+    if(user && m_edits.isEditing() && m_number != before)
         m_edits.update();
 }
 
@@ -139,7 +137,7 @@ void Slider::onVisibleChanged()
 void Slider::thumbPressed(bool down)
 {
     if(down)
-        m_pressValue=m_value;
+        m_pressValue=getFloatValue();
     else
         m_edits.commit();
 }
@@ -152,7 +150,8 @@ bool Slider::onKeyEscape(bool down)
     if(down)
     {
         m_sliderBar->cancelDrag();
-        setValueInternal(m_pressValue);
+        const float restored=m_mapping.clampHard(m_pressValue);
+        setMappedValue(restored, positionForValue(restored));
         redraw();
         m_edits.cancel();
     }
@@ -161,9 +160,16 @@ bool Slider::onKeyEscape(bool down)
 
 float Slider::getKeyStep()
 {
-    if(m_clampToNotches && m_numNotches > 0)
-        return (m_max-m_min)/float(m_numNotches);
-    return (m_max-m_min)/100.0f;
+    const float intervals=float(m_clampToNotches && m_numNotches > 0?m_numNotches:100);
+    if(getScale() == Scale::Linear)
+    {
+        const float span=getMax()-getMin();
+        return std::isfinite(span)?span/intervals:float((double(getMax())-getMin())/intervals);
+    }
+    const float step=1.0f/intervals;
+    if(m_value < 1.0f)
+        return valueForPosition(m_value+step)-valueForPosition(m_value);
+    return valueForPosition(1.0f)-valueForPosition(1.0f-step);
 }
 
 void Slider::keyStep(float direction)
@@ -178,10 +184,18 @@ void Slider::keyStep(float direction)
     else if(input::isKeyDown(keys::Alt))
         factor=float(DragNumber::AltFactor);
 
-    const float before=m_value;
+    const float before=m_number;
 
-    setFloatValue(getFloatValue()+direction*getKeyStep()*factor);
-    if(m_value == before)
+    // Linear retains its value-unit stepping; Log steps the same positions
+    // the mouse and notches use. Both stay inside the soft track.
+    if(getScale() == Scale::Linear)
+        setFloatValue(m_mapping.clampSoft(getFloatValue()+direction*getKeyStep()*factor));
+    else
+    {
+        const float step=1.0f/float(m_clampToNotches && m_numNotches > 0?m_numNotches:100);
+        setValueInternal(m_value+direction*step*factor);
+    }
+    if(m_number == before)
         return;
     if(m_edits.isEditing())
         m_edits.update();
@@ -238,7 +252,7 @@ void Slider::calculateSize(skin::Base *skin, Dim dim)
     ParentClass::calculateSize(skin, dim);
 
     const int column=m_valueColumn;
-    const int content=valueTextSize(dim, isHorizontal(), m_valueText, m_valueFormat, m_min, m_max,
+    const int content=valueTextSize(dim, isHorizontal(), m_valueText, m_valueFormat, getHardMin(), getHardMax(),
         dim == Dim::X?m_requestedBounds.w:m_requestedBounds.h, m_valueColumn,
         [this](const Font &font, const String &text) { return measureText(font, text); });
 
@@ -419,25 +433,39 @@ float Slider::calculateValue()
 
 void Slider::setFloatValue(float val, bool /*forceUpdate*/)
 {
-    val=clamp(val, m_min, m_max);
-
-    // Normalize Value
-    val=(val-m_min)/(m_max-m_min);
-    setValueInternal(val);
+    val=m_mapping.clampHard(val);
+    float position=positionForValue(val);
+    // Values beyond the soft range are real values, not positions to snap.
+    if(val >= getMin() && val <= getMax())
+    {
+        if(m_clampToNotches && m_numNotches > 0)
+        {
+            position=internal::SliderMapping::snapPosition(position, m_numNotches);
+            val=valueForPosition(position);
+        }
+        else if(getScale() == Scale::Linear)
+            val=valueForPosition(position);
+    }
+    setMappedValue(val, position);
     redraw();
 }
 
 void Slider::setValueInternal(float val)
 {
     if(m_clampToNotches)
-    {
-        val=std::floor(val  *float(m_numNotches) + 0.5f);
-        val/=float(m_numNotches);
-    }
+        val=internal::SliderMapping::snapPosition(val, m_numNotches);
+    else
+        val=std::isnan(val)?0.0f:std::clamp(val, 0.0f, 1.0f);
+    setMappedValue(valueForPosition(val), val);
+}
 
-    if(m_value != val)
+void Slider::setMappedValue(float number, float position)
+{
+    const bool changed=m_number != number;
+    m_value=position;
+    m_number=number;
+    if(changed)
     {
-        m_value=val;
         updateValueText();
         onValueChanged.call(this);
     }
@@ -447,19 +475,65 @@ void Slider::setValueInternal(float val)
 
 float Slider::getFloatValue()
 {
-    return m_min+(m_value*(m_max-m_min));
+    return m_number;
 }
 
 void Slider::setRange(float fMin, float fMax)
 {
-    m_min=fMin;
-    m_max=fMax;
+    if(!m_mapping.setRange(fMin, fMax))
+    {
+        std::cerr<<"gweni: Slider::setRange: endpoints must be finite, positive for Log, "
+            "and inside the hard range\n";
+        return;
+    }
 
+    // Legacy setRange keeps the position, changing the represented number
+    // without a change event. Explicit hard limits opt into keeping the real
+    // number, which may now lie beyond the soft range.
+    if(hasHardRange())
+        m_value=positionForValue(m_number);
+    else
+        m_number=valueForPosition(m_value);
+    updateBarFromValue();
     if(m_valueText)
     {
         updateValueText();
         invalidate();
     }
+    redraw();
+}
+
+void Slider::setHardRange(float min, float max)
+{
+    if(!m_mapping.setHardRange(min, max))
+    {
+        std::cerr<<"gweni: Slider::setHardRange: finite endpoints must contain the soft range\n";
+        return;
+    }
+    if(m_mapping.clampHard(m_number) != m_number)
+        setFloatValue(m_number);
+    if(m_valueText)
+        invalidate();
+}
+
+void Slider::clearHardRange()
+{
+    if(!hasHardRange())
+        return;
+    m_mapping.clearHardRange();
+    setFloatValue(getFloatValue());
+    if(m_valueText)
+        invalidate();
+}
+
+bool Slider::setScale(Scale scale)
+{
+    if(scale == getScale())
+        return true;
+    if(!m_mapping.setScale(scale))
+        return false;
+    setFloatValue(getFloatValue());
+    return true;
 }
 
 void Slider::renderFocus(gweni::skin::Base *skin)

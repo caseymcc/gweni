@@ -4373,6 +4373,29 @@ two programs and the draws. What follows describes both together:
   a character drag (a frame inside one row writing that row's highlight slots alone),
   its copy, scrolled off and back, a double-clicked word, a Shift+click and the cap to
   what each may touch at 1 000 and 100 000 rows.
+- **The slider's mapping and limits.** `Slider::setScale(Slider::Scale::Linear|Log)`
+  selects its track mapping (`internal::SliderMapping`, `controls/sliderMapping.h`).
+  `positionForValue()` pins values to the track's ends; `valueForPosition()` maps
+  positions back to the soft range, linearly or geometrically. Both orientations'
+  drags and track presses, key steps, notch snapping and value text use this mapping.
+  Log requires positive soft endpoints; a refused scale change returns false and
+  leaves the scale alone. Ranges have finite, ordered endpoints (a reversed pair is
+  swapped); an equal pair is a constant track, never a division by zero. A new
+  invalid range is refused without changing the existing mapping.
+  `setRange()` is the soft track range. With no explicit hard limits (the default),
+  it also limits values, and changing it keeps the thumb's fraction as before.
+  `setHardRange()` opts into hard limits containing the soft range: setters and
+  parsed values can reach those limits, while mouse and keyboard edits stay inside
+  the soft range. A value beyond the track keeps its real value text and pins its
+  thumb to an end; even a nonpositive hard value can sit below a positive log track.
+  With explicit hard limits, changing the soft range keeps the value.
+  `clearHardRange()` restores the implicit limits and clamps the value.
+  A vertical value-text column reserves the wider formatted hard endpoint,
+  so a typed value beyond the track does not resize the slider.
+  Notches are equally spaced positions (geometric values on Log); keys step one
+  notch or a hundredth of the track, with the usual Shift and Alt factors.
+  `tests/unit/sliderMapping.cpp` covers the headless mapping, extreme and constant
+  ranges, both orientations' paths, hard values and cancelling back to them.
 - **The slider's value text.** `Slider::setValueFormat("%.2f")` shows the value as text
   (imgui's SliderFloat), formatted with `snprintf` from `getFloatValue()`. The format is
   checked first (`Slider::validValueFormat`): exactly one conversion of a double (`f F e
@@ -4390,7 +4413,7 @@ two programs and the draws. What follows describes both together:
   notched slider with a value text wants about 10 units more height than the field. The
   slider asks for at least the text's line plus 2 high. **Vertical:** the text sits in a
   column right of the track, `ValueTextGap` (4) from it and vertically centred; the column
-  is the wider of the formatted min and max (`getValueTextColumn()`, measured in the X
+  is the wider of the formatted hard min and max (`getValueTextColumn()`, measured in the X
   pass from the range, never the value), and the slider asks for its request plus the gap
   and the column, so it keeps its width while it is dragged. `getTrackBounds()` is the
   part of the slider the track, thumb and ticks are drawn in: all of it but that column.

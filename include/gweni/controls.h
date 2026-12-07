@@ -114,6 +114,7 @@
 #include <gweni/controls/sequencer.h>
 #include <gweni/controls/separator.h>
 #include <gweni/controls/slider.h>
+#include <gweni/controls/sliderMapping.h>
 #include <gweni/controls/spinner.h>
 #include <gweni/controls/splitButton.h>
 #include <gweni/controls/splitContainer.h>

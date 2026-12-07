@@ -24,7 +24,8 @@ GWENI_CONTROL_CONSTRUCTOR(VerticalSlider)
 
 float VerticalSlider::calculateValue()
 {
-    return 1.f - static_cast<float>(m_sliderBar->getY()) / (getHeight() - m_sliderBar->getHeight());
+    const int travel=getHeight()-m_sliderBar->getHeight();
+    return travel > 0?1.f-static_cast<float>(m_sliderBar->getY())/travel:0.0f;
 }
 
 // Rounded, so a thumb the mouse put at y, read back as 1-y/travel, lands at y

@@ -13,6 +13,7 @@
 #include <gweni/controls/dragger.h>
 #include <gweni/controls/text.h>
 #include <gweni/controls/valueEditor.h>
+#include <gweni/controls/sliderMapping.h>
 #include <gweni/gweni.h>
 #include <gweni/skin.h>
 
@@ -60,6 +61,8 @@ class GWENI_EXPORT Slider: public Base
     GWENI_CONTROL(Slider, Base);
 
 public:
+    using Scale=SliderScale;
+
     //void render(skin::Base *skin) override=0;
     //! A slider asks for the size it was asked to be (its constructor's
     //! default, or the app's): its track is drawn by its skin, and its thumb
@@ -141,7 +144,7 @@ public:
     //! left of the text (getWidth() less ValueTextGap and the text's column).
     gweni::Rect getTrackBounds();
     //! The width of a vertical slider's text column: the wider of the
-    //! formatted min and max (so the slider does not change width while it is
+    //! formatted hard min and max (so the slider does not change width while it is
     //! dragged), 0 with no value text or for a horizontal slider.
     int getValueTextColumn() const { return m_valueColumn; }
 
@@ -202,8 +205,28 @@ public:
         return m_sliderBar;
     }
 
-    //! A new range changes the value shown, and the text column's width.
+    //! The soft range covered by the track, with reversed endpoints ordered.
+    //! Without explicit hard limits it is also the value's limit, and a new
+    //! range keeps the thumb's position (the legacy behaviour). With explicit
+    //! hard limits it keeps the value. Invalid ranges are refused: endpoints
+    //! must be finite, positive for Log, and inside an explicit hard range.
     virtual void  setRange(float fMin, float fMax);
+    //! Hard limits for setters and typed values, containing the soft range.
+    //! An out-of-soft value keeps its real text and pins the thumb to an end.
+    //! With no explicit hard range (the default), hard limits follow setRange.
+    void setHardRange(float min, float max);
+    void clearHardRange();
+    bool hasHardRange() const { return m_mapping.hasHardRange(); }
+    float getHardMin() const { return m_mapping.hardMin(); }
+    float getHardMax() const { return m_mapping.hardMax(); }
+    //! Log requires positive soft endpoints; a refused change returns false.
+    //! Changing scale keeps the value, then snaps it if notches are enabled.
+    bool setScale(Scale scale);
+    Scale getScale() const { return m_mapping.scale(); }
+    //! Shared mapping, including clamping to the track. Keys and notches step
+    //! positions, so equally spaced Log positions are geometric values.
+    float positionForValue(float value) const { return m_mapping.positionForValue(value); }
+    float valueForPosition(float position) const { return m_mapping.valueForPosition(position); }
     virtual float getFloatValue();
     virtual void  setFloatValue(float val, bool forceUpdate=true);
 
@@ -224,8 +247,9 @@ public:
     //! otherwise, so a dialog or a popup around the slider still takes it.
     bool onKeyEscape(bool down) override;
 
-    //! A key step: a hundredth of the range, one notch while the value is
-    //! clamped to the notches.
+    //! A key step in value units: a hundredth of the track, one notch while
+    //! clamped to notches. On Log this is the increase from the current value
+    //! (the last interval at the maximum). Keys move positions in either scale.
     float getKeyStep();
 
     //! The thumb's press (a drag starting, or the track pressed) and release
@@ -251,12 +275,12 @@ public:
 
     virtual float getMin()
     {
-        return m_min;
+        return m_mapping.min();
     }
 
     virtual float getMax()
     {
-        return m_max;
+        return m_mapping.max();
     }
 
 protected:
@@ -273,19 +297,20 @@ protected:
     internal::SliderBar *m_sliderBar=nullptr;
     bool m_clampToNotches;
     int m_numNotches;
+    //! Track position, cached so the thumb round trip keeps #466's rounding.
     float m_value;
-
-    float m_min;
-    float m_max;
+    float m_number=0.0f;
+    internal::SliderMapping m_mapping;
 
     String m_valueFormat;
 
-    //! The value (normalised, as m_value) at the thumb's press.
+    //! The real value at the thumb's press, including out-of-soft values.
     float m_pressValue=0.0f;
     ValueEditor m_edits{this};
 
     //! A key step of \p direction (1 or -1), the modifiers' factor applied.
     void keyStep(float direction);
+    void setMappedValue(float number, float position);
     internal::Text *m_valueText=nullptr;
     //! A vertical slider's text column, from its last X measure.
     int m_valueColumn=0;

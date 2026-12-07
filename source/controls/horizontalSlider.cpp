@@ -23,7 +23,8 @@ GWENI_CONTROL_CONSTRUCTOR(HorizontalSlider)
 
 float HorizontalSlider::calculateValue()
 {
-    return static_cast<float>(m_sliderBar->getX()) / (getWidth() - m_sliderBar->getWidth());
+    const int travel=getWidth()-m_sliderBar->getWidth();
+    return travel > 0?static_cast<float>(m_sliderBar->getX())/travel:0.0f;
 }
 
 // Rounded, so a thumb the mouse put at x, read back as x/travel, lands at x
