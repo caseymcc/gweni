@@ -10,6 +10,7 @@
 #include <gweni/controls/canvas.h>
 #include <gweni/controls/imagePanel.h>
 #include <gweni/controls/label.h>
+#include <gweni/inputHandler.h>
 #include <gweni/skin.h>
 
 #include <algorithm>
@@ -126,6 +127,23 @@ void ThumbnailCell::setBadgeCount(int count)
     m_badge->setCount(count);
 }
 
+void ThumbnailCell::onMouseDoubleClickLeft(int x, int y)
+{
+    if(isDisabled())
+        return;
+
+    Button::onMouseDoubleClickLeft(x, y);
+
+    for(Base *parent=getParent(); parent; parent=parent->getParent())
+    {
+        if(ThumbnailGrid *grid=gweni_cast<ThumbnailGrid>(parent))
+        {
+            grid->cellActivated(this);
+            break;
+        }
+    }
+}
+
 void ThumbnailCell::onPress(event::Info info)
 {
     if(isDisabled())
@@ -184,6 +202,10 @@ GWENI_CONTROL_CONSTRUCTOR(ThumbnailGrid)
     m_verticalScrollBar->setNudgeAmount(getRowPitch());
     setVirtualContentHeight(0);
     setSize(4*(m_cellWidth+m_gap)+m_gap, 3*getRowPitch()+m_gap);
+    // the grid holds the keyboard and the one Tab stop, its cells neither
+    setKeyboardInputEnabled(true);
+    setTabable(true);
+    addAccelerator("Ctrl + A", &ThumbnailGrid::onSelectAll);
 }
 
 void ThumbnailGrid::setCellSize(int width, int height)
@@ -218,6 +240,25 @@ void ThumbnailGrid::setItemCount(size_t count)
 {
     if(m_itemCount == count)
         return;
+
+    // with the index as the key, an item past the end is gone
+    if(!m_keyOf && count < m_itemCount)
+    {
+        std::vector<uint64_t> gone;
+
+        for(uint64_t key : m_selection.getSelection())
+        {
+            if(key >= count)
+                gone.push_back(key);
+        }
+
+        bool changed=false;
+
+        for(uint64_t key : gone)
+            changed=m_selection.erase(key) || changed;
+        if(changed)
+            selectionGesture(true);
+    }
 
     m_itemCount=count;
     trimImageCache(0, count);
@@ -438,10 +479,306 @@ void ThumbnailGrid::cellPressed(Base *control)
     if(item == NoItem)
         return;
 
+    // Ctrl toggles, Shift the range from the anchor (Ctrl+Shift adding it)
+    const uint64_t key=itemKey(item);
+    const bool ctrl=input::isControlDown();
+    bool changed;
+
+    if(input::isShiftDown())
+        changed=m_selection.extendTo(key, itemOrder(), ctrl);
+    else if(ctrl)
+        changed=m_selection.toggle(key);
+    else
+        changed=m_selection.select(key);
+    selectionGesture(changed);
+    if(KeyboardFocus != this)
+        focus();
+
     event::Info info(control);
 
     info.integer=item;
     onItemPressed.call(this, info);
+}
+
+void ThumbnailGrid::cellActivated(Base *control)
+{
+    activate(itemForCell(control));
+}
+
+void ThumbnailGrid::activate(size_t item)
+{
+    if(item == NoItem || item >= m_itemCount)
+        return;
+
+    event::Info info(cellForItem(item));
+
+    info.integer=item;
+    onItemActivated.call(this, info);
+}
+
+///////////////////////////////////////////////////////////////////////////
+// Selection
+
+void ThumbnailGrid::setSelectionMode(SelectionMode mode)
+{
+    m_selection.setSelectionMode(mode);
+    syncSelectionLooks();
+}
+
+void ThumbnailGrid::setItemKeys(ItemKeyOf keyOf, ItemIndexOf indexOf)
+{
+    if(!keyOf || !indexOf)
+    {
+        keyOf=nullptr;
+        indexOf=nullptr;
+    }
+    m_keyOf=std::move(keyOf);
+    m_indexOf=std::move(indexOf);
+    syncSelectionLooks();
+}
+
+uint64_t ThumbnailGrid::itemKey(size_t index) const
+{
+    return m_keyOf?m_keyOf(index):static_cast<uint64_t>(index);
+}
+
+size_t ThumbnailGrid::itemForKey(uint64_t key) const
+{
+    const size_t item=m_indexOf?m_indexOf(key):
+        (key < m_itemCount?static_cast<size_t>(key):NoItem);
+
+    return item < m_itemCount?item:NoItem;
+}
+
+ItemSelection::Order ThumbnailGrid::itemOrder() const
+{
+    ItemSelection::Order order;
+
+    order.count=m_itemCount;
+    order.key=[this](size_t item) { return itemKey(item); };
+    order.indexOf=[this](uint64_t key)
+        {
+            const size_t item=itemForKey(key);
+
+            return item == NoItem?ItemSelection::NoIndex:item;
+        };
+    return order;
+}
+
+void ThumbnailGrid::setSelectedKeys(const std::vector<uint64_t> &keys)
+{
+    m_selection.setSelection(keys);
+    syncSelectionLooks();
+}
+
+bool ThumbnailGrid::deselectKey(uint64_t key)
+{
+    if(!m_selection.erase(key))
+        return false;
+    syncSelectionLooks();
+    return true;
+}
+
+bool ThumbnailGrid::isItemSelected(size_t index) const
+{
+    return index != NoItem && m_selection.contains(itemKey(index));
+}
+
+size_t ThumbnailGrid::getSelectedItem() const
+{
+    for(const std::optional<uint64_t> &end : {m_selection.focus(), m_selection.anchor()})
+    {
+        if(end && m_selection.contains(*end))
+        {
+            const size_t item=itemForKey(*end);
+
+            if(item != NoItem)
+                return item;
+        }
+    }
+    return NoItem;
+}
+
+size_t ThumbnailGrid::getFocusedItem() const
+{
+    return m_selection.focus()?itemForKey(*m_selection.focus()):NoItem;
+}
+
+void ThumbnailGrid::syncCellSelection(Base *control, size_t item)
+{
+    if(Selectable *cell=gweni_cast<Selectable>(control))
+        cell->setSelected(isItemSelected(item), false);
+}
+
+void ThumbnailGrid::syncSelectionLooks()
+{
+    for(const Cell &cell : m_cells)
+    {
+        if(cell.item != NoItem)
+            syncCellSelection(cell.control, cell.item);
+    }
+}
+
+void ThumbnailGrid::selectionGesture(bool changed)
+{
+    if(!changed)
+        return;
+    syncSelectionLooks();
+
+    const size_t item=getFocusedItem();
+    event::Info info(this);
+
+    info.control=cellForItem(item);
+    info.integer=item;
+    onSelectionChange.call(this, info);
+}
+
+void ThumbnailGrid::onSelectAll(event::Info)
+{
+    selectionGesture(m_selection.selectAll(itemOrder()));
+}
+
+// The focus moves in the grid as it is drawn: Left and Right an item, Up and
+// Down a row, PageUp and PageDown the rows the viewport shows whole, each in
+// the focus's column; Home and End to the first and the last item. A move
+// down past the last item lands in the focus's column of the last row, or on
+// the last item when that row is short of it. With no focus every key but
+// End starts at the first item. A release is taken too; on an empty grid or
+// when the grid is not the focus they go on.
+bool ThumbnailGrid::selectionKey(int key, bool down)
+{
+    if(m_itemCount == 0 || KeyboardFocus != this)
+        return false;
+    if(!down)
+        return true;
+
+    const size_t last=m_itemCount-1;
+    const size_t columns=m_columns;
+    const size_t at=getFocusedItem();
+    const bool none=(at == NoItem);
+    const size_t pageRows=static_cast<size_t>(std::max(1, getViewportHeight()/getRowPitch()));
+    // the item step rows below the focus, or the nearest one in its column
+    auto below=[&](size_t rows)
+        {
+            const uint64_t target=static_cast<uint64_t>(at)+static_cast<uint64_t>(rows)*columns;
+
+            if(target <= last)
+                return static_cast<size_t>(target);
+
+            size_t lastRow=(last/columns)*columns+at%columns;
+
+            if(lastRow > last)
+                lastRow-=columns;
+            if(lastRow <= at)
+                return (last/columns > at/columns)?last:at;
+            return lastRow;
+        };
+    auto above=[&](size_t rows)
+        {
+            const uint64_t step=static_cast<uint64_t>(rows)*columns;
+
+            return at >= step?static_cast<size_t>(at-step):at%columns;
+        };
+    size_t item=none?0:at;
+
+    switch(key)
+    {
+    case keys::Left:
+        if(!none && at > 0)
+            item=at-1;
+        break;
+    case keys::Right:
+        if(!none)
+            item=std::min(at+1, last);
+        break;
+    case keys::Up:
+        if(!none)
+            item=above(1);
+        break;
+    case keys::Down:
+        if(!none)
+            item=below(1);
+        break;
+    case keys::PageUp:
+        if(!none)
+            item=above(pageRows);
+        break;
+    case keys::PageDown:
+        if(!none)
+            item=below(pageRows);
+        break;
+    case keys::Home:
+        item=0;
+        break;
+    case keys::End:
+        item=last;
+        break;
+    default:
+        return false;
+    }
+
+    const uint64_t itemKeyValue=itemKey(item);
+
+    selectionGesture(input::isShiftDown()?m_selection.extendTo(itemKeyValue, itemOrder())
+        :m_selection.select(itemKeyValue));
+    scrollToItem(item);
+    return true;
+}
+
+bool ThumbnailGrid::onKeyUp(bool down)
+{
+    return selectionKey(keys::Up, down) || ParentClass::onKeyUp(down);
+}
+
+bool ThumbnailGrid::onKeyDown(bool down)
+{
+    return selectionKey(keys::Down, down) || ParentClass::onKeyDown(down);
+}
+
+bool ThumbnailGrid::onKeyLeft(bool down)
+{
+    return selectionKey(keys::Left, down) || ParentClass::onKeyLeft(down);
+}
+
+bool ThumbnailGrid::onKeyRight(bool down)
+{
+    return selectionKey(keys::Right, down) || ParentClass::onKeyRight(down);
+}
+
+bool ThumbnailGrid::onKeyHome(bool down)
+{
+    return selectionKey(keys::Home, down) || ParentClass::onKeyHome(down);
+}
+
+bool ThumbnailGrid::onKeyend(bool down)
+{
+    return selectionKey(keys::End, down) || ParentClass::onKeyend(down);
+}
+
+bool ThumbnailGrid::onKeyPageUp(bool down)
+{
+    return selectionKey(keys::PageUp, down) || ParentClass::onKeyPageUp(down);
+}
+
+bool ThumbnailGrid::onKeyPageDown(bool down)
+{
+    return selectionKey(keys::PageDown, down) || ParentClass::onKeyPageDown(down);
+}
+
+// The focus's item, on the press; only the grid's own key, so a dialog's
+// default button gets a Return from elsewhere.
+bool ThumbnailGrid::onKeyReturn(bool down)
+{
+    if(KeyboardFocus != this)
+        return ParentClass::onKeyReturn(down);
+
+    const size_t item=getFocusedItem();
+
+    if(item == NoItem)
+        return ParentClass::onKeyReturn(down);
+    if(down)
+        activate(item);
+    return true;
 }
 
 // Whether control is cell or inside it.
@@ -518,9 +855,10 @@ void ThumbnailGrid::contentsPlaced(skin::Base *skin)
 
     if(m_pendingItem != NoItem)
     {
-        // the item's row fully in view, scrolling as little as it can
-        const int64_t top=m_gap+static_cast<int64_t>(m_pendingItem/m_columns)*pitch;
-        const int64_t bottom=top+m_cellHeight;
+        // the item's row and the gaps round it fully in view, scrolling as
+        // little as it can (so the first row is at 0, the last at the end)
+        const int64_t top=static_cast<int64_t>(m_pendingItem/m_columns)*pitch;
+        const int64_t bottom=top+pitch+m_gap;
 
         if(top < position)
             position=top;
@@ -677,6 +1015,7 @@ void ThumbnailGrid::contentsPlaced(skin::Base *skin)
 
         if(bind)
         {
+            syncCellSelection(control, cell.item);
             if(ThumbnailCell *thumbnail=gweni_cast<ThumbnailCell>(control))
                 thumbnail->setImageHandle(getImageHandle(cell.item));
             if(m_binder)

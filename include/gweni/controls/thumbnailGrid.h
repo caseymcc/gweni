@@ -8,6 +8,7 @@
 #define _gweni_controls_thumbnailgrid_h_
 
 #include <gweni/controls/scrollControl.h>
+#include <gweni/controls/itemSelection.h>
 #include <gweni/controls/selectable.h>
 #include <gweni/imageHandle.h>
 
@@ -90,6 +91,8 @@ public:
     void setTextColor(const Color &color) override;
     //! Button's press (the highlight), then the grid's cellPressed().
     void onPress(event::Info info) override;
+    //! Button's double-click, then the grid's cellActivated().
+    void onMouseDoubleClickLeft(int x, int y) override;
     void toggle() override {}
 
 private:
@@ -143,6 +146,20 @@ private:
 //! texture: a cell given another item takes that item's image, a hidden
 //! spare none, so the loaded textures are at most the cells in view, at any
 //! item count.
+//!
+//! Selection: an ItemSelection keyed by the app's ids (setItemKeys, the item
+//! index by default) in row-major item order, drawn on whichever pooled cell
+//! shows the item (a Selectable cell is set selected from it before the
+//! binder runs). A press on a cell selects its item, Ctrl toggles it, Shift
+//! selects the range in item order from the anchor (Ctrl+Shift adds it).
+//! The grid takes the keyboard focus and one Tab stop (its cells neither):
+//! Left and Right move the focus an item, Up and Down a row (a column's
+//! step; Down from the row above the last, short one, goes to the last
+//! item), PageUp and PageDown the rows the viewport shows whole, Home and
+//! End to the first and the last item, Shift extending from the anchor, the
+//! item scrolled into view; Ctrl+A selects every item in Multiple. Return
+//! and a double-click on a cell fire onItemActivated. onSelectionChange
+//! fires once per user change of the set; setSelectedKeys fires nothing.
 //!
 //! Cells are bound in the layout pass that places them (the Y arrange), so
 //! the binder only sets a cell's content (its text, image, badge), never
@@ -215,9 +232,10 @@ public:
     //! scroll's step.
     int getRowPitch() const { return m_cellHeight+m_gap; }
 
-    //! Scrolls as little as puts the item's row fully in view (its top when
-    //! it is above the viewport, its bottom when below), resolved by the next
-    //! layout with the columns and viewport that layout gives.
+    //! Scrolls as little as puts the item's row and the gaps above and below
+    //! it fully in view (so the first row scrolls to 0 and the last to the
+    //! end), resolved by the next layout with the columns and viewport that
+    //! layout gives.
     void scrollToItem(size_t index);
     //! Scrolls by whole rows (getRowPitch()), down for a positive count.
     void scrollByRows(int rows);
@@ -241,6 +259,52 @@ public:
     //! its `control`.
     gweni::event::Caller onItemPressed;
 
+    //! A pooled cell was double-clicked (ThumbnailCell calls it): its item
+    //! is activated.
+    void cellActivated(Base *cell);
+    //! Return on the focused grid, or a double-click on a cell: `integer`
+    //! the item, `control` the cell showing it, if any.
+    gweni::event::Caller onItemActivated;
+
+    //! Single (the default) or Multiple; a switch fires nothing.
+    void setSelectionMode(SelectionMode mode);
+    SelectionMode getSelectionMode() const { return m_selection.getSelectionMode(); }
+    //! The app's stable ids for its items (VirtualList::setItemKeys'
+    //! scheme); without them the key is the index.
+    using ItemKeyOf=std::function<uint64_t(size_t index)>;
+    using ItemIndexOf=std::function<size_t(uint64_t key)>;
+    void setItemKeys(ItemKeyOf keyOf, ItemIndexOf indexOf);
+    uint64_t itemKey(size_t index) const;
+    //! The item showing the key, NoItem for none.
+    size_t itemForKey(uint64_t key) const;
+    const ItemSelection::Keys &getSelectedKeys() const { return m_selection.getSelection(); }
+    const ItemSelection &getItemSelection() const { return m_selection; }
+    //! Replaces the selection, firing nothing.
+    void setSelectedKeys(const std::vector<uint64_t> &keys);
+    //! The app deleted the item with this key: it leaves the selection,
+    //! firing nothing. Whether the set changed.
+    bool deselectKey(uint64_t key);
+    bool isItemSelected(size_t index) const;
+    //! The focus's item if it is selected, else the anchor's, else NoItem.
+    size_t getSelectedItem() const;
+    //! The focus's item (selected or not), NoItem for none.
+    size_t getFocusedItem() const;
+    //! Fired once per user change of the set: `integer` the focus's item,
+    //! `control` the cell showing it, if any.
+    gweni::event::Caller onSelectionChange;
+
+    bool onKeyUp(bool down) override;
+    bool onKeyDown(bool down) override;
+    bool onKeyLeft(bool down) override;
+    bool onKeyRight(bool down) override;
+    bool onKeyHome(bool down) override;
+    bool onKeyend(bool down) override;
+    bool onKeyPageUp(bool down) override;
+    bool onKeyPageDown(bool down) override;
+    bool onKeyReturn(bool down) override;
+    //! Ctrl+A is the focused grid's alone.
+    bool AccelOnlyFocus() override { return true; }
+
     //! How many times the binder has been called (for tests and tools).
     uint64_t getCellBindCount() const { return m_bindCount; }
 
@@ -263,6 +327,15 @@ private:
     void clearPool();
     //! The cell shows another item, or none: it gives up the mouse and the focus.
     void releaseCell(Base *control);
+    ItemSelection::Order itemOrder() const;
+    void syncCellSelection(Base *control, size_t item);
+    void syncSelectionLooks();
+    //! The looks, then onSelectionChange, when the set changed.
+    void selectionGesture(bool changed);
+    bool selectionKey(int key, bool down);
+    void onSelectAll(event::Info info);
+    void activate(size_t item);
+
     //! Drops the cached handles of items outside [begin, end).
     void trimImageCache(size_t begin, size_t end);
 
@@ -287,6 +360,10 @@ private:
     std::unordered_map<size_t, std::shared_ptr<ImageHandle>> m_images;
     int m_imageCacheRows=2;
     uint64_t m_resolveCount=0;
+
+    ItemSelection m_selection;
+    ItemKeyOf m_keyOf;
+    ItemIndexOf m_indexOf;
 };
 
 }//namespace controls

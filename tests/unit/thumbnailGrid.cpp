@@ -358,8 +358,8 @@ TEST_CASE("ThumbnailGrid: scrollToItem, a shrinking count and an empty grid")
     s.frame();
     checkView(s);
     CHECK(s.grid->cellForItem(99999) != nullptr);
-    // the last row's bottom at the viewport's bottom, its gap below it
-    CHECK(s.grid->getVerticalScrollOffset() == s.grid->getMaxVerticalScrollOffset()-Gap);
+    // the last row and its gap below at the viewport's bottom
+    CHECK(s.grid->getVerticalScrollOffset() == s.grid->getMaxVerticalScrollOffset());
 
     s.grid->setItemCount(10);
     s.frame();
@@ -393,6 +393,7 @@ TEST_CASE("ThumbnailGrid: a pressed cell fires onItemPressed with its item")
     REQUIRE(cell != nullptr);
     static_cast<controls::ThumbnailCell *>(cell)->onPress(event::Info(cell));
     CHECK(pressed == 5);
-    // the cell does not select itself
-    CHECK(!static_cast<controls::ThumbnailCell *>(cell)->isSelected());
+    // the item is selected, in the grid's set, and the cell drawn from it
+    CHECK(s.grid->isItemSelected(5));
+    CHECK(static_cast<controls::ThumbnailCell *>(cell)->isSelected());
 }
