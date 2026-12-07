@@ -2013,6 +2013,39 @@
  *                 expansion kept; the buttons rename, add and remove in
  *                 sorted order; settled frames write nothing; the demo gives
  *                 its ids back. Exits non-zero if any check is no.
+ *    tree-table-dnd
+ *                 TreeTableDemo at 1 000 and then 100 000 nodes, the clock
+ *                 frozen (stepped by hand for the held folder) and its drops
+ *                 not applied: drops before, after and into nodes at depths
+ *                 0 to 3, a gap change and a kept place, drops into a node's
+ *                 own subtree and into a file, a three-node selection,
+ *                 Escape, the lazy folder held until it opens and answers,
+ *                 and one drop applied (tree-table-dnd-into-N.png, -lazy-N,
+ *                 tree-table-dnd-N). One line per count
+ *                   tree-table-dnd nodes=N <step>=prims,texts,glyphs,
+ *                          changed,passes ... idle=N ids_left=N
+ *                 and `tree-table-dnd passed=yes|no`: each drop reported
+ *                 with its parent and index, a gap change writing the
+ *                 indicator's ids alone and a kept place nothing, the
+ *                 refusals showing no place with the No cursor, Escape
+ *                 giving back the frame before the press, the lazy folder
+ *                 opening after ExpandDelay and taking the drop, the steps
+ *                 costing the same at both counts, settled frames writing
+ *                 nothing and the ids back. Exits non-zero if any check
+ *                 fails (each named on stderr).
+ *    tree-table-filter
+ *                 TreeTableDemo at 1 000 and then 100 000 nodes, the clock
+ *                 frozen, its lazy folder opened and answered: "remote-1"
+ *                 typed into the filter bar's search box, then Ctrl+A and
+ *                 Backspace, then the Folders chip off and on
+ *                 (tree-table-filter-N.png). One line per count, as
+ *                 tree-table-dnd's, and `tree-table-filter passed=yes|no`:
+ *                 the keystrokes from "remote" on cost the same at both
+ *                 counts in one pass, the shown rows are the matches and
+ *                 their ancestor with the selection kept, the clear gives
+ *                 back the rows, the expansion and the selection, the chip
+ *                 leaves the files and their ancestors, settled frames write
+ *                 nothing and the ids come back.
  *    multi-select VirtualListSelectDemo, DataTableVirtualDemo and
  *                 TreeTableDemo in multiple selection, each at 1 000 and then
  *                 100 000 items, the clock frozen and their labels not
@@ -2514,6 +2547,7 @@ static void printUsage(std::ostream &out)
          "                     | virtual-list | hex-view\n"
          "                     | virtual-list-variable\n"
          "                     | data-table-virtual | tree-table | tree-table-live\n"
+         "                     | tree-table-dnd | tree-table-filter\n"
          "                     | multi-select\n"
          "                     | hide-show\n"
          "                     | opacity-round-trip | opacity\n"
@@ -2550,6 +2584,11 @@ static void printUsage(std::ostream &out)
          "                     tree-table-live that for its live edits, lazy\n"
          "                     folder and sort (and edits off the viewport\n"
          "                     changing no pixel but the thumb's),\n"
+         "                     tree-table-dnd that for its drag and drop (drops\n"
+         "                     before, after and into nodes, refusals, Escape,\n"
+         "                     the lazy folder opened by a held drag),\n"
+         "                     tree-table-filter that for its filter bar (each\n"
+         "                     keystroke, the clear and the kind chips),\n"
          "                     multi-select that for multiple selection's\n"
          "                     gestures (each writing only the rows it changes)\n"
          "                     and the set kept across a sort, edits and a scroll,\n"
@@ -3503,7 +3542,7 @@ static bool runSteps(Session &s, const std::vector<Step> &steps, const std::stri
 // Scenarios
 //-----------------------------------------------------------------------------
 enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typing, Clip, TextSize, Scale,
-    ToolTip, ContextMenu, Popup, Dialog, Toast, VirtualList, VirtualListVariable, DataTableVirtual, TreeTable, TreeTableLive, MultiSelect, HideShow, DemoLabels, DemoCycle, PlotHistogram,
+    ToolTip, ContextMenu, Popup, Dialog, Toast, VirtualList, VirtualListVariable, DataTableVirtual, TreeTable, TreeTableLive, TreeTableDnd, TreeTableFilter, MultiSelect, HideShow, DemoLabels, DemoCycle, PlotHistogram,
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, ThumbnailGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
@@ -3531,6 +3570,8 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "data-table-virtual") scenario=Scenario::DataTableVirtual;
     else if(name == "tree-table") scenario=Scenario::TreeTable;
     else if(name == "tree-table-live") scenario=Scenario::TreeTableLive;
+    else if(name == "tree-table-dnd") scenario=Scenario::TreeTableDnd;
+    else if(name == "tree-table-filter") scenario=Scenario::TreeTableFilter;
     else if(name == "multi-select") scenario=Scenario::MultiSelect;
     else if(name == "hide-show") scenario=Scenario::HideShow;
     else if(name == "opacity-round-trip") scenario=Scenario::OpacityRoundTrip;
@@ -28960,6 +29001,580 @@ static bool runTreeTableLiveScenario(Session &s, const std::string &shotDir, boo
 }
 
 //-----------------------------------------------------------------------------
+// --scenario tree-table-dnd: TreeTableDemo's drag and drop at 1 000 and
+// 100 000 nodes
+//
+// Drops before, after and into nodes at depths 0 to 3 reported with the
+// parent and index the cursor's place gives (the demo told not to apply
+// them, so each starts from the same tree); a gap change writing the
+// indicator alone and a move keeping the place writing nothing; a drop into
+// the dragged node's own subtree and one into a file (the demo's rule)
+// refused; a drag of a three-node selection; Escape giving back the frame
+// from before the press; the lazy "remote" folder held as the drop's place
+// opening after ExpandDelay, asking for its children and taking the drop
+// once they came; and one drop applied by the demo with moveNode. Every
+// step's frame costs the same at both counts (the demo's tree is numbered
+// breadth first, so its top rows are the same nodes).
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+// What a step's frame did: its written ids and glyphs, the controls changed
+// and the layout passes
+struct TreeStepCost
+{
+    size_t prims=0;
+    size_t texts=0;
+    size_t glyphs=0;
+    size_t changed=0;
+    int passes=0;
+
+    bool operator==(const TreeStepCost &o) const
+    {
+        return prims == o.prims && texts == o.texts && glyphs == o.glyphs && changed == o.changed
+            && passes == o.passes;
+    }
+};
+
+TreeStepCost treeStepCost(const CodeEditorFrame &frame)
+{
+    TreeStepCost cost;
+
+    cost.prims=frame.primitives.size();
+    cost.texts=frame.texts.size();
+    cost.glyphs=frame.glyphSlots;
+    cost.changed=frame.changed;
+    cost.passes=frame.passes;
+    return cost;
+}
+
+struct TreeScenarioRun
+{
+    size_t nodes=0;
+    std::vector<std::pair<std::string, TreeStepCost>> costs;
+    size_t idleWork=0;
+    size_t idsLeft=0;
+};
+
+std::string treeCostText(const TreeScenarioRun &run)
+{
+    std::string text;
+
+    for(const auto &step : run.costs)
+    {
+        text+=" "+step.first+"="+std::to_string(step.second.prims)+","+std::to_string(step.second.texts)+","
+            +std::to_string(step.second.glyphs)+","+std::to_string(step.second.changed)+","
+            +std::to_string(step.second.passes);
+    }
+    return text;
+}
+
+}//namespace
+
+// A canvas point in the node's row, `fraction` of its height down, at the
+// indent of `depth` (a negative depth: the row's left edge); (-1, -1) for a
+// node with no row on screen
+static gweni::Point treeRowPoint(gweni::controls::TreeTable *table, size_t id, float fraction, int depth)
+{
+    gweni::controls::DataTableRow *row=table->rowForItem(table->itemForNode(id));
+
+    if(!row)
+        return gweni::Point(-1, -1);
+
+    const gweni::controls::Label *cell=row->getCell(table->getTreeColumn());
+    const int origin=cell->getX()+gweni::controls::DataTableRow::CellPaddingX;
+    const int x=(depth < 0) ? 1 : origin+depth*gweni::controls::TreeTable::Indent+3;
+
+    return row->localPosToCanvas(gweni::Point(x, static_cast<int>(row->getHeight()*fraction)));
+}
+
+static bool runTreeTableDnd(Session &s, const std::string &shotDir, size_t nodes, InteractionChecks &checks,
+    TreeScenarioRun &run)
+{
+    using gweni::TreeTableDemo;
+    using gweni::controls::TreeTable;
+    using gweni::controls::TreeTableReorder;
+    using gweni::controls::Reorderable;
+
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    gweni::controls::Base *control=addControl(s, "TreeTableDemo");
+    auto *demo=gweni::gweni_cast<TreeTableDemo>(control);
+
+    if(!demo)
+    {
+        std::cerr<<"ControlTest: tree-table-dnd: no TreeTableDemo\n";
+        return false;
+    }
+
+    s.label="TreeTableDemo-dnd-"+std::to_string(nodes);
+    demo->setNodeCount(nodes);
+    demo->setShowSelection(false);
+    demo->setApplyDrops(false);
+    renderFrames(s, s.frames);
+
+    TreeTable *table=demo->m_table;
+    TreeTableReorder *reorder=table->getNodeReorderable();
+    const std::string at=" at "+std::to_string(nodes);
+    std::vector<uint8_t> pixels;
+
+    run.nodes=table->getNodeCount();
+    if(!reorder)
+    {
+        checks.check("reorderable", false, "TreeTableDemo's table has no TreeTableReorder"+at);
+        dropControl(s, control);
+        return false;
+    }
+    run.idleWork+=settleCodeEditor(s, pixels);
+
+    // the root folder, its first folder and that one's files and folders:
+    // src-8 under home, 88..97 under src-8 (93 a folder), 9 after them
+    const size_t home=0;
+    const size_t src=TreeTableDemo::RootCount;
+    const size_t first=TreeTableDemo::RootCount+src*TreeTableDemo::Fanout;
+    const size_t file=first+2;
+    const size_t folder=first+5;
+    const size_t last=first+9;
+
+    auto settle=[&]() { run.idleWork+=settleCodeEditor(s, pixels); };
+    auto record=[&](const std::string &name, const CodeEditorFrame &frame)
+    {
+        run.costs.emplace_back(name, treeStepCost(frame));
+    };
+    auto moveTo=[&](const gweni::Point &point) { moveMouse(s, point.x, point.y); return codeEditorFrame(s); };
+    auto pressPoint=[&](size_t id)
+    {
+        gweni::controls::DataTableRow *row=table->rowForItem(table->itemForNode(id));
+
+        return row ? centreOf(row->getCell(1)) : gweni::Point(-1, -1);
+    };
+    // a press on the node's Size cell and a move 6 units right
+    auto startDrag=[&](size_t id)
+    {
+        const gweni::Point press=pressPoint(id);
+
+        moveMouse(s, press.x, press.y);
+        renderFrames(s, 1);
+        settle();
+        mouseDown(s, press.x, press.y, true);
+        renderFrames(s, 1);
+        moveTo(gweni::Point(press.x+6, press.y));
+        return gweni::draganddrop::isDragging() && Reorderable::dragSource() == reorder;
+    };
+    auto release=[&](const gweni::Point &point)
+    {
+        mouseUp(s, point.x, point.y);
+        renderFrames(s, 1);
+        settle();
+    };
+    auto indicatorIds=[&]()
+    {
+        std::set<size_t> primitives, texts;
+
+        if(reorder->getIndicator())
+            controlIds(reorder->getIndicator(), primitives, texts);
+        return primitives;
+    };
+    // a drag of `id` released at `point`: whether it was reported with the
+    // keys, parent and index expected
+    auto dropAt=[&](const std::string &name, size_t id, const gweni::Point &point, size_t parent, size_t index,
+        const std::vector<uint64_t> &keys)
+    {
+        const size_t drops=demo->getDropCount();
+        const bool started=startDrag(id);
+        const CodeEditorFrame frame=moveTo(point);
+        const bool shown=reorder->indicatorShown() && reorder->gapAllowed();
+
+        record(name, frame);
+        release(point);
+
+        const TreeTableReorder::NodeDrop &drop=demo->getLastDrop();
+        const bool reported=demo->getDropCount() == drops+1 && drop.parent == parent && drop.index == index
+            && drop.keys == keys && drop.target == table;
+
+        checks.check(name+at, started && shown && reported,
+            std::string(started?"":"no drag started, ")+(shown?"":"no place shown, ")
+            +std::to_string(demo->getDropCount()-drops)+" drops, the last under "+std::to_string(drop.parent)
+            +" at "+std::to_string(drop.index)+" with "+std::to_string(drop.keys.size())+" keys, expected "
+            +std::to_string(parent)+" at "+std::to_string(index));
+    };
+
+    // --- the drop places: before, after and into nodes at depths 0 to 3
+    dropAt("before_home_depth0", file, treeRowPoint(table, home, 0.1f, 0), TreeTable::Root, 1, {file});
+    dropAt("before_first_depth2", file, treeRowPoint(table, first, 0.1f, 2), src, 0, {file});
+    dropAt("after_last_depth2", file, treeRowPoint(table, last, 0.9f, 2), src, 9, {file});
+    dropAt("after_last_depth1", file, treeRowPoint(table, last, 0.9f, 1), home, 1, {file});
+    dropAt("into_folder_depth3", file, treeRowPoint(table, folder, 0.5f, 0), folder,
+        table->getNode(folder)->children.size(), {file});
+
+    // --- a gap change writes the indicator alone, a move keeping the place
+    // nothing
+    {
+        startDrag(file);
+        moveTo(treeRowPoint(table, last, 0.9f, 2));
+        settle();
+
+        const gweni::Point kept=treeRowPoint(table, last, 0.9f, 2);
+        const CodeEditorFrame keep=moveTo(gweni::Point(kept.x+3, kept.y));
+        const CodeEditorFrame depth=moveTo(treeRowPoint(table, last, 0.9f, 1));
+        const std::set<size_t> indicator=indicatorIds();
+        const CodeEditorFrame into=moveTo(treeRowPoint(table, folder, 0.5f, 0));
+        const bool keptNothing=keep.primitives.empty() && keep.texts.empty() && keep.changed == 0
+            && keep.passes == 0;
+        const bool indicatorAlone=!indicator.empty() && !depth.primitives.empty()
+            && idsWithin(depth.primitives, indicator) && depth.texts.empty() && depth.changed <= 1
+            && idsWithin(into.primitives, indicator) && into.texts.empty() && into.changed <= 1
+            && depth.passes <= 1 && into.passes <= 1;
+
+        record("place_kept", keep);
+        record("place_depth", depth);
+        record("place_into", into);
+        checks.check("place_kept"+at, keptNothing, "a move keeping the place wrote "
+            +std::to_string(keep.primitives.size()+keep.texts.size())+" ids, changed "
+            +std::to_string(keep.changed)+" controls in "+std::to_string(keep.passes)+" passes");
+        checks.check("place_indicator"+at, indicatorAlone, "a new depth and a drop into a folder wrote "
+            +std::to_string(depth.primitives.size())+" and "+std::to_string(into.primitives.size())
+            +" primitive ids (the indicator's alone: "
+            +(idsWithin(depth.primitives, indicator) && idsWithin(into.primitives, indicator)?"yes":"no")
+            +"), "+std::to_string(depth.texts.size()+into.texts.size())+" text ids, changed "
+            +std::to_string(depth.changed)+" and "+std::to_string(into.changed)+" controls");
+        shoot(s, shotDir+"/tree-table-dnd-into-"+std::to_string(nodes)+".png");
+        glfwKey(s, GLFW_KEY_ESCAPE, GLFW_PRESS, 0);
+        glfwKey(s, GLFW_KEY_ESCAPE, GLFW_RELEASE, 0);
+        mouseUp(s, s.mouse.x, s.mouse.y);
+        renderFrames(s, 1);
+        settle();
+    }
+
+    // --- refused: into the dragged folder's own subtree, and into a file
+    auto refusedAt=[&](const std::string &name, size_t id, const gweni::Point &point)
+    {
+        const size_t drops=demo->getDropCount();
+
+        startDrag(id);
+        moveTo(point);
+
+        const bool refused=!reorder->gapAllowed() && !reorder->indicatorShown()
+            && gweni::draganddrop::currentCursor() == gweni::cursor::No;
+
+        release(point);
+        checks.check(name+at, refused && demo->getDropCount() == drops,
+            std::string(refused?"refused":"taken (allowed, an indicator or another cursor)")+", "
+            +std::to_string(demo->getDropCount()-drops)+" drops");
+    };
+    refusedAt("refused_own_subtree", src, treeRowPoint(table, folder, 0.5f, 0));
+    refusedAt("refused_own_children", src, treeRowPoint(table, first, 0.1f, 2));
+    refusedAt("refused_into_file", file, treeRowPoint(table, first, 0.5f, 0));
+
+    // --- a drag of a three-node selection
+    demo->setMultiSelect(true);
+    table->setSelection({first+1, first+3, first+6});
+    renderFrames(s, 1);
+    settle();
+    dropAt("multi_before_home", first+3, treeRowPoint(table, home, 0.1f, 0), TreeTable::Root, 1,
+        {first+1, first+3, first+6});
+    demo->setMultiSelect(false);
+    table->setSelectedNode(first);
+    renderFrames(s, 1);
+    settle();
+
+    // --- Escape: the frame from before the press back
+    {
+        const gweni::Point press=pressPoint(file);
+        const size_t drops=demo->getDropCount();
+
+        moveMouse(s, press.x, press.y);
+        renderFrames(s, 1);
+        settle();
+
+        const std::vector<uint8_t> before=pixels;
+
+        startDrag(file);
+        moveTo(treeRowPoint(table, folder, 0.5f, 0));
+        glfwKey(s, GLFW_KEY_ESCAPE, GLFW_PRESS, 0);
+        glfwKey(s, GLFW_KEY_ESCAPE, GLFW_RELEASE, 0);
+        renderFrames(s, 1);
+
+        const bool ended=!gweni::draganddrop::isDragging();
+
+        mouseUp(s, press.x, press.y);
+        moveMouse(s, press.x, press.y);
+        renderFrames(s, 1);
+        settle();
+        checks.check("escape"+at, ended && demo->getDropCount() == drops && pixels == before,
+            std::string(ended?"ended":"still dragging")+", "+std::to_string(demo->getDropCount()-drops)
+            +" drops, the frame before the press "+(pixels == before?"back":"not back"));
+    }
+
+    // --- the lazy folder held: it opens after ExpandDelay, asks for its
+    // children, and takes the drop once they came
+    {
+        const size_t drops=demo->getDropCount();
+
+        startDrag(file);
+        moveTo(treeRowPoint(table, TreeTableDemo::LazyFolder, 0.5f, 0));
+
+        const bool waiting=reorder->expandPending() == TreeTableDemo::LazyFolder
+            && !table->isExpanded(TreeTableDemo::LazyFolder);
+        const size_t lazyItem=table->itemForNode(TreeTableDemo::LazyFolder);
+
+        g_clockSteps+=static_cast<int64_t>(TreeTableReorder::ExpandDelay*60.0)+1;
+        const CodeEditorFrame opened=codeEditorFrame(s);
+        const bool loading=table->isExpanded(TreeTableDemo::LazyFolder)
+            && table->nodeForItem(lazyItem+1) == TreeTable::NoNode;
+
+        record("lazy_open", opened);
+        g_clockSteps+=static_cast<int64_t>(TreeTableDemo::LazyDelay*60.0)+1;
+        const CodeEditorFrame answered=codeEditorFrame(s);
+        const bool arrived=table->nodeForItem(lazyItem+1) == TreeTableDemo::LazyFolder+1
+            && reorder->dropsInto() && reorder->dropParent() == TreeTableDemo::LazyFolder
+            && reorder->dropIndex() == TreeTableDemo::LazyChildren;
+
+        record("lazy_answer", answered);
+        shoot(s, shotDir+"/tree-table-dnd-lazy-"+std::to_string(nodes)+".png");
+
+        const gweni::Point point=treeRowPoint(table, TreeTableDemo::LazyFolder, 0.5f, 0);
+
+        release(point);
+
+        const TreeTableReorder::NodeDrop &drop=demo->getLastDrop();
+
+        checks.check("lazy_expand"+at, waiting && loading && arrived && demo->getDropCount() == drops+1
+                && drop.parent == TreeTableDemo::LazyFolder && drop.index == TreeTableDemo::LazyChildren,
+            std::string(waiting?"":"no wait for the lazy folder, ")+(loading?"":"no placeholder after the delay, ")
+            +(arrived?"":"the children did not come into a drop into it, ")
+            +std::to_string(demo->getDropCount()-drops)+" drops");
+    }
+
+    // --- one drop applied: the file first in src-8 (the lazy folder closed
+    // again, so src-8's files are where they were)
+    table->setExpanded(TreeTableDemo::LazyFolder, false);
+    renderFrames(s, 1);
+    settle();
+    demo->setApplyDrops(true);
+    {
+        const gweni::Point point=treeRowPoint(table, first, 0.1f, 2);
+
+        startDrag(file);
+        moveTo(point);
+        release(point);
+
+        const TreeTable::Node *node=table->getNode(src);
+
+        checks.check("applied"+at, node && !node->children.empty() && node->children.front() == file
+                && table->nodeForItem(table->itemForNode(src)+1) == file,
+            "the demo's moveNode did not put the file first in its folder");
+    }
+
+    forgetMouse(s);
+    renderFrames(s, s.frames);
+    settle();
+
+    const bool shot=shoot(s, shotDir+"/tree-table-dnd-"+std::to_string(nodes)+".png");
+
+    dropControl(s, control);
+    renderFrames(s, 1);
+    run.idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+    return shot;
+}
+
+static bool runTreeTableDndScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    s.freezeClock=true;
+
+    InteractionChecks checks;
+    checks.scenario="tree-table-dnd";
+
+    TreeScenarioRun small, large;
+    bool ok=runTreeTableDnd(s, shotDir, 1000, checks, small);
+
+    ok=runTreeTableDnd(s, shotDir, 100000, checks, large) && ok;
+
+    checks.check("same_cost", small.costs == large.costs, "a step at 100 000 nodes did not cost what it did"
+        " at 1 000:"+treeCostText(small)+" against"+treeCostText(large));
+    checks.check("settled", small.idleWork == 0 && large.idleWork == 0, "settled frames wrote or changed "
+        +std::to_string(small.idleWork)+" and "+std::to_string(large.idleWork));
+    checks.check("ids_back", small.idsLeft == 0 && large.idsLeft == 0, "the demo left "
+        +std::to_string(small.idsLeft)+" and "+std::to_string(large.idsLeft)+" ids");
+
+    for(const TreeScenarioRun *run : {&small, &large})
+        std::cout<<"tree-table-dnd nodes="<<run->nodes<<treeCostText(*run)<<" idle="<<run->idleWork
+                 <<" ids_left="<<run->idsLeft<<"\n";
+
+    passed=checks.allPassed();
+    std::cout<<"tree-table-dnd passed="<<(passed?"yes":"no")<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
+// --scenario tree-table-filter: TreeTableDemo's filter bar at 1 000 and
+// 100 000 nodes
+//
+// The lazy "remote" folder opened and answered (its 12 files the same nodes
+// at both counts), then "remote-1" typed into the filter bar's search box a
+// character at a time: every keystroke from "remote" on keeps a filtered set
+// the same at both counts, so those keystrokes' frames cost the same; the
+// shown rows are then the folder and its four files whose names hold
+// "remote-1", the selection kept on its hidden node; Ctrl+A and Backspace
+// clear the box and with it the filter, giving back the shown rows, the
+// expansion and the selection from before; the Folders chip turned off
+// leaves the files and their ancestors; settled frames write nothing and the
+// demo gives its ids back.
+//-----------------------------------------------------------------------------
+
+static bool runTreeTableFilter(Session &s, const std::string &shotDir, size_t nodes, InteractionChecks &checks,
+    TreeScenarioRun &run)
+{
+    using gweni::TreeTableDemo;
+    using gweni::controls::TreeTable;
+
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    gweni::controls::Base *control=addControl(s, "TreeTableDemo");
+    auto *demo=gweni::gweni_cast<TreeTableDemo>(control);
+
+    if(!demo)
+    {
+        std::cerr<<"ControlTest: tree-table-filter: no TreeTableDemo\n";
+        return false;
+    }
+
+    s.label="TreeTableDemo-filter-"+std::to_string(nodes);
+    demo->setNodeCount(nodes);
+    demo->setShowSelection(false);
+    renderFrames(s, s.frames);
+
+    TreeTable *table=demo->m_table;
+    const std::string at=" at "+std::to_string(nodes);
+    std::vector<uint8_t> pixels;
+    const size_t lazy=TreeTableDemo::LazyFolder;
+
+    run.nodes=table->getNodeCount();
+    table->setExpanded(lazy, true);
+    demo->answerPending();
+    renderFrames(s, 1);
+    run.idleWork+=settleCodeEditor(s, pixels);
+
+    const auto shown=[&]()
+    {
+        std::vector<size_t> ids;
+
+        for(const TreeTable::VisibleNode &node : table->getVisibleNodes())
+            ids.push_back(node.id);
+        return ids;
+    };
+    const std::vector<size_t> shownBefore=shown();
+    const size_t selected=table->getSelectedNode();
+    const size_t src=TreeTableDemo::RootCount;
+    const bool expandedBefore=table->isExpanded(0) && table->isExpanded(src) && table->isExpanded(lazy);
+
+    // the search box focused by a click
+    const gweni::Point box=centreOf(demo->m_search);
+
+    clickMouse(s, box.x, box.y);
+    renderFrames(s, 1);
+    run.idleWork+=settleCodeEditor(s, pixels);
+
+    const std::string query="remote-1";
+    int passes=0;
+
+    for(size_t i=0; i < query.size(); ++i)
+    {
+        glfwChar(s, static_cast<unsigned char>(query[i]));
+
+        const CodeEditorFrame frame=codeEditorFrame(s);
+
+        passes=std::max(passes, frame.passes);
+        // from "remote" on the filtered set is the same at both counts
+        if(i+1 >= 6)
+            run.costs.emplace_back(std::string("key_")+query.substr(0, i+1), treeStepCost(frame));
+        run.idleWork+=settleCodeEditor(s, pixels);
+    }
+
+    const std::vector<size_t> expected={lazy, lazy+1, lazy+10, lazy+11, lazy+12};
+
+    checks.check("filtered"+at, shown() == expected && table->isFiltered(),
+        "the shown rows are not the remote folder and its four remote-1* files ("
+        +std::to_string(shown().size())+" rows)");
+    checks.check("one_pass"+at, passes <= 1, "a keystroke took "+std::to_string(passes)+" layout passes");
+    checks.check("selection_hidden"+at, table->getSelectedNode() == selected,
+        "the filter took the selection off its node");
+    shoot(s, shotDir+"/tree-table-filter-"+std::to_string(nodes)+".png");
+
+    // cleared: the box emptied, the rows, the expansion and the selection back
+    sendKey(s, "ctrl+a");
+    sendKey(s, "backspace");
+    run.costs.emplace_back("clear", treeStepCost(codeEditorFrame(s)));
+    run.idleWork+=settleCodeEditor(s, pixels);
+    checks.check("cleared"+at, !table->isFiltered() && shown() == shownBefore && table->getSelectedNode() == selected
+            && table->isExpanded(0) && table->isExpanded(src) && table->isExpanded(lazy) && expandedBefore,
+        std::string(table->isFiltered()?"still filtered, ":"")+std::to_string(shown().size())+" rows shown, "
+        +std::to_string(shownBefore.size())+" before, the selection "
+        +(table->getSelectedNode() == selected?"kept":"lost")+", the expansion "
+        +(table->isExpanded(0) && table->isExpanded(src) && table->isExpanded(lazy)?"kept":"lost"));
+
+    // the Folders chip off: every shown node is a file or holds a shown one
+    const gweni::Point chip=centreOf(demo->m_folderChip);
+
+    clickMouse(s, chip.x, chip.y);
+    renderFrames(s, 1);
+    run.idleWork+=settleCodeEditor(s, pixels);
+    {
+        const std::vector<TreeTable::VisibleNode> &visible=table->getVisibleNodes();
+        bool filesOnly=!demo->showsFolders() && !visible.empty();
+
+        for(size_t i=0; filesOnly && i < visible.size(); ++i)
+        {
+            const bool holdsShown=i+1 < visible.size() && visible[i+1].depth > visible[i].depth;
+
+            filesOnly=!demo->showsAsFolder(visible[i].id) || holdsShown;
+        }
+        checks.check("files_only"+at, filesOnly, "with the Folders chip off a folder holding no shown file shows");
+    }
+    clickMouse(s, chip.x, chip.y);
+    renderFrames(s, 1);
+    run.idleWork+=settleCodeEditor(s, pixels);
+    checks.check("kinds_back"+at, demo->showsFolders() && !table->isFiltered() && shown() == shownBefore,
+        "the Folders chip on again did not give back every node");
+
+    forgetMouse(s);
+    renderFrames(s, s.frames);
+    run.idleWork+=settleCodeEditor(s, pixels);
+
+    dropControl(s, control);
+    renderFrames(s, 1);
+    run.idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+    return true;
+}
+
+static bool runTreeTableFilterScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    s.freezeClock=true;
+
+    InteractionChecks checks;
+    checks.scenario="tree-table-filter";
+
+    TreeScenarioRun small, large;
+    bool ok=runTreeTableFilter(s, shotDir, 1000, checks, small);
+
+    ok=runTreeTableFilter(s, shotDir, 100000, checks, large) && ok;
+
+    checks.check("same_cost", small.costs == large.costs, "a keystroke at 100 000 nodes did not cost what it did"
+        " at 1 000:"+treeCostText(small)+" against"+treeCostText(large));
+    checks.check("settled", small.idleWork == 0 && large.idleWork == 0, "settled frames wrote or changed "
+        +std::to_string(small.idleWork)+" and "+std::to_string(large.idleWork));
+    checks.check("ids_back", small.idsLeft == 0 && large.idsLeft == 0, "the demo left "
+        +std::to_string(small.idsLeft)+" and "+std::to_string(large.idsLeft)+" ids");
+
+    for(const TreeScenarioRun *run : {&small, &large})
+        std::cout<<"tree-table-filter nodes="<<run->nodes<<treeCostText(*run)<<" idle="<<run->idleWork
+                 <<" ids_left="<<run->idsLeft<<"\n";
+
+    passed=checks.allPassed();
+    std::cout<<"tree-table-filter passed="<<(passed?"yes":"no")<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
 // --scenario multi-select: multiple selection at 1 000 and 100 000 items
 //
 // VirtualListSelectDemo's list, DataTableVirtualDemo's table and
@@ -33199,6 +33814,22 @@ int main(int argc, char *argv[])
             ok=runTreeTableLiveScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // an edit, the lazy folder or the sort failed a check
+            break;
+        }
+        case Scenario::TreeTableDnd:
+        {
+            bool passed=false;
+            ok=runTreeTableDndScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a drop, a refusal, Escape, the lazy folder or a cost failed a check
+            break;
+        }
+        case Scenario::TreeTableFilter:
+        {
+            bool passed=false;
+            ok=runTreeTableFilterScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a keystroke, the clear, the chip or a cost failed a check
             break;
         }
 

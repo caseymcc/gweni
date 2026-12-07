@@ -300,11 +300,12 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # animated moves, the split container's drags, Escape, folds, keys and
     # resizes, multiple selection's gestures, sorts, edits and scrolls, the
     # overlay panels' placements, fades and folds, the drawers' toggles
-    # and slides, and the thumbnail grid's scrolls, deliveries and keys
+    # and slides, the thumbnail grid's scrolls, deliveries and keys, and
+    # the tree table's drops and filter keystrokes
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch collapsible-panel spinner navigation-rail board field-validation segmented
-            tree-table tree-table-live multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
+            tree-table tree-table-live tree-table-dnd tree-table-filter multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
             gradient-editor curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer
             thumbnail-grid)
@@ -530,6 +531,31 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     gweni_whole_app_test(controltest_tree_table_live 120
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario tree-table-live --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/tree-table-live@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # TreeTableDemo's drag and drop at 1 000 and 100 000 nodes: drops before,
+    # after and into nodes at depths 0 to 3 reported with their parent and
+    # index, a gap change writing the indicator alone and a kept place
+    # nothing, drops into a node's own subtree and into a file refused, a
+    # three-node selection dragged, Escape giving the frame before the press
+    # back, the lazy folder held opening after ExpandDelay and taking the drop
+    # once its children came, a drop applied with moveNode, every step's frame
+    # the same at both counts, settled frames writing nothing and the ids back;
+    # exits non-zero on any failed check
+    gweni_whole_app_test(controltest_tree_table_dnd 120
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario tree-table-dnd --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/tree-table-dnd@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # TreeTableDemo's filter bar at 1 000 and 100 000 nodes: "remote-1" typed
+    # into its search box, the keystrokes from "remote" on costing the same at
+    # both counts in one pass, the shown rows the matches and their ancestor,
+    # the selection kept; the box cleared giving back the rows, the expansion
+    # and the selection; the Folders chip leaving the files; settled frames
+    # writing nothing and the ids back; exits non-zero on any failed check
+    gweni_whole_app_test(controltest_tree_table_filter 120
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario tree-table-filter --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/tree-table-filter@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # Multiple selection in VirtualListSelectDemo, DataTableVirtualDemo and
