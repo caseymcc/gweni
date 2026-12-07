@@ -206,7 +206,9 @@ public:
 
     //! An action button at the header's right (see
     //! internal::CollapsiblePanelHeader::addAction): its click is its own
-    //! (onPressCaller) and does not toggle the panel.
+    //! (onPressCaller) and does not toggle the panel. Disabling the panel
+    //! also disables the action, preserving its own setDisabled() state
+    //! when the panel is enabled again.
     Button *addHeaderAction(const String &text, const String &image=String());
 
     //! Builds the content on the first expand, through the content's

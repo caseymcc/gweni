@@ -45,6 +45,22 @@ GWENI_CONTROL_CONSTRUCTOR(CollapsiblePanelHeaderPart)
     setMouseInputEnabled(false);
 }
 
+// Like a SegmentedButton, keep the app's own disabled flag independent of
+// the container's: changing the header's state only repaints the actions.
+class CollapsiblePanelHeaderAction: public Button
+{
+public:
+    GWENI_CONTROL_INLINE(CollapsiblePanelHeaderAction, Button) {}
+
+    bool isDisabled() override
+    {
+        Base *row=getActualParent();
+        auto *header=row?gweni_cast<CollapsiblePanelHeader>(row->getActualParent()):nullptr;
+
+        return ParentClass::isDisabled() || (header && header->isDisabled());
+    }
+};
+
 // A band across the panel: the title column from the left, past the
 // chevron's column; no request of its own (a Button asks for 100x20), so it
 // is its parts' height (at least MinHeight) docked Top. The Button's own
@@ -122,7 +138,7 @@ Button *CollapsiblePanelHeader::addAction(const String &text, const String &imag
         m_actions->setMargin(Margin(Gap, 0, 0, 0));
     }
 
-    Button *action=m_actions->newChild<Button>();
+    Button *action=m_actions->newChild<CollapsiblePanelHeaderAction>();
 
     action->setDock(DockPosition::Left);
     action->setSizeFlags({SizeFlag::Elastic, SizeFlag::Elastic});
@@ -139,7 +155,6 @@ Button *CollapsiblePanelHeader::addAction(const String &text, const String &imag
         action->setImage(image, true);
         action->setToolTipText(text);
     }
-    action->setDisabled(isDisabled());
     return action;
 }
 
@@ -197,6 +212,9 @@ void CollapsiblePanelHeader::acceleratePressed()
 
 void CollapsiblePanelHeader::setDisabled(bool disabled)
 {
+    if(disabled == isDisabled())
+        return;
+
     ParentClass::setDisabled(disabled);
     setCursor(disabled?cursor::Normal:cursor::Finger);
     setKeyboardInputEnabled(!disabled);
@@ -206,7 +224,7 @@ void CollapsiblePanelHeader::setDisabled(bool disabled)
     if(m_actions)
     {
         for(Base *action : m_actions->getChildren())
-            action->setDisabled(disabled);
+            action->redraw();
     }
 }
 

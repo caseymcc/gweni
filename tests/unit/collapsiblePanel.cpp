@@ -33,7 +33,8 @@
  *    "" hides it, giving the height back;
  *  - a header action is a Button right of the title column whose click fires
  *    its own onPressCaller once and toggles nothing; a disabled panel's
- *    actions are disabled;
+ *    actions are disabled without overwriting their own disabled flags,
+ *    including actions added or changed while the panel is disabled;
  *  - setBuilder(): a collapsed panel builds nothing until its first expand,
  *    which builds once into the content; an expanded one builds at once; with
  *    Release::WhenHidden a collapse releases it and the next expand builds
@@ -613,6 +614,79 @@ TEST_CASE("CollapsiblePanel: a header action takes its own click and toggles not
     CHECK(more->isDisabled());
     panel->setDisabled(false);
     CHECK_FALSE(reset->isDisabled());
+}
+
+TEST_CASE("CollapsiblePanel: disabling the header preserves each action's own disabled state")
+{
+    Scene scene;
+    scene.skin.Colors.Button.Normal=Color(0xc0, 0xca, 0xf5);
+    scene.skin.Colors.Button.Disabled=Color(0x56, 0x5f, 0x89);
+    auto *panel=scene.canvas->newChild<controls::CollapsiblePanel>();
+    controls::Button *enabled=nullptr;
+    controls::Button *disabled=nullptr;
+
+    SUBCASE("existing actions, including repeated setters")
+    {
+        enabled=panel->addHeaderAction("Reset");
+        disabled=panel->addHeaderAction("Copy");
+        disabled->setDisabled(true);
+        scene.frame();
+        // Setting the panel to the state it already has must preserve Copy.
+        panel->setDisabled(false);
+        CHECK(disabled->isDisabled());
+        panel->setDisabled(true);
+        panel->setDisabled(true);
+    }
+    SUBCASE("actions added while the panel is disabled")
+    {
+        panel->setDisabled(true);
+        enabled=panel->addHeaderAction("Reset");
+        disabled=panel->addHeaderAction("Copy");
+        disabled->setDisabled(true);
+    }
+    SUBCASE("app changes while the panel is disabled")
+    {
+        enabled=panel->addHeaderAction("Reset");
+        disabled=panel->addHeaderAction("Copy");
+        enabled->setDisabled(true);
+        panel->setDisabled(true);
+        // The app may change availability while the whole header is disabled.
+        enabled->setDisabled(false);
+        disabled->setDisabled(true);
+    }
+    Counter pressed, blocked, changed;
+
+    pressed.listen(enabled->onPressCaller);
+    blocked.listen(disabled->onPressCaller);
+    changed.listen(panel->onExpandedChanged);
+    CHECK(enabled->isDisabled());
+    CHECK(disabled->isDisabled());
+    scene.frame();
+    CHECK((enabled->getTextColor() == scene.skin.Colors.Button.Disabled));
+    CHECK((disabled->getTextColor() == scene.skin.Colors.Button.Disabled));
+    scene.click(enabled);
+    CHECK(pressed.calls == 0);
+
+    // Re-enable only what the app left enabled, across repeated cycles.
+    for(int cycle=0; cycle < 2; ++cycle)
+    {
+        panel->setDisabled(false);
+        scene.frame();
+        CHECK_FALSE(enabled->isDisabled());
+        CHECK(disabled->isDisabled());
+        CHECK_FALSE((enabled->getTextColor() == scene.skin.Colors.Button.Disabled));
+        CHECK((disabled->getTextColor() == scene.skin.Colors.Button.Disabled));
+        scene.click(disabled);
+        CHECK(blocked.calls == 0);
+        scene.click(enabled);
+        CHECK(pressed.calls == cycle+1);
+        CHECK(panel->isExpanded());
+        CHECK(changed.calls == 0);
+        scene.frame();
+        CHECK(scene.renderer.frameStats().primitiveSlotsWritten == 0);
+        if(cycle == 0)
+            panel->setDisabled(true);
+    }
 }
 
 TEST_CASE("CollapsiblePanel: setBuilder builds the content on the first expand")

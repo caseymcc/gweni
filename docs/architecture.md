@@ -5462,7 +5462,12 @@ two programs and the draws. What follows describes both together:
   docked Right (made by the first `addHeaderAction()`) holds the action Buttons,
   docked Left in it `Gap` apart. An action is a control of its own, found by the hit
   test before the header, so its click is its own (`onPressCaller`) and toggles
-  nothing; a disabled panel disables its header and its actions. The content,
+  nothing; a disabled panel disables its header and its actions. Each action
+  is a `Button` subclass whose `isDisabled()` combines its own flag with the
+  header's, as a `SegmentedButton` does with its row's. The header only redraws
+  the actions when its disabled state changes, so an app's own action states
+  survive the panel being re-enabled, including edits or new actions while
+  disabled. The content,
   `internal::CollapsiblePanelContent`, is a `LazyPage` and the panel's inner panel
   (`panel->newChild<T>()` makes a T in it); `setBuilder(builder, LazyPage::Options)`
   hands the builder and its release options to it, so a collapsed panel builds on
