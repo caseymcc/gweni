@@ -507,6 +507,7 @@ A skin is constructed around a renderer and `init()`'d from a resource: the text
 `event::Handler` is a base of `controls::Base`. Hooks carry an optional `event::Packet` (a `std::variant<Base*, String, int, float, size_t>`) delivered via `event::Info`. Use `Packet::isControl()/isString()/...` + `get<T>()` to unpack.
 
 ## Conventions
+- `controls::ItemSelection` (`controls/itemSelection.h`) is headless item-selection data: stable `uint64_t` ids, optional anchor/focus, Single by default, Multiple toggles and visible-order ranges through `key(index)`/`indexOf(key)`. Its gesture methods return a membership-change flag; setters emit no events. View integration is separate; see `docs/architecture.md` → "Item selection data".
 - C++17, `lowerCamelCase` for methods/functions, `PascalCase` for types, member fields prefixed `m_`.
 - Public symbols crossing the library boundary are tagged `GWENI_EXPORT` (`export.h`).
 - `gweni::String` / `gweni::Point` / `gweni::Rect` / `gweni::Color` / `BoundingBox` (aliased to `Margin`/`Padding`) come from `platforms/platformTypes.h` and `uiTypes.h` — use these rather than raw types.

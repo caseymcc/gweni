@@ -58,6 +58,7 @@
 #include <gweni/controls/horizontalSlider.h>
 #include <gweni/controls/hsvColorPicker.h>
 #include <gweni/controls/imagePanel.h>
+#include <gweni/controls/itemSelection.h>
 #include <gweni/controls/knob.h>
 #include <gweni/controls/label.h>
 #include <gweni/controls/labelClickable.h>

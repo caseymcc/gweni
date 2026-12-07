@@ -7338,6 +7338,43 @@ the code block and the table copies the expected plain text, which an edit of an
 block keeps selected; a link click reaches the demo; and the code block scrolls sideways
 and wraps.
 
+## Item selection data
+
+`controls::ItemSelection` (`controls/itemSelection.h`) is headless selection data for
+virtual views. It holds the app's stable `uint64_t` keys in an unordered set, with
+optional anchor and focus keys (all key values, including 0 and `UINT64_MAX`, are valid).
+`SelectionMode::Single` is the default; `Multiple` allows toggles, inclusive ranges and
+select-all. `getSelection()` returns the unordered membership, and `contains(key)` is
+an average O(1) lookup for a pooled row. `setSelection(keys)` accepts keys in order:
+the first becomes the anchor and the last the focus, duplicates ignored; Single keeps
+only the first. Returning to Single keeps the selected focus, else the selected anchor,
+else the lowest selected key.
+
+There are no events or input/render dependencies in the model. A view calls `select`
+for a plain click or navigation, `toggle` for Ctrl+click, `extendTo` for Shift+click
+or Shift+navigation, and `selectAll` for Ctrl+A. Their boolean result reports a
+membership change, allowing the view to update the look of its pooled rows and fire
+one user event. Moving the focus or anchor alone returns false; toggling a key off
+keeps it as both ends, so Shift can start there. `setSelection` and
+`setSelectionMode` notify nothing.
+
+An operation borrows an `Order`: its visible count and the app's `key(index)` and
+`indexOf(key)` callbacks, matching `VirtualListReorder`'s key scheme. An absent/hidden
+key maps to `NoIndex`. No order is cached, so a range uses the current visible order
+even after sorting or inserting/removing items above it. A range replaces membership
+unless `additive` (Ctrl+Shift) is requested, keeps the anchor, and moves the focus.
+A hidden anchor falls back to the visible focus, then the target; a hidden target
+does nothing. Select-all replaces membership with the current visible keys and keeps
+visible ends, using the first key for either missing end. In Single mode toggles
+and ranges select one key, and select-all does nothing.
+
+Filtering, collapsing and scrolling do not remove hidden selections. On an actual
+model deletion, the owner calls `erase(key)` (which also clears either end on that
+key) or replaces the selection. Ordinary clicks and toggles ask no order at all;
+ranges visit only their interval and select-all visits every visible key. Replacing
+membership also releases the previous keys. The model is ready for view integration;
+the existing views still use their own single-selection paths.
+
 ## Reordering by drag and drop
 
 A list's items are reordered, within it or between lists, by dragging them
