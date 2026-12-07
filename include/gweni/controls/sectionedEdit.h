@@ -213,6 +213,16 @@ public:
     //! Fired once per real change of the value by the user, with this field.
     event::Caller onValueChanged;
 
+    //! The user's edits of the value, not of the text (docs/architecture.md
+    //! -> "The edit lifecycle"): typing that leaves the text unlike the
+    //! value begins an edit, which the text read on Return, a lost focus or
+    //! a step commits (an Update when it changed the value) or, when it is
+    //! no value, cancels as Escape does; a step, an A/P and a calendar's
+    //! pick are each Begin, Update and Commit. Its value as text is the
+    //! date's ISO form, "2026-10-15", or the time's "14:30" (empty for
+    //! none), set back through setFieldValue().
+    ValueEditor *asValueEditor() override { return &m_valueEdits; }
+
 protected:
 
     //! Whether the field takes \p value (in its range): a DateEdit's date
@@ -259,6 +269,12 @@ protected:
     Value m_emptyStepValue;
     bool m_allowEmpty=false;
     int m_minuteStep=1;
+    //! The value's lifecycle, in place of TextBox's for the text.
+    ValueEditor m_valueEdits{this};
+    //! The text's edits (TextBox's): a keystroke begins the value's edit.
+    void onTextEdit(event::Info info);
+    //! commit()'s reading of the text.
+    bool readText();
 
     //! formatWidth()'s measure, for the font, format and renderer text layout
     //! (textLayoutSerial()) it was taken in.

@@ -143,6 +143,16 @@ bool CurvePlot::onMouseWheeledH(int delta)
     return true;
 }
 
+// An arrow's step in plot units: ten with Shift, a tenth with Alt.
+static double stepFactor()
+{
+    if(input::isShiftDown())
+        return 10.0;
+    if(input::isAltDown())
+        return 0.1;
+    return 1.0;
+}
+
 bool CurvePlot::onKeyDelete(bool down)
 {
     CurveEditor *editor=getEditor();
@@ -150,7 +160,7 @@ bool CurvePlot::onKeyDelete(bool down)
     if(!editor)
         return false;
     if(down)
-        editor->deleteSelection();
+        editor->userEdit([&]() { editor->deleteSelection(); });
     return true;
 }
 
@@ -161,7 +171,7 @@ bool CurvePlot::onKeyLeft(bool down)
     if(!editor)
         return false;
     if(down)
-        editor->nudgeSelection(-(input::isShiftDown()?10.0:1.0)/editor->scaleX(), 0.0);
+        editor->userEdit([&]() { editor->nudgeSelection(-stepFactor()/editor->scaleX(), 0.0); });
     return true;
 }
 
@@ -172,7 +182,7 @@ bool CurvePlot::onKeyRight(bool down)
     if(!editor)
         return false;
     if(down)
-        editor->nudgeSelection((input::isShiftDown()?10.0:1.0)/editor->scaleX(), 0.0);
+        editor->userEdit([&]() { editor->nudgeSelection(stepFactor()/editor->scaleX(), 0.0); });
     return true;
 }
 
@@ -183,7 +193,7 @@ bool CurvePlot::onKeyUp(bool down)
     if(!editor)
         return false;
     if(down)
-        editor->nudgeSelection(0.0, (input::isShiftDown()?10.0:1.0)/editor->scaleY());
+        editor->userEdit([&]() { editor->nudgeSelection(0.0, stepFactor()/editor->scaleY()); });
     return true;
 }
 
@@ -194,7 +204,7 @@ bool CurvePlot::onKeyDown(bool down)
     if(!editor)
         return false;
     if(down)
-        editor->nudgeSelection(0.0, -(input::isShiftDown()?10.0:1.0)/editor->scaleY());
+        editor->userEdit([&]() { editor->nudgeSelection(0.0, -stepFactor()/editor->scaleY()); });
     return true;
 }
 
@@ -389,8 +399,154 @@ GWENI_CONTROL_CONSTRUCTOR(CurveEditor)
     m_valueField->setFormat("v %.3f");
     m_valueField->setWidth(FieldWidth);
     m_valueField->onValueChanged.add(this, &CurveEditor::onValueFieldChanged);
+    m_timeField->asValueEditor()->onEdit.add(this, &CurveEditor::onFieldEdit);
+    m_valueField->asValueEditor()->onEdit.add(this, &CurveEditor::onFieldEdit);
+
+    m_edits.setFormatter([this]() { return keysText(); });
+    m_edits.setParser([this](const String &text) { return setKeysText(text); });
+    m_edits.addClipboardAccelerators(m_plot);
 
     syncFields();
+}
+
+namespace
+{
+const char *const ModeNames[]={"linear", "constant", "smooth", "free", "broken"};
+}
+
+String CurveEditor::keysText() const
+{
+    String text;
+
+    for(size_t i=0; i < m_curves.size(); ++i)
+    {
+        const Curve *curve=m_curves[i].curve;
+
+        if(i > 0)
+            text+="\n";
+        for(size_t k=0; k < curve->keyCount(); ++k)
+        {
+            const Curve::Key &key=curve->key(k);
+            const int mode=key.broken && (key.mode == Curve::TangentMode::Free)?4:int(key.mode);
+
+            if(k > 0)
+                text+=", ";
+            text+=ValueEditor::numberText(key.time)+" "+ValueEditor::numberText(key.value)+" "+ModeNames[mode];
+            if(key.mode == Curve::TangentMode::Free)
+                text+=" "+ValueEditor::numberText(key.inTangent)+" "+ValueEditor::numberText(key.outTangent);
+        }
+    }
+    return text;
+}
+
+bool CurveEditor::setKeysText(const String &text)
+{
+    std::vector<std::vector<Curve::Key>> curves;
+    size_t start=0;
+
+    // a line a curve, as many as the editor has
+    while(true)
+    {
+        const size_t end=text.find('\n', start);
+        const String line=text.substr(start, end == String::npos?String::npos:end-start);
+        std::vector<Curve::Key> keys;
+        size_t at=0;
+
+        while(line.find_first_not_of(" ,", at) != String::npos)
+        {
+            const size_t comma=line.find(',', at);
+            std::vector<String> words;
+            const String item=line.substr(at, comma == String::npos?String::npos:comma-at);
+            size_t w=0;
+
+            while((w=item.find_first_not_of(' ', w)) != String::npos)
+            {
+                const size_t e=item.find(' ', w);
+
+                words.push_back(item.substr(w, e == String::npos?String::npos:e-w));
+                w=(e == String::npos)?item.size():e;
+            }
+
+            Curve::Key key;
+            int mode=-1;
+
+            for(int m=0; m < 5; ++m)
+            {
+                if((words.size() >= 3) && (words[2] == ModeNames[m]))
+                    mode=m;
+            }
+            if((mode < 0) || (words.size() != ((mode >= 3)?5u:3u)) || !DragNumber::parseNumber(words[0], key.time)
+                || !DragNumber::parseNumber(words[1], key.value))
+                return false;
+            key.mode=Curve::TangentMode(std::min(mode, 3));
+            key.broken=(mode == 4);
+            if((mode >= 3) && (!DragNumber::parseNumber(words[3], key.inTangent)
+                || !DragNumber::parseNumber(words[4], key.outTangent)))
+                return false;
+            keys.push_back(key);
+            if(comma == String::npos)
+                break;
+            at=comma+1;
+        }
+        curves.push_back(std::move(keys));
+        if(end == String::npos)
+            break;
+        start=end+1;
+    }
+    if(curves.size() != m_curves.size())
+        return false;
+
+    for(size_t i=0; i < curves.size(); ++i)
+    {
+        Curve *curve=m_curves[i].curve;
+        const Curve before=*curve;
+
+        curve->setKeys(std::move(curves[i]));
+        if(*curve == before)
+            continue;
+        curveChanged(i);
+        fireChanged(i, 0);
+    }
+    return true;
+}
+
+void CurveEditor::userEdit(const std::function<void()> &change)
+{
+    const uint64_t before=m_changeCount;
+
+    change();
+    if(m_changeCount != before)
+        m_edits.discrete(m_plot);
+}
+
+void CurveEditor::onFieldEdit(event::Info info)
+{
+    Base *field=info.controlCaller;
+
+    switch(static_cast<EditPhase>(info.integer))
+    {
+    case EditPhase::Begin:
+        m_edits.begin(field);
+        break;
+    case EditPhase::Update:
+        // a field's change the curve did not take (no key selected) is no
+        // Update
+        if(m_fieldChanged)
+        {
+            m_fieldChanged=false;
+            m_edits.update(field);
+        }
+        break;
+    case EditPhase::Commit:
+        m_fieldChanged=false;
+        m_edits.commit();
+        break;
+    case EditPhase::Cancel:
+        // the field has put its number back, and the key with it
+        m_fieldChanged=false;
+        m_edits.cancel();
+        break;
+    }
 }
 
 CurveEditor::~CurveEditor()
@@ -1186,6 +1342,7 @@ void CurveEditor::fireChanged(size_t curve, size_t key)
     const uint64_t selectionSerial=m_selectionSerial;
 
     info.point=Point(int(curve), int(key));
+    ++m_changeCount;
     onChanged.call(this, info);
     if((m_modelSerial != serial) || (m_selectionSerial != selectionSerial))
         endGesture();
@@ -1481,14 +1638,22 @@ void CurveEditor::syncFields()
 
 void CurveEditor::onTimeFieldChanged(event::Info /*info*/)
 {
+    const uint64_t before=m_changeCount;
+
     if(!m_syncing)
         setSelectedTime(m_timeField->getNumber());
+    if(m_changeCount != before)
+        m_fieldChanged=true;
 }
 
 void CurveEditor::onValueFieldChanged(event::Info /*info*/)
 {
+    const uint64_t before=m_changeCount;
+
     if(!m_syncing)
         setSelectedValue(m_valueField->getNumber());
+    if(m_changeCount != before)
+        m_fieldChanged=true;
 }
 
 //------------------------------------------------------------------------------
@@ -1679,7 +1844,14 @@ void CurveEditor::dragTo(const Point &canvasPoint)
         // Before the edit: a handler that ends the gesture clears the guide
         // with it, and no code after that handler can bring the guide back.
         setSnapGuide(guide, guideDim, guideValue);
+
+        const uint64_t before=m_changeCount;
+
+        // the drag's first motion begins its edit
+        m_edits.begin(m_plot);
         applyDrag(dt, dv);
+        if((m_changeCount != before) && m_edits.isEditing())
+            m_edits.update(m_plot);
         return;
     }
     case Gesture::Tangent:
@@ -1690,8 +1862,12 @@ void CurveEditor::dragTo(const Point &canvasPoint)
         // the handle stays on its side of the key: straight up is steep
         const float dx=m_tangentOut?std::max(m_mouse.x-at.x, 0.5f):std::min(m_mouse.x-at.x, -0.5f);
         const double slope=(-double(m_mouse.y-at.y)/scaleY())/(double(dx)/scaleX());
+        const uint64_t before=m_changeCount;
 
+        m_edits.begin(m_plot);
         setTangent(m_tangentKey, m_tangentOut, slope);
+        if((m_changeCount != before) && m_edits.isEditing())
+            m_edits.update(m_plot);
         return;
     }
     }
@@ -1853,6 +2029,9 @@ bool CurveEditor::cancelGesture()
     }
     }
 
+    // the keys are back: the drag's edit is cancelled
+    if(m_edits.editPart() == m_plot)
+        m_edits.cancel();
     // the release that comes next ends nothing more
     finishGesture();
     m_snapshot=snapshotSelection();
@@ -1879,6 +2058,10 @@ void CurveEditor::finishGesture()
     m_dragged.clear();
     if(gweni::MouseFocus == m_plot)
         gweni::MouseFocus=nullptr;
+    // a drag ended (its release, the app's curveChanged(), a disable, a hide)
+    // keeps what it did
+    if(m_edits.editPart() == m_plot)
+        m_edits.commit();
     if(marquee)
         m_plot->addStateChange(StateChange_Background);
 }
@@ -1897,7 +2080,7 @@ void CurveEditor::doubleClickAt(const Point &canvasPoint)
     if(!handleAt(at, ref, out) && !keyAt(at, ref) && curveAt(at, curve))
     {
         endGesture();
-        addKeyAt(curve, localToCurve(at).x);
+        userEdit([&]() { addKeyAt(curve, localToCurve(at).x); });
         return;
     }
     pressAt(canvasPoint);
@@ -1983,7 +2166,7 @@ void CurveEditor::onMenuMode(event::Info info)
     if(isDisabled())
         return;
     if(info.packet && info.packet->isInt())
-        setSelectionMode(Curve::TangentMode(info.packet->get<int>()));
+        userEdit([&]() { setSelectionMode(Curve::TangentMode(info.packet->get<int>())); });
 }
 
 // The checkable item has toggled itself by now: its check is the new state.
@@ -1992,13 +2175,13 @@ void CurveEditor::onMenuBroken(event::Info info)
     MenuItem *item=gweni_cast<MenuItem>(info.controlCaller);
 
     if(item && !isDisabled())
-        setSelectionBroken(item->isChecked());
+        userEdit([&]() { setSelectionBroken(item->isChecked()); });
 }
 
 void CurveEditor::onMenuDelete(event::Info /*info*/)
 {
     // deleteSelection() refuses a disabled editor itself
-    deleteSelection();
+    userEdit([&]() { deleteSelection(); });
 }
 
 void CurveEditor::wheel(int delta, bool horizontal)

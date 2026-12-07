@@ -9,6 +9,7 @@
 #define _gweni_controls_curveEditor_h_
 
 #include <gweni/controls/base.h>
+#include <gweni/controls/valueEditor.h>
 #include <gweni/curve.h>
 
 #include <memory>
@@ -58,6 +59,9 @@ public:
     bool onKeyDown(bool down) override;
     bool onKeyEscape(bool down) override;
     bool onChar(gweni::UnicodeChar c) override;
+
+    //! Its editor's Ctrl+C and Ctrl+V, taken only while it has the focus.
+    bool AccelOnlyFocus() override { return true; }
 };
 
 }//namespace internal
@@ -348,6 +352,21 @@ public:
     gweni::event::Caller onChanged;
     gweni::event::Caller onSelectionChanged;
 
+    //! The user's edits as one lifecycle each (docs/architecture.md -> "The
+    //! edit lifecycle"), the part in event::Info::control: a key or tangent
+    //! drag on the plot (Begin on its first motion, an Update per move that
+    //! changed a key, Commit on the release or whatever else ends it, Cancel
+    //! after Escape put the keys back), the plot's arrows, Delete, a
+    //! double-click's add and the key menu's entries (discrete, the plot),
+    //! and the time and value fields' edits (the field). A marquee changes
+    //! no key and is no edit. Its value as text is every curve's keys, a
+    //! line a curve: "0 0.5 smooth, 1 1.5 free 0.2 -0.2" (time, value, mode,
+    //! and a Free key's in and out tangents; "broken" for a broken Free
+    //! key), set back through each curve's setKeys() (curveChanged(), and
+    //! onChanged fires for each curve it changed, as for a user's change);
+    //! Ctrl+C and Ctrl+V on the focused plot copy and paste it.
+    ValueEditor *asValueEditor() override { return &m_edits; }
+
 protected:
 
     friend class internal::CurvePlot;
@@ -412,6 +431,12 @@ protected:
     //! A user's tangent of \p ref, its out one or its in one.
     void setTangent(const CurveKeyRef &ref, bool out, double slope);
     void onTimeFieldChanged(event::Info info);
+    void onFieldEdit(event::Info info);
+    //! \p change, run as the user's discrete edit on the plot: Begin, Update
+    //! and Commit when it changed a key (fired onChanged).
+    void userEdit(const std::function<void()> &change);
+    String keysText() const;
+    bool setKeysText(const String &text);
     void onValueFieldChanged(event::Info info);
     void onMenuMode(event::Info info);
     void onMenuBroken(event::Info info);
@@ -480,6 +505,12 @@ protected:
     size_t m_brokenItemId=0;
     //! set while the editor sets the fields, whose events it ignores
     bool m_syncing=false;
+    ValueEditor m_edits{this};
+    //! onChanged's calls so far: what tells a user's action changed a key.
+    uint64_t m_changeCount=0;
+    //! A field's change moved a key since its edit's last Update (a field's
+    //! key step changes the key before its Begin).
+    bool m_fieldChanged=false;
 
     internal::CurvePlot *m_plot=nullptr;
     DragNumber *m_timeField=nullptr;

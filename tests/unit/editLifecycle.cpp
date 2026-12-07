@@ -95,9 +95,25 @@
  *  multi-select SearchComboBox's pick from the open list is one, its
  *  setSelectedIndices none.
  *
- *  An editor not wired to the lifecycle yet has its case marked
- *  doctest::should_fail(): its rows fail (no ValueEditor), and the mark goes
- *  when the step that wires it lands.
+ *  The composites' own: a ColorEdit's number clamped as its field loses the
+ *  focus is one more Update inside the field's edit, its swatch (focused by
+ *  a press) copies the colour, and a drag in its open picker's box is the
+ *  picker's edit, Escape putting the colour back with the picker left open;
+ *  the HSV picker's hue strip and R box and the RGB picker's G box are their
+ *  parts, a hue dragged over a grey colour is no Update, and Escape gives a
+ *  colour back exactly, alpha included; a GradientEditor's Right and Delete
+ *  on a handle, and a press on the strip adding a stop, are picks (the
+ *  handle, the editor), its ColorEdit's typing is its part's edit, a paste on
+ *  a handle sets the stops and fires onChanged once, and its setters fire no
+ *  onEdit. A CurveEditor's Free key's tangent drag is an edit on the plot,
+ *  Escape putting the tangent back; the plot's arrows are picks of a plot
+ *  unit, a tenth with Alt; the time field's step is its part's pick; a
+ *  marquee is no edit; its value as text is every key, set back with
+ *  onChanged; its setters fire no onEdit. A DateEdit's and a TimeEdit's
+ *  edits are the value's, not the text's: text that is no date at Return,
+ *  and Escape, cancel; typed text then a step is the typed edit committed
+ *  and the step's pick; a calendar's pick is one (the same day again none);
+ *  P in the AM/PM section is one; the value as text is ISO.
  */
 #include "headlessFixture.h"
 
@@ -2374,6 +2390,17 @@ TEST_CASE("Edit lifecycle of the colour pickers: the hue strip and the number fi
     REQUIRE(redSlider != nullptr);
     const Point thumb=Scene::centreOf(redSlider->getSliderBar());
 
+    // its key step, a pick whose change comes before its Begin
+    rgbEdits=Recorder();
+    redSlider->focus();
+    scene.frame();
+    scene.key(keys::Right);
+    CHECK(rgb->getColor().r != 128);
+    CHECK(phasesText(rgbEdits.phases) == "Begin Update Commit");
+    CHECK(rgbEdits.parts == std::vector<Base *>(3, redSlider));
+    rgb->setColor(Color(128, 200, 128, 255));
+    scene.frame();
+
     rgbEdits=Recorder();
     dragEscaped(scene, thumb, Point(10, 0), 2);
     CHECK((rgb->getColor() == Color(128, 200, 128, 255)));
@@ -2448,6 +2475,18 @@ TEST_CASE("Edit lifecycle of GradientEditor: a nudge or a delete or an add is a 
     CHECK(phasesText(recorder.phases) == "Begin Update Update Commit");
     CHECK(recorder.parts == std::vector<Base *>(4, colorEdit));
 
+    // the position field's key step, a pick whose change comes before its
+    // Begin: the editor's pick, the field its part
+    recorder=Recorder();
+    controls::DragNumber *position=editor->getPositionField();
+    const float at=gradient.stop(editor->getSelectedStop()).position;
+    position->focus();
+    scene.frame();
+    scene.key(keys::Up);
+    CHECK(gradient.stop(editor->getSelectedStop()).position > at);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    CHECK(recorder.parts == std::vector<Base *>(3, position));
+
     // Ctrl+V on a focused handle sets the stops: a pick, onChanged once
     recorder=Recorder();
     changes.count=0;
@@ -2476,8 +2515,190 @@ TEST_CASE("Edit lifecycle of GradientEditor: a nudge or a delete or an add is a 
     CHECK(phasesText(recorder.phases) == "(none)");
 }
 
-// One case per editor; should_fail() marks an editor not wired yet, and goes
-// with the step that wires it.
+TEST_CASE("Edit lifecycle of CurveEditor: a tangent drag and its Escape and the plot's keys and fields are its edits while a marquee is none")
+{
+    using controls::CurveEditor;
+    Scene scene;
+    Curve::Key a, b, c;
+
+    a.time=0; a.value=0.5;
+    b.time=1; b.value=1.5; b.mode=Curve::TangentMode::Free; b.inTangent=0.0; b.outTangent=0.0;
+    c.time=2; c.value=0.5;
+
+    Curve curve({a, b, c});
+    CurveEditor *editor=scene.canvas->newChild<CurveEditor>();
+    Recorder recorder;
+    Counter changes;
+
+    // the plot is 400x200 over 0..4 x 0..2: the key (1, 1.5) at (100, 50)
+    editor->setBounds(20, 30, 400, 224);
+    editor->addCurve(&curve);
+    editor->setView(0, 4, 0, 2);
+    editor->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    editor->onChanged.add(&changes, &Counter::changed);
+    scene.frame();
+
+    ValueEditor *value=editor->asValueEditor();
+    Base *plot=editor->getPlot();
+    const String start=value->valueText();
+
+    CHECK(start == "0 0.5 smooth, 1 1.5 free 0 0, 2 0.5 smooth");
+
+    // a click selects the Free key: no edit; its out handle dragged and
+    // Escape puts the tangent back
+    scene.click(Scene::in(plot, Point(100, 50)));
+    CHECK(recorder.phases.empty());
+    scene.frame();
+    REQUIRE(editor->showsHandles(0, 1));
+
+    PointF in, out;
+    editor->handlePositions(0, 1, in, out);
+    const Point handle=Scene::in(plot, Point(int(std::lround(out.x)), int(std::lround(out.y))));
+
+    dragEscaped(scene, handle, Point(0, -6), 2);
+    CHECK(curve.key(1).outTangent == 0.0);
+    CHECK(value->valueText() == start);
+    CHECK(compressed(recorder.phases) == Cancelled);
+    CHECK(recorder.parts == std::vector<Base *>(recorder.parts.size(), plot));
+
+    recorder=Recorder();
+    drag(scene, handle, Point(0, -6), 2);
+    CHECK(curve.key(1).outTangent > 0.0);
+    CHECK(compressed(recorder.phases) == Discrete);
+
+    // the arrows: a pick on the plot, a plot unit, a tenth with Alt
+    recorder=Recorder();
+    plot->focus();
+    scene.frame();
+    scene.key(keys::Right);
+    CHECK(curve.key(1).time == doctest::Approx(1.01));
+    scene.hold(keys::Alt, true);
+    scene.key(keys::Right);
+    scene.hold(keys::Alt, false);
+    CHECK(curve.key(1).time == doctest::Approx(1.011));
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit Begin Update Commit");
+    CHECK(recorder.parts == std::vector<Base *>(6, plot));
+
+    // the time field's key step: its part, one pick
+    recorder=Recorder();
+    controls::DragNumber *timeField=find<controls::DragNumber>(editor);
+    REQUIRE(timeField != nullptr);
+    timeField->focus();
+    scene.frame();
+    scene.key(keys::Up);
+    CHECK(curve.key(1).time > 1.011);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    CHECK(recorder.parts == std::vector<Base *>(3, timeField));
+
+    // a marquee over empty space selects and changes no key: no edit
+    recorder=Recorder();
+    drag(scene, Scene::in(plot, Point(300, 150)), Point(20, 10), 3);
+    CHECK(recorder.phases.empty());
+
+    // the keys as text: set back, with onChanged; text that is no curve none
+    changes.count=0;
+    CHECK_FALSE(value->setValueText("0 0, 3 1 linear"));
+    CHECK_FALSE(value->setValueText("0 0 smooth, 3 1"));
+    CHECK_FALSE(value->setValueText("0 0 smooth\n1 1 smooth"));
+    CHECK_FALSE(value->setValueText("0 0 free 1"));
+    CHECK(value->setValueText("0 0 smooth, 3 1 linear"));
+    CHECK(curve.keyCount() == 2);
+    CHECK(curve.key(1).time == 3.0);
+    CHECK(changes.count == 1);
+
+    // the app's own edits fire onChanged and no onEdit
+    changes.count=0;
+    editor->setSelection({controls::CurveKeyRef{0, 1}});
+    editor->nudgeSelection(0.5, 0.0);
+    editor->setSelectedValue(0.25);
+    editor->addKeyAt(0, 1.0);
+    CHECK(changes.count == 3);
+    CHECK(recorder.phases.empty());
+}
+
+TEST_CASE("Edit lifecycle of DateEdit and TimeEdit: the value's edits not the text's with a calendar pick and an AM or PM each a pick")
+{
+    using controls::DateEdit;
+    using controls::TimeEdit;
+    Scene scene;
+    DateEdit *date=scene.canvas->newChild<DateEdit>();
+    TimeEdit *time=scene.canvas->newChild<TimeEdit>();
+    Recorder dateEdits, timeEdits;
+
+    date->setPos(20, 20);
+    date->setFormat("DD/MM/YYYY");
+    date->setDate(Date(2026, 10, 15));
+    time->setPos(20, 300);
+    time->setTwelveHour(true);
+    time->setTime(TimeOfDay(14, 30));
+    date->asValueEditor()->onEdit.add(&dateEdits, &Recorder::edited);
+    time->asValueEditor()->onEdit.add(&timeEdits, &Recorder::edited);
+    scene.frame();
+
+    // the value as text is ISO whatever the format
+    CHECK(date->asValueEditor()->valueText() == "2026-10-15");
+    CHECK(time->asValueEditor()->valueText() == "14:30");
+    CHECK_FALSE(date->asValueEditor()->setValueText("15/10/2026"));
+    CHECK_FALSE(time->asValueEditor()->setValueText("noon"));
+
+    // text that is no date, then Return: the edit cancelled, the date kept
+    typeOver(scene, date, "31/02/2026");
+    scene.key(keys::Return);
+    CHECK(date->getDate()->toIso() == "2026-10-15");
+    CHECK(phasesText(dateEdits.phases) == "Begin Cancel");
+
+    // typed text and Escape: cancelled, the text back
+    dateEdits=Recorder();
+    typeOver(scene, date, "01/01/20");
+    scene.key(keys::Escape);
+    CHECK(date->getText() == "15/10/2026");
+    CHECK(phasesText(dateEdits.phases) == "Begin Cancel");
+
+    // a typed date, then Up: the text's edit committed with its date, then the
+    // step a pick of its own
+    dateEdits=Recorder();
+    typeOver(scene, date, "02/03/2027");
+    date->setCursorPos(1);
+    date->setCursorend(1);
+    scene.key(keys::Up);
+    CHECK(date->getDate()->toIso() == "2027-03-03");
+    CHECK(phasesText(dateEdits.phases) == "Begin Update Commit Begin Update Commit");
+
+    // a day picked in the calendar: a pick
+    dateEdits=Recorder();
+    date->openCalendar();
+    scene.frame();
+    REQUIRE(date->isCalendarOpen());
+    const int cell=date->getCalendar()->cellIndex(Date(2027, 3, 20));
+    REQUIRE(cell >= 0);
+    scene.click(Scene::centreOf(date->getCalendar()->getCell(cell)));
+    CHECK(date->getDate()->toIso() == "2027-03-20");
+    CHECK(phasesText(dateEdits.phases) == "Begin Update Commit");
+
+    // the same day picked again: no change, no edit
+    dateEdits=Recorder();
+    date->openCalendar();
+    scene.frame();
+    scene.click(Scene::centreOf(date->getCalendar()->getCell(date->getCalendar()->cellIndex(Date(2027, 3, 20)))));
+    CHECK(phasesText(dateEdits.phases) == "(none)");
+
+    // P in the AM/PM section of a morning time: a pick
+    time->setTime(TimeOfDay(9, 5));
+    scene.frame();
+    time->focus();
+    time->setCursorPos(int(time->getText().size()));
+    time->setCursorend(int(time->getText().size()));
+    scene.frame();
+    timeEdits=Recorder();
+    scene.type("p");
+    CHECK(time->getTime()->hour == 21);
+    CHECK(phasesText(timeEdits.phases) == "Begin Update Commit");
+    CHECK(time->asValueEditor()->setValueText("07:45"));
+    CHECK(time->getTime()->minute == 45);
+    CHECK(phasesText(timeEdits.phases) == "Begin Update Commit");
+}
+
+// One case per editor.
 TEST_CASE("Edit lifecycle: DragNumber") { runRow(dragNumberRow()); }
 TEST_CASE("Edit lifecycle: HorizontalSlider") { runRow(sliderRow<controls::HorizontalSlider>(true)); }
 TEST_CASE("Edit lifecycle: VerticalSlider") { runRow(sliderRow<controls::VerticalSlider>(false)); }
@@ -2499,9 +2720,9 @@ TEST_CASE("Edit lifecycle: ColorEdit") { runRow(colorEditRow()); }
 TEST_CASE("Edit lifecycle: HSVColorPicker") { runRow(hsvPickerRow()); }
 TEST_CASE("Edit lifecycle: ColorPicker") { runRow(colorPickerRow()); }
 TEST_CASE("Edit lifecycle: GradientEditor") { runRow(gradientEditorRow()); }
-TEST_CASE("Edit lifecycle: CurveEditor" * doctest::should_fail()) { runRow(curveEditorRow()); }
-TEST_CASE("Edit lifecycle: DateEdit" * doctest::should_fail()) { runRow(dateEditRow()); }
-TEST_CASE("Edit lifecycle: TimeEdit" * doctest::should_fail()) { runRow(timeEditRow()); }
+TEST_CASE("Edit lifecycle: CurveEditor") { runRow(curveEditorRow()); }
+TEST_CASE("Edit lifecycle: DateEdit") { runRow(dateEditRow()); }
+TEST_CASE("Edit lifecycle: TimeEdit") { runRow(timeEditRow()); }
 
 // Ctrl+V: a paste is one discrete edit, text that is no value changes nothing.
 TEST_CASE("Edit lifecycle paste: DragNumber") { runPastes(dragNumberRow()); }

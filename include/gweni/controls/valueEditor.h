@@ -120,8 +120,13 @@ public:
     //! puts the value from Begin back before it calls this.
     void cancel();
     //! A whole edit in one: Begin, Update and Commit (a key step, a paste, a
-    //! pick). An edit already in progress gets the Update and the Commit.
+    //! pick), called once the value has changed. An edit already in progress
+    //! gets the Update and the Commit.
     void discrete(Base *part=nullptr);
+    //! Whether the phases being fired are a discrete edit's, whose Begin
+    //! comes after the change (forward() reads it: the composite's value is
+    //! already the new one there).
+    bool inDiscrete() const { return m_discrete; }
 
     //! A composite's side: a part's edits (ColorEdit's fields, a picker's box)
     //! reported as one lifecycle on the composite, the part \p part.
@@ -129,8 +134,10 @@ public:
     //! \p info is the part's onEdit: its Begin begins (the composite's
     //! valueText() kept as the edit's start), its Update is an Update only
     //! when the composite's valueText() moved since the last one reported
-    //! (a part's change that is no change of the composite's value, a slider
-    //! moved inside one whole channel, reports nothing), its Commit commits,
+    //! (a part's change that is no change of the composite's value, a hue
+    //! moved over a grey, reports nothing; a part's discrete edit, its Begin
+    //! after the change, reports its Update and is a discrete edit of the
+    //! composite's), its Commit commits,
     //! and its Cancel puts the start back (setValueText() of it, when the
     //! part's own restore did not) and cancels.
     void forward(const event::Info &info, Base *part);
@@ -167,6 +174,7 @@ private:
     String m_reportedText;
     Base *m_part=nullptr;
     bool m_editing=false;
+    bool m_discrete=false;
 };
 
 }//namespace controls

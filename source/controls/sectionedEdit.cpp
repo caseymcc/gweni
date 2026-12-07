@@ -119,6 +119,56 @@ GWENI_CONTROL_CONSTRUCTOR(SectionedEdit)
     m_text->setSameSizeKeepsLayout(true);
     m_value=m_emptyStepValue;
     setFormat("YYYY-MM-DD");
+
+    m_edits.onEdit.add(this, &SectionedEdit::onTextEdit);
+    m_valueEdits.setFormatter([this]() -> String {
+        if(!m_value)
+            return String();
+        return m_dateFormat?m_value->date.toIso():m_value->time.toText(false);
+    });
+    m_valueEdits.setParser([this](const String &text) {
+        if(isBlank(text))
+        {
+            if(!m_allowEmpty)
+                return false;
+            setFieldValue(std::nullopt);
+            return true;
+        }
+
+        Value value=m_value?*m_value:m_emptyStepValue;
+
+        if(m_dateFormat)
+        {
+            const std::optional<Date> date=Date::fromIso(text);
+
+            if(!date)
+                return false;
+            value.date=*date;
+        }
+        else
+        {
+            const std::optional<TimeOfDay> time=TimeOfDay::fromText(text);
+
+            if(!time)
+                return false;
+            value.time=*time;
+        }
+        if(!isValidValue(value) || !acceptsValue(clampValue(value)))
+            return false;
+        setFieldValue(value);
+        return true;
+    });
+}
+
+void SectionedEdit::onTextEdit(event::Info info)
+{
+    const EditPhase phase=static_cast<EditPhase>(info.integer);
+
+    // a keystroke that leaves the text unlike the value opens the value's
+    // edit; the text's own commit and cancel are not the value's
+    if(((phase == EditPhase::Begin) || (phase == EditPhase::Update)) && !m_valueEdits.isEditing()
+        && (getText() != formatValue(m_value)))
+        m_valueEdits.begin();
 }
 
 bool SectionedEdit::setFormat(const String &pattern)
@@ -544,11 +594,30 @@ bool SectionedEdit::userSetValue(const std::optional<Value> &value)
     m_value=next;
     showValue();
     if(changed)
+    {
         onValueChanged.call(this);
+        // inside the typed edit an Update, else a pick of its own
+        if(m_valueEdits.isEditing())
+            m_valueEdits.update();
+        else
+            m_valueEdits.discrete();
+    }
     return true;
 }
 
 bool SectionedEdit::commit()
+{
+    const bool read=readText();
+
+    // the typed edit ends: kept, or the text was no value and reverted
+    if(read)
+        m_valueEdits.commit();
+    else
+        m_valueEdits.cancel();
+    return read;
+}
+
+bool SectionedEdit::readText()
 {
     const String text=getText();
 
@@ -651,7 +720,10 @@ bool SectionedEdit::onKeyEscape(bool down)
         return ParentClass::onKeyEscape(down);
 
     if(down)
+    {
         revert();
+        m_valueEdits.cancel();
+    }
     return true;
 }
 

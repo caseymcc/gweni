@@ -143,19 +143,30 @@ void ValueEditor::cancel()
 
 void ValueEditor::discrete(Base *part)
 {
+    const bool was=m_discrete;
+
+    m_discrete=true;
     update(part);
     commit();
+    m_discrete=was;
 }
 
 void ValueEditor::forward(const event::Info &info, Base *part)
 {
+    ValueEditor *source=info.controlCaller?info.controlCaller->asValueEditor():nullptr;
+    // a part's discrete edit: the composite's value has changed already
+    const bool discreteSource=source && source->inDiscrete();
+
     switch(static_cast<EditPhase>(info.integer))
     {
     case EditPhase::Begin:
         if(!m_editing)
         {
             m_startText=valueText();
-            m_reportedText=m_startText;
+            // a discrete part's change has come before its Begin: its Update
+            // is reported whatever the start reads
+            m_reportedText=discreteSource?String():m_startText;
+            m_discrete=discreteSource;
         }
         begin(part);
         break;
@@ -166,6 +177,7 @@ void ValueEditor::forward(const event::Info &info, Base *part)
         break;
     case EditPhase::Commit:
         commit();
+        m_discrete=false;
         break;
     case EditPhase::Cancel:
         if(!m_editing)
