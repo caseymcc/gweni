@@ -513,6 +513,13 @@ inline Surface DropIndicator  { Blue,                    Blue,                  
 inline Surface DropIndicatorInto { Color(0x7a,0xa2,0xf7,0x40), Color(0x7a,0xa2,0xf7,0x40), Blue, RadiusSm, BorderW };
 inline Surface DragSource     { Color(0x16,0x16,0x1e,0xc0), Color(0x16,0x16,0x1e,0xc0), DarkBlue, RadiusSm, BorderW };
 
+// A DockSpace drag (controls::DockSpace): a drop target of a leaf's compass or
+// the space's edges, the one under the mouse lit, and the translucent preview
+// of where the dragged panel lands.
+inline Surface DockTarget     { Surf,                    Surf,                    Blue,  RadiusSm, BorderW };
+inline Surface DockTargetHot  { Blue,                    Blue,                    Cyan,  RadiusSm, BorderW };
+inline Surface DockPreview    { Color(0x7a,0xa2,0xf7,0x40), Color(0x7a,0xa2,0xf7,0x40), Blue, RadiusSm, BorderW };
+
 // A DragNumber: a field filled like a button, not inset like a TextBox (it is
 // dragged, not typed into, until its edit box comes up), lit while hovered,
 // its border blue with the focus and cyan while it is being dragged.
@@ -755,6 +762,7 @@ inline std::unordered_map<std::string, Surface*>& surfaceRegistry()
         {"MarkdownCodeBlock",&MarkdownCodeBlock},{"MarkdownTableHeader",&MarkdownTableHeader},
         {"MarkdownTableBorder",&MarkdownTableBorder},{"MarkdownImagePlaceholder",&MarkdownImagePlaceholder},{"ThumbnailPlaceholder",&ThumbnailPlaceholder},
         {"ModalScrim",&ModalScrim},{"DropIndicator",&DropIndicator},{"DropIndicatorInto",&DropIndicatorInto},{"DragSource",&DragSource},
+        {"DockTarget",&DockTarget},{"DockTargetHot",&DockTargetHot},{"DockPreview",&DockPreview},
         {"DragNumber",&DragNumber},{"DragNumberHover",&DragNumberHover},{"DragNumberFocus",&DragNumberFocus},
         {"DragNumberDown",&DragNumberDown},{"DragNumberDisabled",&DragNumberDisabled},
         {"KnobBody",&KnobBody},{"KnobBodyHover",&KnobBodyHover},{"KnobBodyFocus",&KnobBodyFocus},

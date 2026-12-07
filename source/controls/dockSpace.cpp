@@ -6,8 +6,10 @@
 
 #include <gweni/controls/dockSpace.h>
 #include <gweni/controls/tabStrip.h>
+#include <gweni/inputHandler.h>
 
 #include <algorithm>
+#include <cmath>
 #include <unordered_set>
 
 namespace gweni
@@ -123,6 +125,32 @@ void DockTitleBar::onMouseDoubleClickLeft(int /*x*/, int /*y*/)
         group->getSpace()->userFold(group);
 }
 
+void DockTitleBar::onMouseClickLeft(int x, int y, bool down)
+{
+    DockGroup *group=gweni_cast<DockGroup>(getParent());
+    DockSpace *space=group?group->getSpace():nullptr;
+
+    if(down)
+    {
+        MouseFocus=this;
+        if(space)
+            space->notePress(this, Point(x, y));
+        return;
+    }
+    if(MouseFocus == this)
+        MouseFocus=nullptr;
+    if(space)
+        space->clearPress(this);
+}
+
+void DockTitleBar::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
+{
+    DockGroup *group=gweni_cast<DockGroup>(getParent());
+
+    if(group && group->getSpace())
+        group->getSpace()->pressMoved(this, Point(x, y), nullptr, group->getNode());
+}
+
 void DockTitleBar::onClosePressed(event::Info /*info*/)
 {
     DockGroup *group=gweni_cast<DockGroup>(getParent());
@@ -144,6 +172,8 @@ GWENI_CONTROL_CONSTRUCTOR(DockGroup)
 {
     setTabStripPosition(DockPosition::Top);
     setAllowReorder(false);
+    // a press on the strip between the tabs is the group's: its drag
+    getTabStrip()->setMouseInputEnabled(false);
 
     // the title is the group's own, docked above its strip and pages, not a
     // page in its inner panel
@@ -163,6 +193,27 @@ void DockGroup::onTabPressed(event::Info info)
     ParentClass::onTabPressed(info);
     if(user && button && holdsTab(button))
         m_space->userActivated(this, button);
+}
+
+void DockGroup::onMouseClickLeft(int x, int y, bool down)
+{
+    if(down)
+    {
+        MouseFocus=this;
+        if(m_space)
+            m_space->notePress(this, Point(x, y));
+        return;
+    }
+    if(MouseFocus == this)
+        MouseFocus=nullptr;
+    if(m_space)
+        m_space->clearPress(this);
+}
+
+void DockGroup::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
+{
+    if(m_space)
+        m_space->pressMoved(this, Point(x, y), nullptr, m_node);
 }
 
 void DockGroup::onTabClose(event::Info info)
@@ -187,6 +238,66 @@ void DockGroup::setFolded(bool folded)
     if(m_innerPanel)
         m_innerPanel->setHidden(folded);
     invalidate();
+}
+
+///////////////////////////////////////////////////////////////////////////
+// DockTab
+
+GWENI_CONTROL_CONSTRUCTOR(DockTab)
+{
+}
+
+void DockTab::onMouseClickLeft(int x, int y, bool down)
+{
+    ParentClass::onMouseClickLeft(x, y, down);
+    if(!m_space)
+        return;
+    if(down)
+        m_space->notePress(this, Point(x, y));
+    else
+        m_space->clearPress(this);
+}
+
+void DockTab::onMouseMoved(int x, int y, int deltaX, int deltaY)
+{
+    ParentClass::onMouseMoved(x, y, deltaX, deltaY);
+    if(m_space)
+        m_space->pressMoved(this, Point(x, y), m_space->panelOfTab(this), DockLayout::NoNode);
+}
+
+///////////////////////////////////////////////////////////////////////////
+// DockDragOverlay
+
+GWENI_CONTROL_CONSTRUCTOR(DockDragOverlay)
+{
+    setMouseInputEnabled(false);
+    setKeyboardInputEnabled(false);
+    setTabable(false);
+}
+
+DockDragOverlay::~DockDragOverlay()
+{
+    if(m_space)
+        m_space->m_overlay=nullptr;
+}
+
+void DockDragOverlay::setPreview(const Rect &rect, bool shown)
+{
+    if((m_previewShown == shown) && (!shown || (m_preview == rect)))
+        return;
+    m_preview=rect;
+    m_previewShown=shown;
+    addStateChange(StateChange_Background);
+}
+
+void DockDragOverlay::setTarget(int i, const Target &target)
+{
+    Target &at=m_targets[i];
+
+    if((at.shown == target.shown) && (!target.shown || (at == target)))
+        return;
+    at=target;
+    addStateChange(StateChange_Background);
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -248,6 +359,19 @@ GWENI_CONTROL_CONSTRUCTOR(DockSpace)
 DockSpace::~DockSpace()
 {
     m_destroying=true;
+    if(m_captureCanvas && (m_captureCanvas->inputCapture() == &m_capture))
+        m_captureCanvas->setInputCapture(nullptr);
+    m_captureCanvas=nullptr;
+    if(m_overlay)
+    {
+        Canvas *canvas=m_overlay->getCanvas();
+
+        m_overlay->m_space=nullptr;
+        // a canvas tearing down deletes it with its other children
+        if(!canvas || !canvas->releasingChildren())
+            m_overlay->delayedDelete();
+        m_overlay=nullptr;
+    }
     for(auto &entry:m_panels)
         entry.second->m_space=nullptr;
 }
@@ -410,6 +534,14 @@ void DockSpace::park(DockPanel *panel)
 
 void DockSpace::retire(Base *control)
 {
+    for(Base *at=m_pressSource; at; at=at->getParent())
+    {
+        if(at == control)
+        {
+            m_pressSource=nullptr;
+            break;
+        }
+    }
     control->setHidden(true);
     control->delayedDelete();
 }
@@ -495,8 +627,15 @@ void DockSpace::syncGroup(internal::DockGroup *group, const DockLayout::Node &no
 
         if(!tab)
         {
+            internal::DockTab *dockTab=strip->newChild<internal::DockTab>();
+
+            dockTab->m_space=this;
+            dockTab->setText(panel->m_title);
+            dockTab->setPage(panel);
+            dockTab->setTabable(false);
             panel->setPlacement(Placement::Parent);
-            tab=group->addPage(panel->m_title, panel);
+            group->addPage(dockTab);
+            tab=dockTab;
             panel->m_tab=tab;
         }
         else if(!group->holdsTab(tab))
@@ -674,6 +813,10 @@ void DockSpace::sync()
     }
     m_rootControl=root;
 
+    // a drag whose panel or group left the layout ends
+    if(m_dragging && (m_dragPanel?!m_layout.contains(m_dragPanel->m_id):!m_layout.node(m_dragGroup)))
+        endDrag();
+
     // the controls of the nodes gone
     for(auto it=m_groups.begin(); it != m_groups.end();)
     {
@@ -708,6 +851,8 @@ void DockSpace::panelChanged(DockPanel *panel)
 void DockSpace::panelDeleted(DockPanel *panel)
 {
     m_panels.erase(panel->m_id);
+    if(m_pressSource && (m_pressSource == panel->m_tab))
+        m_pressSource=nullptr;
 
     TabButton *tab=panel->m_tab;
 
@@ -777,6 +922,368 @@ void DockSpace::userSplit(internal::DockSplit *split)
 
     if(changed)
         layoutChangedByUser();
+}
+
+}//namespace controls
+}//namespace gweni
+
+namespace gweni
+{
+namespace controls
+{
+
+namespace
+{
+
+bool contains(const Rect &r, const Point &p)
+{
+    return (p.x >= r.x) && (p.y >= r.y) && (p.x < r.x+r.w) && (p.y < r.y+r.h);
+}
+
+const DockArea Areas[5]={DockArea::Center, DockArea::Left, DockArea::Right, DockArea::Top, DockArea::Bottom};
+
+}//namespace
+
+void DockSpace::notePress(Base *source, const Point &at)
+{
+    if(m_dragging)
+        return;
+    m_pressSource=source;
+    m_pressAt=at;
+}
+
+void DockSpace::clearPress(Base *source)
+{
+    if(m_pressSource == source)
+        m_pressSource=nullptr;
+}
+
+void DockSpace::pressMoved(Base *source, const Point &at, DockPanel *panel, DockLayout::NodeId group)
+{
+    if(m_dragging || (m_pressSource != source))
+        return;
+
+    const int dx=at.x-m_pressAt.x;
+    const int dy=at.y-m_pressAt.y;
+
+    if(dx*dx+dy*dy < DragThreshold*DragThreshold)
+        return;
+    if(!panel && (group == DockLayout::NoNode))
+        return;
+    beginDrag(panel, group, at);
+}
+
+Rect DockSpace::compassTargetRect(DockLayout::NodeId group, DockArea area) const
+{
+    const auto found=m_groups.find(group);
+
+    if(found == m_groups.end())
+        return Rect();
+
+    const Rect g=found->second->getCanvasBounds();
+    const int cx=g.x+g.w/2-TargetSize/2;
+    const int cy=g.y+g.h/2-TargetSize/2;
+    const int step=TargetSize+TargetGap;
+
+    switch(area)
+    {
+    case DockArea::Left: return Rect(cx-step, cy, TargetSize, TargetSize);
+    case DockArea::Right: return Rect(cx+step, cy, TargetSize, TargetSize);
+    case DockArea::Top: return Rect(cx, cy-step, TargetSize, TargetSize);
+    case DockArea::Bottom: return Rect(cx, cy+step, TargetSize, TargetSize);
+    default: return Rect(cx, cy, TargetSize, TargetSize);
+    }
+}
+
+Rect DockSpace::edgeTargetRect(DockArea area) const
+{
+    const Rect b=const_cast<DockSpace *>(this)->getCanvasBounds();
+    const int cx=b.x+b.w/2-TargetSize/2;
+    const int cy=b.y+b.h/2-TargetSize/2;
+
+    switch(area)
+    {
+    case DockArea::Left: return Rect(b.x+EdgeInset, cy, TargetSize, TargetSize);
+    case DockArea::Right: return Rect(b.x+b.w-EdgeInset-TargetSize, cy, TargetSize, TargetSize);
+    case DockArea::Top: return Rect(cx, b.y+EdgeInset, TargetSize, TargetSize);
+    case DockArea::Bottom: return Rect(cx, b.y+b.h-EdgeInset-TargetSize, TargetSize, TargetSize);
+    default: return Rect();
+    }
+}
+
+Rect DockSpace::previewRect(const DropTarget &target) const
+{
+    Rect r;
+    float share=EdgeShare;
+
+    if(target.kind == DropTarget::Kind::Leaf)
+    {
+        const auto found=m_groups.find(target.group);
+
+        if(found == m_groups.end())
+            return Rect();
+        r=found->second->getCanvasBounds();
+        share=LeafShare;
+    }
+    else if(target.kind == DropTarget::Kind::Edge)
+        r=const_cast<DockSpace *>(this)->getCanvasBounds();
+    else
+        return Rect();
+
+    const int w=static_cast<int>(std::lround(r.w*share));
+    const int h=static_cast<int>(std::lround(r.h*share));
+
+    switch(target.area)
+    {
+    case DockArea::Left: return Rect(r.x, r.y, w, r.h);
+    case DockArea::Right: return Rect(r.x+r.w-w, r.y, w, r.h);
+    case DockArea::Top: return Rect(r.x, r.y, r.w, h);
+    case DockArea::Bottom: return Rect(r.x, r.y+r.h-h, r.w, h);
+    default: return r;
+    }
+}
+
+bool DockSpace::dropAllowed(const DropTarget &target) const
+{
+    const bool edge=(target.kind == DropTarget::Kind::Edge);
+    const DockLayout::NodeId node=edge?DockLayout::Root:target.group;
+    const DockPanel *onto=edge?nullptr:findPanel(m_layout.shownPanel(target.group));
+
+    if(!edge && !onto)
+        return false;
+
+    DockLayout trial=m_layout;
+
+    if(m_dragPanel)
+        return m_dragPanel->canDockTo(onto, target.area) &&
+            trial.dock(m_dragPanel->m_id, node, target.area, edge?EdgeShare:LeafShare);
+
+    const DockLayout::Node *group=m_layout.node(m_dragGroup);
+
+    if(!group)
+        return false;
+    for(const String &id:group->panels)
+    {
+        const DockPanel *panel=findPanel(id);
+
+        if(panel && !panel->canDockTo(onto, target.area))
+            return false;
+    }
+    return trial.dockGroup(m_dragGroup, node, target.area, edge?EdgeShare:LeafShare);
+}
+
+DockSpace::DropTarget DockSpace::targetAt(const Point &at)
+{
+    DropTarget target;
+
+    for(int k=1; k < 5; ++k)
+    {
+        if(m_allowed[internal::DockDragOverlay::FirstEdge+k-1] && contains(edgeTargetRect(Areas[k]), at))
+        {
+            target.kind=DropTarget::Kind::Edge;
+            target.area=Areas[k];
+            return target;
+        }
+    }
+
+    DockLayout::NodeId under=DockLayout::NoNode;
+
+    for(const auto &entry:m_groups)
+    {
+        if(entry.second->visible() && contains(entry.second->getCanvasBounds(), at))
+        {
+            under=entry.first;
+            break;
+        }
+    }
+    if(under != m_compassGroup)
+    {
+        m_compassGroup=under;
+        for(int k=0; k < 5; ++k)
+        {
+            DropTarget leaf;
+
+            leaf.kind=DropTarget::Kind::Leaf;
+            leaf.group=under;
+            leaf.area=Areas[k];
+            m_allowed[k]=(under != DockLayout::NoNode) && dropAllowed(leaf);
+        }
+    }
+    if(under == DockLayout::NoNode)
+        return target;
+    for(int k=0; k < 5; ++k)
+    {
+        if(m_allowed[k] && contains(compassTargetRect(under, Areas[k]), at))
+        {
+            target.kind=DropTarget::Kind::Leaf;
+            target.group=under;
+            target.area=Areas[k];
+            return target;
+        }
+    }
+    return target;
+}
+
+void DockSpace::showTargets(DockLayout::NodeId group, const DropTarget &target)
+{
+    if(!m_overlay)
+        return;
+    for(int k=0; k < 5; ++k)
+    {
+        internal::DockDragOverlay::Target t;
+
+        t.shown=(group != DockLayout::NoNode) && m_allowed[k];
+        if(t.shown)
+        {
+            t.rect=compassTargetRect(group, Areas[k]);
+            t.hot=(target.kind == DropTarget::Kind::Leaf) && (target.area == Areas[k]);
+        }
+        m_overlay->setTarget(k, t);
+    }
+    for(int k=1; k < 5; ++k)
+    {
+        const int i=internal::DockDragOverlay::FirstEdge+k-1;
+        internal::DockDragOverlay::Target t;
+
+        t.shown=m_allowed[i];
+        if(t.shown)
+        {
+            t.rect=edgeTargetRect(Areas[k]);
+            t.hot=(target.kind == DropTarget::Kind::Edge) && (target.area == Areas[k]);
+        }
+        m_overlay->setTarget(i, t);
+    }
+    m_overlay->setPreview(previewRect(target), target.kind != DropTarget::Kind::None);
+}
+
+void DockSpace::beginDrag(DockPanel *panel, DockLayout::NodeId group, const Point &at)
+{
+    Canvas *canvas=getCanvas();
+
+    if(!canvas || canvas->inputCapture())
+        return;
+
+    // the press ends here, its look given back: the drag holds the input now
+    if(Button *button=gweni_cast<Button>(m_pressSource))
+        button->setDepressed(false);
+    if(MouseFocus == m_pressSource)
+        MouseFocus=nullptr;
+    m_pressSource=nullptr;
+
+    m_dragging=true;
+    m_dragPanel=panel;
+    m_dragGroup=panel?DockLayout::NoNode:group;
+    m_target=DropTarget();
+    m_compassGroup=DockLayout::NoNode;
+    for(int k=1; k < 5; ++k)
+    {
+        DropTarget edge;
+
+        edge.kind=DropTarget::Kind::Edge;
+        edge.area=Areas[k];
+        m_allowed[internal::DockDragOverlay::FirstEdge+k-1]=dropAllowed(edge);
+    }
+
+    if(!m_overlay)
+    {
+        m_overlay=canvas->newChild<internal::DockDragOverlay>();
+        m_overlay->m_space=this;
+        canvas->addOverlay(m_overlay);
+    }
+    m_overlay->setBounds(0, 0, canvas->getWidth(), canvas->getHeight());
+    m_overlay->setHidden(false);
+
+    m_capture.space=this;
+    m_captureCanvas=canvas;
+    canvas->setInputCapture(&m_capture);
+    dragMoved(at);
+}
+
+void DockSpace::dragMoved(const Point &at)
+{
+    if(!m_dragging)
+        return;
+    m_target=targetAt(at);
+    showTargets(m_compassGroup, m_target);
+}
+
+void DockSpace::endDrag()
+{
+    if(!m_dragging)
+        return;
+    m_dragging=false;
+    m_target=DropTarget();
+    m_compassGroup=DockLayout::NoNode;
+    if(m_captureCanvas && (m_captureCanvas->inputCapture() == &m_capture))
+    {
+        m_captureCanvas->setInputCapture(nullptr);
+        // what was moved or dropped on may be under the resting mouse now
+        m_captureCanvas->hoverMayHaveMoved();
+    }
+    m_captureCanvas=nullptr;
+    if(m_overlay)
+    {
+        for(int i=0; i < internal::DockDragOverlay::TargetCount; ++i)
+            m_overlay->setTarget(i, internal::DockDragOverlay::Target());
+        m_overlay->setPreview(Rect(), false);
+        m_overlay->setHidden(true);
+    }
+}
+
+bool DockSpace::cancelDrag()
+{
+    if(!m_dragging)
+        return false;
+    endDrag();
+    return true;
+}
+
+void DockSpace::dragReleased()
+{
+    if(!m_dragging)
+        return;
+
+    const DropTarget target=m_target;
+    DockPanel *panel=m_dragPanel;
+    const DockLayout::NodeId group=m_dragGroup;
+
+    endDrag();
+    if(target.kind == DropTarget::Kind::None)
+        return;
+
+    const bool edge=(target.kind == DropTarget::Kind::Edge);
+    const DockLayout::NodeId node=edge?DockLayout::Root:target.group;
+    const float share=edge?EdgeShare:LeafShare;
+    const bool changed=panel?m_layout.dock(panel->m_id, node, target.area, share):
+        m_layout.dockGroup(group, node, target.area, share);
+
+    if(!changed)
+        return;
+    sync();
+    layoutChangedByUser();
+}
+
+void DockSpace::Capture::captureMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
+{
+    space->dragMoved(Point(x, y));
+}
+
+void DockSpace::Capture::captureMouseButton(int button, bool down)
+{
+    if((button == 0) && !down)
+        space->dragReleased();
+}
+
+void DockSpace::Capture::captureKey(int key, bool down)
+{
+    if(down && (key == keys::Escape))
+        space->cancelDrag();
+}
+
+void DockSpace::Capture::captureCanvasDeleted(Canvas * /*canvas*/)
+{
+    space->m_captureCanvas=nullptr;
+    space->m_dragging=false;
 }
 
 }//namespace controls

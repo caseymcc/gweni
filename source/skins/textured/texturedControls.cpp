@@ -7933,6 +7933,57 @@ void DockTitleBar::update(renderer::Base *renderer, controls::Base *baseControl)
 }
 
 ///////////////////////////////////////////////////////////////////////////
+//DockDragOverlay
+void DockDragOverlay::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    controls::internal::DockDragOverlay *overlay=static_cast<controls::internal::DockDragOverlay *>(baseControl);
+    const int z=baseControl->getZIndex();
+    const bool visible=baseControl->visible();
+    const bool moved=(z != m_z);
+
+    m_z=z;
+    for(size_t i=0; i < m_primitives.size(); ++i)
+    {
+        Drawn want;
+
+        if(i == 0)
+        {
+            want.shown=visible && overlay->isPreviewShown();
+            want.rect=overlay->getPreview();
+        }
+        else
+        {
+            const controls::internal::DockDragOverlay::Target &target=overlay->getTarget((int)i-1);
+
+            want.shown=visible && target.shown;
+            want.hot=target.hot;
+            want.rect=target.rect;
+        }
+
+        Drawn &drawn=m_drawn[i];
+
+        if(!want.shown)
+        {
+            if(drawn.shown)
+                renderer->hidePrimitive(m_primitives[i]);
+            drawn=Drawn();
+            continue;
+        }
+        if(drawn.shown && !moved && (drawn.hot == want.hot) && (drawn.rect == want.rect))
+            continue;
+
+        const tokyonight::Surface &s=(i == 0)?tokyonight::DockPreview:
+            (want.hot?tokyonight::DockTargetHot:tokyonight::DockTarget);
+
+        renderer->drawRoundedRect(m_primitives[i], want.rect, s.radius, s.borderWidth, s.top, s.bottom,
+            s.border, z+((i == 0)?0:1));
+        if(!drawn.shown)
+            renderer->showPrimitive(4, m_primitives[i]);
+        drawn=want;
+    }
+}
+
+///////////////////////////////////////////////////////////////////////////
 //TabTitleBar
 //
 size_t TabTitleBar::HeaderBar;
@@ -8966,6 +9017,7 @@ template class ControlRegister<TabButton>;
 template class ControlRegister<TabControl>;
 template class ControlRegister<TabTitleBar>;
 template class ControlRegister<DockTitleBar>;
+template class ControlRegister<DockDragOverlay>;
 template class ControlRegister<Text>;
 template class ControlRegister<TextBox>;
 template class ControlRegister<ToolTip>;

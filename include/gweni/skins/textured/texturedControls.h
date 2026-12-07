@@ -7,6 +7,7 @@
 
 #include "gweni/controls/button.h"
 #include "gweni/controls/curveEditor.h"
+#include "gweni/controls/dockSpace.h"
 #include "gweni/controls/hexView.h"
 #include "gweni/controls/nodeGraph.h"
 #include "gweni/controls/sequencer.h"
@@ -3240,6 +3241,31 @@ public:
     void update(renderer::Base *renderer, controls::Base *baseControl) override;
 
     inline static const std::string_view name="DockTitleBar";
+};
+
+//! A DockSpace drag's overlay: the preview at its z (one DockPreview slot) and
+//! the nine targets at z+1 (DockTarget, DockTargetHot), each slot drawn again
+//! only when its rect, look or the overlay's z changed.
+class DockDragOverlay:public textured::ControlRegister<DockDragOverlay>
+{
+public:
+    static void staticInit(TexturedSkin * /*skin*/) { m_staticInit=true; }
+
+    size_t requiredPrimitives() override { return 1+controls::internal::DockDragOverlay::TargetCount; }
+    size_t depthLayers() override { return 2; }
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="DockDragOverlay";
+
+private:
+    struct Drawn
+    {
+        bool shown=false;
+        bool hot=false;
+        Rect rect;
+    };
+    Drawn m_drawn[1+controls::internal::DockDragOverlay::TargetCount];
+    int m_z=-1;
 };
 
 class TabTitleBar:public textured::ControlRegister<TabTitleBar>

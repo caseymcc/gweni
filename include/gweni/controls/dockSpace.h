@@ -8,6 +8,7 @@
 #define _gweni_controls_dockspace_h_
 
 #include <gweni/controls/base.h>
+#include <gweni/controls/canvas.h>
 #include <gweni/controls/dockLayout.h>
 #include <gweni/controls/label.h>
 #include <gweni/controls/splitContainer.h>
@@ -126,6 +127,66 @@ namespace internal
 
 class DockGroup;
 
+//! A panel's tab in a DockSpace group: a TabButton whose press, dragged
+//! DockSpace::DragThreshold units, starts the panel's drag.
+class GWENI_EXPORT DockTab: public TabButton
+{
+public:
+    GWENI_CONTROL(DockTab, TabButton);
+
+public:
+    void onMouseClickLeft(int x, int y, bool down) override;
+    void onMouseMoved(int x, int y, int deltaX, int deltaY) override;
+
+private:
+    friend class gweni::controls::DockSpace;
+    DockSpace *m_space=nullptr;
+};
+
+//! What a DockSpace drag shows, in one canvas overlay: the preview of where
+//! the dragged panel or group lands (one slot) and the drop targets, the
+//! five of the leaf under the mouse (a compass: Center, Left, Right, Top,
+//! Bottom) and the four at the space's edges, the one under the mouse lit.
+//! Takes no mouse input; its rects are the canvas's coordinates (it is at
+//! the canvas's origin). Hidden while no drag runs.
+class GWENI_EXPORT DockDragOverlay: public Base
+{
+public:
+    GWENI_CONTROL(DockDragOverlay, Base);
+
+public:
+    ~DockDragOverlay() override;
+
+    //! The targets' order: the compass's Center, Left, Right, Top and Bottom
+    //! (DockArea order), then the edges' Left, Right, Top and Bottom.
+    static constexpr int TargetCount=9;
+    static constexpr int FirstEdge=5;
+
+    struct Target
+    {
+        Rect rect;
+        bool shown=false;
+        bool hot=false;
+        bool operator==(const Target &o) const { return rect == o.rect && shown == o.shown && hot == o.hot; }
+    };
+
+    //! Each marks the overlay (StateChange_Background) only when it changes.
+    void setPreview(const Rect &rect, bool shown);
+    void setTarget(int i, const Target &target);
+
+    const Rect &getPreview() const { return m_preview; }
+    bool isPreviewShown() const { return m_previewShown; }
+    const Target &getTarget(int i) const { return m_targets[i]; }
+
+private:
+    friend class gweni::controls::DockSpace;
+
+    DockSpace *m_space=nullptr;
+    Rect m_preview;
+    bool m_previewShown=false;
+    Target m_targets[TargetCount];
+};
+
 //! A tab group's title, shown while the group shows one panel (and that
 //! panel shows a title): the panel's title, a close button for a closable
 //! one, and a double-click folding the group to it or giving it back.
@@ -136,6 +197,9 @@ public:
 
 public:
     void onMouseDoubleClickLeft(int x, int y) override;
+    //! A press dragged DockSpace::DragThreshold units drags the group.
+    void onMouseClickLeft(int x, int y, bool down) override;
+    void onMouseMoved(int x, int y, int deltaX, int deltaY) override;
 
     TabCloseButton *getCloseButton() const { return m_close; }
 
@@ -164,6 +228,11 @@ public:
     //! A press on a tab: the user's choice of the active panel (and an
     //! unfold of a folded group).
     void onTabPressed(event::Info info) override;
+
+    //! A press on the strip around the tabs, dragged DockSpace::DragThreshold
+    //! units, drags the group (the strip takes no mouse input of its own).
+    void onMouseClickLeft(int x, int y, bool down) override;
+    void onMouseMoved(int x, int y, int deltaX, int deltaY) override;
 
 private:
     friend class gweni::controls::DockSpace;
@@ -262,6 +331,52 @@ public:
     bool close(DockPanel *panel);
     bool isDocked(const DockPanel *panel) const;
 
+    //! How far a press on a tab, a title or a strip moves before it is a
+    //! drag of the panel or the group.
+    static constexpr int DragThreshold=5;
+    //! A drop target's side, the gap between a compass's targets, and the
+    //! edge targets' inset from the space's edges, in units.
+    static constexpr int TargetSize=32;
+    static constexpr int TargetGap=4;
+    static constexpr int EdgeInset=8;
+    //! The share a drop beside a group gives the new group, and a drop at the
+    //! space's edge.
+    static constexpr float LeafShare=0.5f;
+    static constexpr float EdgeShare=0.25f;
+
+    //! Where a drag would drop: nothing, an area of a group (Leaf) or an edge
+    //! of the space (Edge).
+    struct DropTarget
+    {
+        enum class Kind { None, Leaf, Edge };
+        Kind kind=Kind::None;
+        DockLayout::NodeId group=DockLayout::NoNode;
+        DockArea area=DockArea::Center;
+        bool operator==(const DropTarget &o) const { return kind == o.kind && group == o.group && area == o.area; }
+        bool operator!=(const DropTarget &o) const { return !(*this == o); }
+    };
+
+    //! Whether a drag runs: a panel's (getDraggedPanel()) or a group's
+    //! (getDraggedGroup()). It holds the canvas's input (an InputCapture): a
+    //! move shows the targets and the preview, a release drops (a drop on
+    //! nothing cancels), Escape cancels, nothing changed.
+    bool isDragging() const { return m_dragging; }
+    DockPanel *getDraggedPanel() const { return m_dragging?m_dragPanel:nullptr; }
+    DockLayout::NodeId getDraggedGroup() const { return m_dragging?m_dragGroup:DockLayout::NoNode; }
+    const DropTarget &getDropTarget() const { return m_target; }
+    //! Ends a drag with nothing changed; false with none.
+    bool cancelDrag();
+    //! The drag's overlay, made by the first drag, null before.
+    internal::DockDragOverlay *getDragOverlay() const { return m_overlay; }
+
+    //! A compass target's rect of \p group's (canvas coordinates), and an
+    //! edge target's of the space's.
+    Rect compassTargetRect(DockLayout::NodeId group, DockArea area) const;
+    Rect edgeTargetRect(DockArea area) const;
+    //! Where a drop at \p target puts the dragged panel or group (canvas
+    //! coordinates).
+    Rect previewRect(const DropTarget &target) const;
+
     //! The bar's thickness of every split, in units (5 by default).
     void setBarSize(int units);
     int getBarSize() const { return m_barSize; }
@@ -282,6 +397,8 @@ public:
 
 private:
     friend class DockPanel;
+    friend class internal::DockTab;
+    friend class internal::DockDragOverlay;
     friend class internal::DockGroup;
     friend class internal::DockSplit;
     friend class internal::DockTitleBar;
@@ -315,12 +432,53 @@ private:
 
     DockPanel *panelOfTab(const Base *tab) const;
 
+    //! A press on a drag source (a tab, a title bar, a strip), at canvas
+    //! \p at; a move of it, which past DragThreshold starts the drag of
+    //! \p panel, or with none of \p group.
+    void notePress(Base *source, const Point &at);
+    void clearPress(Base *source);
+    void pressMoved(Base *source, const Point &at, DockPanel *panel, DockLayout::NodeId group);
+    void beginDrag(DockPanel *panel, DockLayout::NodeId group, const Point &at);
+    void dragMoved(const Point &at);
+    void dragReleased();
+    void endDrag();
+    //! The target under \p at, and the compass of the group under it.
+    DropTarget targetAt(const Point &at);
+    //! Whether the drag may drop at \p target (the panel's flags, the layout).
+    bool dropAllowed(const DropTarget &target) const;
+    //! The overlay shows the compass of \p group (NoNode: none), \p target lit
+    //! and its preview.
+    void showTargets(DockLayout::NodeId group, const DropTarget &target);
+
+    struct Capture: public InputCapture
+    {
+        DockSpace *space=nullptr;
+        void captureMouseMoved(int x, int y, int deltaX, int deltaY) override;
+        void captureMouseButton(int button, bool down) override;
+        void captureKey(int key, bool down) override;
+        void captureCanvasDeleted(Canvas *canvas) override;
+    };
+
     DockLayout m_layout;
     std::unordered_map<String, DockPanel *> m_panels;
     std::unordered_map<DockLayout::NodeId, internal::DockGroup *> m_groups;
     std::unordered_map<DockLayout::NodeId, internal::DockSplit *> m_splits;
     Base *m_rootControl=nullptr;
     int m_barSize=5;
+
+    // the press that may become a drag, and the drag
+    Base *m_pressSource=nullptr;
+    Point m_pressAt;
+    bool m_dragging=false;
+    DockPanel *m_dragPanel=nullptr;
+    DockLayout::NodeId m_dragGroup=DockLayout::NoNode;
+    DropTarget m_target;
+    DockLayout::NodeId m_compassGroup=DockLayout::NoNode;
+    //! The compass's and the edges' targets the drag may drop at, by index.
+    bool m_allowed[internal::DockDragOverlay::TargetCount]={};
+    Capture m_capture;
+    Canvas *m_captureCanvas=nullptr;
+    internal::DockDragOverlay *m_overlay=nullptr;
     bool m_syncing=false;
     bool m_destroying=false;
 };
