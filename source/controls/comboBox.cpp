@@ -85,14 +85,31 @@ GWENI_CONTROL_CONSTRUCTOR(ComboBox)
         return false;
     });
     m_edits.addClipboardAccelerators();
+    // mixed, the box shows ValueEditor::MixedText, the selection kept beneath
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::Mixed)
+            showSelection();
+    });
 }
 
+void ComboBox::showSelection()
+{
+    if(m_edits.isMixed())
+        setText(ValueEditor::MixedText);
+    else
+        setText(m_selectedItem?m_selectedItem->getText():String());
+}
+
+// A pick from mixed is an edit even of the item selected beneath.
 void ComboBox::userSelect(MenuItem *item)
 {
     MenuItem *before=m_selectedItem;
+    const bool unmixed=m_edits.isMixed() && item && m_menu && item->getParent() == m_menu;
 
+    if(unmixed)
+        m_edits.setMixed(false);
     selectItem(item);
-    if(m_selectedItem != before)
+    if(m_selectedItem != before || unmixed)
         m_edits.discrete();
 }
 
@@ -276,7 +293,7 @@ void ComboBox::itemRemoved(Base *child)
     if(child == m_selectedItem)
     {
         m_selectedItem=nullptr;
-        setText("");
+        showSelection();
     }
 
     // the item leaves this box's width, whether or not the list is its child
@@ -286,7 +303,7 @@ void ComboBox::itemRemoved(Base *child)
 void ComboBox::itemTextChanged(MenuItem *item)
 {
     if(item == m_selectedItem)
-        setText(item->getText());
+        showSelection();
 
     // the box's width counts every item's text, whether or not the list is
     // its child
@@ -306,7 +323,7 @@ void ComboBox::listDeleted()
     if(canvas && canvas->releasingChildren())
         return;
 
-    setText("");
+    showSelection();
     invalidate();
 }
 
@@ -318,7 +335,7 @@ void ComboBox::clearItems()
     // Nothing is selected: the items are deleted before the next frame, and
     // the next one added is the default again.
     m_selectedItem=nullptr;
-    setText("");
+    showSelection();
 
     // the items leave this box's width once deleted, before the next layout
     invalidate();
@@ -336,7 +353,7 @@ void ComboBox::selectItem(MenuItem *item, bool fireChangeEvents)
         return;
 
     m_selectedItem=item;
-    setText(m_selectedItem->getText());
+    showSelection();
     m_menu->setHidden(true);
     invalidate();
 
@@ -432,6 +449,9 @@ bool ComboBox::onKeyUp(bool down)
             if(MenuItem *upElement=gweni_cast<MenuItem>(*it))
                 userSelect(upElement);
         }
+        // at the first item, a mixed box shows the item beneath
+        else if(m_edits.isMixed() && m_selectedItem)
+            userSelect(m_selectedItem);
     }
 
     return true;
@@ -449,6 +469,8 @@ bool ComboBox::onKeyDown(bool down)
             if(MenuItem *downElement=gweni_cast<MenuItem>(*it))
                 userSelect(downElement);
         }
+        else if(m_edits.isMixed() && m_selectedItem)
+            userSelect(m_selectedItem);
     }
 
     return true;

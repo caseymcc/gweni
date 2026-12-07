@@ -112,9 +112,23 @@ public:
     //! Escape. Its value as text is "#RRGGBBAA" ("#RRGGBB" without alpha,
     //! ColorButton::toHex()), set back through setColor(); Ctrl+C and Ctrl+V
     //! on the swatch, which a press focuses, copy and paste it.
+    //!
+    //! Mixed (asValueEditor()->setMixed()) the swatch is a neutral fill
+    //! (ColorButton::setMixed) and every field shows ValueEditor::MixedText,
+    //! the colour kept beneath (setColor() meanwhile changing it, unshown); a
+    //! user's edit of a field or the picker clears it at its Begin, showing
+    //! the colour beneath, the edit going on from there; a paste on the swatch
+    //! sets the colour and shows it.
     ValueEditor *asValueEditor() override { return &m_edits; }
 
+    //! Disabled, the swatch, the labels and the fields are too (no press,
+    //! no typing, no focus), the picker closes and opens no more (#724).
+    void setDisabled(bool active) override;
+
 protected:
+
+    //! The mixed state onto the swatch and the fields.
+    void showMixed();
 
     void onSwatchPressed(event::Info info);
     void onFieldTyped(event::Info info);

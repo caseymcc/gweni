@@ -64,6 +64,36 @@ GWENI_CONTROL_CONSTRUCTOR(TextBox)
     addAccelerator("Ctrl + Z", &TextBox::onUndo);
     addAccelerator("Ctrl + Y", &TextBox::onRedo);
     addAccelerator("Ctrl + Shift + Z", &TextBox::onRedo);
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::Mixed)
+            mixedChanged();
+    });
+}
+
+// Mixed, the box shows no text and ValueEditor::MixedText as its hint, the
+// text beneath kept (an app's setText meanwhile replaces it). The app's clear
+// shows that text again; the user's typing clears it keeping what was typed
+// (setEditedText), and an Escape cancelling that edit puts it back.
+void TextBox::mixedChanged()
+{
+    if(m_edits.isMixed())
+    {
+        if(!m_remixing)
+            m_mixedText=getText();
+        // the hint's own text: getPlaceholder() is m_mixedPlaceholder now
+        m_mixedPlaceholder=m_placeholder?m_placeholder->getText():String();
+        if(m_composition)
+            cancelComposition();
+        ParentClass::setText(String(), false);
+        moveCaretToStart();
+        showPlaceholderText(ValueEditor::MixedText);
+        return;
+    }
+
+    if(!m_typingUnmixes)
+        ParentClass::setText(m_mixedText, false);
+    moveCaretToend();
+    showPlaceholderText(m_mixedPlaceholder);
 }
 
 // The message line's state, on the heap from its first use.
@@ -237,7 +267,17 @@ bool TextBox::setEditedText(const String &str)
     if(!m_edits.isEditing() && str != getText())
     {
         m_editStartText=getText();
+        m_editBeganMixed=false;
         m_edits.begin();
+    }
+
+    // the user's text gives a mixed box its value
+    if(m_edits.isMixed() && str != getText())
+    {
+        m_editBeganMixed=true;
+        m_typingUnmixes=true;
+        m_edits.setMixed(false);
+        m_typingUnmixes=false;
     }
 
     m_applyingEdit=true;
@@ -378,6 +418,15 @@ void TextBox::updateCaretBlink()
 
 void TextBox::setText(const String &strArg, bool doEvents)
 {
+    // mixed, the app's text goes beneath, unshown
+    if(m_edits.isMixed())
+    {
+        String converted;
+
+        m_mixedText=normalizeText(strArg, converted)?converted:strArg;
+        return;
+    }
+
     // the argument may be getText(), which ending the composition frees
     const String held=m_composition?strArg:String();
     const String &str=m_composition?held:strArg;
@@ -435,6 +484,17 @@ bool TextBox::normalizeText(const String &str, String &converted) const
 // count in the box's size (doNotIncludeInSize).
 void TextBox::setPlaceholder(const String &str)
 {
+    // mixed, the hint is the dash; the app's shows again with its value
+    if(m_edits.isMixed())
+    {
+        m_mixedPlaceholder=str;
+        return;
+    }
+    showPlaceholderText(str);
+}
+
+void TextBox::showPlaceholderText(const String &str)
+{
     if(!m_placeholder)
     {
         if(str.empty())
@@ -455,6 +515,9 @@ void TextBox::setPlaceholder(const String &str)
 const String &TextBox::getPlaceholder() const
 {
     static const String none;
+
+    if(m_edits.isMixed())
+        return m_mixedPlaceholder;
     return m_placeholder?m_placeholder->getText():none;
 }
 
@@ -464,7 +527,7 @@ void TextBox::updatePlaceholder()
         return;
 
     const bool show=!m_placeholder->getText().empty() && !hidden() && getText().empty() && !m_composition
-        && (!isFocussed() || placeholderWhileFocused());
+        && (!isFocussed() || placeholderWhileFocused() || m_edits.isMixed());
 
     if(m_placeholder->hidden() == !show)
         return;
@@ -933,6 +996,14 @@ bool TextBox::onKeyEscape(bool down)
     {
         setText(m_editStartText);
         moveCaretToend();
+        // an edit that gave a mixed box its value: mixed again
+        if(m_editBeganMixed)
+        {
+            m_remixing=true;
+            m_edits.setMixed(true);
+            m_remixing=false;
+        }
+        m_editBeganMixed=false;
         m_edits.cancel();
     }
     return true;

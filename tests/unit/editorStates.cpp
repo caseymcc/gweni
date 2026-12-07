@@ -35,11 +35,32 @@
  *  on the off look, setOn() beneath moving no thumb, and a click turns it on
  *  and clears mixed, one edit, the thumb at its end once the slide is over;
  *  the app's clear puts the thumb back at the state's end.
+ *
+ *  A mixed TextBox shows no text and the dash as its hint, focused too, the
+ *  app's setText going beneath and its own hint back once cleared; the app's
+ *  clear shows the text beneath, typing clears it keeping what was typed
+ *  (Begin, Update, Commit with Return), and Escape cancelling that edit makes
+ *  it mixed again with the text beneath kept. A mixed NumericUpDown's value
+ *  is the one beneath and a key step starts from it. A mixed ComboBox shows
+ *  the dash, selectItem() moving the selection beneath, and Down from the
+ *  last item gives it that item, one edit; a mixed SearchComboBox shows the
+ *  dash, Down picks the next option from the one beneath, and a multi-select
+ *  box hides its chips. A mixed ColorEdit has a neutral swatch (its tooltip
+ *  the dash) and dashed fields, typing in a field clears every part, and a
+ *  disabled ColorEdit disables its swatch, labels and fields and opens no
+ *  picker (#724).
  */
 #include "headlessFixture.h"
 
 #include <gweni/controls/button.h>
 #include <gweni/controls/checkBox.h>
+#include <gweni/controls/colorButton.h>
+#include <gweni/controls/colorEdit.h>
+#include <gweni/controls/comboBox.h>
+#include <gweni/controls/menuItem.h>
+#include <gweni/controls/numericUpDown.h>
+#include <gweni/controls/searchComboBox.h>
+#include <gweni/controls/textBox.h>
 #include <gweni/controls/dragNumber.h>
 #include <gweni/controls/horizontalSlider.h>
 #include <gweni/controls/knob.h>
@@ -718,4 +739,294 @@ TEST_CASE("Editor states: a mixed Switch's thumb rests at the centre and a click
     CHECK(phasesText(recorder.phases) == "Begin Update Commit");
     settle();
     CHECK(toggle->getThumbPosition() == 1.0f);
+}
+
+namespace
+{
+
+controls::TextBox *makeBox(Scene &scene)
+{
+    controls::TextBox *box=scene.canvas->newChild<controls::TextBox>();
+
+    box->setBounds(20, 20, 150, 20);
+    return box;
+}
+
+}//namespace
+
+TEST_CASE("Editor states: a mixed TextBox shows the dash as its hint and keeps its text beneath")
+{
+    Scene scene;
+    controls::TextBox *box=makeBox(scene);
+    ValueEditor *edits=box->asValueEditor();
+    Recorder recorder;
+
+    box->setText("first");
+    box->setPlaceholder("Name");
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    edits->setMixed(true);
+    scene.frame();
+    CHECK(box->getText().empty());
+    REQUIRE(box->getPlaceholderText() != nullptr);
+    CHECK(box->getPlaceholderText()->getText() == Dash);
+    CHECK(box->isPlaceholderShown());
+    CHECK(box->getPlaceholder() == "Name");
+    // focused, the dash still shows
+    box->focus();
+    scene.frame();
+    CHECK(box->isPlaceholderShown());
+    // the app's text goes beneath
+    box->setText("second");
+    CHECK(box->getText().empty());
+    CHECK(phasesText(recorder.phases) == "(none)");
+
+    edits->setMixed(false);
+    scene.frame();
+    CHECK(box->getText() == "second");
+    CHECK(box->getPlaceholderText()->getText() == "Name");
+    CHECK_FALSE(box->isPlaceholderShown());
+}
+
+TEST_CASE("Editor states: typing into a mixed TextBox clears it keeping the typed text, Escape makes it mixed again")
+{
+    Scene scene;
+    controls::TextBox *box=makeBox(scene);
+    ValueEditor *edits=box->asValueEditor();
+    Recorder recorder;
+
+    box->setText("beneath");
+    box->setEscapeCancelsEdit(true);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+    box->focus();
+    scene.frame();
+
+    edits->setMixed(true);
+    scene.type("ab");
+    CHECK_FALSE(edits->isMixed());
+    CHECK(box->getText() == "ab");
+    CHECK(phasesText(recorder.phases) == "Begin Update");
+
+    // Escape gives back the start, mixed again with the text beneath
+    scene.key(keys::Escape);
+    CHECK(edits->isMixed());
+    CHECK(box->getText().empty());
+    CHECK(phasesText(recorder.phases) == "Begin Update Cancel");
+    edits->setMixed(false);
+    CHECK(box->getText() == "beneath");
+
+    // typed and committed with Return
+    recorder.phases.clear();
+    edits->setMixed(true);
+    scene.type("z");
+    scene.key(keys::Return);
+    CHECK_FALSE(edits->isMixed());
+    CHECK(box->getText() == "z");
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Editor states: a mixed NumericUpDown steps from the value beneath")
+{
+    Scene scene;
+    controls::NumericUpDown *box=scene.canvas->newChild<controls::NumericUpDown>();
+    ValueEditor *edits=box->asValueEditor();
+    Recorder recorder;
+
+    box->setBounds(20, 20, 80, 20);
+    box->setIntValue(5);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    edits->setMixed(true);
+    CHECK(box->getText().empty());
+    box->setIntValue(7);
+    CHECK(box->getIntValue() == 7);
+    CHECK(box->getText().empty());
+
+    box->focus();
+    scene.frame();
+    scene.key(keys::Up);
+    CHECK_FALSE(edits->isMixed());
+    CHECK(box->getIntValue() == 8);
+    CHECK(box->getText() == "8");
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+
+    // at the maximum the step keeps the value and still clears mixed
+    recorder.phases.clear();
+    box->setIntValue(100);
+    edits->setMixed(true);
+    scene.key(keys::Up);
+    CHECK_FALSE(edits->isMixed());
+    CHECK(box->getText() == "100");
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Editor states: a mixed ComboBox shows the dash and Down gives it the item beneath")
+{
+    Scene scene;
+    controls::ComboBox *combo=scene.canvas->newChild<controls::ComboBox>();
+    ValueEditor *edits=combo->asValueEditor();
+    Recorder recorder;
+
+    combo->setBounds(20, 20, 150, 20);
+    combo->addItem("Linear", "linear");
+    combo->addItem("Smooth", "smooth");
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+    REQUIRE(combo->getText() == "Linear");
+
+    edits->setMixed(true);
+    CHECK(combo->getText() == Dash);
+    CHECK(edits->valueText().empty());
+    combo->selectItemByName("smooth", false);
+    CHECK(combo->getText() == Dash);
+    CHECK(combo->getSelectedItem()->getText() == "Smooth");
+
+    // Down from the last item: no next one, the item beneath shown
+    combo->focus();
+    scene.frame();
+    scene.key(keys::Down);
+    CHECK_FALSE(edits->isMixed());
+    CHECK(combo->getText() == "Smooth");
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+
+    // the app's clear shows the selection
+    edits->setMixed(true);
+    edits->setMixed(false);
+    CHECK(combo->getText() == "Smooth");
+}
+
+TEST_CASE("Editor states: a mixed SearchComboBox shows the dash and a pick clears it")
+{
+    using controls::SearchComboBox;
+    Scene scene;
+    SearchComboBox *box=scene.canvas->newChild<SearchComboBox>();
+    ValueEditor *edits=box->asValueEditor();
+    Recorder recorder;
+
+    box->setBounds(20, 20, 150, 20);
+    box->addOption("Alpha");
+    box->addOption("Beta");
+    box->addOption("Gamma");
+    box->setSelectedIndex(0);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    edits->setMixed(true);
+    scene.frame();
+    CHECK(box->getText() == Dash);
+    CHECK(edits->valueText().empty());
+
+    box->focus();
+    scene.frame();
+    scene.key(keys::Down);
+    CHECK_FALSE(edits->isMixed());
+    CHECK(box->getSelectedIndex() == 1);
+    CHECK(box->getText() == "Beta");
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Editor states: a mixed multi-select SearchComboBox hides its chips")
+{
+    using controls::SearchComboBox;
+    Scene scene;
+    SearchComboBox *box=scene.canvas->newChild<SearchComboBox>();
+    ValueEditor *edits=box->asValueEditor();
+
+    box->setBounds(20, 20, 200, 20);
+    box->addOption("Alpha");
+    box->addOption("Beta");
+    box->setMultiSelect(true);
+    box->setSelectedIndices({0, 1});
+    scene.frame();
+    REQUIRE(box->getChips().size() == 2);
+    REQUIRE(box->getChips()[0]->visible());
+
+    edits->setMixed(true);
+    scene.frame();
+    CHECK_FALSE(box->getChips()[0]->visible());
+    CHECK_FALSE(box->getChips()[1]->visible());
+    CHECK(box->getText() == Dash);
+    edits->setMixed(false);
+    scene.frame();
+    CHECK(box->getChips()[0]->visible());
+    CHECK(box->getText().empty());
+}
+
+TEST_CASE("Editor states: a mixed ColorEdit shows a neutral swatch and dashed fields, typing clears every part")
+{
+    Scene scene;
+    controls::ColorEdit *edit=scene.canvas->newChild<controls::ColorEdit>();
+    ValueEditor *edits=edit->asValueEditor();
+    Recorder recorder;
+
+    edit->setPos(20, 20);
+    edit->setColor(Color(10, 20, 30, 255), false);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    edits->setMixed(true);
+    scene.frame();
+    CHECK(edit->getSwatch()->isMixed());
+    CHECK(edit->getSwatch()->getToolTipText() == Dash);
+    for(int i=0; i < 4; ++i)
+    {
+        CHECK(edit->getField(i)->getText().empty());
+        CHECK(edit->getField(i)->asValueEditor()->isMixed());
+    }
+    CHECK(edits->valueText().empty());
+    // the colour beneath moves unshown
+    edit->setColor(Color(40, 50, 60, 255), false);
+    CHECK(edit->getField(0)->getText().empty());
+
+    // typing into G clears every part, the others showing the colour beneath
+    edit->getField(1)->focus();
+    scene.frame();
+    scene.type("9");
+    CHECK_FALSE(edits->isMixed());
+    CHECK_FALSE(edit->getSwatch()->isMixed());
+    CHECK(edit->getField(0)->getText() == "40");
+    CHECK(edit->getField(1)->getText() == "9");
+    CHECK((edit->getColor() == Color(40, 9, 60, 255)));
+    CHECK(phasesText(recorder.phases) == "Begin Update");
+    scene.key(keys::Return);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Editor states: a disabled ColorEdit disables its swatch, labels and fields and opens no picker (#724)")
+{
+    Scene scene;
+    controls::ColorEdit *edit=scene.canvas->newChild<controls::ColorEdit>();
+
+    edit->setPos(20, 20);
+    scene.frame();
+    edit->togglePicker();
+    scene.frame();
+    REQUIRE(edit->isPickerOpen());
+
+    edit->setDisabled(true);
+    scene.frame();
+    CHECK_FALSE(edit->isPickerOpen());
+    CHECK(edit->getSwatch()->isDisabled());
+    for(int i=0; i < 4; ++i)
+        CHECK(edit->getField(i)->isDisabled());
+    edit->togglePicker();
+    scene.frame();
+    CHECK_FALSE(edit->isPickerOpen());
+    scene.press(Scene::centreOf(edit->getSwatch()));
+    scene.release();
+    CHECK_FALSE(edit->isPickerOpen());
+
+    // a new mode's fields are disabled too
+    edit->setMode(controls::ColorEditMode::Hex);
+    CHECK(edit->getField(0)->isDisabled());
+
+    edit->setDisabled(false);
+    CHECK_FALSE(edit->getSwatch()->isDisabled());
+    CHECK_FALSE(edit->getField(0)->isDisabled());
+    edit->togglePicker();
+    scene.frame();
+    CHECK(edit->isPickerOpen());
 }

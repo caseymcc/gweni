@@ -130,12 +130,20 @@ public:
     //! a discrete edit (docs/architecture.md -> "The edit lifecycle"), after
     //! onSelection; its value as text is the selected item's text, set back
     //! through selectItem() (an item of that text).
+    //!
+    //! Mixed (asValueEditor()->setMixed()) the box shows
+    //! ValueEditor::MixedText, the selection kept beneath (selectItem()
+    //! meanwhile moves it, unshown); a pick from the list, or Up or Down from
+    //! the item beneath, clears it, one discrete edit even of that item.
     ValueEditor *asValueEditor() override { return &m_edits; }
     bool AccelOnlyFocus() override { return true; }
 
 protected:
 
     friend class internal::ComboBoxList;
+
+    //! The box's text: the selected item's, the dash while mixed.
+    void showSelection();
 
     //! The user's pick of \p item: selectItem() and, if it changed the
     //! selection, the discrete edit.

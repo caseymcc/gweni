@@ -7515,7 +7515,10 @@ void ColorButton::update(renderer::Base *renderer, controls::Base *baseControl)
     else if(button->isHovered())
         frame=&tokyonight::ColorButtonHover;
 
-    ColorDisplay::paint(renderer, m_primitives[0], baseControl, button->getColor(), true, *frame);
+    // mixed: the neutral fill, no colour
+    const gweni::Color color=button->isMixed()?tokyonight::ColorSwatchMixed.top:button->getColor();
+
+    ColorDisplay::paint(renderer, m_primitives[0], baseControl, color, true, *frame);
 }
 
 

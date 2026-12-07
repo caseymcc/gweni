@@ -7,6 +7,7 @@
 
 #include <gweni/gweni.h>
 #include <gweni/controls/colorButton.h>
+#include <gweni/controls/valueEditor.h>
 
 namespace gweni
 {
@@ -43,7 +44,18 @@ void ColorButton::setColor(const gweni::Color &color)
         return;
 
     m_color=color;
-    setToolTipText(toHex(m_color, m_color.a != 255));
+    if(!m_mixed)
+        setToolTipText(toHex(m_color, m_color.a != 255));
+    addStateChange(StateChange_Background);
+}
+
+void ColorButton::setMixed(bool mixed)
+{
+    if(mixed == m_mixed)
+        return;
+
+    m_mixed=mixed;
+    setToolTipText(m_mixed?String(ValueEditor::MixedText):toHex(m_color, m_color.a != 255));
     addStateChange(StateChange_Background);
 }
 

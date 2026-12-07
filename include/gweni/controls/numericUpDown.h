@@ -55,6 +55,9 @@ public:
     //! A press of either button and Up and Down step the value by one, ten
     //! with Shift, each a discrete edit (asValueEditor(), its value as text
     //! the whole number, set back through setIntValue()).
+    //!
+    //! Mixed it is a mixed TextBox (the dash, no text), getIntValue() the value
+    //! beneath; a button or key step starts from that value and clears it.
 
 private:
 

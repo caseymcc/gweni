@@ -9694,6 +9694,25 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
 - `Switch` puts its thumb at the track's centre (`thumbTarget()`, the thumb sliding there as it
   does to an end) on the off look; `setOn()` beneath moves no thumb, and a click, Space or Return
   turns it on and clears mixed, one discrete edit, the thumb sliding from the centre.
+- The `TextBox` family shows no text and the dash as its hint (shown focused too, the app's own
+  hint kept beneath and back once cleared); the app's `setText` sets the text beneath (`getText()`
+  is "" meanwhile), the app's clear shows it again, the user's first change of the text
+  (`setEditedText`: typing, a delete, its own paste) clears it keeping what was typed, so typed entry
+  starts empty, and Escape cancelling that edit (`setEscapeCancelsEdit`) makes it mixed again with
+  the text beneath kept. `NumericUpDown` is one, its `getIntValue()` the value beneath, a button or
+  key step starting from it.
+- `ComboBox` shows the dash, `selectItem()` moving the selection beneath; a pick, or Up or Down (from
+  the first or last item, the item beneath itself), clears it, one discrete edit.
+  `SearchComboBox` shows the dash (in its field when filterable) and, in multi-select, hides its
+  chips, which take no room; a user's pick clears it before its event (`callEvent`), one discrete
+  edit even of the option beneath.
+- `ColorEdit` gives its swatch a neutral fill (`ColorButton::setMixed`, the `ColorSwatchMixed`
+  surface, its tooltip the dash) and every field the TextBox's mixed look; a user's edit of a field
+  or the picker clears every part at its Begin, the colour beneath shown and the edit going on from
+  there.
+
+`ColorEdit::setDisabled` disables its swatch, labels and fields (#724), those of a new mode too; the
+picker closes with its disabled anchor and opens on none (the popup's rule).
 
 **Read-only** takes no paste (`pasteValue`); the editors' own input follows. Inherited is a theme
 variant per editor family.

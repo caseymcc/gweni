@@ -41,6 +41,13 @@ public:
     virtual void setColor(const gweni::Color &color);
     const gweni::Color &getColor() const { return m_color; }
 
+    //! Mixed (a ColorEdit over values that differ), it is filled with the
+    //! ColorSwatchMixed surface's neutral and its tooltip is
+    //! ValueEditor::MixedText; its colour is kept beneath, setColor()
+    //! meanwhile changing it unshown.
+    void setMixed(bool mixed);
+    bool isMixed() const { return m_mixed; }
+
     //! "#RRGGBB", or "#RRGGBBAA" with \p alpha, in upper-case hex digits.
     static String toHex(const gweni::Color &color, bool alpha);
     //! The colour "#RRGGBB" (alpha 255) or, with \p alpha only, "#RRGGBBAA"
@@ -53,6 +60,7 @@ public:
 protected:
 
     gweni::Color m_color;
+    bool m_mixed=false;
 };
 
 }//namespace controls

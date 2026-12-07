@@ -479,6 +479,11 @@ public:
     //! the picked options' labels joined by ", "; set back (options of those
     //! labels) through setSelectedIndex() or setSelectedIndices(), firing
     //! nothing.
+    //!
+    //! Mixed (asValueEditor()->setMixed()) the box shows
+    //! ValueEditor::MixedText and no chips (hidden, taking no room), its value
+    //! kept beneath (the setters meanwhile change it, unshown); a user's pick
+    //! clears it before its event, one discrete edit even of the option beneath.
     ValueEditor *asValueEditor() override { return &m_edits; }
     bool AccelOnlyFocus() override { return true; }
 

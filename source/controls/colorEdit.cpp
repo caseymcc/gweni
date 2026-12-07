@@ -83,10 +83,49 @@ GWENI_CONTROL_CONSTRUCTOR(ColorEdit)
         return true;
     });
     m_edits.addClipboardAccelerators(m_swatch);
+    // mixed: a neutral swatch and every field the dash, the colour beneath
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::Mixed)
+            showMixed();
+    });
+}
+
+void ColorEdit::showMixed()
+{
+    const bool mixed=m_edits.isMixed();
+
+    m_swatch->setMixed(mixed);
+    for(TextBox *field : m_fields)
+    {
+        if(field)
+            field->asValueEditor()->setMixed(mixed);
+    }
+}
+
+void ColorEdit::setDisabled(bool active)
+{
+    if(active == isDisabled())
+        return;
+
+    // the picker closes with its anchor, the swatch, disabled (a Popup's
+    // rule), and opens on no disabled anchor
+    ParentClass::setDisabled(active);
+    m_swatch->setDisabled(active);
+    for(int i=0; i < 4; ++i)
+    {
+        if(m_fields[i])
+            m_fields[i]->setDisabled(active);
+        if(m_labels[i])
+            m_labels[i]->setDisabled(active);
+    }
 }
 
 void ColorEdit::onPartEdit(event::Info info)
 {
+    // a user's edit of a part gives a mixed ColorEdit its colour
+    if(m_edits.isMixed() && static_cast<EditPhase>(info.integer) == EditPhase::Begin)
+        m_edits.setMixed(false);
+
     // a field, or the picker (whose own parts' edits are the picker's)
     m_edits.forward(info, info.controlCaller);
 }
@@ -147,6 +186,10 @@ void ColorEdit::buildFields()
         m_fields[i]->onTextChangedCaller.add(this, &ColorEdit::onFieldTyped);
         m_fields[i]->onLostFocusCaller.add(this, &ColorEdit::onFieldLostFocus);
         m_fields[i]->asValueEditor()->onEdit.add(this, &ColorEdit::onPartEdit);
+        m_fields[i]->setDisabled(isDisabled());
+        m_fields[i]->asValueEditor()->setMixed(m_edits.isMixed());
+        if(m_labels[i])
+            m_labels[i]->setDisabled(isDisabled());
     }
 }
 

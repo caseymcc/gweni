@@ -347,6 +347,15 @@ public:
     //! lost focus commits it, and Escape cancels it with
     //! setEscapeCancelsEdit(true). Its value as text is getText(), set back
     //! through setText().
+    //!
+    //! Mixed (asValueEditor()->setMixed()) the box shows no text and
+    //! ValueEditor::MixedText as its hint, focused too; the text beneath is
+    //! kept (setText() meanwhile replaces it, unshown; getText() is "") and
+    //! shows again when the app clears mixed. The user's first change of the
+    //! text (typing, a delete, a paste) clears it in that edit, keeping what
+    //! was typed, so typed entry starts empty; Escape cancelling that edit
+    //! (setEscapeCancelsEdit) makes it mixed again. A paste through
+    //! asValueEditor() sets the text beneath and shows it.
     ValueEditor *asValueEditor() override { return &m_edits; }
 
     event::Caller onTextChangedCaller;
@@ -372,6 +381,10 @@ protected:
     //! not have the focus (or placeholderWhileFocused()); hides it otherwise.
     //! Only ever toggles its visibility, so nothing is laid out again.
     void updatePlaceholder();
+    //! The hint's Text given \p str (made by the first one not empty).
+    void showPlaceholderText(const String &str);
+    //! The mixed state set or cleared (the state handler).
+    void mixedChanged();
     //! Whether the hint shows while the empty box has the focus too (a
     //! CommandPalette's field, which always has it while open); false.
     virtual bool placeholderWhileFocused() const { return false; }
@@ -535,6 +548,16 @@ protected:
     //! Inside an insert (insertText): its erase and its insert are one change
     //! of the text, one Update, reported as it ends.
     int m_editBatch=0;
+
+    //! Mixed: the text and the hint beneath the dash.
+    String m_mixedText;
+    String m_mixedPlaceholder;
+    //! Set while the user's typing clears mixed (the typed text stays), and
+    //! while an Escape makes it mixed again (the text beneath stays).
+    bool m_typingUnmixes=false;
+    bool m_remixing=false;
+    //! Whether the edit in progress cleared mixed.
+    bool m_editBeganMixed=false;
 
     ValueEditor m_edits{this, [this]() { return getText(); }, [this](const String &text) {
         setText(text);

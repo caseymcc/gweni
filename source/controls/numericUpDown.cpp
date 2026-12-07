@@ -61,11 +61,16 @@ GWENI_CONTROL_CONSTRUCTOR(NumericUpDown)
 
 void NumericUpDown::stepBy(int direction)
 {
+    // a step from mixed starts at the value beneath, shown again
+    const bool unmixed=m_edits.isMixed();
+
+    m_edits.setMixed(false);
+
     const int before=getIntValue();
     const int step=input::isShiftDown()?10:1;
 
     setIntValue(getIntValueUnclamped()+direction*step);
-    if(getIntValue() != before)
+    if(getIntValue() != before || unmixed)
         m_edits.discrete();
 }
 
@@ -81,6 +86,9 @@ void NumericUpDown::onButtonDown(event::Info)
 
 int NumericUpDown::getIntValueUnclamped()
 {
+    // mixed, the box shows no text: the value beneath
+    if(m_edits.isMixed())
+        return m_lastNumber;
     return static_cast<int>(std::lround(GetFloatFromText()));
 }
 

@@ -419,6 +419,17 @@ GWENI_CONTROL_CONSTRUCTOR(SearchComboBox)
         return true;
     });
     m_edits.addClipboardAccelerators();
+    // mixed, the box shows ValueEditor::MixedText and no chips, its value
+    // kept beneath
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state != ValueEditor::State::Mixed)
+            return;
+        for(const Pick &pick : m_picks)
+            pick.chip->setHidden(m_edits.isMixed());
+        if(m_multi)
+            invalidate();
+        showSelection();
+    });
 }
 
 SearchComboBox::~SearchComboBox()
@@ -837,14 +848,19 @@ SearchComboBox::EditBase::~EditBase()
 void SearchComboBox::callEvent(event::Caller &caller, event::Info info)
 {
     Busy busy(*this);
+    // a user's pick gives a mixed box its value, before its handlers run
+    const bool unmixed=m_edits.isMixed() && (&caller == &onSelection || &caller == &onSelectionChange)
+        && !m_edits.isPasting();
 
+    if(unmixed)
+        m_edits.setMixed(false);
     caller.call(this, info);
     // the user's picks are the only calls of these (a paste's phases are
     // pasteValue()'s, after the parser)
     // (and one a handler turned back, to the value from before the pick, is
     // no edit)
     if((&caller == &onSelection || &caller == &onSelectionChange) && !m_edits.isPasting()
-        && (!m_hasEditBase || (selectionState() != m_editBase)))
+        && (unmixed || !m_hasEditBase || (selectionState() != m_editBase)))
         m_edits.discrete();
 }
 
@@ -882,7 +898,7 @@ String SearchComboBox::shownValueText() const
 // field is empty for the next query.
 void SearchComboBox::showSelection()
 {
-    const String text=m_multi?String():shownValueText();
+    const String text=m_edits.isMixed()?String(ValueEditor::MixedText):(m_multi?String():shownValueText());
 
     // the edit, if any, is over
     m_fieldEdited=false;
@@ -954,6 +970,8 @@ void SearchComboBox::pick(int index, bool doEvents)
 {
     EditBase base(*this);
 
+    // a pick from mixed is the user's change, of the option beneath too
+    const bool mixed=m_edits.isMixed();
     const bool changed=select(index, false);
 
     // select() showed a changed one
@@ -962,7 +980,7 @@ void SearchComboBox::pick(int index, bool doEvents)
     closeList();
     focusInput();
 
-    if(changed && doEvents)
+    if((changed || mixed) && doEvents)
         callEvent(onSelection, event::Info(this));
 }
 
@@ -1865,6 +1883,7 @@ void SearchComboBox::addPick(int index, const String &text)
     chip->setTabable(false);
     chip->setDisabled(isDisabled());
     chip->onRemove.add(this, &SearchComboBox::chipRemoved);
+    chip->setHidden(m_edits.isMixed());
 
     // the option's icon before the label, at the rows' icon size (Button's
     // image is the texture's size)
@@ -2127,6 +2146,13 @@ void SearchComboBox::flowRects(int width, std::vector<Rect> &chips, Rect &field,
 
     for(const Pick &pick : m_picks)
     {
+        // mixed, the chips are hidden and take no room
+        if(m_edits.isMixed())
+        {
+            chips.push_back(Rect(left, m_padding.top, 0, 0));
+            continue;
+        }
+
         const int w=std::min(pick.chip->getPreferredSize().width, right-left);
 
         if((x > left) && (x+w > right))
@@ -2151,7 +2177,7 @@ void SearchComboBox::flowRects(int width, std::vector<Rect> &chips, Rect &field,
     else
         field=Rect();
 
-    const bool empty=m_picks.empty() && !hasField;
+    const bool empty=(m_picks.empty() || m_edits.isMixed()) && !hasField;
 
     height=empty?0:y+rowHeight+m_padding.bottom;
 }

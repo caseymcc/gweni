@@ -281,6 +281,8 @@ inline Surface ColorMarker    { Color(0xff,0xff,0xff), Color(0xff,0xff,0xff), Bg
 // ColorChecker's top (light) and bottom (dark) cells; only those two are read.
 inline Surface ColorSwatch    { Bg,                    Bg,                    Line,  2.0f,     BorderW };
 inline Surface ColorChecker   { Color(0xc8,0xc8,0xc8), Color(0x7a,0x7a,0x7a), Line,  0.0f,     0.0f };
+// a mixed swatch's fill (ColorButton::setMixed): a neutral, only top is read
+inline Surface ColorSwatchMixed { BgHighlight,         BgHighlight,           Line,  2.0f,     BorderW };
 // A ColorButton is a swatch that is a button: at rest it is ColorSwatch, and
 // only the border (and radius and border width) of these is read, the fill
 // being its colour as for ColorSwatch.
@@ -714,7 +716,7 @@ inline std::unordered_map<std::string, Surface*>& surfaceRegistry()
         {"SwitchFocus",&SwitchFocus},
         {"SwitchThumbOff",&SwitchThumbOff},{"SwitchThumbOn",&SwitchThumbOn},{"SwitchThumbDisabled",&SwitchThumbDisabled},
         {"SpinnerArc",&SpinnerArc},{"SpinnerTrack",&SpinnerTrack},{"SpinnerStopped",&SpinnerStopped},
-        {"ColorField",&ColorField},{"ColorMarker",&ColorMarker},{"ColorSwatch",&ColorSwatch},{"ColorChecker",&ColorChecker},
+        {"ColorField",&ColorField},{"ColorMarker",&ColorMarker},{"ColorSwatch",&ColorSwatch},{"ColorSwatchMixed",&ColorSwatchMixed},{"ColorChecker",&ColorChecker},
         {"ColorButtonHover",&ColorButtonHover},{"ColorButtonDown",&ColorButtonDown},{"ColorButtonDisabled",&ColorButtonDisabled},
         {"Separator",&Separator},
         {"SelectableHover",&SelectableHover},{"SelectableDown",&SelectableDown},{"SelectableSelected",&SelectableSelected},
