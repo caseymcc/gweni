@@ -185,6 +185,17 @@ GWENI_CONTROL_CONSTRUCTOR(DockGroup)
     onClose.add(this, &DockGroup::onTabClose);
 }
 
+DockGroup::~DockGroup()
+{
+    if(m_space && !m_space->m_destroying)
+    {
+        auto found=m_space->m_groups.find(m_node);
+
+        if((found != m_space->m_groups.end()) && (found->second == this))
+            m_space->m_groups.erase(found);
+    }
+}
+
 void DockGroup::onTabPressed(event::Info info)
 {
     const bool user=m_space && !m_space->m_syncing;
@@ -301,11 +312,68 @@ void DockDragOverlay::setTarget(int i, const Target &target)
 }
 
 ///////////////////////////////////////////////////////////////////////////
+// DockFloatWindow
+
+GWENI_CONTROL_CONSTRUCTOR(DockFloatWindow)
+{
+    setClosable(false);
+    m_titleBar->onDragStart.add(this, &DockFloatWindow::onTitlePress);
+    for(int i=0; i < 8; ++i)
+    {
+        if(internal::Resizer *resizer=getResizer(i))
+            resizer->onDragEnd.add(this, &DockFloatWindow::onResizeEnd);
+    }
+    onWindowClosed.add(this, &DockFloatWindow::onClosed);
+}
+
+DockFloatWindow::~DockFloatWindow()
+{
+    if(m_space)
+        m_space->windowDeleted(this);
+}
+
+void DockFloatWindow::onTitlePress(event::Info /*info*/)
+{
+    if(m_space)
+        m_space->beginWindowDrag(this, input::getMousePosition());
+}
+
+void DockFloatWindow::releaseTitle()
+{
+    const Point at=input::getMousePosition();
+
+    m_titleBar->onMouseClickLeft(at.x, at.y, false);
+}
+
+void DockFloatWindow::onResizeEnd(event::Info /*info*/)
+{
+    if(m_space)
+        m_space->userResizedWindow(this);
+}
+
+void DockFloatWindow::onClosed(event::Info /*info*/)
+{
+    if(m_space)
+        m_space->userClosedWindow(this);
+}
+
+///////////////////////////////////////////////////////////////////////////
 // DockSplit
 
 GWENI_CONTROL_CONSTRUCTOR(DockSplit)
 {
     onSplitChanged.add(this, &DockSplit::onUserSplit);
+}
+
+DockSplit::~DockSplit()
+{
+    if(m_space && !m_space->m_destroying)
+    {
+        auto found=m_space->m_splits.find(m_node);
+
+        if((found != m_space->m_splits.end()) && (found->second == this))
+            m_space->m_splits.erase(found);
+    }
 }
 
 void DockSplit::onUserSplit(event::Info /*info*/)
@@ -372,6 +440,16 @@ DockSpace::~DockSpace()
             m_overlay->delayedDelete();
         m_overlay=nullptr;
     }
+    for(auto &entry:m_windows)
+    {
+        internal::DockFloatWindow *window=entry.second;
+        Canvas *canvas=window->getCanvas();
+
+        window->m_space=nullptr;
+        if(!canvas || !canvas->releasingChildren())
+            window->delayedDelete();
+    }
+    m_windows.clear();
     for(auto &entry:m_panels)
         entry.second->m_space=nullptr;
 }
@@ -686,7 +764,11 @@ void DockSpace::syncGroup(internal::DockGroup *group, const DockLayout::Node &no
         group->TabControl::onTabPressed(info);
     }
 
-    const bool titled=(shownCount == 1) && shown && shown->m_showTitleBar;
+    // a floating window's root group: the window's title is its title
+    const DockLayout::Node *layoutNode=m_layout.node(group->getNode());
+    const bool windowRoot=layoutNode && (layoutNode->parent == DockLayout::NoNode) &&
+        (m_layout.floatingOf(group->getNode()) != DockLayout::NoFloat);
+    const bool titled=(shownCount == 1) && shown && shown->m_showTitleBar && !windowRoot;
 
     strip->setHidden(shownCount < 2);
     group->m_title->setHidden(!titled);
@@ -786,9 +868,82 @@ Base *DockSpace::syncNode(DockLayout::NodeId id)
     return control;
 }
 
+bool DockSpace::tearingDown() const
+{
+    if(m_destroying)
+        return true;
+
+    const Canvas *canvas=const_cast<DockSpace *>(this)->getCanvas();
+    return canvas && canvas->releasingChildren();
+}
+
+void DockSpace::syncWindow(const DockLayout::Floating &floating)
+{
+    internal::DockFloatWindow *&window=m_windows[floating.id];
+
+    if(!window)
+    {
+        Canvas *canvas=getCanvas();
+
+        if(!canvas)
+        {
+            m_windows.erase(floating.id);
+            return;
+        }
+        window=canvas->newChild<internal::DockFloatWindow>();
+        window->m_space=this;
+        window->m_float=floating.id;
+    }
+    if(!(window->m_applied == floating.rect))
+    {
+        window->m_applied=floating.rect;
+        window->setBounds(floating.rect.x, floating.rect.y, floating.rect.w, floating.rect.h);
+    }
+
+    Base *root=syncNode(floating.root);
+
+    if(root->getParent() != window->getInnerPanel())
+        root->setParent(window);
+    // a tree made before the space had a skin of its own (in its parent's
+    // constructor: getSkin() is then the canvas's, an ancestor's) is skinned
+    // by its parent's later setSkin, which reaches no window: skinned here
+    if(!root->getSkinControl() && window->getSkin())
+        root->setSkin(window->getSkin());
+    root->setPlacement(Placement::Parent);
+    root->setDock(DockPosition::Center);
+    root->setHidden(false);
+
+    const DockLayout::Node *node=m_layout.node(floating.root);
+    DockPanel *titlePanel=nullptr;
+
+    if(node->kind == DockLayout::Kind::Group)
+        titlePanel=findPanel(m_layout.shownPanel(floating.root));
+    else
+    {
+        for(const String &id:m_layout.panels())
+        {
+            if((m_layout.floatingOf(m_layout.groupOf(id)) == floating.id) && !m_layout.isHidden(id))
+            {
+                titlePanel=findPanel(id);
+                break;
+            }
+        }
+    }
+    const String title=titlePanel?titlePanel->m_title:String();
+
+    if(window->getTitle() != title)
+        window->setTitle(title);
+    window->setClosable((node->kind == DockLayout::Kind::Group) && titlePanel && titlePanel->m_closable);
+    // a show brings a window to the front: only when it changes
+    const bool hidden=!m_layout.isShown(floating.root);
+
+    if(window->hidden() != hidden)
+        window->setHidden(hidden);
+}
+
 void DockSpace::sync()
 {
-    if(m_syncing || m_destroying)
+    if(m_syncing || tearingDown())
         return;
     m_syncing=true;
 
@@ -813,9 +968,31 @@ void DockSpace::sync()
     }
     m_rootControl=root;
 
-    // a drag whose panel or group left the layout ends
-    if(m_dragging && (m_dragPanel?!m_layout.contains(m_dragPanel->m_id):!m_layout.node(m_dragGroup)))
-        endDrag();
+    for(const DockLayout::Floating &floating:m_layout.floating())
+        syncWindow(floating);
+
+    // a drag whose panel, group or window left the layout ends
+    if(m_dragging)
+    {
+        const bool gone=m_dragPanel?!m_layout.contains(m_dragPanel->m_id):
+            (m_dragWindow != DockLayout::NoFloat)?!m_layout.findFloating(m_dragWindow):
+            !m_layout.node(m_dragGroup);
+
+        if(gone)
+            endDrag();
+    }
+
+    for(auto it=m_windows.begin(); it != m_windows.end();)
+    {
+        if(!m_layout.findFloating(it->first))
+        {
+            it->second->m_space=nullptr;
+            retire(it->second);
+            it=m_windows.erase(it);
+        }
+        else
+            ++it;
+    }
 
     // the controls of the nodes gone
     for(auto it=m_groups.begin(); it != m_groups.end();)
@@ -867,7 +1044,7 @@ void DockSpace::panelDeleted(DockPanel *panel)
         tab->setParent(this);
         retire(tab);
     }
-    if(m_layout.remove(panel->m_id))
+    if(m_layout.remove(panel->m_id) && !tearingDown())
         sync();
 }
 
@@ -1058,18 +1235,56 @@ bool DockSpace::dropAllowed(const DropTarget &target) const
         return m_dragPanel->canDockTo(onto, target.area) &&
             trial.dock(m_dragPanel->m_id, node, target.area, edge?EdgeShare:LeafShare);
 
-    const DockLayout::Node *group=m_layout.node(m_dragGroup);
+    // a group, or a window's root group: a window of splits docks nowhere
+    DockLayout::NodeId group=m_dragGroup;
 
-    if(!group)
-        return false;
-    for(const String &id:group->panels)
+    if(m_dragWindow != DockLayout::NoFloat)
     {
-        const DockPanel *panel=findPanel(id);
+        const DockLayout::Floating *floating=m_layout.findFloating(m_dragWindow);
 
-        if(panel && !panel->canDockTo(onto, target.area))
+        group=floating?floating->root:DockLayout::NoNode;
+    }
+
+    const DockLayout::Node *groupNode=m_layout.node(group);
+
+    if(!groupNode || (groupNode->kind != DockLayout::Kind::Group))
+        return false;
+    for(const DockPanel *panel:draggedPanels())
+    {
+        if(!panel->canDockTo(onto, target.area))
             return false;
     }
-    return trial.dockGroup(m_dragGroup, node, target.area, edge?EdgeShare:LeafShare);
+    return trial.dockGroup(group, node, target.area, edge?EdgeShare:LeafShare);
+}
+
+std::vector<const DockPanel *> DockSpace::draggedPanels() const
+{
+    std::vector<const DockPanel *> panels;
+
+    if(m_dragPanel)
+    {
+        panels.push_back(m_dragPanel);
+        return panels;
+    }
+
+    std::vector<String> ids;
+
+    if(m_dragWindow != DockLayout::NoFloat)
+    {
+        for(const String &id:m_layout.panels())
+        {
+            if(m_layout.floatingOf(m_layout.groupOf(id)) == m_dragWindow)
+                ids.push_back(id);
+        }
+    }
+    else if(const DockLayout::Node *group=m_layout.node(m_dragGroup))
+        ids=group->panels;
+    for(const String &id:ids)
+    {
+        if(const DockPanel *panel=findPanel(id))
+            panels.push_back(panel);
+    }
+    return panels;
 }
 
 DockSpace::DropTarget DockSpace::targetAt(const Point &at)
@@ -1086,14 +1301,29 @@ DockSpace::DropTarget DockSpace::targetAt(const Point &at)
         }
     }
 
+    // the group under the mouse: a floating window's, the topmost window's
+    // first, else the main tree's; never one of the dragged window's
     DockLayout::NodeId under=DockLayout::NoNode;
+    int underZ=-1;
 
     for(const auto &entry:m_groups)
     {
-        if(entry.second->visible() && contains(entry.second->getCanvasBounds(), at))
+        internal::DockGroup *group=entry.second;
+
+        if(!group->visible() || !contains(group->getCanvasBounds(), at))
+            continue;
+
+        const DockLayout::FloatId window=m_layout.floatingOf(entry.first);
+
+        if((window != DockLayout::NoFloat) && (window == m_dragWindow))
+            continue;
+
+        const int z=(window == DockLayout::NoFloat)?0:1+m_windows[window]->getZIndex();
+
+        if(z > underZ)
         {
             under=entry.first;
-            break;
+            underZ=z;
         }
     }
     if(under != m_compassGroup)
@@ -1173,8 +1403,10 @@ void DockSpace::beginDrag(DockPanel *panel, DockLayout::NodeId group, const Poin
     m_dragging=true;
     m_dragPanel=panel;
     m_dragGroup=panel?DockLayout::NoNode:group;
+    m_dragWindow=DockLayout::NoFloat;
     m_target=DropTarget();
     m_compassGroup=DockLayout::NoNode;
+    m_dragAt=at;
     for(int k=1; k < 5; ++k)
     {
         DropTarget edge;
@@ -1199,10 +1431,45 @@ void DockSpace::beginDrag(DockPanel *panel, DockLayout::NodeId group, const Poin
     dragMoved(at);
 }
 
+void DockSpace::beginWindowDrag(internal::DockFloatWindow *window, const Point &at)
+{
+    Canvas *canvas=getCanvas();
+
+    // the title bar's own press lets go: the drag moves the window
+    window->releaseTitle();
+    if(m_dragging || !canvas || canvas->inputCapture())
+        return;
+    m_pressSource=nullptr;
+    m_windowStart=window->getBounds();
+    m_windowHold=Point(at.x-m_windowStart.x, at.y-m_windowStart.y);
+    beginDrag(nullptr, DockLayout::NoNode, at);
+    if(!m_dragging)
+        return;
+    m_dragWindow=window->getFloat();
+    // the edges, worked out again for the window's group
+    for(int k=1; k < 5; ++k)
+    {
+        DropTarget edge;
+
+        edge.kind=DropTarget::Kind::Edge;
+        edge.area=Areas[k];
+        m_allowed[internal::DockDragOverlay::FirstEdge+k-1]=dropAllowed(edge);
+    }
+    m_compassGroup=DockLayout::NoNode;
+    dragMoved(at);
+}
+
 void DockSpace::dragMoved(const Point &at)
 {
     if(!m_dragging)
         return;
+    m_dragAt=at;
+    if(m_dragWindow != DockLayout::NoFloat)
+    {
+        // a pure move, kept inside the canvas (the window clamps itself)
+        if(internal::DockFloatWindow *window=getWindow(m_dragWindow))
+            window->moveTo(at.x-m_windowHold.x, at.y-m_windowHold.y);
+    }
     m_target=targetAt(at);
     showTargets(m_compassGroup, m_target);
 }
@@ -1234,8 +1501,41 @@ bool DockSpace::cancelDrag()
 {
     if(!m_dragging)
         return false;
+
+    const DockLayout::FloatId window=m_dragWindow;
+
     endDrag();
+    // a dragged window back where the press found it
+    if(internal::DockFloatWindow *control=getWindow(window))
+        control->moveTo(m_windowStart.x, m_windowStart.y);
+    m_dragWindow=DockLayout::NoFloat;
     return true;
+}
+
+Rect DockSpace::floatRectAt(const Point &at) const
+{
+    // the size the dragged panel or group has now, the press's spot under
+    // the mouse at its title's height
+    int w=FloatMinWidth;
+    int h=FloatMinHeight;
+    const auto found=m_groups.find(m_dragPanel?m_layout.groupOf(m_dragPanel->m_id):m_dragGroup);
+
+    if(found != m_groups.end())
+    {
+        w=std::max(w, found->second->getWidth());
+        h=std::max(h, found->second->getHeight());
+    }
+    Rect rect(at.x-w/2, at.y-12, w, h);
+
+    // inside the canvas, as the window keeps itself
+    if(const Canvas *canvas=const_cast<DockSpace *>(this)->getCanvas())
+    {
+        rect.w=std::min(rect.w, canvas->getWidth());
+        rect.h=std::min(rect.h, canvas->getHeight());
+        rect.x=std::clamp(rect.x, 0, canvas->getWidth()-rect.w);
+        rect.y=std::clamp(rect.y, 0, canvas->getHeight()-rect.h);
+    }
+    return rect;
 }
 
 void DockSpace::dragReleased()
@@ -1246,21 +1546,163 @@ void DockSpace::dragReleased()
     const DropTarget target=m_target;
     DockPanel *panel=m_dragPanel;
     const DockLayout::NodeId group=m_dragGroup;
+    const DockLayout::FloatId window=m_dragWindow;
+    const Rect floatRect=floatRectAt(m_dragAt);
+    std::vector<const DockPanel *> panels=draggedPanels();
 
     endDrag();
+    m_dragWindow=DockLayout::NoFloat;
+
+    bool changed=false;
+
     if(target.kind == DropTarget::Kind::None)
-        return;
+    {
+        if(window != DockLayout::NoFloat)
+        {
+            // the window stays where it was moved to
+            if(internal::DockFloatWindow *control=getWindow(window))
+            {
+                const Rect rect=control->getBounds();
 
-    const bool edge=(target.kind == DropTarget::Kind::Edge);
-    const DockLayout::NodeId node=edge?DockLayout::Root:target.group;
-    const float share=edge?EdgeShare:LeafShare;
-    const bool changed=panel?m_layout.dock(panel->m_id, node, target.area, share):
-        m_layout.dockGroup(group, node, target.area, share);
+                if(m_layout.setFloatingRect(window, rect))
+                {
+                    control->m_applied=rect;
+                    layoutChangedByUser();
+                }
+            }
+            return;
+        }
 
+        // floats when every panel it holds may
+        bool floatable=!panels.empty();
+        for(const DockPanel *each:panels)
+            floatable=floatable && each->m_floatable;
+        if(!floatable)
+            return;
+        if(panel)
+            changed=(m_layout.floatPanel(panel->m_id, floatRect) != DockLayout::NoFloat);
+        else
+        {
+            const DockLayout::FloatId own=m_layout.floatingOf(group);
+            const DockLayout::Node *node=m_layout.node(group);
+
+            // a window's root group is floating already: the window moves
+            if(node && (node->parent == DockLayout::NoNode) && (own != DockLayout::NoFloat))
+                changed=m_layout.setFloatingRect(own, floatRect);
+            else
+                changed=(m_layout.floatGroup(group, floatRect) != DockLayout::NoFloat);
+        }
+    }
+    else
+    {
+        const bool edge=(target.kind == DropTarget::Kind::Edge);
+        const DockLayout::NodeId node=edge?DockLayout::Root:target.group;
+        const float share=edge?EdgeShare:LeafShare;
+
+        if(panel)
+            changed=m_layout.dock(panel->m_id, node, target.area, share);
+        else if(window != DockLayout::NoFloat)
+        {
+            const DockLayout::Floating *floating=m_layout.findFloating(window);
+
+            changed=floating && m_layout.dockGroup(floating->root, node, target.area, share);
+        }
+        else
+            changed=m_layout.dockGroup(group, node, target.area, share);
+    }
     if(!changed)
         return;
     sync();
     layoutChangedByUser();
+}
+
+bool DockSpace::floatPanel(DockPanel *panel, const Rect &rect)
+{
+    if(!panel || (panel->m_space != this) || (m_layout.floatPanel(panel->m_id, rect) == DockLayout::NoFloat))
+        return false;
+    sync();
+    return true;
+}
+
+internal::DockFloatWindow *DockSpace::getWindow(DockLayout::FloatId id) const
+{
+    const auto found=m_windows.find(id);
+    return (found != m_windows.end())?found->second:nullptr;
+}
+
+internal::DockFloatWindow *DockSpace::getWindow(const DockPanel *panel) const
+{
+    return panel?getWindow(m_layout.floatingOf(m_layout.groupOf(panel->m_id))):nullptr;
+}
+
+void DockSpace::userResizedWindow(internal::DockFloatWindow *window)
+{
+    const Rect rect=window->getBounds();
+
+    if(!m_layout.setFloatingRect(window->getFloat(), rect))
+        return;
+    window->m_applied=rect;
+    layoutChangedByUser();
+}
+
+void DockSpace::userClosedWindow(internal::DockFloatWindow *window)
+{
+    const DockLayout::Floating *floating=m_layout.findFloating(window->getFloat());
+    DockPanel *panel=floating?findPanel(m_layout.shownPanel(floating->root)):nullptr;
+
+    if(panel && panel->m_closable)
+        userClose(panel);
+    else
+        sync();
+}
+
+void DockSpace::windowDeleted(internal::DockFloatWindow *window)
+{
+    auto found=m_windows.find(window->getFloat());
+
+    if((found == m_windows.end()) || (found->second != window))
+        return;
+    m_windows.erase(found);
+    if(m_dragging && (m_dragWindow == window->getFloat()))
+        endDrag();
+    // its tree's controls go with it
+    for(auto it=m_groups.begin(); it != m_groups.end();)
+    {
+        if(m_layout.floatingOf(it->first) == window->getFloat())
+        {
+            it->second->m_space=nullptr;
+            it=m_groups.erase(it);
+        }
+        else
+            ++it;
+    }
+    for(auto it=m_splits.begin(); it != m_splits.end();)
+    {
+        if(m_layout.floatingOf(it->first) == window->getFloat())
+        {
+            it->second->m_space=nullptr;
+            it=m_splits.erase(it);
+        }
+        else
+            ++it;
+    }
+    // deleted by the app (not retired): its panels go with it, out of the
+    // layout and the space, their own destructors told nothing
+    if(m_layout.findFloating(window->getFloat()))
+    {
+        for(const String &id:m_layout.panels())
+        {
+            if(m_layout.floatingOf(m_layout.groupOf(id)) != window->getFloat())
+                continue;
+            if(DockPanel *panel=findPanel(id))
+            {
+                panel->m_space=nullptr;
+                panel->m_tab=nullptr;
+                m_panels.erase(id);
+            }
+            m_layout.remove(id);
+        }
+    }
 }
 
 void DockSpace::Capture::captureMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)

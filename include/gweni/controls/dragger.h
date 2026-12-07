@@ -57,6 +57,8 @@ public:
 
     gweni::event::Caller onDragged;
     gweni::event::Caller onDragStart;
+    //! The press that onDragStart began was let go.
+    gweni::event::Caller onDragEnd;
 
     gweni::event::Caller onDoubleClickLeft;
 

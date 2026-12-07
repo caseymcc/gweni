@@ -43,6 +43,8 @@ void Dragger::onMouseClickLeft(int x, int y, bool down)
     {
         m_depressed=false;
         gweni::MouseFocus=nullptr;
+        if(wasDepressed)
+            onDragEnd.call(this);
     }
 
     // A handle that has a down look (a slider thumb, a scroll bar thumb, a

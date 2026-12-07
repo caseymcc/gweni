@@ -14,6 +14,7 @@
 #include <gweni/controls/splitContainer.h>
 #include <gweni/controls/tabButton.h>
 #include <gweni/controls/tabControl.h>
+#include <gweni/controls/windowControl.h>
 
 #include <functional>
 #include <memory>
@@ -220,6 +221,7 @@ public:
     GWENI_CONTROL(DockGroup, TabControl);
 
 public:
+    ~DockGroup() override;
     DockLayout::NodeId getNode() const { return m_node; }
     DockSpace *getSpace() const { return m_space; }
     DockTitleBar *getTitleBar() const { return m_title; }
@@ -259,6 +261,8 @@ public:
 public:
     GWENI_DRAWS_NOTHING
 
+    ~DockSplit() override;
+
     DockLayout::NodeId getNode() const { return m_node; }
 
     void layout(skin::Base *skin) override;
@@ -277,6 +281,40 @@ private:
     DockLayout::NodeId m_node=DockLayout::NoNode;
     //! The pane whose group is folded, or SplitState::NoPane.
     int m_foldedPane=SplitState::NoPane;
+};
+
+//! A floating window of a DockSpace (DockLayout::Floating): a WindowControl
+//! on the canvas holding a tree of its own, its title its root group's shown
+//! panel's (that group shows no title bar of its own), closable when that
+//! panel is. A press on its title bar drags it: it moves as a pure move,
+//! kept inside the canvas, and over a target of the space a release docks
+//! its root group there (DockSpace::beginWindowDrag).
+class GWENI_EXPORT DockFloatWindow: public WindowControl
+{
+public:
+    GWENI_CONTROL(DockFloatWindow, WindowControl);
+
+public:
+    ~DockFloatWindow() override;
+
+    DockLayout::FloatId getFloat() const { return m_float; }
+    DockSpace *getSpace() const { return m_space; }
+    //! The window's title bar, whose press drags it.
+    Base *getTitleBar() const { return m_titleBar; }
+
+private:
+    friend class gweni::controls::DockSpace;
+
+    void onTitlePress(event::Info info);
+    void onResizeEnd(event::Info info);
+    void onClosed(event::Info info);
+    //! Lets go of the title bar's press, so it moves nothing itself.
+    void releaseTitle();
+
+    DockSpace *m_space=nullptr;
+    DockLayout::FloatId m_float=DockLayout::NoFloat;
+    //! The layout's rect the window was last given.
+    Rect m_applied;
 };
 
 }//namespace internal
@@ -331,6 +369,19 @@ public:
     bool close(DockPanel *panel);
     bool isDocked(const DockPanel *panel) const;
 
+    //! Takes \p panel (docked or not) out into a floating window at \p rect
+    //! (canvas coordinates), whatever its floatable flag (which only the
+    //! user's drop honours). False when the layout refuses: it is a window's
+    //! only panel already.
+    bool floatPanel(DockPanel *panel, const Rect &rect);
+    //! The floating window holding \p panel, null when it is in the main tree
+    //! or not docked.
+    internal::DockFloatWindow *getWindow(const DockPanel *panel) const;
+    internal::DockFloatWindow *getWindow(DockLayout::FloatId id) const;
+    //! The size a panel or a group dropped on nothing floats at, at least.
+    static constexpr int FloatMinWidth=200;
+    static constexpr int FloatMinHeight=150;
+
     //! How far a press on a tab, a title or a strip moves before it is a
     //! drag of the panel or the group.
     static constexpr int DragThreshold=5;
@@ -356,13 +407,17 @@ public:
         bool operator!=(const DropTarget &o) const { return !(*this == o); }
     };
 
-    //! Whether a drag runs: a panel's (getDraggedPanel()) or a group's
-    //! (getDraggedGroup()). It holds the canvas's input (an InputCapture): a
-    //! move shows the targets and the preview, a release drops (a drop on
-    //! nothing cancels), Escape cancels, nothing changed.
+    //! Whether a drag runs: a panel's (getDraggedPanel()), a group's
+    //! (getDraggedGroup()) or a floating window's (getDraggedWindow()). It
+    //! holds the canvas's input (an InputCapture): a move shows the targets
+    //! and the preview (and moves a dragged window), a release drops, Escape
+    //! cancels with nothing changed (a dragged window back where it was). A
+    //! panel or group dropped on nothing floats there when floatable (every
+    //! panel of the group), and a window stays where it was moved to.
     bool isDragging() const { return m_dragging; }
     DockPanel *getDraggedPanel() const { return m_dragging?m_dragPanel:nullptr; }
     DockLayout::NodeId getDraggedGroup() const { return m_dragging?m_dragGroup:DockLayout::NoNode; }
+    DockLayout::FloatId getDraggedWindow() const { return m_dragging?m_dragWindow:DockLayout::NoFloat; }
     const DropTarget &getDropTarget() const { return m_target; }
     //! Ends a drag with nothing changed; false with none.
     bool cancelDrag();
@@ -402,6 +457,7 @@ private:
     friend class internal::DockGroup;
     friend class internal::DockSplit;
     friend class internal::DockTitleBar;
+    friend class internal::DockFloatWindow;
 
     //! What the layout says, in controls: every node's control made or kept,
     //! placed, its tabs, title, fold and limits; the panels out of the layout
@@ -410,6 +466,8 @@ private:
     //! The control for \p node, made or kept, its subtree synced.
     Base *syncNode(DockLayout::NodeId node);
     void syncGroup(internal::DockGroup *group, const DockLayout::Node &node);
+    //! The window of a floating tree, made or kept, its tree synced.
+    void syncWindow(const DockLayout::Floating &floating);
     //! A panel's least and largest size in each axis (0: none), of a node's
     //! shown panels.
     struct Limits
@@ -439,6 +497,17 @@ private:
     void clearPress(Base *source);
     void pressMoved(Base *source, const Point &at, DockPanel *panel, DockLayout::NodeId group);
     void beginDrag(DockPanel *panel, DockLayout::NodeId group, const Point &at);
+    //! A press on a floating window's title bar: its drag, at once.
+    void beginWindowDrag(internal::DockFloatWindow *window, const Point &at);
+    void userResizedWindow(internal::DockFloatWindow *window);
+    void userClosedWindow(internal::DockFloatWindow *window);
+    void windowDeleted(internal::DockFloatWindow *window);
+    //! Where a panel or group dropped on nothing at \p at floats.
+    Rect floatRectAt(const Point &at) const;
+    //! The panels a dragged panel, group or window holds.
+    std::vector<const DockPanel *> draggedPanels() const;
+    //! The canvas is deleting its children: nothing may sync.
+    bool tearingDown() const;
     void dragMoved(const Point &at);
     void dragReleased();
     void endDrag();
@@ -463,6 +532,7 @@ private:
     std::unordered_map<String, DockPanel *> m_panels;
     std::unordered_map<DockLayout::NodeId, internal::DockGroup *> m_groups;
     std::unordered_map<DockLayout::NodeId, internal::DockSplit *> m_splits;
+    std::unordered_map<DockLayout::FloatId, internal::DockFloatWindow *> m_windows;
     Base *m_rootControl=nullptr;
     int m_barSize=5;
 
@@ -472,6 +542,12 @@ private:
     bool m_dragging=false;
     DockPanel *m_dragPanel=nullptr;
     DockLayout::NodeId m_dragGroup=DockLayout::NoNode;
+    DockLayout::FloatId m_dragWindow=DockLayout::NoFloat;
+    //! A dragged window's rect at the press, and the press's offset in it.
+    Rect m_windowStart;
+    Point m_windowHold;
+    //! The drag's last mouse position (canvas coordinates).
+    Point m_dragAt;
     DropTarget m_target;
     DockLayout::NodeId m_compassGroup=DockLayout::NoNode;
     //! The compass's and the edges' targets the drag may drop at, by index.

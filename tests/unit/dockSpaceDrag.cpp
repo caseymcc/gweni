@@ -10,7 +10,7 @@
  *  group under the mouse, the one under it lit with its preview. A release
  *  on a compass target docks the panel as a tab or beside the group, on an
  *  edge target at the space's edge, each firing onLayoutChanged once; on
- *  nothing it cancels, as Escape does, with the layout as it was, no event
+ *  nothing, for a panel that does not float, it cancels, as Escape does, with the layout as it was, no event
  *  and the later release clicking nothing. A title bar's or a strip's drag
  *  moves the whole group. The targets the panel's masks or the layout refuse
  *  are not shown; a move that keeps the target marks nothing on the overlay,
@@ -238,13 +238,14 @@ TEST_CASE("DockSpace drag: a drop on a Center target makes a tab, on an edge tar
     CHECK(top->children[1] == scene.space->getLayout().groupOf("a"));
 }
 
-TEST_CASE("DockSpace drag: a drop on nothing and Escape cancel, the layout and the tab as they were")
+TEST_CASE("DockSpace drag: a drop on nothing of a panel that does not float and Escape cancel, the layout and the tab as they were")
 {
     Scene scene;
     const std::string before=scene.space->getLayout().toJson();
 
-    SUBCASE("a drop on nothing")
+    SUBCASE("a drop on nothing, of a panel that does not float")
     {
+        scene.b->setFloatable(false);
         scene.startDrag(scene.b->getTabButton(), Point(0, 120));
         REQUIRE(scene.space->isDragging());
         CHECK(scene.space->getDropTarget().kind == Kind::None);
@@ -318,6 +319,7 @@ TEST_CASE("DockSpace drag: the targets the panel's masks refuse are not shown")
 {
     Scene scene;
 
+    scene.b->setFloatable(false);
     scene.b->setDockAreas(controls::dockAreaBit(DockArea::Center));
     scene.b->setEdgeAreas(controls::dockAreaBit(DockArea::Bottom));
     scene.startDrag(scene.b->getTabButton());
