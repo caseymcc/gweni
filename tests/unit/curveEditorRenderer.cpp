@@ -7,10 +7,10 @@
  *  recording StubRenderer (a StubControl for every other type), which counts
  *  every draw as a write. It checks:
  *  - the slot lists taken back to front (the background, the grid, the
- *    marquee's fill, each curve's segments, each curve's keys, the handles'
- *    stems, their discs, the marquee's outline), their ids rising, and
- *    taken again so when a key added past the spare slots needs more; each
- *    layer drawn at its z;
+ *    marquee's fill, each curve's segments, the snap guide, each curve's keys,
+ *    the handles' stems, their discs, the marquee's outline), their ids rising,
+ *    and taken again so when a key added past the spare slots needs more;
+ *    each layer drawn at its z;
  *  - a Linear span one segment from key to key, a Constant one the step's two,
  *    a Hermite one segmentsFor() its chord on the curve's evaluate(), in the
  *    curve's surface, each segment joined to its neighbours across the spans
@@ -32,7 +32,11 @@
  *    unallocated id-0 sentinel: later additions keep only the plot's owned ids,
  *    leave other controls' slots unchanged and keep the live id/take counts;
  *  - a live theme edit recolouring every visible plot layer without layout;
- *  - a reorder reassigning tangent handle sets when the pool is full.
+ *  - a reorder reassigning tangent handle sets when the pool is full;
+ *  - a snapped drag writing only changed spans, its disc and the guide, at
+ *    10 and 200 keys, a move keeping its snapped position writing nothing;
+ *    disabling snapping hiding only the guide, ending a gesture clearing it,
+ *    and deleting the editor giving its slot back.
  *  Every single press advances the process-wide curveEditorFixture.h clock
  *  shared with the editor tests, so separate scenes cannot repeat a click time.
  */
@@ -375,7 +379,7 @@ TEST_CASE("CurvePlot: the lists are taken back to front, each layer at its z")
     CHECK(std::is_sorted(order.begin(), order.end()));
     CHECK(std::adjacent_find(order.begin(), order.end()) == order.end());
 
-    // back to front: the grid before the fill, the segments, the keys, the outline
+    // back to front: the grid before the fill, the segments, the guide, the keys, the outline
     const std::vector<size_t> marquee=plot->marqueePrimitives();
     const size_t grid=plot->gridPrimitives().back();
     const size_t segment=plot->spanPrimitives(0, 2).back();
@@ -383,13 +387,14 @@ TEST_CASE("CurvePlot: the lists are taken back to front, each layer at its z")
 
     CHECK(grid < marquee[0]);
     CHECK(marquee[0] < plot->extensionPrimitives(0)[0]);
-    CHECK(segment < key);
+    CHECK(segment < plot->snapGuidePrimitive());
+    CHECK(plot->snapGuidePrimitive() < key);
     CHECK(key < marquee[1]);
 
     CHECK(scene.renderer.rounded[order.front()].zIndex == z);
     CHECK(scene.renderer.lastLine[plot->gridPrimitives().front()].zIndex == z+1);
     CHECK(scene.renderer.lastLine[plot->spanPrimitives(0, 0).front()].zIndex == z+3);
-    CHECK(scene.renderer.rounded[key].zIndex == z+4);
+    CHECK(scene.renderer.rounded[key].zIndex == z+5);
     CHECK(plot->depthLayersOf(scene.editor->getPlot()) == skin::textured::CurvePlot::FixedLayers+1);
 
     // a second curve adds a layer
@@ -399,7 +404,7 @@ TEST_CASE("CurvePlot: the lists are taken back to front, each layer at its z")
     scene.frame();
     CHECK(plot->depthLayersOf(scene.editor->getPlot()) == skin::textured::CurvePlot::FixedLayers+2);
     CHECK(scene.renderer.lastLine[plot->spanPrimitives(1, 0).front()].zIndex == z+4);
-    CHECK(scene.renderer.rounded[plot->keyPrimitive(0, 0)].zIndex == z+5);
+    CHECK(scene.renderer.rounded[plot->keyPrimitive(0, 0)].zIndex == z+6);
     const std::vector<size_t> again=plot->takenOrder();
     CHECK(std::is_sorted(again.begin(), again.end()));
 }
@@ -571,6 +576,97 @@ TEST_CASE("CurvePlot: a segment past the plot is cut to it, in the plot's clip b
     CHECK(r.hiddenSlots.count(plot->spanPrimitives(0, 1)[0]));
 }
 
+TEST_CASE("CurvePlot snap: a snapped frame writes its changed spans disc and one guide")
+{
+    const test::IdBankCounts before=test::IdBankCounts::now();
+    auto run=[](size_t count)
+    {
+        std::vector<Key> keys;
+
+        for(size_t i=0; i<count; ++i)
+            keys.push_back(makeKey(0.2*double(i), 0.5+0.4*double(i%2)));
+        Scene s(keys);
+        s.editor->setView(0, 2, 0, 2);
+        s.frame();
+        const PointF key=s.drawn(1.0, 0.9);
+        const size_t takes=s.plotRenderer()->takeCount();
+        const size_t guide=s.plotRenderer()->snapGuidePrimitive();
+
+        s.press(s.at(key));
+        s.move(s.at(PointF(key.x+17, key.y)));
+        CHECK(s.curve.key(5).time == doctest::Approx(1.1));
+        const CurveSpanChange change=s.curve.lastChange();
+        std::set<size_t> allowed=s.spanIds(change.first > 0?change.first-1:0,
+            std::min(s.curve.spanCount(), change.first+change.inserted+1));
+
+        allowed.insert(s.plotRenderer()->keyPrimitive(0, 5));
+        allowed.insert(guide);
+        const auto written=s.plotWritten();
+        CHECK(!written.empty());
+        CHECK(written.count(guide) == 1);
+        for(size_t id : written)
+            CHECK(allowed.count(id) == 1);
+        CHECK(s.plotRenderer()->takeCount() == takes);
+        CHECK(s.renderer.lastLine.count(guide) == 1);
+        if(s.renderer.lastLine.count(guide))
+        {
+            const auto &line=s.renderer.lastLine[guide];
+            CHECK(line.p0.x == doctest::Approx(s.drawn(1.1, 0).x));
+            CHECK(line.p1.x == line.p0.x);
+            CHECK(line.p0.y == s.origin().y);
+            CHECK(line.p1.y == s.origin().y+200);
+            CHECK(line.zIndex == s.editor->getPlot()->getZIndex()+4);
+            CHECK(s.renderer.rounded[s.plotRenderer()->keyPrimitive(0, 5)].zIndex > line.zIndex);
+            CHECK((s.renderer.lineClip[guide] == s.renderer.lineClip[s.plotRenderer()->spanPrimitives(0, 4)[0]]));
+        }
+        CHECK(s.plotRenderer()->spanPrimitives(0, s.curve.spanCount()-1).back() < guide);
+        CHECK(guide < s.plotRenderer()->keyPrimitive(0, 0));
+
+        s.move(s.at(PointF(key.x+18, key.y)));
+        CHECK(s.written().empty());
+        CHECK(s.renderer.writtenTextIds().empty());
+        s.frame();
+        CHECK(s.written().empty());
+        CHECK(s.renderer.writtenTextIds().empty());
+        // Both coordinates now snap. Changing which correction is nearer
+        // keeps the held guide and writes nothing while both targets hold.
+        s.move(s.at(PointF(key.x+17, key.y+6)));
+        s.move(s.at(PointF(key.x+17, key.y+9)));
+        CHECK(s.written().empty());
+        CHECK(s.renderer.writtenTextIds().empty());
+        s.move(s.at(PointF(key.x+17, key.y)));
+        s.editor->setSnapping(false);
+        s.frame();
+        CHECK((s.plotWritten() == std::set<size_t>{guide}));
+        CHECK(s.renderer.hiddenSlots.count(guide) == 1);
+        s.frame();
+        CHECK(s.written().empty());
+        s.editor->setSnapping(true);
+        s.move(s.at(PointF(key.x+17, key.y)));
+        CHECK((s.plotWritten() == std::set<size_t>{guide}));
+        // Off the time tick's radius, only the value snaps: reuse that slot
+        // for a horizontal guide across the same plot.
+        s.move(s.at(PointF(key.x+12, key.y-29)));
+        CHECK(s.curve.key(5).time == doctest::Approx(1.06));
+        CHECK(s.curve.key(5).value == doctest::Approx(1.2));
+        CHECK(s.renderer.lastLine[guide].p0.x == s.origin().x);
+        CHECK(s.renderer.lastLine[guide].p1.x == s.origin().x+400);
+        CHECK(s.renderer.lastLine[guide].p0.y == doctest::Approx(s.drawn(0, 1.2).y));
+        CHECK(s.renderer.lastLine[guide].p1.y == s.renderer.lastLine[guide].p0.y);
+        CHECK(s.plotRenderer()->takeCount() == takes);
+        s.release();
+        CHECK(s.renderer.hiddenSlots.count(guide) == 1);
+        s.frame();
+        CHECK(s.written().empty());
+        return written.size();
+    };
+
+    CHECK(run(10) == run(200));
+    const auto after=test::IdBankCounts::now();
+    CHECK(after.livePrimitives() == before.livePrimitives());
+    CHECK(after.liveTexts() == before.liveTexts());
+}
+
 TEST_CASE("CurvePlot: a key drag writes its spans' and its disc's slots alone, at 10 keys and at 200")
 {
     auto dragFrame=[](size_t count)
@@ -582,6 +678,7 @@ TEST_CASE("CurvePlot: a key drag writes its spans' and its disc's slots alone, a
 
         Scene scene(keys);
 
+        scene.editor->setSnapping(false);
         scene.editor->setView(0, 2, 0, 2);
         scene.frame();
 

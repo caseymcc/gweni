@@ -666,6 +666,32 @@ bool CurveEditor::snapAxis(double value, Dim dim, double &target) const
     return found;
 }
 
+void CurveEditor::setSnapping(bool snapping)
+{
+    m_snapping=snapping;
+    if(!snapping)
+        setSnapGuide(false);
+}
+
+bool CurveEditor::getSnapGuide(Dim &dim, double &value) const
+{
+    if(!m_snapGuide)
+        return false;
+    dim=m_snapDim;
+    value=m_snapValue;
+    return true;
+}
+
+void CurveEditor::setSnapGuide(bool shown, Dim dim, double value)
+{
+    if((shown == m_snapGuide) && (!shown || ((dim == m_snapDim) && (value == m_snapValue))))
+        return;
+    m_snapGuide=shown;
+    m_snapDim=dim;
+    m_snapValue=value;
+    m_plot->addStateChange(StateChange_Background);
+}
+
 PointF CurveEditor::curveToLocal(const CurvePoint &point) const
 {
     return PointF(float((point.x-m_x0)*scaleX()), float((m_y1-point.y)*scaleY()));
@@ -1595,16 +1621,65 @@ void CurveEditor::dragTo(const Point &canvasPoint)
         const PointF press=pressPoint();
         float dx=m_mouse.x-press.x;
         float dy=m_mouse.y-press.y;
+        bool lockX=false;
+        bool lockY=false;
 
         // Shift keeps to the axis the mouse moved most along
         if(input::isShiftDown())
         {
             if(std::fabs(dx) >= std::fabs(dy))
+            {
                 dy=0.0f;
+                lockY=true;
+            }
             else
+            {
                 dx=0.0f;
+                lockX=true;
+            }
         }
-        applyDrag(double(dx)/scaleX(), -double(dy)/scaleY());
+        double dt=double(dx)/scaleX();
+        double dv=-double(dy)/scaleY();
+        bool guide=false;
+        Dim guideDim=Dim::X;
+        double guideValue=0.0;
+
+        if(m_snapping && !input::isKeyDown(keys::Alt) && (dx != 0.0f || dy != 0.0f || m_moved || m_snapGuide))
+        {
+            // The pressed key anchors the group, regardless of its rank in
+            // the selection or an earlier move having reordered the keys.
+            const auto pressed=std::find_if(m_dragged.begin(), m_dragged.end(),
+                [&](const DraggedKey &key) { return key.ref == m_pressedKey; });
+
+            if(pressed != m_dragged.end())
+            {
+                const double rawTime=pressed->time+dt;
+                const double rawValue=pressed->value+dv;
+                double time=rawTime, value=rawValue;
+                const bool timeSnap=!lockX && snapAxis(rawTime, Dim::X, time);
+                const bool valueSnap=!lockY && snapAxis(rawValue, Dim::Y, value);
+
+                if(timeSnap)
+                    dt=time-pressed->time;
+                if(valueSnap)
+                    dv=value-pressed->value;
+                guide=timeSnap || valueSnap;
+                // Hold a guide whose target still holds. Picking the nearer
+                // axis again on every move would rewrite the guide while
+                // both snapped coordinates stayed exactly where they were.
+                const bool held=m_snapGuide && ((m_snapDim == Dim::X && timeSnap && m_snapValue == time)
+                    || (m_snapDim == Dim::Y && valueSnap && m_snapValue == value));
+                const bool timeGuide=held?(m_snapDim == Dim::X):(timeSnap && (!valueSnap
+                    || std::abs(time-rawTime)*scaleX() <= std::abs(value-rawValue)*scaleY()));
+
+                guideDim=timeGuide?Dim::X:Dim::Y;
+                guideValue=timeGuide?time:value;
+            }
+        }
+        // Before the edit: a handler that ends the gesture clears the guide
+        // with it, and no code after that handler can bring the guide back.
+        setSnapGuide(guide, guideDim, guideValue);
+        applyDrag(dt, dv);
         return;
     }
     case Gesture::Tangent:
@@ -1799,6 +1874,7 @@ void CurveEditor::finishGesture()
 {
     const bool marquee=(m_gesture == Gesture::Marquee) && m_moved;
 
+    setSnapGuide(false);
     m_gesture=Gesture::None;
     m_dragged.clear();
     if(gweni::MouseFocus == m_plot)

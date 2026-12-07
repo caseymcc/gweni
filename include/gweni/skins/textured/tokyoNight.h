@@ -563,6 +563,7 @@ inline Surface CurveKey              { FgDark,                FgDark,           
 inline Surface CurveKeyHover         { Fg,                    Fg,                    BgDark,      0.0f,     BorderW };
 inline Surface CurveKeySelected      { Yellow,                Yellow,                BgDark,      0.0f,     BorderW };
 inline Surface CurveTangent          { FgDark,                FgDark,                BgDark,      0.0f,     BorderW };
+inline Surface CurveSnapGuide        { Cyan,                  Cyan,                  Cyan,        0.0f,     0.0f };
 inline Surface CurveMarquee          { Color(0x7a,0xa2,0xf7,0x30), Color(0x7a,0xa2,0xf7,0x30), Blue, 0.0f, BorderW };
 
 // A VectorField component's axis tag, a block of the axis's colour before its
@@ -762,7 +763,7 @@ inline std::unordered_map<std::string, Surface*>& surfaceRegistry()
         {"CurveEditorGridMajor",&CurveEditorGridMajor},{"CurveCurve0",&CurveCurve0},{"CurveCurve1",&CurveCurve1},
         {"CurveCurve2",&CurveCurve2},{"CurveCurve3",&CurveCurve3},{"CurveKey",&CurveKey},
         {"CurveKeyHover",&CurveKeyHover},{"CurveKeySelected",&CurveKeySelected},{"CurveTangent",&CurveTangent},
-        {"CurveMarquee",&CurveMarquee},
+        {"CurveSnapGuide",&CurveSnapGuide},{"CurveMarquee",&CurveMarquee},
         {"VectorTagX",&VectorTagX},{"VectorTagY",&VectorTagY},{"VectorTagZ",&VectorTagZ},
         {"VectorTagW",&VectorTagW},
         {"Badge",&Badge},

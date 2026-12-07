@@ -10474,6 +10474,8 @@ static bool runCurveEditorScenario(Session &s, const std::string &shotDir, bool 
     }
 
     gweni::controls::CurveEditor *editor=demo->editor();
+    // This sequence checks a free drag; snapping has its own checks.
+    editor->setSnapping(false);
     gweni::controls::internal::CurvePlot *plotControl=editor->getPlot();
     CurveChanges changes;
 

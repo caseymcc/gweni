@@ -5978,6 +5978,8 @@ void CurvePlot::releaseAll(renderer::Base *renderer)
     m_order.clear();
     m_grid=List();
     m_curves.clear();
+    m_guide=0;
+    m_guideDrawn=Slot();
     m_handles.clear();
     m_fill=0;
     m_fillDrawn=Slot();
@@ -6075,6 +6077,8 @@ void CurvePlot::takeAll(renderer::Base *renderer, const controls::CurveEditor *e
         for(size_t i=0, spare=std::max<size_t>(need/8, 4*MaxHermiteSegments); i<spare; ++i)
             slots.segmentSpare.push_back(take());
     }
+    m_guide=take();
+    m_guideDrawn=hidden;
     for(size_t c=0; c<curves; ++c)
     {
         const Curve &curve=*editor->getCurve(c);
@@ -6333,7 +6337,8 @@ void CurvePlot::update(renderer::Base *renderer, controls::Base *baseControl)
     const bool viewMoved=all || (editor->viewSerial() != m_viewSerial);
     const int z=baseControl->getZIndex();
     const int curveZ=z+3;
-    const int keyZ=z+3+int(curves);
+    const int guideZ=z+3+int(curves);
+    const int keyZ=guideZ+1;
     const int stemZ=keyZ+1;
     const int discZ=keyZ+2;
     const int outlineZ=keyZ+3;
@@ -6387,6 +6392,7 @@ void CurvePlot::update(renderer::Base *renderer, controls::Base *baseControl)
         for(size_t i=0; i<m_grid.ids.size(); ++i)
             hide(m_grid.ids[i], m_grid.drawn[i]);
         hide(m_fill, m_fillDrawn);
+        hide(m_guide, m_guideDrawn);
         for(CurveSlots &slots : m_curves)
         {
             hide(slots.ext[0], slots.extDrawn[0]);
@@ -6772,6 +6778,25 @@ void CurvePlot::update(renderer::Base *renderer, controls::Base *baseControl)
             for(int i=0; i<4; ++i)
                 hide(set.ids[i], set.drawn[i]);
         }
+    }
+
+    //--- one guide, in front of every curve and behind the key discs
+    {
+        Dim dim=Dim::X;
+        double value=0.0;
+
+        if(editor->getSnapGuide(dim, value))
+        {
+            const PointF p=local(dim == Dim::X?value:editor->viewX0(),
+                dim == Dim::Y?value:editor->viewY0());
+
+            drawSegment(m_guide, m_guideDrawn,
+                dim == Dim::X?PointF(p.x, 0.0f):PointF(0.0f, p.y),
+                dim == Dim::X?PointF(p.x, height):PointF(width, p.y),
+                nullptr, nullptr, tokyonight::CurveSnapGuide.top, guideZ);
+        }
+        else
+            hide(m_guide, m_guideDrawn);
     }
 
     //--- the marquee: its fill under the curves, its outline over the keys

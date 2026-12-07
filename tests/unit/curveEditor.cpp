@@ -698,6 +698,7 @@ TEST_CASE("CurveEditor: a wheel zoom during a key drag keeps the key under the c
     Scene scene;
     controls::CurveEditor *editor=scene.editor;
 
+    editor->setSnapping(false);
     scene.press(scene.at(100, 50));
     scene.move(scene.at(150, 50));
     REQUIRE(editor->draggingKeys());
@@ -954,6 +955,7 @@ TEST_CASE("CurveEditor: a key drag moves the selection, past a neighbour too, Es
     Scene scene;
     controls::CurveEditor *editor=scene.editor;
 
+    editor->setSnapping(false);
     scene.press(scene.at(100, 50));
     CHECK(editor->draggingKeys());
     CHECK(scene.events.changes == 0);

@@ -1718,20 +1718,21 @@ public:
 //   colour with its neighbours along the curve (across spans and the
 //   extensions too), cut to the plot on the CPU first (a cut joint drawn
 //   without that neighbour, a segment wholly outside hidden);
+// - one snap guide, a time or value line (CurveSnapGuide), at z+3+curves;
 // - per curve, a disc per key (KeySize, CurveKey, CurveKeyHover or
-//   CurveKeySelected), at z+3+curves; a key outside the plot is hidden;
+//   CurveKeySelected), at z+4+curves; a key outside the plot is hidden;
 // - the tangent handles of a key that shows them: two stems (drawLine in
-//   CurveTangent's top colour) at z+4+curves and two discs (HandleSize,
-//   CurveTangent) at z+5+curves;
+//   CurveTangent's top colour) at z+5+curves and two discs (HandleSize,
+//   CurveTangent) at z+6+curves;
 // - the marquee's outline, its four sides in CurveMarquee's border colour, at
-//   z+6+curves.
+//   z+7+curves.
 // What changed comes from the editor's log (CurveEditor::pendingEdits()):
 // a span or key splice moves the slot lists with it (a span or key keeps its
 // slots while it is kept, a new one takes spare ones, a gone one's are hidden
 // and kept spare) and marks what it inserted and the spans next to it, a look
 // change marks its key; only what is marked is drawn, and each slot only
 // when what it would hold differs from what it holds, so a key drag writes
-// the segments of the spans it changed, its disc and its handles. A frame
+// the segments of the spans it changed, its disc, its handles and the guide. A frame
 // that marks the plot's geometry, visibility, creation or text (a theme
 // edit, ThemeEditor::applyToCanvas()), a new view (viewSerial()), opacity
 // levels or the editor's pendingAll() draws every
@@ -1753,9 +1754,9 @@ public:
     static constexpr float GridMinGap=controls::CurveEditor::GridMinGap;
     static constexpr float LabelGapX=64.0f;
     static constexpr float LabelGapY=32.0f;
-    //! Layers above z: the grid, the fill, then the curves', then the keys,
-    //! the stems, the handles' discs and the outline.
-    static constexpr size_t FixedLayers=7;
+    //! Layers above z: the grid, the fill, then the curves', the guide, the
+    //! keys, the stems, the handles' discs and the outline.
+    static constexpr size_t FixedLayers=8;
 
     size_t requiredPrimitives() override { return 1; }
     size_t depthLayersOf(const controls::Base *control) override;
@@ -1780,6 +1781,7 @@ public:
     size_t keyPrimitive(size_t curve, size_t key) const;
     std::vector<size_t> handlePrimitives(size_t curve, size_t key) const;
     std::vector<size_t> gridPrimitives() const { return m_grid.ids; }
+    size_t snapGuidePrimitive() const { return m_guide; }
     std::vector<size_t> marqueePrimitives() const;
     std::vector<size_t> labelTexts() const;
     std::vector<size_t> takenOrder() const;
@@ -1873,6 +1875,8 @@ private:
     size_t m_fill=0;
     Slot m_fillDrawn;
     std::vector<CurveSlots> m_curves;
+    size_t m_guide=0;
+    Slot m_guideDrawn;
     std::vector<HandleSet> m_handles;
     size_t m_outline[4]={0, 0, 0, 0};
     Slot m_outlineDrawn[4];

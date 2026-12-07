@@ -116,7 +116,10 @@ struct CurveEditorEdit
 //! - a left press on a key selects it as NodeGraph does: alone, Shift adding
 //!   it, Ctrl toggling it; then a drag moves the selection in time and value
 //!   (Shift locking it to the axis the mouse moved most), keys passing other
-//!   keys reordered, and Escape puts every key back; a plain click on a key
+//!   keys reordered; the pressed key snaps to minor grid ticks on either
+//!   unlocked axis and other unselected keys' times within SnapDistance plot
+//!   units (Alt or setSnapping(false) turns it off), moving its group with it.
+//!   Escape puts every key back; a plain click on a key
 //!   of a selection makes it the selection;
 //! - a left press on a selected Free key's tangent handle drags that tangent
 //!   (both while the key is not broken); Escape puts it back;
@@ -249,6 +252,14 @@ public:
     void clearSelection();
     //! The key under the resting mouse, if any.
     bool getHoveredKey(CurveKeyRef &key) const;
+    //! Snapping is on by default; Alt temporarily turns it off during a drag.
+    void setSnapping(bool snapping);
+    bool getSnapping() const { return m_snapping; }
+    //! The active drag's guide, along a time (X) or value (Y) coordinate.
+    //! The nearer target is shown when acquiring a guide (time on a tie);
+    //! that guide stays while its target holds, so a move keeping the snapped
+    //! position writes nothing even if the other axis's target is nearer.
+    bool getSnapGuide(Dim &dim, double &value) const;
     //! Whether \p key shows its tangent handles (a selected Free key), and
     //! where they are in the plot's units.
     bool showsHandles(size_t curve, size_t key) const;
@@ -397,6 +408,7 @@ protected:
     //! the first curve's first key wins. With none, \p target stays at value
     //! and this returns false. The search changes no curve or drawing state.
     bool snapAxis(double value, Dim dim, double &target) const;
+    void setSnapGuide(bool shown, Dim dim=Dim::X, double value=0.0);
     //! A user's tangent of \p ref, its out one or its in one.
     void setTangent(const CurveKeyRef &ref, bool out, double slope);
     void onTimeFieldChanged(event::Info info);
@@ -420,6 +432,10 @@ protected:
 
     bool m_hovered=false;
     CurveKeyRef m_hover;
+    bool m_snapping=true;
+    bool m_snapGuide=false;
+    Dim m_snapDim=Dim::X;
+    double m_snapValue=0.0;
 
     enum class Gesture
     {
