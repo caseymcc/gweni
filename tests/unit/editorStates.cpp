@@ -332,7 +332,7 @@ TEST_CASE("Editor states: the setters change the flags, tell the handler once pe
     CHECK(phasesText(recorder.phases) == "(none)");
 }
 
-TEST_CASE("Editor states: mixed, valueText() is empty and Ctrl+C copies nothing; read-only takes no paste")
+TEST_CASE("Editor states: mixed, valueText() is empty and Ctrl+C copies nothing, and read-only takes no paste")
 {
     Scene scene;
     DragNumber *field=scene.canvas->newChild<DragNumber>();
@@ -541,7 +541,7 @@ TEST_CASE("Editor states: a mixed Knob draws no value arc and shows the dash unt
     CHECK(phasesText(recorder.phases) == "Begin Update Cancel");
 }
 
-TEST_CASE("Editor states: a mixed Slider hides its thumb and shows the dash; a key step and a drag clear it")
+TEST_CASE("Editor states: a mixed Slider hides its thumb and shows the dash, and a key step and a drag clear it")
 {
     Scene scene;
     controls::HorizontalSlider *slider=scene.canvas->newChild<controls::HorizontalSlider>();
