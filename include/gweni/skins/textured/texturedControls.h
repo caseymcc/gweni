@@ -423,6 +423,17 @@ public:
     inline static const std::string_view name="VirtualList";
 };
 
+// A ThumbnailGrid's backdrop, the VirtualList's; its cells draw themselves.
+class ThumbnailGrid:public textured::ControlRegister<ThumbnailGrid>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="ThumbnailGrid";
+};
+
 class ListBoxRow:public textured::ControlRegister<ListBoxRow>
 {
 public:

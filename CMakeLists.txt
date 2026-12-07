@@ -482,6 +482,8 @@ set(GWENI_CONTROL_SOURCES
     source/controls/verticalScrollBar.cpp
     include/gweni/controls/verticalSlider.h
     source/controls/verticalSlider.cpp
+    include/gweni/controls/thumbnailGrid.h
+    source/controls/thumbnailGrid.cpp
     include/gweni/controls/virtualList.h
     source/controls/virtualList.cpp
     include/gweni/controls/zoomPanel.h

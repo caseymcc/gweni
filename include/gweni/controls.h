@@ -128,6 +128,7 @@
 #include <gweni/controls/terminal.h>
 #include <gweni/controls/text.h>
 #include <gweni/controls/textBox.h>
+#include <gweni/controls/thumbnailGrid.h>
 #include <gweni/controls/timeEdit.h>
 #include <gweni/controls/timeline.h>
 #include <gweni/controls/toolBar.h>
