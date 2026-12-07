@@ -323,6 +323,13 @@ inline Surface StepperIndicatorDisabled    { BgStorm,               Color(0x1f,0
 inline Surface StepperIndicatorFocus       { BgDark,                BgDark,                Cyan,        StepperRadius, BorderW };
 inline Surface StepperConnector            { Line,                  Line,                  Line,        0.0f,          0.0f };
 inline Surface StepperConnectorDone        { Blue,                  Blue,                  Blue,        0.0f,          0.0f };
+// A CollapsiblePanel's header band, by state; CollapsiblePanelHeaderFocus's
+// border (only it is read) rings the focused header over its state's fill.
+inline Surface CollapsiblePanelHeader        { SurfHi,                Surf,                  BgHighlight, RadiusSm, BorderW };
+inline Surface CollapsiblePanelHeaderHover   { SurfHover,             SurfHi,                Line,        RadiusSm, BorderW };
+inline Surface CollapsiblePanelHeaderDown    { Surf,                  BgStorm,               Line,        RadiusSm, BorderW };
+inline Surface CollapsiblePanelHeaderDisabled{ BgStorm,               Color(0x1f,0x22,0x33), BgHighlight, RadiusSm, BorderW };
+inline Surface CollapsiblePanelHeaderFocus   { SurfHi,                Surf,                  Blue,        RadiusSm, BorderW };
 // A Calendar: its frame as a panel's; the title's hover and press (nothing at
 // rest) and each day cell's looks, one slot a cell. An idle cell draws nothing
 // (its slot hidden). Today is CalendarCellToday's border over whichever fill
@@ -694,6 +701,10 @@ inline std::unordered_map<std::string, Surface*>& surfaceRegistry()
         {"StepperIndicatorDisabled",&StepperIndicatorDisabled},{"StepperIndicatorFocus",&StepperIndicatorFocus},
         {"StepperConnector",&StepperConnector},{"StepperConnectorDone",&StepperConnectorDone},
         {"SegmentFocus",&SegmentFocus},
+        {"CollapsiblePanelHeader",&CollapsiblePanelHeader},{"CollapsiblePanelHeaderHover",&CollapsiblePanelHeaderHover},
+        {"CollapsiblePanelHeaderDown",&CollapsiblePanelHeaderDown},
+        {"CollapsiblePanelHeaderDisabled",&CollapsiblePanelHeaderDisabled},
+        {"CollapsiblePanelHeaderFocus",&CollapsiblePanelHeaderFocus},
         {"Calendar",&Calendar},{"CalendarTitleHover",&CalendarTitleHover},{"CalendarTitleDown",&CalendarTitleDown},
         {"CalendarCellHover",&CalendarCellHover},{"CalendarCellDown",&CalendarCellDown},
         {"CalendarCellSelected",&CalendarCellSelected},{"CalendarCellSelectedHover",&CalendarCellSelectedHover},

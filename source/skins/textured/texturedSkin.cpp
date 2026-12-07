@@ -607,6 +607,11 @@ static std::unordered_map<std::string, gweni::Color*> builtInTextColors(decltype
         {"StepperTitle",&Colors.Stepper.Title},{"StepperTitleCurrent",&Colors.Stepper.TitleCurrent},
         {"StepperTitleDisabled",&Colors.Stepper.TitleDisabled},{"StepperSubtitle",&Colors.Stepper.Subtitle},
         {"StepperErrorText",&Colors.Stepper.Error},{"StepperNumber",&Colors.Stepper.Number},
+        {"CollapsiblePanelTitle",&Colors.CollapsiblePanel.Title},
+        {"CollapsiblePanelTitleDisabled",&Colors.CollapsiblePanel.TitleDisabled},
+        {"CollapsiblePanelDescription",&Colors.CollapsiblePanel.Description},
+        {"CollapsiblePanelChevron",&Colors.CollapsiblePanel.Chevron},
+        {"CollapsiblePanelChevronDisabled",&Colors.CollapsiblePanel.ChevronDisabled},
         {"CalendarDayText",&Colors.Calendar.Day},{"CalendarOtherMonthText",&Colors.Calendar.OtherMonth},
         {"CalendarDisabledText",&Colors.Calendar.Disabled},{"CalendarSelectedText",&Colors.Calendar.Selected},
         {"CalendarTodayText",&Colors.Calendar.Today},{"CalendarWeekdayText",&Colors.Calendar.Weekday},
@@ -1603,6 +1608,12 @@ void TexturedSkin::setThemeColors()
     Colors.Stepper.Subtitle=Muted;
     Colors.Stepper.Error=Red;
     Colors.Stepper.Number=Fg;
+    // a panel header's title as a label's, its description and chevron secondary
+    Colors.CollapsiblePanel.Title=Fg;
+    Colors.CollapsiblePanel.TitleDisabled=Muted;
+    Colors.CollapsiblePanel.Description=FgDark;
+    Colors.CollapsiblePanel.Chevron=FgDark;
+    Colors.CollapsiblePanel.ChevronDisabled=Muted;
     // a calendar's days as a list's text, the other months' muted, a disabled
     // date dimmer still (the strong border's colour), the weekday row
     // secondary, today in the accent

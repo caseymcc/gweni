@@ -353,7 +353,7 @@ String joined(std::vector<String> names)
 
 }//namespace
 
-TEST_CASE("TexturedSkin::textColorRegistry names the theme's 127 text colours in this skin")
+TEST_CASE("TexturedSkin::textColorRegistry names the theme's 132 text colours in this skin")
 {
     test::StubRenderer renderer;
     skin::textured::TexturedSkin skin(&renderer);
@@ -362,7 +362,7 @@ TEST_CASE("TexturedSkin::textColorRegistry names the theme's 127 text colours in
     auto registry=skin.textColorRegistry();
 
     // gweni's own, and any an app (another case) added with addTextColor()
-    CHECK(registry.size() == 127+skin::textured::internal::appTextColors().size());
+    CHECK(registry.size() == 132+skin::textured::internal::appTextColors().size());
     CHECK((registry.at("LabelDefault") == &skin.Colors.Label.Default));
     CHECK((registry.at("SelectableDisabled") == &skin.Colors.Selectable.Disabled));
     CHECK((registry.at("StepperNumber") == &skin.Colors.Stepper.Number));

@@ -2981,6 +2981,26 @@ public:
     inline static const std::string_view name="Switch";
 };
 
+// A CollapsiblePanel's header: [0] its band (CollapsiblePanelHeader, -Hover,
+// -Down or -Disabled by state, the border CollapsiblePanelHeaderFocus's
+// while focused) and [1] the chevron (icon kind 1) at getZIndex()+1, centred
+// in the header's ChevronColumn, right while the panel is collapsed and down
+// while it is expanded, in Colors.CollapsiblePanel.Chevron (ChevronDisabled
+// while disabled). Its Text child draws the title.
+class CollapsiblePanelHeader:public textured::ControlRegister<CollapsiblePanelHeader>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+
+    size_t requiredPrimitives() override { return 2; }
+    // the chevron is drawn at getZIndex()+1, its Text child after it
+    size_t depthLayers() override { return 2; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="CollapsiblePanelHeader";
+};
+
 // controls::Spinner: its arc (SpinnerArc's top colour, or SpinnerStopped's as a
 // whole still ring while stopped) at getZIndex()+1, and its track
 // (setShowTrack: a whole ring in SpinnerTrack's top colour, while it spins)

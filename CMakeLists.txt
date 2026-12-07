@@ -283,6 +283,8 @@ set(GWENI_CONTROL_SOURCES
     source/controls/codeView.cpp
     include/gweni/controls/collapsibleCategory.h
     source/controls/collapsibleCategory.cpp
+    include/gweni/controls/collapsiblePanel.h
+    source/controls/collapsiblePanel.cpp
     include/gweni/controls/collapsibleList.h
     include/gweni/controls/colorButton.h
     source/controls/colorButton.cpp

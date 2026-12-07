@@ -556,6 +556,16 @@ public:
             gweni::Color Error{0xff, 0, 0};
             gweni::Color Number{0xff, 0xff, 0xff};
         } Stepper;
+        //! A CollapsiblePanel's header: its title (TitleDisabled while
+        //! disabled), its description line and its chevron.
+        struct CollapsiblePanel_t
+        {
+            gweni::Color Title{0, 0, 0};
+            gweni::Color TitleDisabled{0x80, 0x80, 0x80};
+            gweni::Color Description{0x80, 0x80, 0x80};
+            gweni::Color Chevron{0, 0, 0};
+            gweni::Color ChevronDisabled{0x80, 0x80, 0x80};
+        } CollapsiblePanel;
 
         //! A Calendar's text: a day of the shown month, one of the months
         //! either side, a disabled date, the selection, today, the weekday

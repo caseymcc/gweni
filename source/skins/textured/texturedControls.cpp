@@ -8,6 +8,7 @@
 #include "gweni/controls/searchComboBox.h"
 #include "gweni/controls/checkBox.h"
 #include "gweni/controls/codeEditor.h"
+#include "gweni/controls/collapsiblePanel.h"
 #include "gweni/controls/logView.h"
 #include "gweni/controls/terminal.h"
 #include "gweni/controls/scrollBarButton.h"
@@ -7503,6 +7504,55 @@ void Switch::update(renderer::Base *renderer, controls::Base *baseControl)
 
 
 ///////////////////////////////////////////////////////////////////////////
+//CollapsiblePanelHeader
+void CollapsiblePanelHeader::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    if(m_primitives.size() < 2)
+        return;
+
+    controls::internal::CollapsiblePanelHeader *header=
+        static_cast<controls::internal::CollapsiblePanelHeader *>(baseControl);
+    const auto &colors=baseControl->getSkin()->Colors.CollapsiblePanel;
+    const tokyonight::Surface *state;
+    gweni::Color glyph=colors.Chevron;
+
+    if(header->isDisabled())
+    {
+        state=&tokyonight::CollapsiblePanelHeaderDisabled;
+        glyph=colors.ChevronDisabled;
+    }
+    else if(header->isDepressed())
+        state=&tokyonight::CollapsiblePanelHeaderDown;
+    else if(header->isHovered())
+        state=&tokyonight::CollapsiblePanelHeaderHover;
+    else
+        state=&tokyonight::CollapsiblePanelHeader;
+
+    tokyonight::Surface surface=*state;
+
+    if(!header->isDisabled() && header->isFocussed())
+    {
+        surface.border=tokyonight::CollapsiblePanelHeaderFocus.border;
+        surface.borderWidth=tokyonight::CollapsiblePanelHeaderFocus.borderWidth;
+    }
+    tokyonight::paintSurface(renderer, &m_primitives[0], baseControl, surface);
+
+    const gweni::Rect r=baseControl->getRenderBounds();
+
+    if(baseControl->visible() && r.w > 0 && r.h > 0)
+    {
+        // kind 1's directions: 0 down, 3 right
+        const int column=std::min(controls::internal::CollapsiblePanelHeader::ChevronColumn, r.w);
+        const int sz=std::min(column, r.h)*4/10;
+        const gweni::Rect chevron{ r.x+(column-sz)/2, r.y+(r.h-sz)/2, sz, sz };
+
+        renderer->drawIcon(m_primitives[1], chevron, 1, header->isExpanded()?0:3, glyph,
+            baseControl->getZIndex()+1);
+    }
+    else
+        renderer->hidePrimitive(m_primitives[1]);
+}
+///////////////////////////////////////////////////////////////////////////
 //Spinner
 void Spinner::update(renderer::Base *renderer, controls::Base *baseControl)
 {
@@ -8702,6 +8752,7 @@ template class ControlRegister<VectorFieldTag>;
 template class ControlRegister<Badge>;
 template class ControlRegister<Chip>;
 template class ControlRegister<Switch>;
+template class ControlRegister<CollapsiblePanelHeader>;
 template class ControlRegister<Spinner>;
 template class ControlRegister<Calendar>;
 template class ControlRegister<CalendarTitle>;
