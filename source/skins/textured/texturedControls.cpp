@@ -526,6 +526,11 @@ void ThumbnailGrid::update(renderer::Base *renderer, controls::Base *baseControl
     tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::PanelDark);
 }
 
+void ThumbnailPlaceholder::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::ThumbnailPlaceholder);
+}
+
 ///////////////////////////////////////////////////////////////////////////
 //ListBoxRow
 size_t ListBoxRow::EvenLine;
@@ -8794,6 +8799,7 @@ template class ControlRegister<Input>;
 template class ControlRegister<ListBox>;
 template class ControlRegister<VirtualList>;
 template class ControlRegister<ThumbnailGrid>;
+template class ControlRegister<ThumbnailPlaceholder>;
 template class ControlRegister<ListBoxRow>;
 template class ControlRegister<Menu>;
 template class ControlRegister<MenuStrip>;

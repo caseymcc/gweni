@@ -434,6 +434,17 @@ public:
     inline static const std::string_view name="ThumbnailGrid";
 };
 
+// A ThumbnailCell's placeholder: the ThumbnailPlaceholder surface while shown.
+class ThumbnailPlaceholder:public textured::ControlRegister<ThumbnailPlaceholder>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="ThumbnailPlaceholder";
+};
+
 class ListBoxRow:public textured::ControlRegister<ListBoxRow>
 {
 public:

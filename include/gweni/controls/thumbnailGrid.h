@@ -9,9 +9,13 @@
 
 #include <gweni/controls/scrollControl.h>
 #include <gweni/controls/selectable.h>
+#include <gweni/imageHandle.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <unordered_map>
 #include <vector>
 
 namespace gweni
@@ -22,6 +26,19 @@ namespace controls
 class Badge;
 class ImagePanel;
 class Label;
+
+namespace internal
+{
+
+//! What stands in for a ThumbnailCell's image until its bytes arrive: the
+//! ThumbnailPlaceholder surface in the image's place.
+class GWENI_EXPORT ThumbnailPlaceholder: public Base
+{
+public:
+    GWENI_CONTROL(ThumbnailPlaceholder, Base);
+};
+
+}//namespace internal
 
 //! The cell a ThumbnailGrid makes when no cell factory is set: a Selectable
 //! (so it highlights while hovered and pressed, and is drawn selected from
@@ -46,6 +63,21 @@ public:
     ImagePanel *getImagePanel() const { return m_thumb; }
     Label *getLabel() const { return m_label; }
 
+    //! The image as an ImageHandle the app fills in later (the grid's
+    //! resolver's): while it has no bytes (nothing known, a size, failed) the
+    //! placeholder shows in the image's place; once it has them the
+    //! ImagePanel is given them (kept at getImageMaxSize()) and the
+    //! placeholder hides. The cell watches the handle it holds, so a fill
+    //! between frames shows in the next. Null takes the image away (the
+    //! texture freed) and shows nothing. The same handle again does nothing.
+    void setImageHandle(std::shared_ptr<ImageHandle> handle);
+    const std::shared_ptr<ImageHandle> &getImageHandle() const { return m_watch.handle(); }
+    //! The longest side, in image px, an image is kept at (0: as it is).
+    //! Default 256.
+    void setImageMaxSize(int size) { m_imageMaxSize=std::max(0, size); }
+    int getImageMaxSize() const { return m_imageMaxSize; }
+    internal::ThumbnailPlaceholder *getPlaceholder() const { return m_placeholder; }
+
     //! A count on the image's corner, made on first use (setBadgeCount(0)
     //! hides it, as a Badge's count of 0 does). Null until then.
     void setBadgeCount(int count);
@@ -61,9 +93,18 @@ public:
     void toggle() override {}
 
 private:
+    //! The handle's state onto the image and the placeholder.
+    void applyHandle();
+
+    internal::ThumbnailPlaceholder *m_placeholder=nullptr;
     ImagePanel *m_thumb=nullptr;
     Label *m_label=nullptr;
     Badge *m_badge=nullptr;
+    ImageHandle::Watch m_watch;
+    //! The handle serial the image was last given bytes at.
+    uint64_t m_shownSerial=0;
+    bool m_shownBytes=false;
+    int m_imageMaxSize=256;
 };
 
 //! A vertical grid of equal cells bound from an item count, an asset
@@ -91,6 +132,17 @@ private:
 //! layout pass. A cell given another item gives up its press and the
 //! keyboard focus, and once the cells moved the hover is hit-tested again
 //! (Canvas::hoverMayHaveMoved).
+//!
+//! Images: setImageResolver's function is asked for an item's ImageHandle as
+//! a cell comes into view to show it, and a ThumbnailCell is given it before
+//! the binder runs (a factory's cell reads getImageHandle(index) from its
+//! binder). The handles are kept for the rows in view and
+//! getImageCacheRows() rows each side of them, so a scroll back within that
+//! asks nothing again; the ones further out are dropped (the app's handle,
+//! if it keeps none itself, freed with its bytes). Only a shown cell holds a
+//! texture: a cell given another item takes that item's image, a hidden
+//! spare none, so the loaded textures are at most the cells in view, at any
+//! item count.
 //!
 //! Cells are bound in the layout pass that places them (the Y arrange), so
 //! the binder only sets a cell's content (its text, image, badge), never
@@ -132,9 +184,28 @@ public:
     void setCellBinder(CellBinder binder);
 
     //! The items changed: every cell on screen is bound again by the next
-    //! layout. refreshItem() binds only the cell showing that item, if any.
+    //! layout, and the cached image handles are dropped, so the resolver is
+    //! asked again. refreshItem() does both for that item alone.
     void refresh();
     void refreshItem(size_t index);
+
+    //! The item's ImageHandle, asked of the resolver and cached; null with no
+    //! resolver (or when it gives none).
+    using ImageResolver=std::function<std::shared_ptr<ImageHandle>(size_t index)>;
+    //! Replaces the resolver: the cache is dropped and every cell on screen
+    //! bound again.
+    void setImageResolver(ImageResolver resolver);
+    //! The cached handle for the item, resolved now if it is not cached (from
+    //! a binder, for a factory's cell). Null with no resolver.
+    std::shared_ptr<ImageHandle> getImageHandle(size_t index);
+    //! Rows each side of those in view whose handles stay cached (at least
+    //! 0). Default 2.
+    void setImageCacheRows(int rows);
+    int getImageCacheRows() const { return m_imageCacheRows; }
+    //! How many handles are cached now, and how many times the resolver has
+    //! been asked (for tests and tools).
+    size_t getImageCacheSize() const { return m_images.size(); }
+    uint64_t getImageResolveCount() const { return m_resolveCount; }
 
     //! The column count the last layout gave (1 before one).
     size_t getColumnCount() const { return m_columns; }
@@ -192,6 +263,8 @@ private:
     void clearPool();
     //! The cell shows another item, or none: it gives up the mouse and the focus.
     void releaseCell(Base *control);
+    //! Drops the cached handles of items outside [begin, end).
+    void trimImageCache(size_t begin, size_t end);
 
     CellFactory m_factory;
     CellBinder m_binder;
@@ -209,6 +282,11 @@ private:
     size_t m_topItem=0;
     int m_topOffset=0;
     uint64_t m_bindCount=0;
+
+    ImageResolver m_resolver;
+    std::unordered_map<size_t, std::shared_ptr<ImageHandle>> m_images;
+    int m_imageCacheRows=2;
+    uint64_t m_resolveCount=0;
 };
 
 }//namespace controls

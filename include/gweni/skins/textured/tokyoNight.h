@@ -497,6 +497,8 @@ inline Surface MarkdownTableBorder{ Line,               Line,                  L
 // What stands in for a Markdown image not shown: a box a shade over the
 // panel, bordered, under its alt text.
 inline Surface MarkdownImagePlaceholder{ Surf,          Surf,                  Line,  RadiusSm, BorderW };
+// What stands in for a ThumbnailGrid cell's image until its bytes arrive.
+inline Surface ThumbnailPlaceholder{ Surf,              Surf,                  Line,  RadiusSm, BorderW };
 
 // gweni::tools::StatsOverlay's panel, in the canvas's corner: translucent, so
 // the app's fills show dimly through it.
@@ -748,7 +750,7 @@ inline std::unordered_map<std::string, Surface*>& surfaceRegistry()
         {"RichTextCode",&RichTextCode},{"RichTextSelection",&RichTextSelection},
         {"MarkdownCode",&MarkdownCode},{"MarkdownRule",&MarkdownRule},{"MarkdownQuoteBar",&MarkdownQuoteBar},
         {"MarkdownCodeBlock",&MarkdownCodeBlock},{"MarkdownTableHeader",&MarkdownTableHeader},
-        {"MarkdownTableBorder",&MarkdownTableBorder},{"MarkdownImagePlaceholder",&MarkdownImagePlaceholder},
+        {"MarkdownTableBorder",&MarkdownTableBorder},{"MarkdownImagePlaceholder",&MarkdownImagePlaceholder},{"ThumbnailPlaceholder",&ThumbnailPlaceholder},
         {"ModalScrim",&ModalScrim},{"DropIndicator",&DropIndicator},{"DragSource",&DragSource},
         {"DragNumber",&DragNumber},{"DragNumberHover",&DragNumberHover},{"DragNumberFocus",&DragNumberFocus},
         {"DragNumberDown",&DragNumberDown},{"DragNumberDisabled",&DragNumberDisabled},

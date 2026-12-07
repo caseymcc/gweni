@@ -23,6 +23,20 @@ namespace controls
 {
 
 ///////////////////////////////////////////////////////////////////////////
+// ThumbnailPlaceholder
+
+namespace internal
+{
+
+// Drawn by its own renderer, in its cell's image area; it takes no mouse.
+GWENI_CONTROL_CONSTRUCTOR(ThumbnailPlaceholder)
+{
+    setMouseInputEnabled(false);
+}
+
+}//namespace internal
+
+///////////////////////////////////////////////////////////////////////////
 // ThumbnailCell
 
 // Placed by its grid, so it docks nowhere and takes no Tab stop of its own.
@@ -35,6 +49,10 @@ GWENI_CONTROL_CONSTRUCTOR(ThumbnailCell)
     setKeyboardInputEnabled(false);
     setTabable(false);
     m_text->hide();
+
+    m_placeholder=newChild<internal::ThumbnailPlaceholder>();
+    m_placeholder->setPlacement(Placement::Owner);
+    m_placeholder->hide();
 
     m_thumb=newChild<ImagePanel>();
     m_thumb->setPlacement(Placement::Owner);
@@ -63,6 +81,37 @@ void ThumbnailCell::setTextColor(const Color &color)
     ParentClass::setTextColor(color);
     if(m_label)
         m_label->setTextColor(color);
+}
+
+void ThumbnailCell::setImageHandle(std::shared_ptr<ImageHandle> handle)
+{
+    if(handle == m_watch.handle())
+        return;
+
+    if(handle)
+        m_watch.reset(std::move(handle), [this](ImageHandle &) { applyHandle(); });
+    else
+        m_watch.reset();
+    applyHandle();
+}
+
+// Bytes: the image, given them again only when they changed (a refill).
+// Anything else: no texture, and the placeholder while there is a handle.
+void ThumbnailCell::applyHandle()
+{
+    const ImageHandle *handle=m_watch.handle().get();
+    const bool bytes=handle && handle->state() == ImageHandle::State::Bytes;
+
+    if(bytes)
+    {
+        if(!m_shownBytes || handle->serial() != m_shownSerial)
+            m_thumb->setImageData(handle->bytes().data(), handle->bytes().size(), m_imageMaxSize);
+        m_shownSerial=handle->serial();
+    }
+    else if(m_shownBytes)
+        m_thumb->clearImage();
+    m_shownBytes=bytes;
+    m_placeholder->setHidden(!handle || bytes);
 }
 
 void ThumbnailCell::setBadgeCount(int count)
@@ -104,6 +153,7 @@ void ThumbnailCell::arrange(skin::Base *skin, Dim dim)
         const int width=std::max(0, getWidth()-2*Inset);
 
         placeChild(m_thumb, Inset, m_thumb->getY(), width, m_thumb->getHeight());
+        placeChild(m_placeholder, Inset, m_placeholder->getY(), width, m_placeholder->getHeight());
         placeChild(m_label, Inset, m_label->getY(), width, m_label->getHeight());
     }
     else
@@ -112,7 +162,10 @@ void ThumbnailCell::arrange(skin::Base *skin, Dim dim)
         const int labelTop=std::max(Inset, getHeight()-Inset-labelHeight);
 
         placeChild(m_label, m_label->getX(), labelTop, m_label->getWidth(), labelHeight);
-        placeChild(m_thumb, m_thumb->getX(), Inset, m_thumb->getWidth(), std::max(0, labelTop-2*Inset));
+        const int imageHeight=std::max(0, labelTop-2*Inset);
+
+        placeChild(m_thumb, m_thumb->getX(), Inset, m_thumb->getWidth(), imageHeight);
+        placeChild(m_placeholder, m_placeholder->getX(), Inset, m_placeholder->getWidth(), imageHeight);
     }
     ParentClass::arrange(skin, dim);
 }
@@ -167,6 +220,7 @@ void ThumbnailGrid::setItemCount(size_t count)
         return;
 
     m_itemCount=count;
+    trimImageCache(0, count);
     if(m_pendingItem != NoItem && m_pendingItem >= count)
         m_pendingItem=NoItem;
     // which keeps the offset inside the new content
@@ -194,6 +248,7 @@ void ThumbnailGrid::setCellBinder(CellBinder binder)
 
 void ThumbnailGrid::refresh()
 {
+    m_images.clear();
     for(Cell &cell : m_cells)
         cell.stale=true;
     invalidate();
@@ -201,6 +256,7 @@ void ThumbnailGrid::refresh()
 
 void ThumbnailGrid::refreshItem(size_t index)
 {
+    m_images.erase(index);
     for(Cell &cell : m_cells)
     {
         if(cell.item == index)
@@ -209,6 +265,50 @@ void ThumbnailGrid::refreshItem(size_t index)
             invalidate();
             return;
         }
+    }
+}
+
+void ThumbnailGrid::setImageResolver(ImageResolver resolver)
+{
+    m_resolver=std::move(resolver);
+    refresh();
+}
+
+std::shared_ptr<ImageHandle> ThumbnailGrid::getImageHandle(size_t index)
+{
+    if(!m_resolver || index >= m_itemCount)
+        return nullptr;
+
+    auto found=m_images.find(index);
+
+    if(found != m_images.end())
+        return found->second;
+
+    ++m_resolveCount;
+
+    std::shared_ptr<ImageHandle> handle=m_resolver(index);
+
+    m_images.emplace(index, handle);
+    return handle;
+}
+
+void ThumbnailGrid::setImageCacheRows(int rows)
+{
+    m_imageCacheRows=std::max(rows, 0);
+    // the next layout trims to the new range
+    invalidate();
+}
+
+// The cache holds the items in view and a few rows round them, so this goes
+// over that many entries whatever the item count.
+void ThumbnailGrid::trimImageCache(size_t begin, size_t end)
+{
+    for(auto it=m_images.begin(); it != m_images.end();)
+    {
+        if(it->first < begin || it->first >= end)
+            it=m_images.erase(it);
+        else
+            ++it;
     }
 }
 
@@ -560,9 +660,12 @@ void ThumbnailGrid::contentsPlaced(skin::Base *skin)
 
         if(cell.item == NoItem)
         {
-            // bound again whatever it shows when it comes back
+            // bound again whatever it shows when it comes back, and holding
+            // no texture meanwhile
             cell.stale=true;
             control->setHidden(true);
+            if(ThumbnailCell *thumbnail=gweni_cast<ThumbnailCell>(control))
+                thumbnail->setImageHandle(nullptr);
             continue;
         }
 
@@ -572,10 +675,15 @@ void ThumbnailGrid::contentsPlaced(skin::Base *skin)
         control->setHidden(false);
         cell.stale=false;
 
-        if(bind && m_binder)
+        if(bind)
         {
-            ++m_bindCount;
-            m_binder(control, cell.item);
+            if(ThumbnailCell *thumbnail=gweni_cast<ThumbnailCell>(control))
+                thumbnail->setImageHandle(getImageHandle(cell.item));
+            if(m_binder)
+            {
+                ++m_bindCount;
+                m_binder(control, cell.item);
+            }
         }
 
         if(bind || wasHidden)
@@ -588,6 +696,15 @@ void ThumbnailGrid::contentsPlaced(skin::Base *skin)
 
         if(placeChild(control, static_cast<int>(x), static_cast<int>(y), m_cellWidth, m_cellHeight) || wasHidden)
             moved=true;
+    }
+
+    // the handles of the rows in view and the cached rows round them stay
+    {
+        const size_t reach=static_cast<size_t>(m_imageCacheRows);
+        const size_t cacheBegin=(firstRow > reach?firstRow-reach:0)*m_columns;
+        const size_t cacheEnd=std::min(m_itemCount, (endRow+reach)*m_columns);
+
+        trimImageCache(cacheBegin, cacheEnd);
     }
 
     if(moved)
