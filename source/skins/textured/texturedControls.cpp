@@ -419,37 +419,6 @@ void SearchComboBoxRow::update(renderer::Base *renderer, controls::Base *baseCon
 
 
 ///////////////////////////////////////////////////////////////////////////
-//DockBase
-void DockBase::staticInit(TexturedSkin *skin)
-{
-
-}
-
-void DockBase::update(renderer::Base *renderer, controls::Base *baseControl)
-{
-    renderer->setDrawColor(gweni::Color(255, 100, 255, 20));
-
-    if(baseControl->visible())
-        renderer->drawFilledRect(m_primitives[0], baseControl->getRenderBounds(), baseControl->getZIndex());
-
-//    if(m_hoverRect.w == 0)
-//        return;
-//
-//    render->setDrawColor(gweni::Color(255, 100, 255, 100));
-//    render->drawFilledRect(m_primitiveIds[1], m_hoverRect, getZIndex());
-//    render->setDrawColor(gweni::Color(255, 100, 255, 200));
-//    render->drawLinedRect(&m_primitiveIds[2], m_hoverRect, getZIndex());
-
-    if(baseControl->getStateChange()&controls::StateChange_Visibility)
-    {
-        if(!baseControl->visible())
-            renderer->showPrimitive(0, m_primitives[0]);
-        else
-            renderer->showPrimitive(1, m_primitives[0]);
-    }
-}
-
-///////////////////////////////////////////////////////////////////////////
 //GroupBox
 size_t GroupBox::Normal;
 BorderedPrimitive GroupBox::NormalPrimitive;
@@ -1074,10 +1043,33 @@ void Class::update(renderer::Base *renderer, controls::Base *baseControl)      \
 }
 
 GWENI_SIMPLE_PANEL(PageControl, tokyonight::Panel)
-GWENI_SIMPLE_PANEL(TabControlInner, tokyonight::TabControl)
 GWENI_SIMPLE_PANEL(CollapsibleList, tokyonight::CategoryList)
 GWENI_SIMPLE_PANEL(CategoryInner, tokyonight::CategoryInner)
 #undef GWENI_SIMPLE_PANEL
+
+// A TabControl's page frame; none while its control asks for no background
+// (a DockSpace group of one frameless panel).
+size_t TabControlInner::Background;
+BorderedPrimitive TabControlInner::BackgroundPrimitive;
+void TabControlInner::staticInit(TexturedSkin * /*skin*/)
+{
+    m_staticInit=true;
+}
+
+void TabControlInner::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    if(m_primitives.empty())
+        return;
+    if(!baseControl->shouldDrawBackground())
+    {
+        renderer->hidePrimitive(m_primitives[0]);
+        return;
+    }
+    tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::TabControl);
+    // shown again once its background is asked for
+    if(baseControl->getStateChange() & controls::StateChange_Background)
+        renderer->showPrimitive(baseControl->visible()?4:0, m_primitives[0]);
+}
 
 
 ///////////////////////////////////////////////////////////////////////////
@@ -7984,24 +7976,6 @@ void DockDragOverlay::update(renderer::Base *renderer, controls::Base *baseContr
 }
 
 ///////////////////////////////////////////////////////////////////////////
-//TabTitleBar
-//
-size_t TabTitleBar::HeaderBar;
-BorderedPrimitive TabTitleBar::HeaderBarPrimitive;
-
-void TabTitleBar::staticInit(TexturedSkin *skin)
-{
-    HeaderBar=skin->getTextureEntryId("TabControl.HeaderBar");
-    HeaderBarPrimitive.init(skin, HeaderBar);
-    m_staticInit=true;
-}
-
-void TabTitleBar::update(renderer::Base *renderer, controls::Base *baseControl)
-{
-    tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::Panel);
-}
-
-///////////////////////////////////////////////////////////////////////////
 //Text
 void Text::staticInit(TexturedSkin *skin)
 {
@@ -8911,7 +8885,6 @@ template class ControlRegister<ComboBox>;
 template class ControlRegister<SearchComboBox>;
 template class ControlRegister<SearchComboBoxRow>;
 template class ControlRegister<SearchComboBoxField>;
-template class ControlRegister<DockBase>;
 template class ControlRegister<GroupBox>;
 template class ControlRegister<Input>;
 template class ControlRegister<ListBox>;
@@ -9015,7 +8988,6 @@ template class ControlRegister<StatusBar>;
 // per-position tab skinning is needed. Until then tabs fall back to Base.
 template class ControlRegister<TabButton>;
 template class ControlRegister<TabControl>;
-template class ControlRegister<TabTitleBar>;
 template class ControlRegister<DockTitleBar>;
 template class ControlRegister<DockDragOverlay>;
 template class ControlRegister<Text>;

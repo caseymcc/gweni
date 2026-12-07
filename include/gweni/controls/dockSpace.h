@@ -103,6 +103,12 @@ public:
     //! at all: a document area's panel.
     void setShowTitleBar(bool show);
     bool showsTitleBar() const { return m_showTitleBar; }
+    //! Whether its group draws its frame round it while it is the group's only
+    //! shown panel (on by default). Off, such a group shows no header, no
+    //! frame and no margin: the panel is the whole of its pane (a document
+    //! area, the demo shell's page area).
+    void setFramed(bool framed);
+    bool isFramed() const { return m_framed; }
 
     //! Its tab in the group it is docked in, null before it is first docked.
     TabButton *getTabButton() const { return m_tab; }
@@ -120,6 +126,7 @@ private:
     bool m_closable=false;
     bool m_floatable=true;
     bool m_showTitleBar=true;
+    bool m_framed=true;
     unsigned m_dockAreas=AllDockAreas;
     unsigned m_edgeAreas=AllDockAreas & ~dockAreaBit(DockArea::Center);
     DockFilter m_filter;
@@ -205,6 +212,8 @@ public:
     void onMouseMoved(int x, int y, int deltaX, int deltaY) override;
 
     TabCloseButton *getCloseButton() const { return m_close; }
+    //! The group whose title it is (it is in the group's frame).
+    DockGroup *getGroup() const;
 
 private:
     friend class DockGroup;
@@ -228,6 +237,8 @@ public:
     DockSpace *getSpace() const { return m_space; }
     DockTitleBar *getTitleBar() const { return m_title; }
     bool isFolded() const { return m_folded; }
+    //! Its one shown panel is not framed (DockPanel::setFramed).
+    bool isBare() const { return m_bare; }
 
     //! A press on a tab: the user's choice of the active panel (and an
     //! unfold of a folded group).
@@ -243,13 +254,16 @@ private:
     friend class DockTitleBar;
 
     void onTabClose(event::Info info);
-    //! Folds or unfolds: the pages' frame hidden or shown.
+    //! Folds or unfolds: the shown page hidden or shown, the header kept.
     void setFolded(bool folded);
+    //! No padding and no frame drawn, or the frame one unit in.
+    void setBare(bool bare);
 
     DockSpace *m_space=nullptr;
     DockLayout::NodeId m_node=DockLayout::NoNode;
     DockTitleBar *m_title=nullptr;
     bool m_folded=false;
+    bool m_bare=false;
 };
 
 //! An inner node of a DockSpace's tree: a SplitContainer whose split is the
@@ -367,6 +381,10 @@ public:
     bool isCollapsed(const DockPanel *panel) const;
     //! Makes \p panel its group's shown tab.
     bool activate(DockPanel *panel);
+    //! Keeps the panel's group \p units along the split it is in, as that
+    //! split resizes (a sidebar's width): the split's fixed size. False when
+    //! the group is the root of its tree (in no split).
+    bool setPanelSize(DockPanel *panel, int units);
     //! Takes a closable panel out of the layout. Fires nothing.
     bool close(DockPanel *panel);
     bool isDocked(const DockPanel *panel) const;

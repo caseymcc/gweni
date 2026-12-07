@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <limits>
 
-#include "gweni/controls/dockedTabControl.h"
 #include "gweni/controls/labelClickable.h"
 #include "gweni/controls/tabControl.h"
 #include "gweni/controls/verticalScrollBar.h"
@@ -126,7 +125,7 @@ const char *const Demo::LinkUrl="https://github.com/caseymcc/gweni";
 bool Demo::s_eagerPages=false;
 
 Demo::Demo(const String &name):
-    DockBase()
+    ParentClass(name)
 {}
 
 void registerDemoControlRenderers();
@@ -141,14 +140,23 @@ void Demo::init(const String &name)
 
     setDock(DockPosition::Center);
     setSize(1024, 768);
+    setPadding(Padding(1, 1, 1, 1));
 
-    m_dockBase=newChild<controls::DockBase>("DemoDockBase");
-    m_dockBase->setDock(DockPosition::Center);
+    // The page area (a frameless panel, the whole of its pane), the demo list
+    // on the left and the Output pane under the pages, 2 units apart, each
+    // group's frame one unit in from its pane: the shell as the GWEN dock it
+    // replaced laid it out.
+    m_space=newChild<controls::DockSpace>("DemoDockSpace");
+    m_space->setDock(DockPosition::Center);
+    m_space->setPadding(Padding(1, 1, 1, 1));
+    m_space->setBarSize(2);
 
-//    controls::TabControl *centerDock=m_dockBase->getTabControl();
+    controls::DockPanel *pagesPanel=m_space->newPanel("pages", "Pages");
+    pagesPanel->setFramed(false);
+    pagesPanel->setShowTitleBar(false);
+    pagesPanel->setFloatable(false);
 
-////    m_center=newChild<controls::layout::Center>("Center");
-    m_center=m_dockBase->newChild<controls::PageControl>("DemoCenter");
+    m_center=pagesPanel->newChild<controls::PageControl>("DemoCenter");
     m_center->setDock(DockPosition::Center);
     m_center->showControls(false);
     // hidden while the pages are added, so the first one shown is the only
@@ -156,24 +164,24 @@ void Demo::init(const String &name)
     if(!s_eagerPages)
         m_center->hide();
 
-    controls::CollapsibleList *list=m_dockBase->newChild<controls::CollapsibleList>("DemoList");
-    m_list=list;
-    
-    DockBase *leftDock=m_dockBase->getLeft();
-    DockBase *bottomDock=m_dockBase->getBottom();
+    controls::DockPanel *demosPanel=m_space->newPanel("demos", "Demos");
+    controls::CollapsibleList *list=demosPanel->newChild<controls::CollapsibleList>("DemoList");
 
-    leftDock->getTabControl()->setName("ControlsTab");
-    leftDock->getTabControl()->addPage("Demos", list);
-    leftDock->setSizeFlags({SizeFlag::Fixed, SizeFlag::Expand});
-    // The list's rows are 113 wide beside its scroll bar (12 in Tokyo Night).
-    leftDock->setWidth(155);
-    
-    m_textOutput=bottomDock->newChild<controls::LogView>();
+    list->setDock(DockPosition::Center);
+    m_list=list;
+
+    controls::DockPanel *outputPanel=m_space->newPanel("output", "Output");
+
+    m_textOutput=outputPanel->newChild<controls::LogView>();
+    m_textOutput->setDock(DockPosition::Center);
     m_textOutput->setMaxRows(OutputLines);
 
-    bottomDock->getTabControl()->addPage("Output", m_textOutput);
-    bottomDock->setSizeFlags({SizeFlag::Expand, SizeFlag::Fixed});
-    bottomDock->setHeight(200);
+    m_space->dock(pagesPanel, nullptr, controls::DockArea::Center);
+    m_space->dock(outputPanel, pagesPanel, controls::DockArea::Bottom);
+    m_space->setPanelSize(outputPanel, 198);
+    m_space->dock(demosPanel, nullptr, controls::DockArea::Left);
+    // The list's rows are 113 wide beside its scroll bar (12 in Tokyo Night).
+    m_space->setPanelSize(demosPanel, 153);
 
     m_statusBar=newChild<controls::StatusBar>();
 
@@ -617,7 +625,7 @@ void Demo::render(skin::Base *skin)
 //        m_frames=0;
 //    }
 //
-    DockBase::render(skin);
+    ParentClass::render(skin);
 }
 
 }//namespace gweni

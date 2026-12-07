@@ -482,20 +482,6 @@ public:
 //        drawButton(control, state, depressed, isHovered, false);
     }
 
-    void drawTabTitleBar(gweni::controls::Base *control, State state)
-    {
-//        PrimitiveIds &primitiveIds=control->getPrimitiveIds();
-//        if(primitiveIds.size() < 5)
-//            enlargePrimitiveIds(control, primitiveIds, 5);
-//
-//        gweni::Rect rect=control->getRenderBounds();
-//        m_render->setDrawColor(gweni::Color(177, 193, 214, 255));
-//        m_render->drawFilledRect(primitiveIds[0], rect, control->getZIndex());
-//        m_render->setDrawColor(m_colBorderColor);
-//        rect.h+=1;
-//        m_render->drawLinedRect(&primitiveIds[1], rect, control->getZIndex());
-    }
-
     void drawProgressBar(gweni::controls::Base *control, State state, bool isHorizontal,
         float progress)
     {

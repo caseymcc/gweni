@@ -13,7 +13,6 @@
 #include <gweni/controls/lazyPage.h>
 #include <gweni/controls/tabButton.h>
 #include <gweni/controls/tabStrip.h>
-#include <gweni/controls/tabTitleBar.h>
 
 #include <utility>
 #include <vector>

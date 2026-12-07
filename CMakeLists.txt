@@ -318,10 +318,6 @@ set(GWENI_CONTROL_SOURCES
     source/controls/dateEdit.cpp
     include/gweni/controls/treeTable.h
     source/controls/treeTable.cpp
-    include/gweni/controls/dockBase.h
-    source/controls/dockBase.cpp
-    include/gweni/controls/dockedTabControl.h
-    source/controls/dockedTabControl.cpp
     include/gweni/controls/dockLayout.h
     source/controls/dockLayout.cpp
     include/gweni/controls/dockSpace.h
@@ -468,7 +464,6 @@ set(GWENI_CONTROL_SOURCES
     source/controls/tabControl.cpp
     include/gweni/controls/tabStrip.h
     source/controls/tabStrip.cpp
-    include/gweni/controls/tabTitleBar.h
     include/gweni/controls/terminal.h
     source/controls/terminal.cpp
     include/gweni/controls/text.h

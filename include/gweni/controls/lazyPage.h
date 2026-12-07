@@ -23,7 +23,7 @@ namespace controls
 //! the first time visible() is true with the page on a builder, adding the
 //! page's controls to it (docs/architecture.md → "Lazy pages"). Put it where a
 //! page goes (a TabControl's, a PageControl's or a Stepper's page, a
-//! DockedTabControl's, a Window's content): every container hides and shows
+//! DockPanel's content, a Window's content): every container hides and shows
 //! its pages, and that is all it reacts to.
 //!
 //! - Build: in onVisibleChanged() when visible() turns true, or in

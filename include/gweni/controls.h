@@ -45,8 +45,6 @@
 #include <gweni/controls/dialogs/fileSave.h>
 #include <gweni/controls/dialogs/folderOpen.h>
 #include <gweni/controls/dialogs/query.h>
-#include <gweni/controls/dockBase.h>
-#include <gweni/controls/dockedTabControl.h>
 #include <gweni/controls/dockLayout.h>
 #include <gweni/controls/dockSpace.h>
 #include <gweni/controls/dropDownButton.h>
@@ -128,7 +126,6 @@
 #include <gweni/controls/tabButton.h>
 #include <gweni/controls/tabControl.h>
 #include <gweni/controls/tabStrip.h>
-#include <gweni/controls/tabTitleBar.h>
 #include <gweni/controls/terminal.h>
 #include <gweni/controls/text.h>
 #include <gweni/controls/textBox.h>

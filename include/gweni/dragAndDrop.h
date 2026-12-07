@@ -112,8 +112,8 @@ GWENI_EXPORT bool onCanvasThink(gweni::controls::Canvas *canvas);
 void GWENI_EXPORT controlDeleted(gweni::controls::Base *control);
 
 //! \p package, its control's (Base::dragAndDrop_setPackage), is about to be
-//! freed: if it is the live drag's, the drag is cancelled first (a TabTitleBar
-//! deleted mid-drag, whose drag's source is its TabControl).
+//! freed: if it is the live drag's, the drag is cancelled first (a handle
+//! deleted mid-drag whose drag's source is its parent).
 void GWENI_EXPORT packageDeleted(Package *package);
 }
 

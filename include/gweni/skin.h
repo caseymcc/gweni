@@ -196,7 +196,6 @@ public:
 //        bool disabled)=0;
 //    virtual void drawTabButton(controls::Base *control, State state, bool active, DockPosition dir)=0;
 //    virtual void drawTabControl(controls::Base *control, State state)=0;
-//    virtual void drawTabTitleBar(controls::Base *control, State state)=0;
 //
 //
 //    virtual void drawMenuItem(controls::Base *control, State state, bool submenuOpen,

@@ -13,7 +13,7 @@
 #include "gweni/controls/tabControl.h"
 #include "gweni/controls/listBox.h"
 #include "gweni/controls/logView.h"
-#include "gweni/controls/dockBase.h"
+#include "gweni/controls/dockSpace.h"
 #include "gweni/controls/statusBar.h"
 #include "gweni/controls/collapsibleList.h"
 #include "gweni/controls/pageControl.h"
@@ -24,10 +24,10 @@
 namespace gweni
 {
 
-class Demo: public controls::DockBase
+class Demo: public controls::Base
 {
 public:
-    GWENI_CONTROL(Demo, controls::DockBase);
+    GWENI_CONTROL(Demo, controls::Base);
 
 public:
     void printText(const String &str);
@@ -115,6 +115,8 @@ public:
     //! canvas's tools::DepthView is open.
     controls::Button *depthButton() const { return m_depthButton; }
     controls::StatusBar *statusBar() const { return m_statusBar; }
+    //! The dock space holding the page area, the demo list and the Output pane.
+    controls::DockSpace *dockSpace() const { return m_space; }
 
 private:
     void onCategorySelect(event::Info info);
@@ -169,7 +171,8 @@ private:
     controls::Base *m_lastControl;
 //    controls::layout::Center *m_center;
     controls::PageControl *m_center;
-    controls::DockBase *m_dockBase;
+    //! the pages, the demo list (Demos, left) and the Output pane (bottom)
+    controls::DockSpace *m_space;
     controls::CollapsibleList *m_list;
 
     std::vector<controls::Base *> m_pages;

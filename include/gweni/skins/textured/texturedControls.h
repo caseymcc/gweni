@@ -334,17 +334,6 @@ public:
     inline static const std::string_view name="SearchComboBoxRow";
 };
 
-class DockBase:public textured::ControlRegister<DockBase>
-{
-public:
-    static void staticInit(TexturedSkin *skin);
-
-
-    void update(renderer::Base *renderer, controls::Base *baseControl) override;
-
-    inline static const std::string_view name="DockBase";
-};
-
 class GroupBox:public textured::ControlRegister<GroupBox>
 {
 public:
@@ -3232,7 +3221,7 @@ public:
 
 };
 
-//! A DockSpace group's title: the Panel surface, as TabTitleBar's.
+//! A DockSpace group's title: the Panel surface.
 class DockTitleBar:public textured::ControlRegister<DockTitleBar>
 {
 public:
@@ -3266,21 +3255,6 @@ private:
     };
     Drawn m_drawn[1+controls::internal::DockDragOverlay::TargetCount];
     int m_z=-1;
-};
-
-class TabTitleBar:public textured::ControlRegister<TabTitleBar>
-{
-public:
-    static void staticInit(TexturedSkin *skin);
-
-
-    void update(renderer::Base *renderer, controls::Base *baseControl) override;
-
-    inline static const std::string_view name="TabTitleBar";
-
-    static size_t HeaderBar;
-    static BorderedPrimitive HeaderBarPrimitive;
-
 };
 
 class Text:public textured::ControlRegister<Text>

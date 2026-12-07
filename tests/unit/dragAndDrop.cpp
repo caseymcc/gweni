@@ -6,14 +6,11 @@
  *  Drag and drop on a real Canvas, pressed, moved and released through the
  *  input handler: a TabButton of a reorderable TabControl dragged past its
  *  neighbour lands after it, shown again, not depressed and still selecting
- *  its own page; a docked tab's title bar dragged onto another DockBase moves
- *  its tabs into that dock's tab control, and the dock it left, empty, is
- *  hidden. Neither drag draws anything of its own: there is no drag preview.
+ *  its own page. The drag draws nothing of its own: there is no drag preview.
  *
  *  The tab is dropped on its neighbour's right half (the point taken once the
  *  strip has closed up around the hidden tab); one dropped past the last tab
- *  goes to the end. A title bar dropped on the root's empty centre is refused
- *  and puts its dock back. Nothing is drawn after the walk.
+ *  goes to the end. Nothing is drawn after the walk.
  *
  *  The core itself: a drag move that leaves the TabStrip's marker where it is
  *  changes no control and lays nothing out (there is no redraw on every move),
@@ -39,13 +36,10 @@
 #include "headlessFixture.h"
 
 #include <gweni/gweni.h>
-#include <gweni/controls/dockBase.h>
-#include <gweni/controls/dockedTabControl.h>
 #include <gweni/controls/popup.h>
 #include <gweni/controls/searchComboBox.h>
 #include <gweni/controls/scrollControl.h>
 #include <gweni/controls/tabControl.h>
-#include <gweni/controls/tabTitleBar.h>
 #include <gweni/dragAndDrop.h>
 #include <gweni/inputHandler.h>
 #include <gweni/platforms/platform.h>
@@ -147,16 +141,6 @@ std::vector<controls::TabButton *> buttons(controls::TabControl *control)
             result.push_back(button);
     }
     return result;
-}
-
-controls::TabTitleBar *titleBar(controls::TabControl *control)
-{
-    for(auto &&child : control->getChildren())
-    {
-        if(controls::TabTitleBar *bar=gweni_cast<controls::TabTitleBar>(child))
-            return bar;
-    }
-    return nullptr;
 }
 
 //! A list of ItemRows whose drags are its own (Package::sourceList): it takes
@@ -359,86 +343,6 @@ TEST_CASE("dragAndDrop: a TabButton dropped on the strip past the last tab goes 
     CHECK(buttons(tabs) == std::vector<controls::TabButton *>{two, one});
     CHECK(one->visible());
     CHECK_FALSE(one->isDepressed());
-}
-
-TEST_CASE("dragAndDrop: a docked tab's title bar dropped on another dock moves its tabs there")
-{
-    Scene scene;
-    controls::DockBase *root=scene.canvas->newChild<controls::DockBase>();
-    root->setDock(DockPosition::Center);
-
-    controls::DockBase *left=root->getLeft();
-    controls::DockBase *right=root->getRight();
-    left->setSizeFlags({SizeFlag::Fixed, SizeFlag::Expand});
-    left->setWidth(150);
-    right->setSizeFlags({SizeFlag::Fixed, SizeFlag::Expand});
-    right->setWidth(150);
-
-    controls::TabControl *leftTabs=left->getTabControl();
-    controls::TabControl *rightTabs=right->getTabControl();
-    controls::TabButton *a=leftTabs->addPage("A");
-    controls::TabButton *b=rightTabs->addPage("B");
-    scene.frame();
-
-    controls::TabTitleBar *bar=titleBar(leftTabs);
-    REQUIRE(bar != nullptr);
-    REQUIRE(bar->visible());
-    REQUIRE(bar->getHeight() > 0);
-    REQUIRE(right->getWidth() > 0);
-
-    bool dockHiddenWhileDragged=false;
-    scene.drag(at(bar), [&]() {
-        dockHiddenWhileDragged=leftTabs->hidden() && left->hidden();
-        return at(right);
-    });
-
-    CHECK(dockHiddenWhileDragged);
-
-    CHECK(draganddrop::CurrentPackage == nullptr);
-    CHECK(draganddrop::SourceControl == nullptr);
-    CHECK(rightTabs->tabCount() == 2);
-    CHECK(buttons(rightTabs) == std::vector<controls::TabButton *>{b, a});
-    CHECK(a->getTabControl() == rightTabs);
-    CHECK(leftTabs->tabCount() == 0);
-    // the source tab control is shown again; its dock, left empty, is hidden
-    CHECK_FALSE(leftTabs->hidden());
-    CHECK(left->hidden());
-    CHECK(right->visible());
-    CHECK(MouseFocus == nullptr);
-}
-
-TEST_CASE("dragAndDrop: a docked tab's title bar dropped nowhere puts its dock back")
-{
-    Scene scene;
-    controls::DockBase *root=scene.canvas->newChild<controls::DockBase>();
-    root->setDock(DockPosition::Center);
-
-    controls::DockBase *left=root->getLeft();
-    left->setSizeFlags({SizeFlag::Fixed, SizeFlag::Expand});
-    left->setWidth(150);
-
-    controls::TabControl *leftTabs=left->getTabControl();
-    controls::TabButton *a=leftTabs->addPage("A");
-    scene.frame();
-
-    controls::TabTitleBar *bar=titleBar(leftTabs);
-    REQUIRE(bar != nullptr);
-
-    // back onto its own dock, which is hidden while the drag lasts, so the
-    // drop lands on the root's centre with no tab control there: refused
-    bool dockHiddenWhileDragged=false;
-    scene.drag(at(bar), [&]() {
-        dockHiddenWhileDragged=leftTabs->hidden() && left->hidden();
-        return at(root);
-    });
-
-    CHECK(dockHiddenWhileDragged);
-
-    CHECK(draganddrop::CurrentPackage == nullptr);
-    CHECK(leftTabs->tabCount() == 1);
-    CHECK(a->getTabControl() == leftTabs);
-    CHECK(left->visible());
-    CHECK(leftTabs->visible());
 }
 
 TEST_CASE("dragAndDrop: a drag move that keeps the marker where it is changes no control")
@@ -820,64 +724,8 @@ TEST_CASE("dragAndDrop: a ScrollControl with no Reorderable keeps Base's drag an
 
 namespace
 {
-// A docked tab's title bar in a drag moved past the threshold: the package is
-// the bar's, the drag's source its TabControl (TabTitleBar::dragAndDrop_startDragging).
-struct TitleBarDrag
-{
-    Scene scene;
-    controls::DockBase *root=nullptr;
-    controls::TabControl *tabs=nullptr;
-    controls::TabTitleBar *bar=nullptr;
-
-    TitleBarDrag()
-    {
-        root=scene.canvas->newChild<controls::DockBase>();
-        root->setDock(DockPosition::Center);
-
-        controls::DockBase *left=root->getLeft();
-        left->setSizeFlags({SizeFlag::Fixed, SizeFlag::Expand});
-        left->setWidth(150);
-
-        tabs=left->getTabControl();
-        tabs->addPage("A");
-        scene.frame();
-
-        bar=titleBar(tabs);
-        REQUIRE(bar != nullptr);
-
-        const Point from=at(bar);
-        scene.clock+=1.0f;
-        scene.move(from);
-        input::onMouseClicked(scene.canvas, 0, true);
-        scene.frame();
-        scene.move(Point(from.x+6, from.y));
-        REQUIRE(draganddrop::isDragging());
-        REQUIRE(draganddrop::CurrentPackage == bar->dragAndDrop_getPackage(0, 0));
-        REQUIRE(draganddrop::SourceControl == tabs);
-    }
-};
-}
-
-// In the ASAN tree these were heap-use-after-free in controlDeleted: the bar's
-// package went with the bar, before its TabControl (the source) or the canvas
-// was told, and they read it.
-TEST_CASE("dragAndDrop: a dock deleted mid title-bar drag ends the drag before the package goes")
-{
-    TitleBarDrag drag;
-
-    delete drag.root;
-    CHECK_FALSE(draganddrop::isDragging());
-    CHECK(draganddrop::CurrentPackage == nullptr);
-    CHECK(draganddrop::SourceControl == nullptr);
-    drag.scene.frame();
-    input::onMouseClicked(drag.scene.canvas, 0, false);
-    drag.scene.frame();
-}
-
-namespace
-{
-// A handle whose package drags its parent, as a TabTitleBar's drags its
-// TabControl: the package is the handle's, the drag's source the parent.
+// A handle whose package drags its parent (as GWEN's dock title bars dragged
+// their tab control): the package is the handle's, the drag's source the parent.
 class DragHandle : public controls::Base
 {
 public:
@@ -910,6 +758,53 @@ public:
     int ends=0;
     bool endSuccess=true;
 };
+}
+
+namespace
+{
+// A handle's drag moved past the threshold: the package is the handle's, the
+// drag's source its parent (DragHandle::dragAndDrop_startDragging).
+struct HandleDrag
+{
+    Scene scene;
+    controls::Base *root=nullptr;
+    DragHandle *bar=nullptr;
+
+    HandleDrag()
+    {
+        root=scene.canvas->newChild<controls::Base>();
+        root->setBounds(0, 0, 200, 200);
+        bar=root->newChild<DragHandle>();
+        bar->setBounds(10, 10, 50, 20);
+        scene.frame();
+
+        const Point from=at(bar);
+        scene.clock+=1.0f;
+        scene.move(from);
+        input::onMouseClicked(scene.canvas, 0, true);
+        scene.frame();
+        scene.move(Point(from.x+6, from.y));
+        REQUIRE(draganddrop::isDragging());
+        REQUIRE(draganddrop::CurrentPackage == bar->dragAndDrop_getPackage(0, 0));
+        REQUIRE(draganddrop::SourceControl == root);
+    }
+};
+}
+
+// In the ASAN tree these were heap-use-after-free in controlDeleted: the
+// handle's package went with the handle, before its parent (the source) or the
+// canvas was told, and they read it.
+TEST_CASE("dragAndDrop: a source deleted mid handle drag ends the drag before the package goes")
+{
+    HandleDrag drag;
+
+    delete drag.root;
+    CHECK_FALSE(draganddrop::isDragging());
+    CHECK(draganddrop::CurrentPackage == nullptr);
+    CHECK(draganddrop::SourceControl == nullptr);
+    drag.scene.frame();
+    input::onMouseClicked(drag.scene.canvas, 0, false);
+    drag.scene.frame();
 }
 
 TEST_CASE("dragAndDrop: a handle deleted mid drag ends the drag its package was")
@@ -963,11 +858,11 @@ public:
 };
 }
 
-TEST_CASE("dragAndDrop: the canvas deleted mid title-bar drag ends it before its children go")
+TEST_CASE("dragAndDrop: the canvas deleted mid handle drag ends it before its children go")
 {
-    TitleBarDrag drag;
+    HandleDrag drag;
     // the canvas's first child goes first: the drag is over by then, so the
-    // teardown calls nothing of it (no endDragging showing the dock again)
+    // teardown calls nothing of it (no endDragging on the source)
     bool draggingWhenDeleted=true;
     DragRecorder *recorder=drag.scene.canvas->newChild<DragRecorder>();
 

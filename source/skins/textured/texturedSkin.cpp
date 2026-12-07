@@ -1920,22 +1920,6 @@ void TexturedSkin::setThemeColors()
 //    }
 //}
 //
-//void drawTabTitleBar(gweni::controls::Base *control, State state) override
-//{
-//    if(state == State::Generate)
-//    {
-//        Textures.Tab.HeaderBar.generate(getRenderer(), control);
-//    }
-//    else if(state == State::Update)
-//    {
-//        Textures.Tab.HeaderBar.draw(getRenderer(), control, control->getRenderBounds());
-//    }
-//    else if(state == State::Remove)
-//    {
-//        Textures.Tab.HeaderBar.remove(getRenderer(), control);
-//    }
-//}
-//
 //void drawGenericPanel(controls::Base *control, State state) override
 //{
 //    if(state == State::Generate)

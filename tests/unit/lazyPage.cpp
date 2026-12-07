@@ -745,7 +745,7 @@ TEST_CASE("LazyPage: a built releasing tab moved to another TabControl, where it
 
     const std::vector<controls::Base *> built=children(moved->getPage());
 
-    // as a DockedTabControl's drop does: the tab leaves its strip and joins
+    // as a DockSpace's drop does: the tab leaves its strip and joins
     // the other, whose only tab it becomes (so shown, in the same call)
     from->removePage(moved);
     to->addPage(moved);

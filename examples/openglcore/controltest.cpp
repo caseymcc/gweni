@@ -2214,6 +2214,7 @@
 #include <gweni/platforms/renderers/glApi.h>
 #include <gweni/platforms/renderers/slotRenderer.h>
 #include <gweni/gweni.h>
+#include <gweni/dragAndDrop.h>
 #include <gweni/inputHandler.h>
 #include <gweni/anim.h>
 #include <gweni/platforms/platform.h>
@@ -2887,7 +2888,7 @@ static std::string boundsListing(const Session &s)
 }
 
 // A control's place in the tree, as listed: each step is its type and its index
-// among its parent's children, e.g. Canvas/Demo[0]/DockBase[1]/Text[0]. That
+// among its parent's children, e.g. Canvas/Demo[0]/DockSpace[0]/Text[0]. That
 // names one control even where its siblings share its type.
 static std::string childPath(const std::string &parent, gweni::controls::Base *control, size_t index)
 {

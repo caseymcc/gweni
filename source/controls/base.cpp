@@ -348,7 +348,7 @@ Base::~Base()
     }
 
     // before its children go: a drag from this control ends while the package
-    // it carries, which may be a child's (a TabTitleBar's), is still there
+    // it carries, which may be a child's (a drag handle's), is still there
     draganddrop::controlDeleted(this);
 
     Base::List::iterator iter=m_children.begin();

@@ -3,7 +3,7 @@
 
 #include <gweni/align.h>
 #include <gweni/controls/listBox.h>
-#include <gweni/controls/dockBase.h>
+#include <gweni/controls/dockSpace.h>
 #include <gweni/controls/statusBar.h>
 #include <gweni/controls/tabControl.h>
 #include <gweni/controls/canvas.h>
@@ -12,14 +12,14 @@
 namespace gweni
 {
 
-class ExampleWidow : public gweni::controls::DockBase
+class ExampleWidow : public gweni::controls::DockSpace
 {
 public:
-    void render(sking::Base *skin) override;
+    void render(skin::Base *skin) override;
             
 private:
             
-    void onCategorySelect(gweni::Event::Info info);
+    void onCategorySelect(gweni::event::Info info);
             
     controls::TabControl *m_tabs;
     controls::StatusBar *m_statusBar;

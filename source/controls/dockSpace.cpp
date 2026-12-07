@@ -84,6 +84,15 @@ void DockPanel::setClosable(bool closable)
         m_space->panelChanged(this);
 }
 
+void DockPanel::setFramed(bool framed)
+{
+    if(m_framed == framed)
+        return;
+    m_framed=framed;
+    if(m_space)
+        m_space->panelChanged(this);
+}
+
 void DockPanel::setShowTitleBar(bool show)
 {
     if(m_showTitleBar == show)
@@ -122,9 +131,19 @@ GWENI_CONTROL_CONSTRUCTOR(DockTitleBar)
     m_close->onPressCaller.add(this, &DockTitleBar::onClosePressed);
 }
 
+DockGroup *DockTitleBar::getGroup() const
+{
+    for(Base *at=getParent(); at; at=at->getParent())
+    {
+        if(DockGroup *group=gweni_cast<DockGroup>(at))
+            return group;
+    }
+    return nullptr;
+}
+
 void DockTitleBar::onMouseDoubleClickLeft(int /*x*/, int /*y*/)
 {
-    DockGroup *group=gweni_cast<DockGroup>(getParent());
+    DockGroup *group=getGroup();
 
     if(group && group->getSpace())
         group->getSpace()->userFold(group);
@@ -132,7 +151,7 @@ void DockTitleBar::onMouseDoubleClickLeft(int /*x*/, int /*y*/)
 
 void DockTitleBar::onMouseClickLeft(int x, int y, bool down)
 {
-    DockGroup *group=gweni_cast<DockGroup>(getParent());
+    DockGroup *group=getGroup();
     DockSpace *space=group?group->getSpace():nullptr;
 
     if(down)
@@ -150,7 +169,7 @@ void DockTitleBar::onMouseClickLeft(int x, int y, bool down)
 
 void DockTitleBar::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
 {
-    DockGroup *group=gweni_cast<DockGroup>(getParent());
+    DockGroup *group=getGroup();
 
     if(group && group->getSpace())
         group->getSpace()->pressMoved(this, Point(x, y), nullptr, group->getNode());
@@ -158,7 +177,7 @@ void DockTitleBar::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
 
 void DockTitleBar::onClosePressed(event::Info /*info*/)
 {
-    DockGroup *group=gweni_cast<DockGroup>(getParent());
+    DockGroup *group=getGroup();
 
     if(!group || !group->getSpace())
         return;
@@ -180,12 +199,11 @@ GWENI_CONTROL_CONSTRUCTOR(DockGroup)
     // a press on the strip between the tabs is the group's: its drag
     getTabStrip()->setMouseInputEnabled(false);
 
-    // the title is the group's own, docked above its strip and pages, not a
-    // page in its inner panel
-    Base *inner=m_innerPanel;
-    m_innerPanel=nullptr;
+    // the frame (the inner panel) one unit in from the group's edges, so two
+    // groups beside a split's bar are as far apart as the bar and those two
+    // units; the title at the frame's top, above the pages
+    setPadding(Padding(1, 1, 1, 1));
     m_title=newChild<DockTitleBar>();
-    m_innerPanel=inner;
 
     onClose.add(this, &DockGroup::onTabClose);
 }
@@ -248,12 +266,24 @@ void DockGroup::onTabClose(event::Info info)
 
 void DockGroup::setFolded(bool folded)
 {
-    if(m_folded == folded)
-        return;
     m_folded=folded;
+    // the pages hidden, the header (the title or the strip) kept: the tab
+    // shown again when it unfolds, its page from the selection
+    if(TabButton *current=getCurrentButton())
+    {
+        if(Base *page=current->getPage())
+            page->setHidden(folded);
+    }
+}
+
+void DockGroup::setBare(bool bare)
+{
+    if(m_bare == bare)
+        return;
+    m_bare=bare;
+    setPadding(bare?Padding(0, 0, 0, 0):Padding(1, 1, 1, 1));
     if(m_innerPanel)
-        m_innerPanel->setHidden(folded);
-    invalidate();
+        m_innerPanel->setShouldDrawBackground(!bare);
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -559,6 +589,22 @@ bool DockSpace::activate(DockPanel *panel)
     return true;
 }
 
+bool DockSpace::setPanelSize(DockPanel *panel, int units)
+{
+    if(!panel || (panel->m_space != this))
+        return false;
+
+    const DockLayout::NodeId group=m_layout.groupOf(panel->m_id);
+    const DockLayout::Node *node=m_layout.node(group);
+    const DockLayout::Node *split=node?m_layout.node(node->parent):nullptr;
+
+    if(!split)
+        return false;
+    if(m_layout.setFixedSize(node->parent, (split->children[0] == group)?0:1, units))
+        sync();
+    return true;
+}
+
 bool DockSpace::close(DockPanel *panel)
 {
     if(!panel || (panel->m_space != this) || !panel->m_closable || !m_layout.remove(panel->m_id))
@@ -773,7 +819,17 @@ void DockSpace::syncGroup(internal::DockGroup *group, const DockLayout::Node &no
     const DockLayout::Node *layoutNode=m_layout.node(group->getNode());
     const bool windowRoot=layoutNode && (layoutNode->parent == DockLayout::NoNode) &&
         (m_layout.floatingOf(group->getNode()) != DockLayout::NoFloat);
-    const bool titled=(shownCount == 1) && shown && shown->m_showTitleBar && !windowRoot;
+    // a frameless panel shown alone (a document area): no header, no frame,
+    // its page the group's whole size
+    const bool bare=(shownCount == 1) && shown && !shown->m_framed && !windowRoot;
+    const bool titled=(shownCount == 1) && shown && shown->m_showTitleBar && !windowRoot && !bare;
+
+    group->setBare(bare);
+    for(const String &id:node.panels)
+    {
+        if(DockPanel *panel=findPanel(id))
+            panel->setMargin(bare?Margin(0, 0, 0, 0):Margin(6, 6, 6, 6));
+    }
 
     strip->setHidden(shownCount < 2);
     group->m_title->setHidden(!titled);
