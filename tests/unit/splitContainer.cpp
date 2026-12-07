@@ -13,7 +13,8 @@
  *  places its two panes and its bar from that in either orientation, keeps a
  *  fraction or a fixed pane through a canvas resize in one pass, lays a
  *  nested SplitContainer out in that pass too, and a settled frame lays
- *  nothing out.
+ *  nothing out. A pane deleted or moved away clears its slot before the
+ *  next layout, and a later replacement is placed normally.
  */
 #include "headlessFixture.h"
 
@@ -384,4 +385,60 @@ TEST_CASE("a settled SplitContainer lays nothing out")
     scene.split->setSplitFraction(scene.split->getSplitFraction());
     scene.split->setMinimumSize(0, 0);
     CHECK(scene.frame().passes == 0);
+}
+
+TEST_CASE("SplitContainer: a pane deleted or moved away clears its slot before layout")
+{
+    bool deleting=true;
+
+    SUBCASE("delayed deletion") {}
+    SUBCASE("moved to another parent") { deleting=false; }
+
+    for(bool appPane: {false, true})
+    for(int pane: {0, 1})
+    {
+        INFO("app pane ", appPane, ", pane ", pane);
+        Scene scene(405, 300);
+        controls::SplitContainer *split=scene.split;
+
+        if(appPane)
+            split->setPane(pane, split->newChild<controls::Base>("app-pane"));
+        scene.settle();
+        controls::Base *removed=split->getPane(pane);
+        controls::Base *other=split->getPane(1-pane);
+        auto *destination=scene.canvas->newChild<controls::Base>("destination");
+
+        if(deleting)
+        {
+            removed->delayedDelete();
+            scene.canvas->processDelayedDeletes();
+            // Assert before layout so a stale pointer fails here, without
+            // dereferencing the freed control in placeChild().
+            REQUIRE(split->getPane(pane) == nullptr);
+        }
+        else
+        {
+            removed->setParent(destination);
+            REQUIRE(split->getPane(pane) == nullptr);
+            removed->setBounds(17, 23, 61, 47);
+            scene.settle();
+            split->setSplitFraction(0.75f);
+            scene.frame();
+            CHECK(removed->getParent() == destination);
+            CHECK(rect(removed) == rect(Rect(17, 23, 61, 47)));
+        }
+
+        CHECK(split->getPane(1-pane) == other);
+        split->setSplitFraction(0.25f);
+        CHECK(scene.frame().passes <= 1);
+        CHECK(rect(split->getBar()) == rect(Rect(100, 0, 5, 300)));
+
+        auto *replacement=split->newChild<controls::Base>("replacement");
+        split->setPane(pane, replacement);
+        CHECK(scene.frame().passes == 1);
+        CHECK(split->getPane(pane) == replacement);
+        CHECK(rect(replacement) == rect(pane == 0 ?
+            Rect(0, 0, 100, 300) : Rect(105, 0, 300, 300)));
+        CHECK(scene.frame().passes == 0);
+    }
 }

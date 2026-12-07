@@ -906,6 +906,11 @@ panes and its bar itself (Placement::Owner) in `layout()`, from its own size alo
   design.
 * **Nesting.** A pane can hold another SplitContainer (`setPane`), placed like any pane;
   its own bar moves only its own panes.
+* **Removing panes.** Deleting a pane or moving it to another parent clears its slot;
+  `getPane()` returns null until `setPane()` fills it again.
+* **Folded edges and cancellation.** A drag or arrow toward a folded pane's edge
+  leaves it folded; moving away restores it. Escape restores the press's split and
+  re-hit-tests the mouse after layout, so the next press reaches the pane under it.
 * `tests/unit/splitContainer.cpp`, `tests/unit/splitContainerInput.cpp` and
   `ControlTest --scenario split-container` pin it (`docs/architecture.md` -> "The split
   container: two panes and a bar").

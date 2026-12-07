@@ -3605,7 +3605,9 @@ two programs and the draws. What follows describes both together:
   (`include/gweni/controls/splitContainer.h`) holds two panes, `getFirst()` and
   `getSecond()` (plain containers it makes) or an app's controls (`setPane(i, control)`,
   the made pane `delayedDelete()`d, an app's one taken out given back to the generic
-  arrange), side by side (`Horizontal`) or one above the other (`Vertical`), with an
+  arrange). Deleting or reparenting a pane clears its slot in `onChildRemoved`, so
+  later layouts skip it and `getPane()` returns null until replaced. The panes lie
+  side by side (`Horizontal`) or one above the other (`Vertical`), with an
   `internal::SplitContainerBar` between them, a `SplitterBar` whose press, moves, Escape,
   double-click and arrows are the container's. All three are Owner-placed by its
   `layout()` from its size and a `SplitState` (headless, `tests/unit/splitContainer.cpp`):
@@ -3620,12 +3622,14 @@ two programs and the draws. What follows describes both together:
   the keyboard focus (it is a Tab stop, between the panes' controls: the children go
   first pane, bar, second pane) and starts a drag; each move goes through
   `SplitState::setPosition` (into the fixed size when a pane is fixed, else the fraction,
-  clamped to the minimums, a collapsed pane given back), only when it puts the bar
-  somewhere else (a fraction the room cannot hold exactly is left as it is), and back at
+  clamped to the minimums, a collapsed pane given back when moved away from its edge),
+  only when it puts the bar somewhere else (a fraction the room cannot hold exactly is
+  left as it is), and back at
   the press's place the press's state comes back exactly; `onSplitChanged` fires once on
   the release of a drag that changed the split, never on its frames. Escape during a drag
   gives back the state the press found and ends the press at once (the release then
-  reaches whatever is under the mouse and does nothing); with no drag it is not taken.
+  reaches whatever is under the mouse and does nothing), re-hit-testing hover after
+  layout even without another mouse move; with no drag it is not taken.
   A double-click on the bar collapses `setCollapseOnDoubleClick(pane)`'s pane and a second
   restores it, each firing `onSplitChanged`; the arrows along the split move the focused
   bar `KeyStep` (10) units, `CoarseKeyStep` (100) with Shift, each firing it too, and the

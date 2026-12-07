@@ -250,6 +250,19 @@ GWENI_CONTROL_CONSTRUCTOR(SplitContainer)
     m_panes[1]->setPlacement(Placement::Owner);
 }
 
+void SplitContainer::onChildRemoved(controls::Base *child)
+{
+    for(int i=0; i < 2; ++i)
+    {
+        if(m_panes[i] == child)
+        {
+            m_panes[i]=nullptr;
+            m_ownPane[i]=false;
+        }
+    }
+    ParentClass::onChildRemoved(child);
+}
+
 void SplitContainer::stateChanged()
 {
     invalidate();
@@ -302,10 +315,11 @@ bool SplitContainer::moveBar(SplitState next)
 void SplitContainer::dragTo(const Point &local)
 {
     const int extent=splitExtent();
-    const int pos=(isVertical() ? local.y : local.x)-m_dragHold;
+    const int pos=std::clamp((isVertical() ? local.y : local.x)-m_dragHold,
+        0, m_state.room(extent));
 
-    // the mouse where the bar is: nothing to move (a collapsed pane's bar,
-    // which the minimums would move out, included)
+    // At or beyond the bar's folded edge there is nothing to move. Clamp
+    // before applying minimums, which would otherwise unfold the pane.
     if(pos == m_state.position(extent))
         return;
 
@@ -327,9 +341,16 @@ void SplitContainer::keyMove(int delta)
         return;
 
     const int extent=splitExtent();
+    const int pos=std::clamp(m_state.position(extent)+delta, 0, m_state.room(extent));
+
+    // A step toward a folded pane's edge keeps it folded, even when its
+    // minimum would put an unfolded bar somewhere else.
+    if(pos == m_state.position(extent))
+        return;
+
     SplitState next=m_state;
 
-    next.setPosition(m_state.position(extent)+delta, extent);
+    next.setPosition(pos, extent);
     if(!moveBar(next))
         return;
 
@@ -363,6 +384,10 @@ bool SplitContainer::cancelDrag()
         syncPaneVisibility();
         stateChanged();
     }
+    // The capture ended, and restoring the split may have moved the bar
+    // away from the mouse. Re-hit-test after layout, without another move.
+    if(Canvas *canvas=getCanvas())
+        canvas->hoverMayHaveMoved();
     return true;
 }
 

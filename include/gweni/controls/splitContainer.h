@@ -157,7 +157,8 @@ public:
     bool isVertical() const { return m_orientation == Orientation::Vertical; }
 
     //! The pane containers the constructor makes, until setPane() replaces
-    //! one. \p i is 0 (left or top) or 1 (right or bottom).
+    //! one. A deleted or detached pane leaves a null slot. \p i is 0 (left
+    //! or top) or 1 (right or bottom).
     controls::Base *getFirst() const { return m_panes[0]; }
     controls::Base *getSecond() const { return m_panes[1]; }
     controls::Base *getPane(int i) const;
@@ -207,8 +208,8 @@ public:
     static constexpr int CoarseKeyStep=100;
 
     //! Moves the bar \p delta units along the split, as an arrow key does
-    //! (from a collapsed pane too, which it gives back), firing onSplitChanged
-    //! if the split changed. Nothing during a drag.
+    //! (away from a collapsed pane's edge too, which gives it back), firing
+    //! onSplitChanged if the split changed. Nothing during a drag.
     void keyMove(int delta);
 
     //! Whether the user is dragging the bar.
@@ -239,6 +240,8 @@ public:
 
 protected:
     friend class internal::SplitContainerBar;
+
+    void onChildRemoved(controls::Base *child) override;
 
     //! The state changed: lays the container out again.
     void stateChanged();

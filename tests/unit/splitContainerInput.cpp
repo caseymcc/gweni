@@ -23,6 +23,9 @@
  *  steps its own bar alone. The textured renderer paints the bar
  *  SplitContainerBar at rest, -Hover under the mouse, -Down while dragged,
  *  -Focus while focused and not hovered, and -Disabled.
+ *  A key or drag toward a collapsed pane's edge keeps it folded despite its
+ *  minimum; a move away restores it. Escape re-hit-tests the resting mouse
+ *  after putting the bar back, so a later press in a pane cannot drag it.
  */
 #include "headlessFixture.h"
 
@@ -506,4 +509,130 @@ TEST_CASE("SplitContainer: the textured bar's rest, hover, drag, focus and disab
     const int draws=scene.renderer.draws;
     scene.frame();
     CHECK(scene.renderer.draws == draws);
+}
+
+TEST_CASE("SplitContainer: a key or drag toward a folded pane's edge leaves it folded")
+{
+    bool dragging=false;
+
+    SUBCASE("arrows") {}
+    SUBCASE("drag") { dragging=true; }
+
+    for(bool vertical: {false, true})
+    for(int pane: {0, 1})
+    {
+        INFO("vertical ", vertical, ", pane ", pane);
+        Scene scene;
+        controls::SplitContainer *split=scene.split;
+
+        if(vertical)
+            split->setOrientation(controls::SplitContainer::Orientation::Vertical);
+        split->setMinimumSize(0, 60);
+        split->setMinimumSize(1, 60);
+        split->setCollapsed(pane, true);
+        scene.settle();
+        const controls::SplitState folded=split->getState();
+        const std::string bar=rect(split->getBar());
+        const int edge=split->getSplitPosition();
+        const int outward=pane == 0 ? -1 : 1;
+        const int outwardKey=vertical ? (pane == 0 ? keys::Up : keys::Down) :
+            (pane == 0 ? keys::Left : keys::Right);
+        const int inwardKey=vertical ? (pane == 0 ? keys::Down : keys::Up) :
+            (pane == 0 ? keys::Right : keys::Left);
+
+        auto moveAlong=[&](int pos)
+        {
+            if(vertical)
+                scene.move(150, pos);
+            else
+                scene.move(pos, 150);
+        };
+        auto pressBar=[&]()
+        {
+            if(vertical)
+                scene.press(150, edge+2);
+            else
+                scene.press(edge+2, 150);
+        };
+
+        if(!dragging)
+        {
+            split->getBar()->focus();
+            scene.settle();
+            scene.key(outwardKey);
+            input::onKeyEvent(scene.canvas, keys::Shift, true);
+            scene.key(outwardKey);
+            input::onKeyEvent(scene.canvas, keys::Shift, false);
+            scene.frame();
+            CHECK(split->getState() == folded);
+            CHECK(rect(split->getBar()) == bar);
+            CHECK(split->getPane(pane)->hidden());
+            CHECK(scene.changes.count == 0);
+            CHECK(scene.frame().passes == 0);
+
+            scene.key(inwardKey);
+            CHECK(scene.frame().passes == 1);
+            CHECK_FALSE(split->isCollapsed(pane));
+            CHECK_FALSE(split->getPane(pane)->hidden());
+            CHECK(split->getSplitPosition() == (pane == 0 ? 60 : edge-60));
+            CHECK(scene.changes.count == 1);
+        }
+        else
+        {
+            pressBar();
+            REQUIRE(split->isDragging());
+            scene.frame();
+
+            moveAlong(edge+2+outward*20);
+            CHECK(scene.frame().passes == 0);
+            CHECK(split->getState() == folded);
+            CHECK(rect(split->getBar()) == bar);
+            CHECK(split->getPane(pane)->hidden());
+            scene.release();
+            scene.frame();
+            CHECK(scene.changes.count == 0);
+
+            // The same folded bar still opens when pulled back into the split.
+            pressBar();
+            moveAlong(edge+2-outward*100);
+            CHECK(scene.frame().passes == 1);
+            CHECK_FALSE(split->isCollapsed(pane));
+            CHECK_FALSE(split->getPane(pane)->hidden());
+            CHECK(split->getSplitPosition() == (pane == 0 ? 100 : edge-100));
+            CHECK(scene.changes.count == 0);
+            scene.release();
+            CHECK(scene.changes.count == 1);
+        }
+    }
+}
+
+TEST_CASE("SplitContainer: Escape re-hit-tests hover before the next press in a pane")
+{
+    Scene scene;
+    controls::SplitContainer *split=scene.split;
+
+    scene.press(202, 150);
+    scene.move(120, 150);
+    scene.frame();
+    REQUIRE(rect(split->getBar()) == "(118, 0, 5, 300)");
+    REQUIRE(HoveredControl == split->getBar());
+
+    scene.key(keys::Escape);
+    CHECK(scene.frame().passes == 1);
+    CHECK(rect(split->getBar()) == "(200, 0, 5, 300)");
+    CHECK(HoveredControl == split->getFirst());
+    CHECK(painted(scene.renderer, tn::SplitContainerBarFocus));
+    scene.release();
+    scene.frame();
+
+    // No mouse move between the cancelled drag's release and this press.
+    scene.clock+=1.0;
+    input::onMouseClicked(scene.canvas, 0, true);
+    CHECK_FALSE(split->isDragging());
+    scene.move(130, 150);
+    scene.frame();
+    CHECK(rect(split->getBar()) == "(200, 0, 5, 300)");
+    scene.release();
+    scene.frame();
+    CHECK(scene.changes.count == 0);
 }
