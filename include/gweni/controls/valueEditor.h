@@ -84,6 +84,15 @@ public:
     bool setValueText(const String &text);
 
     void setFormatter(Formatter format) { m_format=std::move(format); }
+
+    //! The shortest text that reads back as \p value (fixed notation, no
+    //! exponent, unless the value is too large or too small for it; "-0" is
+    //! "0"): a numeric editor's valueText(), at full precision rather than
+    //! its display format's, so a copy and a paste keep the value.
+    static String numberText(double value);
+    //! The same for a float: the shortest text that reads back as \p value
+    //! once narrowed to a float.
+    static String numberText(float value);
     void setParser(Parser parse) { m_parse=std::move(parse); }
 
     //! Whether a user's edit has begun and not yet been committed or

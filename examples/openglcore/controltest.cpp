@@ -11847,13 +11847,13 @@ static bool runKnobScenario(Session &s, const std::string &shotDir, bool &passed
     dragTo(knob, grab.x, grab.y);
     checks.check("vertical_return", knob->getNumber() == pressedValue,
         "returning the mouse to its press did not restore "+std::to_string(pressedValue));
-    glfwKey(s, GLFW_KEY_LEFT_SHIFT, GLFW_PRESS, 0);
+    glfwKey(s, GLFW_KEY_LEFT_ALT, GLFW_PRESS, 0);
     for(int i=1; i <= 4; ++i)
         dragTo(knob, grab.x, grab.y-i);
     checks.check("fine_value", std::fabs(knob->getNumber()-pressedValue-0.02) < 1e-10,
-        "four Shift steps expected "+std::to_string(pressedValue+0.02)
+        "four Alt steps expected "+std::to_string(pressedValue+0.02)
         +", got "+std::to_string(knob->getNumber()));
-    glfwKey(s, GLFW_KEY_LEFT_SHIFT, GLFW_RELEASE, GLFW_MOD_SHIFT);
+    glfwKey(s, GLFW_KEY_LEFT_ALT, GLFW_RELEASE, GLFW_MOD_ALT);
     dragTo(knob, grab.x, grab.y-400);
     dragTo(knob, grab.x, grab.y-401); // already clamped: writes nothing
     dragTo(knob, grab.x+1, grab.y-401); // a horizontal move changes nothing

@@ -67,7 +67,7 @@ GWENI_CONTROL_CONSTRUCTOR(Slider)
     // a press gives it the focus, so its keys step it and Escape reaches a drag
     setKeyboardInputEnabled(true);
     setTabable(true);
-    m_edits.setFormatter([this]() { return formatValue("%g", getFloatValue()); });
+    m_edits.setFormatter([this]() { return ValueEditor::numberText(getFloatValue()); });
     m_edits.setParser([this](const String &text) {
         double value;
 

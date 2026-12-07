@@ -137,7 +137,7 @@ GWENI_CONTROL_CONSTRUCTOR(RangeSlider)
     }
 
     m_edits.setFormatter([this]() {
-        return Slider::formatValue("%g", m_values[0])+", "+Slider::formatValue("%g", m_values[1]);
+        return ValueEditor::numberText(m_values[0])+", "+ValueEditor::numberText(m_values[1]);
     });
     m_edits.setParser([this](const String &text) {
         const size_t comma=text.find(',');

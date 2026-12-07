@@ -34,7 +34,9 @@ namespace controls
 //! ends, so a slow drag still moves the value, the drag goes back to where it
 //! started when the mouse does, an angular drag never jumps across the gap,
 //! and turning back at an end moves the value at once. Shift makes a drag or
-//! a key step FineFactor as large. A press without motion changes nothing.
+//! a key step CoarseFactor as large (coarse) and Alt FineFactor (fine), as
+//! for every editor; Shift was fine before the edit lifecycle (#991). A press
+//! without motion changes nothing.
 //!
 //! A double-click, a Ctrl+click or Return while it has the focus shows
 //! DragNumber's edit box (internal::DragNumberTextBox) over the dial with the
@@ -49,6 +51,15 @@ namespace controls
 //! onValueChanged fires once per real change of the value, never for one
 //! that stays (the same number set again, a step clamped at an end). The
 //! value text is set only when the formatted string changes.
+//!
+//! The user's edits are reported through asValueEditor()'s onEdit
+//! (docs/architecture.md -> "The edit lifecycle"), as a DragNumber's: a drag
+//! begins at its first motion, updates per real change and commits on its
+//! release, Escape while it lasts putting the value from the press back and
+//! cancelling it; typed entry begins as the box opens and commits on Return
+//! or a lost focus (the text it opened with, untouched, keeping the value),
+//! Escape cancelling it; a key step, PageUp/PageDown, Home and End are each a
+//! discrete edit. Its value as text is ValueEditor::numberText() of it.
 class GWENI_EXPORT Knob: public Base, public internal::TypedEntryOwner
 {
 public:
@@ -73,8 +84,10 @@ public:
     static constexpr int DragRange=200;
     //! Key steps the default speed takes to cross the range.
     static constexpr double DefaultSteps=100.0;
-    //! A drag's or a key step's multiplier while Shift is held.
+    //! A drag's or a key step's multiplier while Alt (fine) or Shift
+    //! (coarse) is held.
     static constexpr double FineFactor=0.1;
+    static constexpr double CoarseFactor=10.0;
     //! PageUp's and PageDown's step, in key steps.
     static constexpr double PageFactor=10.0;
     //! The dial's side when none is set.
@@ -230,6 +243,11 @@ public:
     bool onKeyHome(bool down) override;
     bool onKeyend(bool down) override;
     bool onKeyReturn(bool down) override;
+    //! Cancels a drag in progress (the value from the press back); passed on
+    //! otherwise.
+    bool onKeyEscape(bool down) override;
+
+    ValueEditor *asValueEditor() override { return &m_edits; }
 
     void updateColors() override;
     //! The dial, the caption above it and the value text under it: as wide
@@ -245,8 +263,15 @@ protected:
 
     double constrain(double value) const;
     void updateText();
-    //! A key step of \p steps key steps (signed), Shift fine.
+    //! A key step of \p steps key steps (signed), Shift coarse and Alt fine.
     void step(double steps);
+    //! The held modifiers' factor: CoarseFactor with Shift, FineFactor with
+    //! Alt.
+    static double modifierFactor();
+    //! A key's change of the value to \p value: a discrete edit, or an
+    //! Update within a drag.
+    void keyChange(double value);
+    void endDrag();
     //! The mouse's angle about the dial's centre at canvas point \p x, \p y,
     //! false when it is too close to the centre to have one.
     bool mouseAngle(int x, int y, double &degrees);
@@ -275,7 +300,7 @@ protected:
 
     bool m_depressed=false;
     //! The value at the press, and the motion since then (units of vertical
-    //! motion, or degrees turned) times Shift's factor, held at the range's
+    //! motion, or degrees turned) times the modifiers' factor, held at the range's
     //! ends: the drag's value is m_dragBase plus m_dragUnits times the
     //! mode's value per unit.
     double m_dragBase=0.0;
@@ -286,6 +311,18 @@ protected:
 
     bool m_editing=false;
     internal::DragNumberTextBox *m_editBox=nullptr;
+    //! The text the edit box opened with: committed untouched, it changes
+    //! nothing.
+    String m_editStartText;
+
+    ValueEditor m_edits{this, [this]() { return ValueEditor::numberText(m_value); }, [this](const String &text) {
+        double number;
+
+        if(!DragNumber::parseNumber(text, number))
+            return false;
+        setNumber(number);
+        return true;
+    }};
 };
 
 }//namespace controls

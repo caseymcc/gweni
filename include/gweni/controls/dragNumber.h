@@ -100,7 +100,8 @@ private:
 //! on Return or a lost focus (an Update first if the value changed: the text
 //! it opened with, untouched, keeps the value as it was, unrounded), Escape
 //! cancelling it; a key step is Begin, Update and Commit at once. Its value
-//! as text is editText(), parsed back by parseNumber() through setNumber().
+//! as text is ValueEditor::numberText() of it, parsed back by parseNumber()
+//! through setNumber().
 class GWENI_EXPORT DragNumber: public Label, public internal::TypedEntryOwner
 {
 public:
@@ -251,7 +252,7 @@ protected:
     //! nothing (the value is kept at its own precision, not the text's).
     String m_editStartText;
 
-    ValueEditor m_edits{this, [this]() { return editText(); }, [this](const String &text) {
+    ValueEditor m_edits{this, [this]() { return ValueEditor::numberText(m_value); }, [this](const String &text) {
         double number;
 
         if(!parseNumber(text, number))

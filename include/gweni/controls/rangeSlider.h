@@ -256,7 +256,7 @@ public:
     //! and a track press at the press, each updating per real change and
     //! committing on the release, Escape cancelling it; a key step (ten times
     //! as far with Shift, a tenth with Alt, snapped) or Home/End is a
-    //! discrete edit. Its value as text is "low, high" ("%g" each), parsed
+    //! discrete edit. Its value as text is "low, high" (ValueEditor::numberText() each), parsed
     //! back through setValues() (which fires nothing).
     ValueEditor *asValueEditor() override { return &m_edits; }
 

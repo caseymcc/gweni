@@ -9,6 +9,10 @@
 
 #include <gweni/controls/base.h>
 
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
 namespace gweni
 {
 namespace controls
@@ -28,6 +32,51 @@ String ValueEditor::valueText() const
 bool ValueEditor::setValueText(const String &text)
 {
     return m_parse?m_parse(text):false;
+}
+
+namespace
+{
+
+template<typename T>
+String shortestText(T value, int maxDigits)
+{
+    if(!std::isfinite(value))
+        return String();
+    if(value == T(0))
+        return "0";
+
+    char text[64];
+    const double magnitude=std::fabs(double(value));
+
+    // fixed notation where it reads well
+    if(magnitude >= 1e-6 && magnitude < 1e15)
+    {
+        for(int decimals=0; decimals <= maxDigits; ++decimals)
+        {
+            std::snprintf(text, sizeof(text), "%.*f", decimals, double(value));
+            if(T(std::strtod(text, nullptr)) == value)
+                return text;
+        }
+    }
+    for(int digits=1; digits <= maxDigits; ++digits)
+    {
+        std::snprintf(text, sizeof(text), "%.*g", digits, double(value));
+        if(T(std::strtod(text, nullptr)) == value)
+            return text;
+    }
+    return text;
+}
+
+}//namespace
+
+String ValueEditor::numberText(double value)
+{
+    return shortestText(value, 17);
+}
+
+String ValueEditor::numberText(float value)
+{
+    return shortestText(value, 9);
 }
 
 void ValueEditor::begin(Base *part)

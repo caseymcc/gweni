@@ -349,11 +349,11 @@ void Knob::setDisabled(bool active)
     if(active)
     {
         cancelEdit(false);
+        // a drag the disable stops keeps the value it reached
         if(m_depressed)
         {
-            m_depressed=false;
-            if(gweni::MouseFocus == this)
-                gweni::MouseFocus=nullptr;
+            endDrag();
+            m_edits.commit();
         }
     }
     ParentClass::setDisabled(active);
@@ -483,14 +483,59 @@ void Knob::onMouseClickLeft(int x, int y, bool down)
         return;
     }
 
-    // the release of a double-click's second press, or one the press never saw
+    // the release of a double-click's second press, one the press never saw,
+    // or one after Escape cancelled the drag
     if(!m_depressed)
         return;
 
+    endDrag();
+    m_edits.commit();
+}
+
+void Knob::endDrag()
+{
     m_depressed=false;
     if(gweni::MouseFocus == this)
         gweni::MouseFocus=nullptr;
     redraw();
+}
+
+bool Knob::onKeyEscape(bool down)
+{
+    if(!m_depressed)
+        return false;
+
+    if(down)
+    {
+        const double base=m_dragBase;
+
+        endDrag();
+        setNumber(base);
+        m_edits.cancel();
+    }
+    return true;
+}
+
+double Knob::modifierFactor()
+{
+    if(input::isShiftDown())
+        return CoarseFactor;
+    if(input::isKeyDown(keys::Alt))
+        return FineFactor;
+    return 1.0;
+}
+
+void Knob::keyChange(double value)
+{
+    const double before=m_value;
+
+    setNumber(value);
+    if(m_value == before)
+        return;
+    if(m_edits.isEditing())
+        m_edits.update();
+    else
+        m_edits.discrete();
 }
 
 void Knob::onMouseDoubleClickLeft(int /*x*/, int /*y*/)
@@ -511,7 +556,7 @@ void Knob::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
     if(!m_depressed || isDisabled())
         return;
 
-    const double factor=input::isShiftDown()?FineFactor:1.0;
+    const double factor=modifierFactor();
     // the value per unit of motion: a unit of vertical motion, or a degree
     double perUnit;
     double units;
@@ -556,6 +601,8 @@ void Knob::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
     if(perUnit == 0.0)
         return;
 
+    // the drag's first motion begins the edit, a change or not
+    m_edits.begin();
     m_dragUnits+=units*factor;
 
     double raw=m_dragBase+m_dragUnits*perUnit;
@@ -571,18 +618,22 @@ void Knob::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
         m_dragUnits=(raw-m_dragBase)/perUnit;
     }
 
+    const double before=m_value;
+
     setNumber(raw);
+    if(m_value != before)
+        m_edits.update();
 }
 
 void Knob::step(double steps)
 {
     // one step: a whole number at least for an integer knob
-    double delta=getSpeed()*(input::isShiftDown()?FineFactor:1.0);
+    double delta=getSpeed()*modifierFactor();
 
     if(m_integer)
         delta=std::max(1.0, std::round(delta));
     delta*=std::fabs(steps);
-    setNumber(m_value+(steps < 0.0?-delta:delta));
+    keyChange(m_value+(steps < 0.0?-delta:delta));
 }
 
 bool Knob::onKeyUp(bool down)
@@ -626,14 +677,14 @@ bool Knob::onKeyPageDown(bool down)
 bool Knob::onKeyHome(bool down)
 {
     if(down && !m_editing && !isDisabled())
-        setNumber(m_min);
+        keyChange(m_min);
     return true;
 }
 
 bool Knob::onKeyend(bool down)
 {
     if(down && !m_editing && !isDisabled())
-        setNumber(m_max);
+        keyChange(m_max);
     return true;
 }
 
@@ -649,11 +700,11 @@ void Knob::beginEdit()
     if(m_editing || isDisabled())
         return;
 
+    // a drag in progress keeps what it reached, its edit committed
     if(m_depressed)
     {
-        m_depressed=false;
-        if(gweni::MouseFocus == this)
-            gweni::MouseFocus=nullptr;
+        endDrag();
+        m_edits.commit();
     }
 
     if(!m_editBox)
@@ -668,7 +719,8 @@ void Knob::beginEdit()
     }
 
     m_editing=true;
-    m_editBox->setText(getValue(), false);
+    m_editStartText=getValue();
+    m_editBox->setText(m_editStartText, false);
     // a setText of the text it has keeps the history; each edit starts with none
     m_editBox->getUndoStack().clear();
     m_editBox->setHidden(false);
@@ -678,6 +730,7 @@ void Knob::beginEdit()
     if(Canvas *canvas=getCanvas())
         canvas->hoverMayHaveMoved();
     redraw();
+    m_edits.begin();
 }
 
 void Knob::commitEdit(bool refocus)
@@ -700,7 +753,9 @@ void Knob::endEdit(bool commit, EditFocus after)
     m_editing=false;
 
     double typed;
-    const bool apply=commit && DragNumber::parseNumber(m_editBox->getText(), typed);
+    // the text it opened with, untouched, keeps the value unrounded
+    const bool apply=commit && (m_editBox->getText() != m_editStartText)
+        && DragNumber::parseNumber(m_editBox->getText(), typed);
 
     m_editBox->setHidden(true);
 
@@ -715,8 +770,19 @@ void Knob::endEdit(bool commit, EditFocus after)
         canvas->hoverMayHaveMoved();
     redraw();
 
+    if(!commit)
+    {
+        m_edits.cancel();
+        return;
+    }
+
+    const double before=m_value;
+
     if(apply)
         setNumber(typed);
+    if(m_value != before)
+        m_edits.update();
+    m_edits.commit();
 }
 
 // The focus is on its way to another control: it is left to go there.

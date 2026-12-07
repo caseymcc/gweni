@@ -235,7 +235,7 @@ public:
     //! thumb drag begins at its first motion and a track press at the press,
     //! each updating per real change and committing on the release; Escape
     //! cancels it (the value from the press back); a key step is a discrete
-    //! edit. Its value as text is "%g" of getFloatValue(), parsed back
+    //! edit. Its value as text is ValueEditor::numberText(getFloatValue()), parsed back
     //! through setFloatValue().
     ValueEditor *asValueEditor() override { return &m_edits; }
 

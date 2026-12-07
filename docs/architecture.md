@@ -5446,8 +5446,9 @@ two programs and the draws. What follows describes both together:
   units at the default speed; `Angular` by the angle the mouse turns about the centre
   between two moves (each wrapped to under half a turn, the mouse within
   `MinCentreDistance` of the centre ignored), so the value follows the mouse round the
-  arc and never jumps across the gap. Shift makes a drag or a key a tenth
-  (`FineFactor`); a press without motion changes nothing. **Keys**, focused: Up/Right and
+  arc and never jumps across the gap. Alt makes a drag or a key a tenth (`FineFactor`)
+  and Shift ten times as far (`CoarseFactor`), the modifiers every editor takes (Shift
+  was fine before the edit lifecycle, #991); a press without motion changes nothing. **Keys**, focused: Up/Right and
   Down/Left a step, PageUp/PageDown ten (`PageFactor`), Home/End the ends, an integer
   knob a whole number at least. **Typed entry** is DragNumber's: a double-click, a
   Ctrl+click or Return shows the same `internal::DragNumberTextBox` (made once, then

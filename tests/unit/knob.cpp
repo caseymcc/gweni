@@ -6,7 +6,7 @@
  *  Knob's model and input on a real Canvas with the real (un-init()'d)
  *  textured skin on a StubRenderer, dragged and clicked through
  *  input::onMouseClicked and Canvas::inputMouseMoved, keyed through
- *  input::onKeyEvent (Shift and Control held through it too) and typed
+ *  input::onKeyEvent (Shift, Alt and Control held through it too) and typed
  *  through Canvas::inputCharacter.
  *
  *  The arc runs from 225 to -45 degrees by default: angleForValue() gives the
@@ -16,11 +16,12 @@
  *  the value by the motion, up raising it, the full range over DragRange
  *  units, summed from the press (one-unit moves add up, and back at the press
  *  is the value at the press), held at the range's ends (turning back moves it
- *  at once), a tenth as far with Shift; a press without motion changes
+ *  at once), a tenth as far with Alt; a press without motion changes
  *  nothing. An angular drag follows the mouse's angle round the dial, and
  *  turned on past the end through the gap stays at the end, never jumping to
  *  the start. Up/Right and Down/Left step by the speed (a hundredth of the
- *  range by default, a tenth of that with Shift, a whole number at least for
+ *  range by default, a tenth of that with Alt and ten times with Shift, as
+ *  on every editor, a whole number at least for
  *  an integer knob), PageUp/PageDown ten steps, Home/End the ends. A
  *  double-click, a Ctrl+click and Return open DragNumber's edit box over the
  *  dial, focused, its text selected; Return and a lost focus commit, Escape
@@ -249,7 +250,7 @@ TEST_CASE("Knob: the angle and the value map at both ends, the middle and a bipo
     CHECK(knob->valueForAngle(-20.0) == doctest::Approx(0.0));
 }
 
-TEST_CASE("Knob: a vertical drag is summed from the press, clamped at the ends, and fine with Shift")
+TEST_CASE("Knob: a vertical drag is summed from the press, clamped at the ends, and fine with Alt")
 {
     Scene scene;
     Knob *knob=scene.knob();
@@ -297,12 +298,21 @@ TEST_CASE("Knob: a vertical drag is summed from the press, clamped at the ends, 
     CHECK(knob->getNumber() == doctest::Approx(1.0-10.0/Knob::DragRange));
     scene.release();
 
-    // Shift: a tenth as far
+    // Alt: a tenth as far
+    knob->setNumber(0.5);
+    scene.press(start);
+    scene.hold(keys::Alt, true);
+    scene.move(start.x, start.y-40);
+    CHECK(knob->getNumber() == doctest::Approx(0.5+4.0/Knob::DragRange));
+    scene.hold(keys::Alt, false);
+    scene.release();
+
+    // Shift: ten times as far
     knob->setNumber(0.5);
     scene.press(start);
     scene.hold(keys::Shift, true);
-    scene.move(start.x, start.y-40);
-    CHECK(knob->getNumber() == doctest::Approx(0.5+4.0/Knob::DragRange));
+    scene.move(start.x, start.y-4);
+    CHECK(knob->getNumber() == doctest::Approx(0.5+40.0/Knob::DragRange));
     scene.hold(keys::Shift, false);
     scene.release();
 
@@ -357,14 +367,14 @@ TEST_CASE("Knob: an angular drag follows the mouse round the arc and never jumps
     CHECK(counter.count == 0);
     scene.release();
 
-    // Shift: a tenth of the angle
+    // Alt: a tenth of the angle
     knob->setNumber(0.5);
     scene.press(scene.onCircle(knob, 90.0));
-    scene.hold(keys::Shift, true);
+    scene.hold(keys::Alt, true);
     for(double a=75.0; a >= 0.0; a-=15.0)
         scene.move(scene.onCircle(knob, a));
     CHECK(knob->getNumber() == doctest::Approx(0.5+9.0/270.0).epsilon(0.01));
-    scene.hold(keys::Shift, false);
+    scene.hold(keys::Alt, false);
     scene.release();
 
     // the centre, where the angle means nothing, moves nothing
@@ -381,7 +391,7 @@ TEST_CASE("Knob: an angular drag follows the mouse round the arc and never jumps
     scene.release();
 }
 
-TEST_CASE("Knob: the keys step by the speed, Shift fine, PageUp/PageDown ten steps, Home and End the ends")
+TEST_CASE("Knob: the keys step by the speed, Alt fine and Shift coarse, PageUp/PageDown ten steps, Home and End the ends")
 {
     Scene scene;
     Knob *knob=scene.knob();
@@ -399,10 +409,10 @@ TEST_CASE("Knob: the keys step by the speed, Shift fine, PageUp/PageDown ten ste
     scene.key(keys::Down);
     scene.key(keys::Left);
     CHECK(knob->getNumber() == doctest::Approx(0.5));
-    scene.hold(keys::Shift, true);
+    scene.hold(keys::Alt, true);
     scene.key(keys::Up);
     CHECK(knob->getNumber() == doctest::Approx(0.501));
-    scene.hold(keys::Shift, false);
+    scene.hold(keys::Alt, false);
     scene.key(keys::PageUp);
     CHECK(knob->getNumber() == doctest::Approx(0.601));
     scene.key(keys::PageDown);
@@ -426,17 +436,23 @@ TEST_CASE("Knob: the keys step by the speed, Shift fine, PageUp/PageDown ten ste
     scene.key(keys::Up);
     CHECK(knob->getNumber() == doctest::Approx(0.25));
 
-    // an integer knob steps by a whole number at least, Shift included
+    // an integer knob steps by a whole number at least, Alt included
     knob->setSpeed(0.0);
     knob->setRange(0.0, 10.0);
     knob->setInteger(true);
     knob->setNumber(5.0);
     scene.key(keys::Up);
     CHECK(knob->getNumber() == 6.0);
-    scene.hold(keys::Shift, true);
+    scene.hold(keys::Alt, true);
     scene.key(keys::Up);
     CHECK(knob->getNumber() == 7.0);
+    scene.hold(keys::Alt, false);
+    // Shift: ten steps of a tenth of a unit (the default speed's), one whole one
+    scene.hold(keys::Shift, true);
+    scene.key(keys::Down);
+    CHECK(knob->getNumber() == 6.0);
     scene.hold(keys::Shift, false);
+    knob->setNumber(7.0);
     // ten whole steps
     scene.key(keys::PageDown);
     CHECK(knob->getNumber() == 0.0);

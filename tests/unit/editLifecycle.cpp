@@ -56,6 +56,14 @@
  *  by a hundredth, ten with Shift, a tenth with Alt, and End is a pick (none
  *  at the limit already).
  *
+ *  ValueEditor::numberText, a numeric editor's valueText(): the shortest text
+ *  that reads back as the value (a float's as a float), in fixed notation
+ *  but for the very large and the very small, "-0" as "0".
+ *
+ *  A Knob's own cases: Home and End are picks (none at the end already),
+ *  typed entry committed untouched keeps the value as it was, and a disable
+ *  mid-drag commits.
+ *
  *  An editor not wired to the lifecycle yet has its case marked
  *  doctest::should_fail(): its rows fail (no ValueEditor), and the mark goes
  *  when the step that wires it lands.
@@ -98,6 +106,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <sstream>
@@ -1756,13 +1765,80 @@ TEST_CASE("Edit lifecycle of RangeSlider: Escape puts the dragged thumb back, ke
     CHECK(recorder.parts == std::vector<Base *>(12, slider->getThumb(1)));
 }
 
+TEST_CASE("ValueEditor::numberText: the shortest text that reads back as the value, fixed where it reads well")
+{
+    CHECK(ValueEditor::numberText(0.0) == "0");
+    CHECK(ValueEditor::numberText(-0.0) == "0");
+    CHECK(ValueEditor::numberText(5.0) == "5");
+    CHECK(ValueEditor::numberText(-2.5) == "-2.5");
+    CHECK(ValueEditor::numberText(0.1) == "0.1");
+    CHECK(ValueEditor::numberText(0.123456) == "0.123456");
+    CHECK(ValueEditor::numberText(1.0/3.0) == "0.3333333333333333");
+    CHECK(ValueEditor::numberText(1e6) == "1000000");
+    CHECK(ValueEditor::numberText(1e20) == "1e+20");
+    CHECK(ValueEditor::numberText(1.5e-9) == "1.5e-09");
+    // a float's own shortest text, not its widened double's
+    CHECK(ValueEditor::numberText(51.2f) == "51.2");
+    CHECK(ValueEditor::numberText(0.1f) == "0.1");
+    for(double value : {0.1, 1.0/3.0, 123.456, -7e-7, 3e17, 0.000123})
+    {
+        CAPTURE(value);
+        CHECK(std::strtod(ValueEditor::numberText(value).c_str(), nullptr) == value);
+    }
+}
+
+TEST_CASE("Edit lifecycle of Knob: Home and End are picks, an untouched typed entry keeps the value, a disable mid-drag commits")
+{
+    using controls::Knob;
+    Scene scene;
+    Knob *knob=scene.canvas->newChild<Knob>();
+    Recorder recorder;
+
+    knob->setPos(20, 20);
+    knob->setNumber(0.123456, false);
+    knob->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+    CHECK(knob->asValueEditor()->valueText() == "0.123456");
+
+    // typed entry opened and committed untouched: the value as it was
+    knob->beginEdit();
+    scene.frame();
+    REQUIRE(knob->isEditing());
+    scene.key(keys::Return);
+    CHECK(knob->getNumber() == 0.123456);
+    CHECK(phasesText(recorder.phases) == "Begin Commit");
+
+    recorder.phases.clear();
+    scene.key(keys::End);
+    CHECK(knob->getNumber() == 1.0);
+    scene.key(keys::End);
+    scene.key(keys::Home);
+    CHECK(knob->getNumber() == 0.0);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit Begin Update Commit");
+
+    recorder.phases.clear();
+    const Rect dial=knob->getDialRect();
+    const Point at=Scene::in(knob, Point(dial.x+dial.w/2, dial.y+dial.h/2));
+
+    scene.press(at);
+    scene.frame();
+    scene.move(Point(at.x, at.y-10));
+    scene.frame();
+    knob->setDisabled(true);
+    CHECK_FALSE(knob->isDepressed());
+    CHECK(knob->getNumber() == doctest::Approx(10.0/Knob::DragRange));
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    scene.release();
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
 // One case per editor; should_fail() marks an editor not wired yet, and goes
 // with the step that wires it.
 TEST_CASE("Edit lifecycle: DragNumber") { runRow(dragNumberRow()); }
 TEST_CASE("Edit lifecycle: HorizontalSlider") { runRow(sliderRow<controls::HorizontalSlider>(true)); }
 TEST_CASE("Edit lifecycle: VerticalSlider") { runRow(sliderRow<controls::VerticalSlider>(false)); }
 TEST_CASE("Edit lifecycle: RangeSlider") { runRow(rangeSliderRow()); }
-TEST_CASE("Edit lifecycle: Knob" * doctest::should_fail()) { runRow(knobRow()); }
+TEST_CASE("Edit lifecycle: Knob") { runRow(knobRow()); }
 TEST_CASE("Edit lifecycle: VectorField" * doctest::should_fail()) { runRow(vectorFieldRow()); }
 TEST_CASE("Edit lifecycle: NumericUpDown" * doctest::should_fail()) { runRow(numericUpDownRow()); }
 TEST_CASE("Edit lifecycle: TextBox" * doctest::should_fail()) { runRow(textBoxRow<controls::TextBox>(false, "ab")); }
