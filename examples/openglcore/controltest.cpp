@@ -29512,7 +29512,8 @@ static bool runTreeTableFilter(Session &s, const std::string &shotDir, size_t no
         +(table->getSelectedNode() == selected?"kept":"lost")+", the expansion "
         +(table->isExpanded(0) && table->isExpanded(src) && table->isExpanded(lazy)?"kept":"lost"));
 
-    // the Folders chip off: every shown node is a file or holds a shown one
+    // the Folders chip off: every shown file matches and no shown folder
+    // does (each is an ancestor of a file), and each folder holds a shown node
     const gweni::Point chip=centreOf(demo->m_folderChip);
 
     clickMouse(s, chip.x, chip.y);
@@ -29524,11 +29525,12 @@ static bool runTreeTableFilter(Session &s, const std::string &shotDir, size_t no
 
         for(size_t i=0; filesOnly && i < visible.size(); ++i)
         {
+            const bool folder=demo->showsAsFolder(visible[i].id);
             const bool holdsShown=i+1 < visible.size() && visible[i+1].depth > visible[i].depth;
 
-            filesOnly=!demo->showsAsFolder(visible[i].id) || holdsShown;
+            filesOnly=(table->filterMatches(visible[i].id) == !folder) && (!folder || holdsShown);
         }
-        checks.check("files_only"+at, filesOnly, "with the Folders chip off a folder holding no shown file shows");
+        checks.check("files_only"+at, filesOnly, "with the Folders chip off a folder matched or held no shown file");
     }
     clickMouse(s, chip.x, chip.y);
     renderFrames(s, 1);
