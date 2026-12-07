@@ -7,6 +7,7 @@
 
 #include <gweni/controls/dataTable.h>
 #include <gweni/controls/canvas.h>
+#include <gweni/inputHandler.h>
 
 #include <algorithm>
 #include <memory>
@@ -882,7 +883,7 @@ void DataTable::setRowOrder(const std::vector<DataTableRow *> &rows)
 DataTableRow *DataTable::getSelectedRow() const
 {
     if(isSourceMode())
-        return rowForItem(m_selectedItem);
+        return rowForItem(getSelectedItem());
 
     return gweni_cast<DataTableRow>(m_selection.getSelected());
 }
@@ -1014,7 +1015,7 @@ void DataTable::bindRow(Base *control, size_t item)
         return;
 
     row->setStriped(m_striped && ((item+m_sourceStripePhase)%2) == 1);
-    row->setSelected(item == m_selectedItem, false);
+    row->setSelected(isItemSelected(item), false);
 
     if(m_rowBinder)
         m_rowBinder(row, item);
@@ -1024,8 +1025,26 @@ void DataTable::itemRowPressed(DataTableRow *row)
 {
     const size_t item=itemForRow(row);
 
-    if(item != NoItem)
+    if(item == NoItem)
+        return;
+    if(!isMultiSelect())
+    {
         setSelectedItem(item);
+        return;
+    }
+
+    // Ctrl toggles, Shift the range from the anchor (Ctrl+Shift adding it)
+    const uint64_t key=itemKey(item);
+    const bool ctrl=input::isControlDown();
+    bool changed;
+
+    if(input::isShiftDown())
+        changed=m_items.extendTo(key, itemOrder(), ctrl);
+    else if(ctrl)
+        changed=m_items.toggle(key);
+    else
+        changed=m_items.select(key);
+    selectionGesture(changed);
 }
 
 void DataTable::setItemCount(size_t count)
@@ -1035,6 +1054,25 @@ void DataTable::setItemCount(size_t count)
 
     if(m_selectedItem != NoItem && m_selectedItem >= count)
         setSelectedItem(NoItem);
+
+    // with the item index as the key, an item past the end is gone
+    if(isMultiSelect() && !m_keyOf)
+    {
+        std::vector<uint64_t> gone;
+
+        for(uint64_t key : m_items.getSelection())
+        {
+            if(key >= count)
+                gone.push_back(key);
+        }
+
+        bool changed=false;
+
+        for(uint64_t key : gone)
+            changed=m_items.erase(key) || changed;
+        if(changed)
+            selectionGesture(true);
+    }
 }
 
 size_t DataTable::getItemCount() const
@@ -1094,7 +1132,7 @@ void DataTable::syncSourceRows(size_t selected, size_t stripePhase)
 
         const size_t item=itemForRow(row);
 
-        row->setSelected(item != NoItem && item == m_selectedItem, false);
+        row->setSelected(item != NoItem && isItemSelected(item), false);
         // A freed row is about to be hidden or bound to its next node. Leave
         // its old stripe until that binding rather than clearing it now and
         // setting it back, which would mark a background that did not change.
@@ -1114,6 +1152,17 @@ void DataTable::setSelectedItem(size_t item, bool doEvents)
 
     if(item >= getItemCount())
         item=NoItem;
+
+    if(isMultiSelect())
+    {
+        const bool changed=(item == NoItem)?m_items.clear():m_items.select(itemKey(item));
+
+        if(!changed)
+            return;
+        syncSelectionLooks();
+        selectedItemChanged(rowForItem(item), item, doEvents);
+        return;
+    }
 
     if(item == m_selectedItem)
         return;
@@ -1157,7 +1206,7 @@ size_t DataTable::pageRows() const
 void DataTable::moveSelectionTo(size_t item)
 {
     setSelectedItem(item, true);
-    scrollToItem(m_selectedItem);
+    scrollToItem(getSelectedItem());
 }
 
 // Up and Down a row, Home and End to the first and the last, PageUp and
@@ -1176,7 +1225,7 @@ bool DataTable::rowKey(int key, bool down)
         return true;
 
     const size_t last=count-1;
-    const size_t at=m_selectedItem;
+    const size_t at=cursorItem();
     const bool none=(at == NoItem);
     size_t item=none?0:at;
 
@@ -1206,6 +1255,20 @@ bool DataTable::rowKey(int key, bool down)
         break;
     default:
         return false;
+    }
+
+    if(isMultiSelect() && input::isShiftDown())
+    {
+        selectionGesture(m_items.extendTo(itemKey(item), itemOrder()));
+        scrollToItem(item);
+        return true;
+    }
+    if(isMultiSelect())
+    {
+        // a plain key on the one selected item still moves nothing
+        selectionGesture(m_items.select(itemKey(item)));
+        scrollToItem(item);
+        return true;
     }
 
     moveSelectionTo(item);
@@ -1240,6 +1303,192 @@ bool DataTable::onKeyPageUp(bool down)
 bool DataTable::onKeyPageDown(bool down)
 {
     return rowKey(keys::PageDown, down);
+}
+
+///////////////////////////////////////////////////////////////////////////
+// Source mode's multi-selection
+
+void DataTable::setItemKeys(ItemKeyOf keyOf, ItemIndexOf indexOf)
+{
+    if(!keyOf || !indexOf)
+    {
+        keyOf=nullptr;
+        indexOf=nullptr;
+    }
+    m_keyOf=std::move(keyOf);
+    m_indexOf=std::move(indexOf);
+    syncSelectionLooks();
+}
+
+uint64_t DataTable::itemKey(size_t item) const
+{
+    return m_keyOf?m_keyOf(item):static_cast<uint64_t>(item);
+}
+
+size_t DataTable::itemForKey(uint64_t key) const
+{
+    const size_t count=getItemCount();
+    const size_t item=m_indexOf?m_indexOf(key):
+        (key < count?static_cast<size_t>(key):NoItem);
+
+    return item < count?item:NoItem;
+}
+
+ItemSelection::Order DataTable::itemOrder() const
+{
+    ItemSelection::Order order;
+
+    order.count=getItemCount();
+    order.key=[this](size_t item) { return itemKey(item); };
+    order.indexOf=[this](uint64_t key)
+        {
+            const size_t item=itemForKey(key);
+
+            return item == NoItem?ItemSelection::NoIndex:item;
+        };
+    return order;
+}
+
+void DataTable::setSelectionMode(SelectionMode mode)
+{
+    if(mode == getSelectionMode())
+        return;
+
+    const String ctrlA=acceleratorKey("Ctrl + A");
+
+    if(mode == SelectionMode::Multiple)
+    {
+        std::vector<uint64_t> keys;
+
+        if(m_selectedItem != NoItem)
+            keys.push_back(itemKey(m_selectedItem));
+        m_items.setSelectionMode(mode);
+        m_items.setSelection(keys);
+        m_selectedItem=NoItem;
+        addAccelerator("Ctrl + A", &DataTable::onSelectAll);
+    }
+    else
+    {
+        m_items.setSelectionMode(mode);
+
+        const ItemSelection::Keys &keys=m_items.getSelection();
+
+        m_selectedItem=keys.empty()?NoItem:itemForKey(*keys.begin());
+        m_items.clear();
+
+        AccelMap::iterator found=m_accelerators.find(ctrlA);
+
+        if(found != m_accelerators.end())
+        {
+            delete found->second;
+            m_accelerators.erase(found);
+        }
+    }
+    syncSelectionLooks();
+}
+
+ItemSelection::Keys DataTable::getSelection() const
+{
+    if(isMultiSelect())
+        return m_items.getSelection();
+
+    ItemSelection::Keys keys;
+
+    if(m_selectedItem != NoItem)
+        keys.insert(itemKey(m_selectedItem));
+    return keys;
+}
+
+void DataTable::setSelection(const std::vector<uint64_t> &keys)
+{
+    if(!isMultiSelect())
+    {
+        setSelectedItem(keys.empty()?NoItem:itemForKey(keys.front()), false);
+        return;
+    }
+    m_items.setSelection(keys);
+    syncSelectionLooks();
+}
+
+void DataTable::deselectKey(uint64_t key)
+{
+    if(!isMultiSelect())
+    {
+        if(m_selectedItem != NoItem && itemKey(m_selectedItem) == key)
+            setSelectedItem(NoItem, false);
+        return;
+    }
+    if(m_items.erase(key))
+        syncSelectionLooks();
+}
+
+bool DataTable::isItemSelected(size_t item) const
+{
+    if(item == NoItem)
+        return false;
+    if(!isMultiSelect())
+        return item == m_selectedItem;
+    return m_items.contains(itemKey(item));
+}
+
+size_t DataTable::getSelectedItem() const
+{
+    if(!isMultiSelect())
+        return m_selectedItem;
+
+    for(const std::optional<uint64_t> &end : {m_items.focus(), m_items.anchor()})
+    {
+        if(end && m_items.contains(*end))
+        {
+            const size_t item=itemForKey(*end);
+
+            if(item != NoItem)
+                return item;
+        }
+    }
+    return NoItem;
+}
+
+size_t DataTable::cursorItem() const
+{
+    if(!isMultiSelect())
+        return m_selectedItem;
+    if(m_items.focus())
+        return itemForKey(*m_items.focus());
+    return NoItem;
+}
+
+void DataTable::syncSelectionLooks()
+{
+    if(!m_virtualBody)
+        return;
+
+    for(Base *control : m_virtualBody->getRows())
+    {
+        DataTableRow *row=gweni_cast<DataTableRow>(control);
+        const size_t item=row?itemForRow(row):NoItem;
+
+        if(item != NoItem)
+            row->setSelected(isItemSelected(item), false);
+    }
+}
+
+void DataTable::selectionGesture(bool changed)
+{
+    if(!changed)
+        return;
+    syncSelectionLooks();
+
+    const size_t item=m_items.focus()?itemForKey(*m_items.focus()):NoItem;
+
+    selectedItemChanged(rowForItem(item), item, true);
+}
+
+void DataTable::onSelectAll(event::Info)
+{
+    if(!isMultiSelect() || !m_virtualBody)
+        return;
+    selectionGesture(m_items.selectAll(itemOrder()));
 }
 
 DataTableRow *DataTable::rowForItem(size_t item) const

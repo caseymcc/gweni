@@ -7372,8 +7372,24 @@ Filtering, collapsing and scrolling do not remove hidden selections. On an actua
 model deletion, the owner calls `erase(key)` (which also clears either end on that
 key) or replaces the selection. Ordinary clicks and toggles ask no order at all;
 ranges visit only their interval and select-all visits every visible key. Replacing
-membership also releases the previous keys. The model is ready for view integration;
-the existing views still use their own single-selection paths.
+membership also releases the previous keys.
+
+**In DataTable's source mode** (`DataTable::setSelectionMode(SelectionMode::Multiple)`)
+the table holds one `ItemSelection`, keyed by the app's ids (`setItemKeys(keyOf,
+indexOf)`, or the item index without them, in which case `setItemCount` drops the
+keys past the new count). A row press calls `select`, `toggle` with Ctrl, `extendTo`
+with Shift (additive with Ctrl+Shift) over the items in order (`itemOrder()`); the
+row keys move from the focus, `select` plain and `extendTo` with Shift; Ctrl+A is an
+accelerator the table adds only in Multiple, which `AccelOnlyFocus()` keeps to the
+focused table. When membership changed the table sets each pooled row's look from
+`contains(key)` (`Selectable::setSelected` marks only a row whose look changed) and
+fires `onSelectionChange` once, with the focus's item; a row bound later takes its
+look the same way (`bindRow`), so the set follows a sort (the app's reorder and
+`rebind()`) and a scroll. `getSelection()`, `setSelection(keys)` and `deselectKey`
+are silent; `getSelectedItem()` is the focus's item if selected, else the anchor's.
+Single, the default, is the item selection it was, the model unused
+(`tests/unit/dataTableMultiSelect.cpp`). TreeTable and VirtualList still use their
+own single-selection paths.
 
 ## Reordering by drag and drop
 

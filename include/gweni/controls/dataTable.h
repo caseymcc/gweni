@@ -8,6 +8,7 @@
 #define _gweni_controls_datatable_h_
 
 #include <gweni/controls/button.h>
+#include <gweni/controls/itemSelection.h>
 #include <gweni/controls/label.h>
 #include <gweni/controls/reorderable.h>
 #include <gweni/controls/scrollControl.h>
@@ -275,6 +276,16 @@ private:
 //! are bound again). The first setItemCount or setRowBinder turns source mode
 //! on for good: the rows addRow made are removed, and the row API (addRow,
 //! removeRow, setRowOrder) does nothing.
+//!
+//! Source mode's multi-selection: setSelectionMode(SelectionMode::Multiple)
+//! holds the selection in an ItemSelection keyed by the app's ids
+//! (setItemKeys, the item index by default), so it is kept across a sort, an
+//! edit and a scroll: a click selects, Ctrl+click toggles, Shift+click selects
+//! the range in item order from the anchor, Shift with the row keys extends it
+//! and Ctrl+A selects every item; onSelectionChange fires once per user change
+//! of the set, setSelection fires nothing, and each pooled row is drawn
+//! selected from the set, so a change writes only the rows whose look changed.
+//! Single (the default) is the item selection above, unchanged.
 class GWENI_EXPORT DataTable: public controls::Base
 {
 public:
@@ -382,8 +393,9 @@ public:
     void setRowHeight(int height);
     int getRowHeight() const { return m_rowHeight; }
 
-    //! Source mode: the selected item, or NoItem.
-    size_t getSelectedItem() const { return m_selectedItem; }
+    //! Source mode: the selected item, or NoItem. With multi-selection, the
+    //! focus's item if it is selected, else the anchor's, else NoItem.
+    size_t getSelectedItem() const;
     //! Selects the item (NoItem or past the end: none). With doEvents
     //! onSelectionChange fires if the selection changed.
     void setSelectedItem(size_t item, bool doEvents=true);
@@ -391,6 +403,39 @@ public:
     //! screen; and the item a pooled row shows, NoItem for none.
     DataTableRow *rowForItem(size_t item) const;
     size_t itemForRow(const DataTableRow *row) const;
+    //! Source mode: the app's stable ids for its items, which the
+    //! multi-selection is keyed by (VirtualListReorder's scheme): keyOf(item)
+    //! is unique among the items, indexOf(key) the item showing it now, or
+    //! ItemSelection::NoIndex. After a sort the app reorders its data (which
+    //! the functions read) and calls rebind(). Without them the key is the
+    //! item index, and setItemCount drops the keys past the new count.
+    using ItemKeyOf=std::function<uint64_t(size_t item)>;
+    using ItemIndexOf=std::function<size_t(uint64_t key)>;
+    void setItemKeys(ItemKeyOf keyOf, ItemIndexOf indexOf);
+    uint64_t itemKey(size_t item) const;
+    //! The item showing the key, NoItem for none.
+    size_t itemForKey(uint64_t key) const;
+
+    //! Source mode: Single (the default) or Multiple. A switch fires nothing:
+    //! to Multiple the selected item becomes the set, back to Single the set
+    //! keeps one key (ItemSelection::setSelectionMode).
+    void setSelectionMode(SelectionMode mode);
+    SelectionMode getSelectionMode() const { return m_items.getSelectionMode(); }
+    bool isMultiSelect() const { return getSelectionMode() == SelectionMode::Multiple; }
+    //! The selected keys (in Single, the selected item's key, if any).
+    ItemSelection::Keys getSelection() const;
+    //! Replaces the selection with these keys, firing nothing (in Single, the
+    //! first key's item, if shown).
+    void setSelection(const std::vector<uint64_t> &keys);
+    //! The app deleted the record with this key: it leaves the selection
+    //! (and the anchor and focus), firing nothing.
+    void deselectKey(uint64_t key);
+    //! Whether the item is drawn selected.
+    bool isItemSelected(size_t item) const;
+    //! The multi-selection's model (its anchor and focus); in Single it is
+    //! not used.
+    const ItemSelection &getItemSelection() const { return m_items; }
+
     //! Source mode: scrolls as little as puts the item fully in view (resolved
     //! by the next layout, VirtualList::scrollToItem).
     void scrollToItem(size_t item);
@@ -443,6 +488,8 @@ public:
     //! by pageRows(), each scrolling the new selection into view and firing
     //! onSelectionChange. With nothing selected they select the first item
     //! (End the last). In row mode, and on an empty table, they do nothing.
+    //! With multi-selection they move from the focus, and with Shift extend
+    //! the range from the anchor to the new item.
     bool onKeyUp(bool down) override;
     bool onKeyDown(bool down) override;
     bool onKeyHome(bool down) override;
@@ -451,6 +498,9 @@ public:
     bool onKeyPageDown(bool down) override;
     //! Source mode: the rows the viewport shows whole, at least 1.
     size_t pageRows() const;
+
+    //! Ctrl+A is the table's only while it has the keyboard focus.
+    bool AccelOnlyFocus() override { return true; }
 
 protected:
     //! A model subclass remapped the VirtualList's items: update the selected
@@ -512,6 +562,17 @@ private:
     void rowDeleted(DataTableRow *row);
     void restripe();
     void groupSelectionChanged(event::Info info);
+    //! The multi-selection's order: the items, by itemKey and itemForKey.
+    ItemSelection::Order itemOrder() const;
+    //! The item the keyboard is at: the focus's in Multiple.
+    size_t cursorItem() const;
+    //! Each pooled row's look from the set (only a row whose look changed
+    //! is marked).
+    void syncSelectionLooks();
+    //! A user change of the set: the looks, then onSelectionChange (with the
+    //! focus's item) if the set changed.
+    void selectionGesture(bool changed);
+    void onSelectAll(event::Info info);
 
     std::vector<Column> m_columns;
     std::vector<DataTableRow *> m_rows;
@@ -526,6 +587,9 @@ private:
 
     RowBinder m_rowBinder;
     size_t m_selectedItem=NoItem;
+    ItemSelection m_items;
+    ItemKeyOf m_keyOf;
+    ItemIndexOf m_indexOf;
     size_t m_sourceStripePhase=0;
     int m_rowHeight=DefaultRowHeight;
 
