@@ -283,7 +283,21 @@ void CheckBox::update(renderer::Base *renderer, controls::Base *baseControl)
 
     tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, checkSurface(control));
 
-    if(baseControl->visible() && control->isChecked())
+    // mixed: a dash across the box's middle, in place of the tick
+    const bool mixed=control->asValueEditor()->isMixed();
+
+    if(baseControl->visible() && mixed)
+    {
+        const gweni::Rect r=baseControl->getRenderBounds();
+        const tokyonight::Surface &dash=tokyonight::CheckMixed;
+        const int w=std::max(2, r.w/2);
+        const gweni::Rect bar(r.x+(r.w-w)/2, r.y+r.h/2-1, w, 2);
+
+        renderer->drawRoundedRect(m_primitives[1], bar, dash.radius, dash.borderWidth,
+            disabled?tokyonight::Muted:dash.top, disabled?tokyonight::Muted:dash.bottom,
+            disabled?tokyonight::Muted:dash.border, baseControl->getZIndex()+1);
+    }
+    else if(baseControl->visible() && control->isChecked())
         renderer->drawIcon(m_primitives[1], baseControl->getRenderBounds(), 0, 0,
             disabled?tokyonight::Muted:tokyonight::Blue, baseControl->getZIndex()+1);
     else
@@ -7629,7 +7643,8 @@ void Switch::update(renderer::Base *renderer, controls::Base *baseControl)
         return;
 
     controls::Switch *control=static_cast<controls::Switch *>(baseControl);
-    const bool on=control->isOn();
+    // mixed, the off look (the thumb at the centre)
+    const bool on=control->isOn() && !control->asValueEditor()->isMixed();
     const tokyonight::Surface *track;
     const tokyonight::Surface *thumb;
 

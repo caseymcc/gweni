@@ -66,6 +66,10 @@ public:
     //! focused box's Space) is a discrete edit (docs/architecture.md -> "The
     //! edit lifecycle"), after onCheckChanged; its value as text is
     //! ValueEditor::boolText(isChecked()), set back through setChecked().
+    //!
+    //! Mixed (asValueEditor()->setMixed()) it draws a dash (the CheckMixed
+    //! surface) in place of the tick, whatever isChecked() says beneath; a
+    //! click checks it and clears mixed, one discrete edit.
     ValueEditor *asValueEditor() override { return &m_edits; }
     bool AccelOnlyFocus() override { return true; }
 
@@ -121,6 +125,11 @@ public:
         m_edits.setFormatter([this]() { return m_checkbox->asValueEditor()->valueText(); });
         m_edits.setParser([this](const String &text) { return m_checkbox->asValueEditor()->setValueText(text); });
         m_edits.addClipboardAccelerators();
+        // the row's mixed state is its box's
+        m_edits.setStateHandler([this](ValueEditor::State state) {
+            if(state == ValueEditor::State::Mixed && !m_syncingMixed)
+                m_checkbox->asValueEditor()->setMixed(m_edits.isMixed());
+        });
     }
 
 public:
@@ -172,8 +181,17 @@ public:
 
 private:
 
+    //! The row's mixed flag from its box's (a click cleared it).
+    void syncMixed()
+    {
+        m_syncingMixed=true;
+        m_edits.setMixed(m_checkbox->asValueEditor()->isMixed());
+        m_syncingMixed=false;
+    }
+
     void onBoxEdit(event::Info info)
     {
+        syncMixed();
         switch(static_cast<EditPhase>(info.integer))
         {
         case EditPhase::Begin:
@@ -192,6 +210,7 @@ private:
     }
 
     ValueEditor m_edits{this};
+    bool m_syncingMixed=false;
 
     CheckBox *m_checkbox;
     LabelClickable *m_label;

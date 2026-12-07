@@ -49,6 +49,20 @@ GWENI_CONTROL_CONSTRUCTOR(Switch)
     setCursor(cursor::Finger);
     updatePadding();
     m_edits.addClipboardAccelerators();
+    // mixed, the thumb rests at the track's centre on the off track
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state != ValueEditor::State::Mixed)
+            return;
+        moveThumb();
+        addStateChange(StateChange_Background);
+    });
+}
+
+float Switch::thumbTarget() const
+{
+    if(m_edits.isMixed())
+        return 0.5f;
+    return getToggleState()?1.0f:0.0f;
 }
 
 void Switch::setOn(bool on, bool doEvents)
@@ -95,7 +109,7 @@ void Switch::setToggleState(bool on)
 // (the first frame draws the thumb where it ends).
 void Switch::moveThumb()
 {
-    const float target=getToggleState()?1.0f:0.0f;
+    const float target=thumbTarget();
 
 #if GWENI_ANIMATE
     if(visible() && m_drawn && getCanvas())
@@ -119,7 +133,7 @@ void Switch::moveThumb()
 // state's end m_slideLength later. A switch not visible() ends where it goes.
 void Switch::slideStep()
 {
-    const float target=getToggleState()?1.0f:0.0f;
+    const float target=thumbTarget();
     const double elapsed=platform::getTimeInSeconds()-m_slideStart;
 
     if(!visible() || (elapsed >= m_slideLength) || (m_slideLength <= 0.0))
@@ -240,6 +254,19 @@ void Switch::onPress(event::Info info)
 {
     if(isDisabled())
         return;
+
+    // a mixed switch's press turns it on: one edit, even if it was on beneath
+    if(m_edits.isMixed())
+    {
+        m_edits.setMixed(false);
+        if(isOn())
+            onPressCaller.call(this);
+        else
+            ParentClass::onPress(info);
+        if(isOn())
+            m_edits.discrete();
+        return;
+    }
 
     const bool before=isOn();
 

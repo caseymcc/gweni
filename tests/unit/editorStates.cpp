@@ -26,13 +26,24 @@
  *  is mixed as a whole when every component is: the row's setMixed sets
  *  every component, a component's own edit clears that one alone, a row's
  *  paste clears them all, and a component added to a mixed row is mixed.
+ *
+ *  A mixed CheckBox draws a dash in place of its tick (a second rounded
+ *  rect, the tick an icon) whatever it holds beneath, and a click checks it
+ *  and clears mixed, one Begin, Update, Commit, also when it was checked
+ *  beneath; a CheckBoxWithLabel's row and box are mixed together, a click on
+ *  the label clearing both. A mixed Switch's thumb goes to the track's centre
+ *  on the off look, setOn() beneath moving no thumb, and a click turns it on
+ *  and clears mixed, one edit, the thumb at its end once the slide is over;
+ *  the app's clear puts the thumb back at the state's end.
  */
 #include "headlessFixture.h"
 
 #include <gweni/controls/button.h>
+#include <gweni/controls/checkBox.h>
 #include <gweni/controls/dragNumber.h>
 #include <gweni/controls/horizontalSlider.h>
 #include <gweni/controls/knob.h>
+#include <gweni/controls/switch.h>
 #include <gweni/controls/valueEditor.h>
 #include <gweni/controls/vectorField.h>
 #include <gweni/inputHandler.h>
@@ -575,4 +586,136 @@ TEST_CASE("Editor states: a paste into a mixed VectorField gives every component
     CHECK_FALSE(row->isComponentMixed(1));
     CHECK(edits->valueText() == "4, 0, 6");
     CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Editor states: a mixed CheckBox draws a dash and a click checks it, one edit")
+{
+    Scene scene;
+    controls::CheckBox *box=scene.canvas->newChild<controls::CheckBox>();
+    ValueEditor *edits=box->asValueEditor();
+    Recorder recorder;
+    Counter changes;
+
+    box->setPos(20, 20);
+    box->setChecked(true, false);
+    box->onCheckChanged.add(&changes, &Counter::changed);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    // checked: the frame a rounded rect, the tick an icon
+    edits->setMixed(true);
+    scene.renderer.roundedEdges.clear();
+    scene.frame();
+    CHECK(scene.renderer.roundedEdges.size() == 2);
+    CHECK(edits->valueText().empty());
+    // the app's set beneath it changes no look
+    box->setChecked(false);
+    CHECK(changes.count == 1);
+    CHECK(edits->isMixed());
+
+    scene.press(Scene::centreOf(box));
+    scene.release();
+    CHECK_FALSE(edits->isMixed());
+    CHECK(box->isChecked());
+    CHECK(changes.count == 2);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    scene.renderer.roundedEdges.clear();
+    box->addStateChange(controls::StateChange_Background);
+    scene.frame();
+    CHECK(scene.renderer.roundedEdges.size() == 1);
+
+    // checked beneath: the click still clears mixed in one edit, checked
+    recorder.phases.clear();
+    edits->setMixed(true);
+    scene.frame();
+    scene.press(Scene::centreOf(box));
+    scene.release();
+    CHECK_FALSE(edits->isMixed());
+    CHECK(box->isChecked());
+    CHECK(changes.count == 2);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Editor states: a CheckBoxWithLabel's row and box are mixed together")
+{
+    Scene scene;
+    controls::CheckBoxWithLabel *row=scene.canvas->newChild<controls::CheckBoxWithLabel>();
+    ValueEditor *edits=row->asValueEditor();
+    Recorder recorder;
+
+    row->setPos(20, 20);
+    row->label()->setText("Visible");
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    edits->setMixed(true);
+    CHECK(row->checkBox()->asValueEditor()->isMixed());
+    scene.frame();
+    scene.press(Scene::centreOf(row->label()));
+    scene.release();
+    CHECK_FALSE(row->checkBox()->asValueEditor()->isMixed());
+    CHECK_FALSE(edits->isMixed());
+    CHECK(row->checkBox()->isChecked());
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    CHECK(recorder.parts.front() == row->checkBox());
+}
+
+TEST_CASE("Editor states: a mixed Switch's thumb rests at the centre and a click turns it on, one edit")
+{
+    Scene scene;
+    controls::Switch *toggle=scene.canvas->newChild<controls::Switch>();
+    ValueEditor *edits=toggle->asValueEditor();
+    Recorder recorder;
+
+    toggle->setPos(20, 20);
+    toggle->setText("Snap");
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+    REQUIRE(toggle->getThumbPosition() == 0.0f);
+
+    // the slides run on the clock
+    auto settle=[&scene]() {
+        for(int i=0; i < 4; ++i)
+        {
+            Scene::clock()+=0.1;
+            scene.frame();
+        }
+    };
+
+    edits->setMixed(true);
+    settle();
+    CHECK(toggle->getThumbPosition() == 0.5f);
+    CHECK(edits->valueText().empty());
+    // the app's set beneath moves no thumb
+    toggle->setOn(true);
+    settle();
+    CHECK(toggle->getThumbPosition() == 0.5f);
+    // the app's clear shows the state beneath
+    edits->setMixed(false);
+    settle();
+    CHECK(toggle->getThumbPosition() == 1.0f);
+
+    // a click on a mixed switch, off beneath, turns it on
+    toggle->setOn(false, false);
+    edits->setMixed(true);
+    settle();
+    scene.press(Scene::centreOf(toggle));
+    scene.release();
+    CHECK_FALSE(edits->isMixed());
+    CHECK(toggle->isOn());
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    settle();
+    CHECK(toggle->getThumbPosition() == 1.0f);
+
+    // and on beneath: still one edit, still on
+    recorder.phases.clear();
+    edits->setMixed(true);
+    settle();
+    scene.press(Scene::centreOf(toggle));
+    scene.release();
+    CHECK_FALSE(edits->isMixed());
+    CHECK(toggle->isOn());
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    settle();
+    CHECK(toggle->getThumbPosition() == 1.0f);
 }

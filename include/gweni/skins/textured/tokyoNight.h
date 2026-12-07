@@ -244,6 +244,9 @@ inline Surface CheckOn        { Blue,                  DarkBlue,              Bl
 inline Surface CheckHover     { Surf,                  BgStorm,               Blue,  RadiusSm, BorderW };
 // sunk into the background, with a faint frame; the tick or dot is Muted
 inline Surface CheckDisabled  { Bg,                    Bg,                    BgHighlight, RadiusSm, BorderW };
+// a mixed box's dash (ValueEditor::setMixed), the tick's colour; Muted while
+// disabled, as the tick
+inline Surface CheckMixed     { Blue,                  Blue,                  Blue,  1.0f,     0.0f };
 
 // A Switch: its pill track, by state (off, on, each hovered, each disabled),
 // and its round thumb (off, on, disabled). The radius is its most: the
@@ -704,7 +707,7 @@ inline std::unordered_map<std::string, Surface*>& surfaceRegistry()
         {"SplitContainerBar",&SplitContainerBar},{"SplitContainerBarHover",&SplitContainerBarHover},
         {"SplitContainerBarDown",&SplitContainerBarDown},{"SplitContainerBarFocus",&SplitContainerBarFocus},
         {"SplitContainerBarDisabled",&SplitContainerBarDisabled},
-        {"CheckOff",&CheckOff},{"CheckOn",&CheckOn},{"CheckHover",&CheckHover},{"CheckDisabled",&CheckDisabled},
+        {"CheckOff",&CheckOff},{"CheckOn",&CheckOn},{"CheckHover",&CheckHover},{"CheckDisabled",&CheckDisabled},{"CheckMixed",&CheckMixed},
         {"SwitchTrackOff",&SwitchTrackOff},{"SwitchTrackOffHover",&SwitchTrackOffHover},
         {"SwitchTrackOn",&SwitchTrackOn},{"SwitchTrackOnHover",&SwitchTrackOnHover},
         {"SwitchTrackDisabled",&SwitchTrackDisabled},{"SwitchTrackOnDisabled",&SwitchTrackOnDisabled},

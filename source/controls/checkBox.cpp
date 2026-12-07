@@ -20,6 +20,11 @@ GWENI_CONTROL_CONSTRUCTOR(CheckBox)
     m_checked=true;
     toggle();
     m_edits.addClipboardAccelerators();
+    // mixed, the box draws a dash in place of its tick
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::Mixed)
+            addStateChange(StateChange_Background);
+    });
 }
 
 
@@ -27,6 +32,15 @@ void CheckBox::onPress(event::Info)
 {
     if(isDisabled())
         return;
+
+    // a mixed box's click checks it: one edit, even if it was checked beneath
+    if(m_edits.isMixed())
+    {
+        m_edits.setMixed(false);
+        setChecked(true);
+        m_edits.discrete();
+        return;
+    }
 
     if(isChecked() && !allowUncheck())
         return;

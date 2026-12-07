@@ -9686,6 +9686,14 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
 - `VectorField` is mixed as a whole when every component is: the row's `setMixed` sets every
   component (and one added later), `setComponentMixed(i, on)` one, a component's edit clears that
   one alone, and a paste into the row gives every component its value.
+- `CheckBox` draws a dash (a 2-unit bar half the box wide, the `CheckMixed` surface, `Muted`
+  while disabled) in the tick's slot, whatever it holds beneath; a click (on the box, its row's
+  label, Space) checks it and clears mixed, one discrete edit even when it was checked beneath. A
+  `CheckBoxWithLabel`'s row and box are mixed together (the row's `setMixed` sets the box's, the
+  box's edit clears the row's).
+- `Switch` puts its thumb at the track's centre (`thumbTarget()`, the thumb sliding there as it
+  does to an end) on the off look; `setOn()` beneath moves no thumb, and a click, Space or Return
+  turns it on and clears mixed, one discrete edit, the thumb sliding from the centre.
 
 **Read-only** takes no paste (`pasteValue`); the editors' own input follows. Inherited is a theme
 variant per editor family.

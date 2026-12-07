@@ -133,6 +133,11 @@ public:
     //! value as text is ValueEditor::boolText(isOn()), set back through
     //! setOn() (ValueEditor::parseBool). Ctrl+C and Ctrl+V copy and paste it
     //! while it has the focus.
+    //!
+    //! Mixed (asValueEditor()->setMixed()) its thumb rests at the track's
+    //! centre on the off track, whatever isOn() says beneath (setOn() moves
+    //! the state alone); a click, Space or Return turns it on and clears
+    //! mixed, one discrete edit, the thumb sliding from the centre.
     ValueEditor *asValueEditor() override { return &m_edits; }
     bool AccelOnlyFocus() override { return true; }
 
@@ -154,7 +159,9 @@ private:
         setOn(on);
         return true;
     }};
-    //! The thumb toward the state's end: a slide, or a jump.
+    //! Where the thumb goes: the state's end, the centre while mixed.
+    float thumbTarget() const;
+    //! The thumb toward thumbTarget(): a slide, or a jump.
     void moveThumb();
     //! The thumb at \p position, the switch marked if its rect changed.
     void placeThumb(float position);
