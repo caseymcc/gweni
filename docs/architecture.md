@@ -7811,11 +7811,23 @@ that change nothing. A selection change also stops an action iterating the selec
 and prevents a press from starting a drag or key menu after its event. An add still
 fires its pending selection event if its change handler only reports an app edit with
 `curveChanged()`; a handler changing the selection supersedes that pending event.
-A drag or a marquee keeps its press in curve units, so a wheel zoom during it leaves the
-dragged keys under the cursor and the marquee's corner on its point. Reordering a dragged key
-also renumbers the selection saved at its press, so changing indices alone fires no
-selection event. During a pan, wheel zoom and hover use the capture's mouse position;
+A drag or a marquee keeps its press in curve units, so a wheel zoom keeps the raw drag
+target under the cursor before snapping, and the marquee's corner on its point.
+Reordering a dragged key also renumbers the selection saved at its press, so changing
+indices alone fires no selection event. During a pan, wheel zoom and hover use the capture's mouse position;
 modifier presses during the capture still choose the axis.
+
+**Snapping**, on by default, follows the Sequencer: Alt held or `setSnapping(false)`
+turns it off. The pressed key anchors a selected group's motion. Its time snaps to
+the time grid's minor ticks and other unselected keys' times, its value to the value
+grid's minor ticks, on each unlocked axis. The nearest candidate within `SnapDistance`
+(six plot units on screen, independent of the view's zoom) wins. `minorStep(Dim)` uses
+`axis::niceStep` for both the grid and snap search, so they stay the same at every view.
+The search rounds directly to a visible tick and binary-searches key times in the
+radius, excluding all selected keys, without allocating tick lists
+(`tests/unit/curveEditorSnap.cpp`). Tangent handles do not snap. Escape restores every
+key. Escape, release and interruption clear the guide
+(`tests/unit/curveEditorSnapDrag.cpp`).
 
 **The log the renderer reads.** Each curve keeps an ordered log of what changed since its
 plot was last drawn (`pendingEdits()`): span splices (`Curve::lastChange()`), key
@@ -7827,7 +7839,8 @@ log past `MaxPendingEdits`). The renderer replays it, so a frame's work is what 
 `drawLine` slots at `axis::niceStep`'s ticks on each axis (minor lines `GridMinGap`
 apart, major ones `LabelGapX`/`LabelGapY` apart; `drawGrid` has one spacing for both
 axes), a label per major tick, each curve's extensions (flat from the plot's left edge to
-its first key and from its last key to the right edge) and spans, a disc per key
+its first key and from its last key to the right edge) and spans, one snap guide
+(`CurveSnapGuide`, a time or value line), a disc per key
 (`CurveKey`, `CurveKeyHover`, `CurveKeySelected`), a selected Free key's two stems and
 discs (`CurveTangent`) and the marquee's fill and outline (`CurveMarquee`), all in the
 plot's clip box. Live theme edits redraw every layer, including the tick text, through
@@ -7844,8 +7857,8 @@ nothing out; each is drawn again only when its string, place or clip changed.
 **Slot order and what a change writes.** Slots draw in id order and a partly covered
 anti-aliased edge still writes depth, so a slot taken after one in front of it would lose
 the pixels under that slot's edge. The lists are taken back to front, the background,
-the grid, the marquee's fill, each curve's segments, each curve's keys, the handles'
-stems, their discs, the outline, each with spare hidden slots, and every list is given
+the grid, the marquee's fill, each curve's segments, the guide, each curve's keys, the
+handles' stems, their discs, the outline, each with spare hidden slots, and every list is given
 back and taken again when one needs more than its spares, a curve comes or goes, the
 plot is resized or the app changes a curve (the Chart's rule), so ids follow depth.
 Between those, the log is replayed onto the lists: a splice moves the per-span and
@@ -7853,18 +7866,29 @@ per-key slot lists with it (a kept entry keeps its slots, a new one takes spare 
 gone one's are hidden and kept spare) and marks what it inserted and the spans beside it,
 a look change its key; only what is marked is drawn, each slot only when what it would
 hold differs from what it holds. So a key drag writes the segments of the spans its edit
-changed and its disc (and its handles), a hover the two discs, a click the discs whose
-look changed, a settled frame nothing, the same at any key count (`gweni_bench`'s
+changed, its disc (and its handles) and the guide, a hover the two discs, a click the
+discs whose look changed, a settled frame nothing, the same at any key count (`gweni_bench`'s
 `curve-key-drag`, scaling=local); a zoom or pan draws every slot of what it reaches again
 (linear by design, as a NodeGraph's pan is) with no layout pass; adding or removing a key
 within the spares takes and gives no id (`tests/unit/curveEditorRenderer.cpp`). The plot
 keeps its scratch lists between frames, so a drag frame allocates a handful of times.
+The guide uses one cached slot, one layer in front of all curves and behind the key
+discs. On acquisition it shows the nearer snapped axis (time on a tie), keeping that
+axis while its target holds. Thus a mouse move keeping the snapped position writes
+nothing, even if the other axis's correction becomes nearer. Disabling snapping hides
+only the guide; a settled frame writes nothing.
+
 `--scenario curve-editor` holds CurveEditorDemo's key and tangent drag frames to the ids
 of what they changed and the drag to no pixel outside the editor, the zoom and the pan to
 no layout pass and the plot's ids, and checks the ids an added and deleted key and the
-demo give back. CurveEditorDemo (the shell's "Curve editor", the README gallery) shows a
+demo give back. It drags x's key past a minor tick and near another curve's off-grid
+key time, checks the visible guide, changed-span/disc/guide/field budget and zero writes
+while the snap holds, then Alt, the API switch, Shift's lock and Escape. Its GL,
+Vulkan and verify-layout variants also click the demo's snapping toggle.
+CurveEditorDemo (the shell's "Curve editor", the README gallery) shows a
 position's x, y and z curves with every mode among their keys, a broken Free key among
-them, and a DragNumber's time with the three curves' `evaluate()` there.
+them, a DragNumber's time with the three curves' `evaluate()` there, and the snapping
+toggle with its Alt hint.
 
 ## The node graph
 

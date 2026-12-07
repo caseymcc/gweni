@@ -2005,9 +2005,10 @@ private:
 // 20 keys wide around key 500 (N/2 below N=1000), so the keys on screen are
 // the same at any N from 1000 on. That key is pressed in the last warm-up
 // frame and dragged 3 and 2 units a frame, turning back every 10, between its
-// neighbours: each frame rewrites the spans its edit changes (two each side
-// of it, their neighbours Smooth), its disc and the footer fields' glyphs,
-// and finds nothing by scanning the keys.
+// neighbours, snapping to the minor ticks: a changed frame rewrites the
+// spans its edit changes (two each side of it, their neighbours Smooth),
+// its disc, the guide and the footer fields' glyphs; a held snap writes
+// nothing. Hit and snap searches binary-search the nearby keys.
 //-----------------------------------------------------------------------------
 class CurveKeyDragScene: public Scene
 {
@@ -2338,7 +2339,7 @@ const std::vector<SceneInfo> &scenes()
         {"reorder-drag", "drag an item of an N-item VirtualList across its gaps, then let it auto-scroll",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new ReorderDragScene()); }},
-        {"curve-key-drag", "drag a key of a CurveEditor's curve of N Smooth keys, between its neighbours",
+        {"curve-key-drag", "drag and snap a key of a CurveEditor's curve of N Smooth keys, between its neighbours",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new CurveKeyDragScene()); }},
         {"sequencer-drag", "drag a clip along its gap a step per frame in a Sequencer of N clips over 20 tracks",

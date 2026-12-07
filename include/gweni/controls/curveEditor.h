@@ -157,7 +157,7 @@ struct CurveEditorEdit
 //! still fires after curveChanged(), unless the handler changes the selection.
 //! A wheel zoom during a
 //! drag or a marquee keeps its press on the same point of the curve, so the
-//! dragged keys stay under the cursor.
+//! raw drag target stays under the cursor before snapping.
 class GWENI_EXPORT CurveEditor: public Base
 {
 public:

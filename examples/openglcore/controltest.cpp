@@ -1077,7 +1077,13 @@
  *                 Two more lines list each drag and typing frame's writes.
  *                 Exits non-zero if any check is no.
  *    curve-editor CurveEditorDemo, the clock frozen and its readout detached
- *                 (curve-editor-drag.png): curve x's key at 5 s dragged a
+ *                 (curve-editor-snap.png, curve-editor-drag.png): the demo's
+ *                 snapping toggle clicked; x's key at 5 s dragged past a
+ *                 minor tick then near another curve's off-grid key time,
+ *                 showing the guide, writing only its changed spans, disc,
+ *                 guide and footer fields, nothing while held; Alt and the
+ *                 API switch drag freely, Shift locks, Escape restores.
+ *                 Then curve x's key at 5 s dragged freely a
  *                 few units at a time; curve z's Free key at 8 s clicked and
  *                 its out handle dragged up; a wheel notch and a right-drag
  *                 pan over the plot's centre; a key added by a double-click
@@ -10432,11 +10438,16 @@ static bool runGradientEditorScenario(Session &s, const std::string &shotDir, bo
 }
 
 //-----------------------------------------------------------------------------
-// --scenario curve-editor: CurveEditorDemo's keys dragged, a Free key's
-// tangent dragged, the view zoomed and panned, and a key added and deleted
+// --scenario curve-editor: CurveEditorDemo's snapping toggle, keys snapped
+// and dragged freely, a Free key's tangent dragged, the view zoomed and
+// panned, and a key added and deleted
 //
 // The demo's readout is detached from the editor, so nothing outside the
-// editor follows an edit. Each drag frame of curve x's third key (Smooth) is
+// editor follows an edit. A snapped drag of x's third key past a minor tick
+// and near another curve's off-grid time writes its changed spans, disc,
+// guide and fields; the guide has pixels, a held snap writes nothing. Alt,
+// the API switch, Shift's lock and Escape are checked. Each free drag frame
+// of curve x's third key (Smooth) is
 // held to the slots of the spans its edit changed (Curve::lastChange()) and
 // the spans beside them, its disc and the footer fields' (their glyphs), and
 // fires onChanged once; the drag changes no pixel outside the editor. Each
@@ -10474,8 +10485,6 @@ static bool runCurveEditorScenario(Session &s, const std::string &shotDir, bool 
     }
 
     gweni::controls::CurveEditor *editor=demo->editor();
-    // This sequence checks a free drag; snapping has its own checks.
-    editor->setSnapping(false);
     gweni::controls::internal::CurvePlot *plotControl=editor->getPlot();
     CurveChanges changes;
 
@@ -10524,8 +10533,149 @@ static bool runCurveEditorScenario(Session &s, const std::string &shotDir, bool 
         idleWritten+=gradientFrame(s).written;
     };
 
-    //--- a key drag: curve x's key at 5 s, a few units at a time
+    //--- snapping, then the same gesture free under Alt and the API switch
     gweni::Curve &x=demo->curve(0);
+    gweni::Curve &y=demo->curve(1);
+    const auto originalX=x.keys();
+    const auto originalY=y.keys();
+    const double tick=5.0+editor->minorStep(gweni::Dim::X);
+    const double keyTime=6.0+editor->minorStep(gweni::Dim::X)*0.25;
+    bool snapOk=true, snapWithin=true, snapGuidePixels=false;
+    size_t snapHeldWritten=0;
+    std::string snapFrames;
+    gweni::Dim guideDim=gweni::Dim::Y;
+    double guideValue=0.0;
+
+    auto checkSnap=[&](bool ok, const char *what)
+    {
+        if(!ok)
+            std::cerr<<"ControlTest: curve-editor snap: "<<what<<" (time="<<x.key(2).time
+                     <<", value="<<x.key(2).value<<", guide="<<guideValue<<")\n";
+        snapOk=snapOk && ok;
+    };
+    auto guideAt=[&](double time)
+    {
+        return editor->getSnapGuide(guideDim, guideValue) && guideDim == gweni::Dim::X
+            && std::abs(guideValue-time) < 1e-9;
+    };
+    auto snapFrame=[&]()
+    {
+        std::set<size_t> primitives, texts;
+
+        changedSpans(0, primitives);
+        primitives.insert(plot()->keyPrimitive(0, 2));
+        primitives.insert(plot()->snapGuidePrimitive());
+        subtreeIds(editor->getTimeField(), primitives, texts);
+        subtreeIds(editor->getValueField(), primitives, texts);
+        const GradientFrame frame=gradientFrame(s);
+        std::string outside;
+
+        snapWithin=writesWithin(frame, primitives, texts, outside) && snapWithin;
+        checkSnap(frame.primitives.count(plot()->snapGuidePrimitive()) == 1, "snap frame did not write its guide");
+        snapFrames+=" prim="+std::to_string(frame.primitives.size())+",text="+std::to_string(frame.texts.size())
+            +(outside.empty()?"":",outside="+outside);
+    };
+
+    gweni::controls::CheckBoxWithLabel *toggle=demo->snappingToggle();
+    checkSnap(toggle && toggle->checkBox()->isChecked() && editor->getSnapping(), "snapping toggle missing or off");
+    if(toggle)
+    {
+        const gweni::Point toggleAt=centreOf(toggle->checkBox());
+
+        clickMouse(s, toggleAt.x, toggleAt.y);
+        renderFrames(s, s.frames);
+        checkSnap(!editor->getSnapping(), "demo toggle did not disable snapping");
+        clickMouse(s, toggleAt.x, toggleAt.y);
+        renderFrames(s, s.frames);
+        checkSnap(editor->getSnapping(), "demo toggle did not enable snapping");
+        settle();
+    }
+
+    // A time off the grid, on another curve: the nearer key beats a tick.
+    y.moveKey(2, keyTime, y.key(2).value);
+    editor->curveChanged(1);
+    renderFrames(s, s.frames);
+    const gweni::Point snapGrab=canvasAt(5.0, originalX[2].value);
+    gweni::Point snapTick=canvasAt(tick, originalX[2].value);
+    gweni::Point snapKey=canvasAt(keyTime, originalX[2].value);
+
+    snapTick.x+=3;
+    snapKey.x-=2;
+    mouseDown(s, snapGrab.x, snapGrab.y, true);
+    renderFrames(s, s.frames);
+    const std::vector<uint8_t> snapBefore=framePixels(s);
+    moveMouse(s, snapTick.x, snapTick.y);
+    snapFrame();
+    checkSnap(std::abs(x.key(2).time-tick) < 1e-9 && guideAt(tick), "minor tick did not snap past its line");
+    moveMouse(s, snapKey.x, snapKey.y);
+    snapFrame();
+    checkSnap(x.key(2).time == keyTime && guideAt(keyTime), "nearer off-grid key time did not win");
+
+    // Probe the empty strip above the curves, beside the guide's expected
+    // device column: a state flag without a visible line cannot pass.
+    const auto snapPixels=framePixels(s);
+    const gweni::Point guidePoint=canvasAt(keyTime, editor->viewY1());
+    const gweni::Color guideColor=gweni::skin::textured::tokyonight::CurveSnapGuide.top;
+    const int column=int(std::lround(guidePoint.x*s.scale));
+    const int row=int(std::lround((guidePoint.y+8)*s.scale));
+
+    for(int px=std::max(0, column-2); px <= std::min(s.pixels.x-1, column+2); ++px)
+    {
+        const size_t offset=(size_t(row)*s.pixels.x+size_t(px))*4;
+        if(std::abs(int(snapPixels[offset])-guideColor.r) < 64
+            && std::abs(int(snapPixels[offset+1])-guideColor.g) < 64
+            && std::abs(int(snapPixels[offset+2])-guideColor.b) < 64)
+            snapGuidePixels=true;
+    }
+    checkSnap(snapGuidePixels, "snap guide has no pixels");
+    checkSnap(differencesSplit(s, snapBefore, snapPixels, editor, editor).outside == 0,
+        "snap changed pixels outside the editor");
+    const bool snapShot=shoot(s, shotDir+"/curve-editor-snap.png");
+    const int heldChanges=changes.count;
+    moveMouse(s, snapKey.x+1, snapKey.y);
+    snapHeldWritten+=gradientFrame(s).written;
+    snapHeldWritten+=gradientFrame(s).written;
+    checkSnap(x.key(2).time == keyTime && guideAt(keyTime) && changes.count == heldChanges,
+        "held snap changed its position or fired onChanged");
+
+    glfwKey(s, GLFW_KEY_LEFT_SHIFT, GLFW_PRESS, 0);
+    moveMouse(s, snapKey.x+1, snapKey.y-3);
+    snapHeldWritten+=gradientFrame(s).written;
+    checkSnap(x.key(2).value == originalX[2].value && guideAt(keyTime), "Shift changed its locked value");
+    glfwKey(s, GLFW_KEY_LEFT_SHIFT, GLFW_RELEASE, GLFW_MOD_SHIFT);
+    checkSnap(snapHeldWritten == 0, "held snap wrote slots");
+
+    auto freeAt=[&](int dx, int dy)
+    {
+        moveMouse(s, snapKey.x+dx, snapKey.y+dy);
+        gradientFrame(s);
+        return std::abs(x.key(2).time-(5.0+double(snapKey.x+dx-snapGrab.x)/editor->scaleX())) < 1e-7
+            && std::abs(x.key(2).value-(originalX[2].value-double(snapKey.y+dy-snapGrab.y)/editor->scaleY())) < 1e-7
+            && !editor->getSnapGuide(guideDim, guideValue);
+    };
+    glfwKey(s, GLFW_KEY_LEFT_ALT, GLFW_PRESS, 0);
+    checkSnap(freeAt(1, -3), "Alt did not drag freely");
+    glfwKey(s, GLFW_KEY_LEFT_ALT, GLFW_RELEASE, GLFW_MOD_ALT);
+    editor->setSnapping(false);
+    checkSnap(freeAt(2, -4), "setSnapping(false) did not drag freely");
+    editor->setSnapping(true);
+    moveMouse(s, snapKey.x, snapKey.y);
+    snapFrame();
+    checkSnap(x.key(2).time == keyTime && guideAt(keyTime), "reenabling snapping did not snap");
+    sendKey(s, "escape");
+    renderFrames(s, s.frames);
+    checkSnap(x.keys() == originalX && !editor->getSnapGuide(guideDim, guideValue), "Escape did not restore the keys");
+    mouseUp(s, snapKey.x, snapKey.y);
+    renderFrames(s, s.frames);
+    settle();
+    y.setKeys(originalY);
+    editor->curveChanged(1);
+    renderFrames(s, s.frames);
+    settle();
+    checkSnap(snapWithin, "snap frame wrote outside its changed spans, disc, guide and fields");
+
+    //--- a free key drag: curve x's key at 5 s, a few units at a time
+    editor->setSnapping(false);
     const gweni::Point grab=canvasAt(x.key(2).time, x.key(2).value);
 
     mouseDown(s, grab.x, grab.y, true);
@@ -10708,7 +10858,7 @@ static bool runCurveEditorScenario(Session &s, const std::string &shotDir, bool 
     const bool settled=idleWritten == 0;
     const bool idsBack=idsLeft == 0;
 
-    passed=dragOk && tangentOk && viewOk && addOk && settled && idsBack;
+    passed=snapOk && dragOk && tangentOk && viewOk && addOk && settled && idsBack;
 
     std::cout<<"curve-editor drag_within="<<(dragWithin?"yes":"no")<<" drag_moved="<<(dragMoved?"yes":"no")
              <<" drag_outside_pixels="<<dragDiff.outside<<" drag_moves="<<moves<<" drag_changes="<<dragChanges
@@ -10721,9 +10871,12 @@ static bool runCurveEditorScenario(Session &s, const std::string &shotDir, bool 
     std::cout<<"curve_editor_drag"<<frames<<"\n";
     std::cout<<"curve_editor_tangent"<<tangentFrames<<"\n";
     std::cout<<"curve_editor_view"<<viewFrames<<"\n";
+    std::cout<<"curve_editor_snap ok="<<(snapOk?"yes":"no")<<" within="<<(snapWithin?"yes":"no")
+             <<" guide_pixels="<<(snapGuidePixels?"yes":"no")<<" held_written="<<snapHeldWritten<<snapFrames<<"\n";
     if(!passed)
         std::cerr<<"ControlTest: curve-editor: "
-                 <<(!dragOk ? "a key drag frame wrote outside its changed spans, its disc and the fields, moved"
+                 <<(!snapOk ? "snapping checks failed (see curve-editor snap diagnostics)"
+                     : !dragOk ? "a key drag frame wrote outside its changed spans, its disc and the fields, moved"
                               " nothing, changed pixels outside the editor, or onChanged did not fire once a move"
                      : !tangentOk ? "a tangent drag frame wrote outside its spans, its disc and its handles, or set"
                                     " no tangent"
@@ -10731,7 +10884,7 @@ static bool runCurveEditorScenario(Session &s, const std::string &shotDir, bool 
                      : !addOk ? "an added and deleted key did not give the live ids back"
                      : !settled ? "a settled frame wrote slots"
                      : "the demo did not give its primitive ids back")<<"\n";
-    return shot;
+    return shot && snapShot;
 }
 
 //-----------------------------------------------------------------------------

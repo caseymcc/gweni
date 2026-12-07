@@ -881,9 +881,12 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/gradient_editor_scale125@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
-    # CurveEditorDemo, the clock frozen and its readout detached (#641): each
-    # frame of a key's drag writes no slot but its changed spans' (and the
-    # spans beside them), the curve's extensions, the key's disc and the
+    # CurveEditorDemo, the clock frozen and its readout detached (#641, #997):
+    # its toggle works; a key snaps past a minor tick and near an off-grid
+    # key time, its guide shown; frames write only changed spans/disc/guide
+    # and fields, none while held; Alt/API disable, Shift lock and Escape
+    # restore work. Then a free drag frame writes its changed spans' (and
+    # the spans beside them), the curve's extensions, the key's disc and the
     # footer fields', changes no pixel outside the editor and fires onChanged
     # once; a Free key's tangent drag writes its spans, disc and handles
     # alone; a wheel zoom and a right-drag pan lay nothing out and write the
