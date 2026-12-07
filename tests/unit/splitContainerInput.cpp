@@ -14,19 +14,28 @@
  *  firing nothing either, and goes on up when there is no drag. A
  *  double-click on the bar collapses the pane setCollapseOnDoubleClick()
  *  names and a second one restores the split it had, each firing
- *  onSplitChanged once; with no pane named it does nothing.
+ *  onSplitChanged once; with no pane named it does nothing. The bar is a Tab
+ *  stop between the panes' controls; the arrows along the split move it
+ *  KeyStep units, CoarseKeyStep with Shift, each firing onSplitChanged, out
+ *  of a collapsed pane too, and the two across it are not taken. A SplitContainer in a pane of another drags and
+ *  steps its own bar alone. The textured renderer paints the bar
+ *  SplitContainerBar at rest, -Hover under the mouse, -Down while dragged,
+ *  -Focus while focused and not hovered, and -Disabled.
  */
 #include "headlessFixture.h"
 
 #include <gweni/controls/splitContainer.h>
 #include <gweni/inputHandler.h>
 #include <gweni/platforms/platform.h>
+#include <gweni/skins/textured/texturedControls.h>
+#include <gweni/skins/textured/tokyoNight.h>
 
 #include <doctest/doctest.h>
 
 #include <string>
 
 using namespace gweni;
+namespace tn=gweni::skin::textured::tokyonight;
 
 namespace
 {
@@ -45,11 +54,56 @@ struct Counter: public event::Handler
     void changed(event::Info) { ++count; }
 };
 
+//! Records the surfaces the bar's renderer paints, by their fill.
+class DrawRecorder: public test::StubRenderer
+{
+public:
+    void drawRoundedRect(size_t primitiveId, Rect rect, float radius, float border, Color top,
+        Color bottom, Color borderColor, int zIndex) override
+    {
+        test::StubRenderer::drawRoundedRect(primitiveId, rect, radius, border, top, bottom,
+            borderColor, zIndex);
+        last={top, borderColor, border};
+        ++draws;
+    }
+
+    struct Look
+    {
+        Color top;
+        Color border;
+        float borderWidth=0.0f;
+    };
+
+    Look last;
+    int draws=0;
+};
+
+//! The textured skin's SplitContainerBar renderer, a StubControl for the rest.
+class BarSkin: public test::StubSkin
+{
+public:
+    explicit BarSkin(test::StubRenderer *renderer): StubSkin(renderer) {}
+
+    std::unique_ptr<skin::Control> getControlRenderer(std::string typeName) override
+    {
+        if(typeName == "SplitContainerBar")
+            return std::make_unique<skin::textured::SplitContainerBar>();
+        return StubSkin::getControlRenderer(typeName);
+    }
+};
+
+//! Whether the bar's last paint was \p surface's fill, border and width.
+bool painted(const DrawRecorder &renderer, const tn::Surface &surface)
+{
+    return renderer.last.top == surface.top && renderer.last.border == surface.border &&
+        renderer.last.borderWidth == surface.borderWidth;
+}
+
 //! A 405x300 SplitContainer at the canvas's top-left, its bar at x 200.
 struct Scene
 {
-    test::StubRenderer renderer;
-    test::StubSkin skin{&renderer};
+    DrawRecorder renderer;
+    BarSkin skin{&renderer};
     controls::Canvas *canvas=nullptr;
     controls::SplitContainer *split=nullptr;
     Counter changes;
@@ -86,6 +140,7 @@ struct Scene
     ~Scene()
     {
         input::onMouseClicked(canvas, 0, false);
+        input::onKeyEvent(canvas, keys::Shift, false);
         HoveredControl=nullptr;
         KeyboardFocus=nullptr;
         MouseFocus=nullptr;
@@ -282,4 +337,140 @@ TEST_CASE("SplitContainer: a double-click on the bar collapses the named pane an
     CHECK(rect(split->getBar()) == bar);
     CHECK(split->getSplitFraction() == 0.25f);
     CHECK(scene.changes.count == 2);
+}
+
+TEST_CASE("SplitContainer: the bar is a Tab stop and the arrows along the split move it")
+{
+    Scene scene;
+    controls::SplitContainer *split=scene.split;
+    controls::Base *fields[2];
+
+    for(int i=0; i<2; ++i)
+    {
+        fields[i]=split->getPane(i)->newChild<controls::Base>("field");
+        fields[i]->setKeyboardInputEnabled(true);
+        fields[i]->setTabable(true);
+    }
+    scene.settle();
+
+    // Tab's order: the first pane, the bar, the second pane
+    fields[0]->focus();
+    scene.key(keys::Tab);
+    CHECK(KeyboardFocus == split->getBar());
+    scene.key(keys::Tab);
+    CHECK(KeyboardFocus == fields[1]);
+    split->getBar()->focus();
+
+    scene.key(keys::Right);
+    scene.frame();
+    CHECK(rect(split->getBar()) == "(210, 0, 5, 300)");
+    CHECK(scene.changes.count == 1);
+    scene.key(keys::Left);
+    scene.key(keys::Left);
+    scene.frame();
+    CHECK(rect(split->getBar()) == "(190, 0, 5, 300)");
+    CHECK(scene.changes.count == 3);
+
+    input::onKeyEvent(scene.canvas, keys::Shift, true);
+    scene.key(keys::Right);
+    input::onKeyEvent(scene.canvas, keys::Shift, false);
+    scene.frame();
+    CHECK(rect(split->getBar()) == "(290, 0, 5, 300)");
+    CHECK(scene.changes.count == 4);
+
+    // across the split they are not the bar's, and at the end nothing moves
+    CHECK_FALSE(split->getBar()->onKeyUp(true));
+    CHECK_FALSE(split->getBar()->onKeyDown(true));
+    split->setSplitFraction(1.0f);
+    scene.settle();
+    scene.key(keys::Right);
+    CHECK(scene.changes.count == 4);
+
+    // out of a collapsed pane
+    split->setCollapsed(0, true);
+    scene.settle();
+    scene.key(keys::Right);
+    scene.frame();
+    CHECK_FALSE(split->isCollapsed(0));
+    CHECK_FALSE(split->getFirst()->hidden());
+    CHECK(rect(split->getBar()) == "(10, 0, 5, 300)");
+    CHECK(scene.changes.count == 5);
+
+    // a vertical split's arrows are Up and Down
+    split->setOrientation(controls::SplitContainer::Orientation::Vertical);
+    split->setSplitFraction(0.5f);
+    scene.settle();
+    REQUIRE(rect(split->getBar()) == "(0, 148, 405, 5)");
+    CHECK_FALSE(split->getBar()->onKeyRight(true));
+    scene.key(keys::Up);
+    scene.frame();
+    CHECK(rect(split->getBar()) == "(0, 138, 405, 5)");
+}
+
+TEST_CASE("SplitContainer: a split in a pane of another drags and steps its own bar")
+{
+    Scene scene;
+    controls::SplitContainer *outer=scene.split;
+    auto *inner=outer->newChild<controls::SplitContainer>("inner");
+
+    outer->setPane(1, inner);
+    inner->onSplitChanged.add(&scene.changes, &Counter::changed);
+    scene.settle();
+    REQUIRE(rect(inner) == "(205, 0, 200, 300)");
+    REQUIRE(rect(inner->getBar()) == "(98, 0, 5, 300)");
+    const std::string outerBar=rect(outer->getBar());
+
+    // the inner bar at canvas x 303..307, grabbed 1 in and dragged 40 right
+    scene.press(304, 100);
+    scene.move(344, 110);
+    CHECK(scene.frame().passes == 1);
+    scene.release();
+    CHECK(rect(inner->getBar()) == "(138, 0, 5, 300)");
+    CHECK(rect(outer->getBar()) == outerBar);
+    CHECK(scene.changes.count == 1);
+
+    scene.key(keys::Right);
+    scene.frame();
+    CHECK(rect(inner->getBar()) == "(148, 0, 5, 300)");
+    CHECK(rect(outer->getBar()) == outerBar);
+    CHECK(scene.changes.count == 2);
+}
+
+TEST_CASE("SplitContainer: the textured bar's rest, hover, drag, focus and disabled looks")
+{
+    Scene scene;
+    controls::SplitContainer *split=scene.split;
+
+    scene.frame();
+    CHECK(painted(scene.renderer, tn::SplitContainerBar));
+
+    scene.move(202, 100);
+    scene.frame();
+    CHECK(painted(scene.renderer, tn::SplitContainerBarHover));
+
+    scene.press(202, 100);
+    scene.frame();
+    CHECK(painted(scene.renderer, tn::SplitContainerBarDown));
+    scene.release();
+    scene.frame();
+    CHECK(painted(scene.renderer, tn::SplitContainerBarHover));
+
+    // focused by the press, the mouse gone
+    scene.move(630, 470);
+    scene.frame();
+    CHECK(KeyboardFocus == split->getBar());
+    CHECK(painted(scene.renderer, tn::SplitContainerBarFocus));
+
+    split->getBar()->unfocus();
+    scene.frame();
+    CHECK(painted(scene.renderer, tn::SplitContainerBar));
+
+    split->getBar()->setDisabled(true);
+    scene.frame();
+    CHECK(painted(scene.renderer, tn::SplitContainerBarDisabled));
+
+    // a settled bar paints nothing more
+    const int draws=scene.renderer.draws;
+    scene.frame();
+    CHECK(scene.renderer.draws == draws);
 }

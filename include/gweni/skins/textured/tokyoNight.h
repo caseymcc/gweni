@@ -229,6 +229,14 @@ inline Surface SplitterBar        { Line,                  Line,                
 inline Surface SplitterBarHover   { Blue,                  Blue,                  Blue,    2.0f,     0.0f };
 inline Surface SplitterBarDown    { Cyan,                  Cyan,                  Cyan,    2.0f,     0.0f };
 inline Surface SplitterBarDisabled{ BgStorm,               BgStorm,               BgStorm, 2.0f,     0.0f };
+// A SplitContainer's bar: square (it meets its panes' edges), its rest look a
+// quiet line between them, lit as the mouse is on it or drags it, and framed
+// in Cyan while it has the keyboard focus (the arrows move it then)
+inline Surface SplitContainerBar        { BgHighlight,           BgHighlight,           BgHighlight, 0.0f, 0.0f };
+inline Surface SplitContainerBarHover   { Blue,                  Blue,                  Blue,        0.0f, 0.0f };
+inline Surface SplitContainerBarDown    { Cyan,                  Cyan,                  Cyan,        0.0f, 0.0f };
+inline Surface SplitContainerBarFocus   { BgHighlight,           BgHighlight,           Cyan,        0.0f, BorderW };
+inline Surface SplitContainerBarDisabled{ BgStorm,               BgStorm,               BgStorm,     0.0f, 0.0f };
 
 // Check / radio
 inline Surface CheckOff       { BgDark,                BgDark,                Line,  RadiusSm, BorderW };
@@ -680,6 +688,9 @@ inline std::unordered_map<std::string, Surface*>& surfaceRegistry()
         {"RangeSliderFill",&RangeSliderFill},{"RangeSliderFillDisabled",&RangeSliderFillDisabled},{"RangeSliderThumbFocus",&RangeSliderThumbFocus},
         {"SplitterBar",&SplitterBar},{"SplitterBarHover",&SplitterBarHover},{"SplitterBarDown",&SplitterBarDown},
         {"SplitterBarDisabled",&SplitterBarDisabled},
+        {"SplitContainerBar",&SplitContainerBar},{"SplitContainerBarHover",&SplitContainerBarHover},
+        {"SplitContainerBarDown",&SplitContainerBarDown},{"SplitContainerBarFocus",&SplitContainerBarFocus},
+        {"SplitContainerBarDisabled",&SplitContainerBarDisabled},
         {"CheckOff",&CheckOff},{"CheckOn",&CheckOn},{"CheckHover",&CheckHover},{"CheckDisabled",&CheckDisabled},
         {"SwitchTrackOff",&SwitchTrackOff},{"SwitchTrackOffHover",&SwitchTrackOffHover},
         {"SwitchTrackOn",&SwitchTrackOn},{"SwitchTrackOnHover",&SwitchTrackOnHover},

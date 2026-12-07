@@ -45,6 +45,7 @@
 #include "gweni/controls/selectable.h"
 #include "gweni/controls/navigationRail.h"
 #include "gweni/controls/splitterBar.h"
+#include "gweni/controls/splitContainer.h"
 #include "gweni/controls/menuItem.h"
 #include "gweni/controls/dropDownButton.h"
 #include "gweni/controls/splitButton.h"
@@ -8358,6 +8359,37 @@ void SplitterBar::update(renderer::Base *renderer, controls::Base *baseControl)
         surface->borderWidth, surface->top, surface->bottom, surface->border, bar->getZIndex());
 }
 
+//SplitContainerBar
+void SplitContainerBar::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    if(m_primitives.empty())
+        return;
+
+    controls::internal::SplitContainerBar *bar=static_cast<controls::internal::SplitContainerBar *>(baseControl);
+
+    if(!bar->visible())
+    {
+        renderer->hidePrimitive(m_primitives[0]);
+        return;
+    }
+
+    const tokyonight::Surface *surface;
+
+    if(bar->isDisabled())
+        surface=&tokyonight::SplitContainerBarDisabled;
+    else if(bar->isDepressed())
+        surface=&tokyonight::SplitContainerBarDown;
+    else if(bar->isHovered())
+        surface=&tokyonight::SplitContainerBarHover;
+    else if(bar->isFocussed())
+        surface=&tokyonight::SplitContainerBarFocus;
+    else
+        surface=&tokyonight::SplitContainerBar;
+
+    renderer->drawRoundedRect(m_primitives[0], bar->getRenderBounds(), surface->radius,
+        surface->borderWidth, surface->top, surface->bottom, surface->border, bar->getZIndex());
+}
+
 ///////////////////////////////////////////////////////////////////////////
 //Window
 size_t Window::Normal;
@@ -8772,6 +8804,7 @@ template class ControlRegister<Popup>;
 template class ControlRegister<Tree>;
 template class ControlRegister<SpinBox>;
 template class ControlRegister<SplitterBar>;
+template class ControlRegister<SplitContainerBar>;
 template class ControlRegister<Window>;
 template class ControlRegister<WindowCloseButton>;
 template class ControlRegister<WindowMaximizeButton>;

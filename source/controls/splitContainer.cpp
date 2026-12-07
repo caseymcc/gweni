@@ -8,6 +8,7 @@
 #include <gweni/controls/splitContainer.h>
 #include <gweni/controls/canvas.h>
 #include <gweni/platforms/commonPlatform.h>
+#include <gweni/inputHandler.h>
 
 #include <algorithm>
 #include <cmath>
@@ -112,8 +113,10 @@ namespace internal
 
 GWENI_CONTROL_CONSTRUCTOR(SplitContainerBar)
 {
-    // a press focuses it, so Escape reaches it during the drag
+    // a Tab stop, and a press focuses it, so Escape reaches it during the
+    // drag and the arrows move it after
     setKeyboardInputEnabled(true);
+    setTabable(true);
 }
 
 SplitContainer *SplitContainerBar::getContainer() const
@@ -180,6 +183,43 @@ bool SplitContainerBar::onKeyEscape(bool down)
     return true;
 }
 
+namespace
+{
+
+//! An arrow along \p container's split: moves the bar one step (a coarse one
+//! with Shift) towards \p sign. An arrow across it is not taken.
+bool arrowKey(SplitContainer *container, bool vertical, int sign, bool down)
+{
+    if(!container || container->isVertical() != vertical)
+        return false;
+    if(down && !container->isDisabled())
+        container->keyMove(sign*(input::isShiftDown() ?
+            SplitContainer::CoarseKeyStep : SplitContainer::KeyStep));
+    return true;
+}
+
+}//namespace
+
+bool SplitContainerBar::onKeyLeft(bool down)
+{
+    return arrowKey(getContainer(), false, -1, down);
+}
+
+bool SplitContainerBar::onKeyRight(bool down)
+{
+    return arrowKey(getContainer(), false, 1, down);
+}
+
+bool SplitContainerBar::onKeyUp(bool down)
+{
+    return arrowKey(getContainer(), true, -1, down);
+}
+
+bool SplitContainerBar::onKeyDown(bool down)
+{
+    return arrowKey(getContainer(), true, 1, down);
+}
+
 void SplitContainerBar::releasePress()
 {
     if(!m_depressed)
@@ -197,16 +237,17 @@ GWENI_CONTROL_CONSTRUCTOR(SplitContainer)
 {
     // The bar and the panes are placed by layout() (Placement::Owner), in
     // this control's own coordinates, so the bar needs no restrictToParent.
-    for(int i=0; i < 2; ++i)
-    {
-        m_panes[i]=newChild<controls::Base>(i == 0 ? "first" : "second");
-        m_panes[i]->setPlacement(Placement::Owner);
-    }
+    // The children go first pane, bar, second pane: Tab's order.
+    m_panes[0]=newChild<controls::Base>("first");
+    m_panes[0]->setPlacement(Placement::Owner);
 
     m_bar=newChild<internal::SplitContainerBar>("bar");
     m_bar->setPlacement(Placement::Owner);
     m_bar->restrictToParent(false);
     m_bar->setCursor(cursor::SizeWE);
+
+    m_panes[1]=newChild<controls::Base>("second");
+    m_panes[1]->setPlacement(Placement::Owner);
 }
 
 void SplitContainer::stateChanged()
@@ -253,6 +294,27 @@ void SplitContainer::dragTo(const Point &local)
     if(before.collapsed != m_state.collapsed)
         syncPaneVisibility();
     stateChanged();
+}
+
+void SplitContainer::keyMove(int delta)
+{
+    if(m_dragging)
+        return;
+
+    const SplitState before=m_state;
+    const int extent=splitExtent();
+
+    m_state.setPosition(m_state.position(extent)+delta, extent);
+
+    if(m_state == before)
+        return;
+    if(before.collapsed != m_state.collapsed)
+        syncPaneVisibility();
+    // the bar moved from under the resting mouse
+    if(Canvas *canvas=getCanvas())
+        canvas->hoverMayHaveMoved();
+    stateChanged();
+    onSplitChanged.call(this);
 }
 
 void SplitContainer::endDrag()
@@ -343,6 +405,8 @@ void SplitContainer::setPane(int i, controls::Base *control)
         control->setDock(DockPosition::None);
         control->setPlacement(Placement::Owner);
         control->setParent(this);
+        // before the bar or after it, in Tab's order
+        control->bringNextToControl(m_bar, i == 1);
         control->setHidden(isCollapsed(i));
     }
     stateChanged();

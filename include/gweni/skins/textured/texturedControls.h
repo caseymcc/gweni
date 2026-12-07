@@ -3380,6 +3380,22 @@ public:
     inline static const std::string_view name="SplitterBar";
 };
 
+// internal::SplitContainerBar, a SplitContainer's bar: one slot over its
+// bounds in SplitContainerBar, -Hover, -Down (dragged) or -Disabled, and in
+// SplitContainerBarFocus while it has the keyboard focus and is neither
+// hovered nor dragged.
+class SplitContainerBar:public textured::ControlRegister<SplitContainerBar>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+
+    size_t requiredPrimitives() override { return 1; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="SplitContainerBar";
+};
+
 // gweni::tools::Inspector's highlight box: four slots, its edges, filled in
 // tokyonight::Orange, InspectorHighlight::Edge units thick, inside its render
 // bounds (the target's rect grown by the edge). Not one rect with a

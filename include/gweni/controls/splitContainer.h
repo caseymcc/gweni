@@ -103,6 +103,13 @@ public:
     //! Cancels a drag; otherwise not taken, so it goes on up (a dialog's).
     bool onKeyEscape(bool down) override;
 
+    //! The arrows along the split move the bar (SplitContainer::keyMove);
+    //! the other two are not taken.
+    bool onKeyLeft(bool down) override;
+    bool onKeyRight(bool down) override;
+    bool onKeyUp(bool down) override;
+    bool onKeyDown(bool down) override;
+
     //! Ends the press with nothing changed: the look at rest, the mouse free.
     void releasePress();
 
@@ -194,6 +201,16 @@ public:
     void setCollapseOnDoubleClick(int pane);
     int getCollapseOnDoubleClick() const { return m_collapseOnDoubleClick; }
 
+    //! What an arrow key on the focused bar moves it, in units, and with
+    //! Shift held.
+    static constexpr int KeyStep=10;
+    static constexpr int CoarseKeyStep=100;
+
+    //! Moves the bar \p delta units along the split, as an arrow key does
+    //! (from a collapsed pane too, which it gives back), firing onSplitChanged
+    //! if the split changed. Nothing during a drag.
+    void keyMove(int delta);
+
     //! Whether the user is dragging the bar.
     bool isDragging() const { return m_dragging; }
 
@@ -202,8 +219,9 @@ public:
     bool cancelDrag();
 
     //! Fired when the user changed the split: once on the release of a drag
-    //! that moved the bar (not on its frames), and on a double-click's
-    //! collapse or restore. None of the setters fires it.
+    //! that moved the bar (not on its frames), on an arrow key that moved it
+    //! and on a double-click's collapse or restore. None of the setters fires
+    //! it.
     event::Caller onSplitChanged;
 
     //! The split's whole state, as layout() reads it.
