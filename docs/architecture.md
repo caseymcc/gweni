@@ -8453,12 +8453,12 @@ set by its bare name and one with some of them as `Name.field` per missing field
 the shipped theme with `"strict": true` added):
 
 ```
-theme strict: 298 of 302 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
+theme strict: 299 of 303 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
 theme strict: 131 of 133 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
-(`theme strict: all 302 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 302 surfaces and 133 text colors set` when there are none at all). A
+(`theme strict: all 303 surfaces set` for a kind with no gaps, and a single
+`theme strict: all 303 surfaces and 133 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The
@@ -9708,6 +9708,87 @@ ControlTest exports `gweni_web_set_image(cell, ptr, len)`, which gives a cell of
 window's grid the bytes a page `fetch()`ed and copied into a `Module._malloc` buffer
 (the pages export `_malloc`, `_free` and `HEAPU8`); `web_input`'s image check fetches
 a PNG served beside the page that way and finds it in the cell.
+
+## The thumbnail grid
+
+`controls::ThumbnailGrid` (`controls/thumbnailGrid.h`, #1007) is an asset browser's
+grid of equal cells over an item count, the 2D sibling of the virtual list: a
+`ScrollControl` with virtual content (`setVirtualContentHeight`) and a pool of cells,
+so 100 000 items cost the controls, ids and textures of the cells on screen.
+
+**Geometry.** The columns are as many cells of `setCellSize`'s width as fit the inner
+panel's width with `setGap` between them and around them (at least one), centred: the
+spare width is split each side. Item i is in row `i/columns`, column `i%columns`, at
+`gap + row*(cellHeight+gap) - offset` in the viewport; the content is
+`gap + rows*(cellHeight+gap)` high (0 with no items). The vertical bar always shows
+(`setAutoHideBars(false)`, disabled while everything fits), so the width the columns
+are counted from never depends on the content's height and a layout is one pass; the
+grid does not scroll sideways (a viewport narrower than a cell holds one column, cut).
+`scrollToItem` shows the item's row with the gaps above and below it (so the first
+row scrolls to 0 and the last to the end), resolved by the next layout; for an item
+already so in view, with no layout pending, it asks for nothing.
+
+**The pool.** `contentsPlaced` (the Y arrange, after `placeContents`) takes
+`ceil(viewport/pitch)+1` rows of cells, enough for any offset, and works as the
+virtual list's does: a cell still showing an item in view keeps it unbound, the items
+that came into view go to the free cells and are bound (`setCellBinder(cell, index)`;
+a factory, `setCellFactory`, for cells of the app's own), the rest are hidden, and a
+frame where the pool's size changes deletes the cells the items do not reach and
+appends fresh ones. A new column count keeps the top row's first item at the top (as
+far into its row as before) unless the user scrolled since the last layout; the
+content height, the bar and the offset are set in that pass, as the variable-height
+virtual list sets them. So a one-row scroll binds that row's cells alone, and a resize
+that changes the columns binds the cells that took another item, in one pass. A cell
+given another item gives up its press and focus, and moved cells hit-test the hover
+again (`Canvas::hoverMayHaveMoved`).
+
+**The cell.** `ThumbnailCell` is a `Selectable` (its hover, press and selected looks;
+it never selects itself) holding an `ImagePanel` in `Fit` above a one-line caption
+`Label` (`setText`), an `internal::ThumbnailPlaceholder` in the image's place, and a
+`Badge` on the image's top-right corner made on the first `setBadgeCount` that is not
+0 (attached `Badge::DotSize` inside it, so the cell does not cut it). Its press goes
+to `cellPressed`, its double-click to `cellActivated`.
+
+**Images.** `setImageResolver(index -> std::shared_ptr<ImageHandle>)` is asked for an
+item's handle as a cell comes into view to show it (`getImageHandle(index)` resolves
+or reads the cache, for a factory's cell). The handles are cached for the rows in view
+and `setImageCacheRows` (2) rows each side; each layout trims the rest, so the cache
+holds a bounded number of handles at any count, and a scroll back within the cache
+rows asks nothing again (`refresh()`, `refreshItem()` and a new resolver drop
+handles). A `ThumbnailCell` watches its handle (`ImageHandle::Watch`): with bytes it
+gives the `ImagePanel` them (`setImageData`, kept at `setImageMaxSize`, 256 image px)
+once per change of the handle's serial; without (nothing known, a size, failed) the
+image is cleared and the placeholder shows. The placeholder is a look of its renderer
+(`setShown`: its one slot, the `ThumbnailPlaceholder` surface, drawn or hidden), not
+its hidden flag, so an image arriving writes slots and lays nothing out. A hidden spare
+cell holds no handle, so the loaded textures are exactly the cells on screen with
+bytes, at any item count.
+
+**Selection.** An `ItemSelection` keyed by the app's ids (`setItemKeys`, the index by
+default; with index keys a shrinking count drops the keys past it) in row-major item
+order, drawn on whichever cell shows the item (a `Selectable` cell set from the set
+before the binder runs). A press selects and focuses the grid, Ctrl toggles, Shift
+selects the range from the anchor (Ctrl+Shift adds it); `onSelectionChange` fires
+once per user change, `setSelectedKeys` and `deselectKey` fire nothing. The grid
+holds the keyboard focus and one Tab stop (its cells neither): Left and Right move an
+item, Up and Down a row in the column, Down from the row above a short last row onto
+its last item, PageUp and PageDown the rows the viewport shows whole, Home and End the
+ends, Shift extending, the focus scrolled into view; Ctrl+A selects every item in
+Multiple (`AccelOnlyFocus`). Return on the focused grid and a cell's double-click fire
+`onItemActivated`.
+
+**The demo and its proof.** ThumbnailGridDemo (the shell's "Thumbnail grid", the README
+gallery) holds 10 000 assets in multiple selection, each image a 64x48 PNG drawn from
+its index (a stored PNG the demo writes itself) and filled 6 to 29 frames' worth of the
+canvas clock after the grid asks for it, by one `Canvas::after` timer at the earliest
+due time, so a frozen clock delivers nothing and an idle window sleeps until the next
+is due; every seventh item is badged, and a label says the selection and the item last
+opened. `controltest_thumbnail_grid` (and `_vulkan`, and
+`controltest_verify_layout_thumbnail_grid`) runs `--scenario thumbnail-grid` on it at
+1 000 and 100 000 items, its delivery paused and delivered by hand; its comment in
+`controltest.cpp` lists the checks. `gweni_bench`'s `thumb-scroll` scrolls an
+800x600 grid of N cells a row a frame, `scaling=local`. The unit tests are
+`tests/unit/thumbnailGrid*.cpp` (the pool and geometry, the images, the selection).
 
 ## The terminal emulator
 

@@ -194,6 +194,13 @@ typed time and value fields. Each span is a polyline of line slots: dragging a k
 edit changes (two each side, through the Smooth neighbours' tangents) and its disc, the same at 1 000
 keys as at 10 000, and `evaluate(x)` is what the app samples.
 
+[![A grid of generated thumbnails, some delivered and some still on their placeholders, a few with count badges](docs/images/ThumbnailGridDemo.png)](https://caseymcc.github.io/gweni/controltest.html?control=ThumbnailGridDemo)
+
+**Thumbnail grid**: an asset browser's grid of 10 000 generated images, each delivered some frames after
+it is asked for. Only the cells on screen plus a row are controls, and only the cells on screen hold a
+texture: a one-row scroll binds that row's cells and asks for their images, the same at 1 000 items as
+at 100 000, and an image arriving writes its cell's slots and lays nothing out.
+
 [![The inspector beside a few controls](docs/images/InspectorDemo.png)](https://caseymcc.github.io/gweni/controltest.html?control=InspectorDemo)
 
 **Inspector**: `gweni::tools::Inspector`, the library's live view of the change tracking (F12 in the
