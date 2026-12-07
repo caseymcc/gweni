@@ -8,6 +8,7 @@
 #define _gweni_controls_virtuallist_h_
 
 #include <gweni/controls/heightIndex.h>
+#include <gweni/controls/itemSelection.h>
 #include <gweni/controls/scrollControl.h>
 #include <gweni/controls/selectable.h>
 
@@ -34,9 +35,10 @@ namespace internal
 class VirtualListRemeasure;
 
 //! The row a VirtualList makes when no row factory is set: a Selectable that
-//! highlights while hovered and pressed but never stays selected (a row is
+//! highlights while hovered and pressed and never selects itself (a row is
 //! bound to another item as the list scrolls, so a selection held by the row
-//! would move with it). A press fires the list's onItemPressed.
+//! would move with it). A press fires the list's onItemPressed; with the
+//! list's selection on, the row is drawn selected from it.
 class GWENI_EXPORT VirtualListRow: public Selectable
 {
 public:
@@ -89,6 +91,20 @@ public:
 //! smallest height measured: ceil(viewport/minHeight)+1 rows. The vertical
 //! bar always shows (disabled while everything fits), so the width the items
 //! are measured at never depends on their heights and a layout is one pass.
+//!
+//! Selection (off by default: no row stays selected): setSelectable(true)
+//! or setSelectionMode() keeps the selection in an ItemSelection keyed by the
+//! app's ids (setItemKeys, the item index by default), drawn on whichever
+//! pooled row shows the item: a row that is a Selectable (the default row, or
+//! a factory's) is set selected from it before the binder runs, and a binder
+//! may read isItemSelected(). A press on a default row selects its item, a
+//! factory's row calls rowPressed() for the same; Ctrl toggles, Shift selects
+//! the range in item order from the anchor (Ctrl+Shift adds it), and the list,
+//! which then takes the keyboard focus and a Tab stop (its rows neither),
+//! moves the focus with Up, Down, PageUp, PageDown, Home and End (Shift
+//! extending from the anchor) and selects everything with Ctrl+A in Multiple.
+//! onSelectionChange fires once per user change of the set; setSelection
+//! fires nothing.
 class GWENI_EXPORT VirtualList: public ScrollControl
 {
 public:
@@ -266,6 +282,54 @@ public:
     //! A default row (VirtualListRow) was pressed: the item's index is the
     //! info's `integer`, the row its `control`.
     gweni::event::Caller onItemPressed;
+    //! The row was pressed (a factory's row calls it from its press): with
+    //! selection on, its item is selected as a click selects (Ctrl and Shift
+    //! read from the keyboard), then onItemPressed fires.
+    void rowPressed(Base *row);
+
+    //! Selection (see the class comment). Off by default; turning it off
+    //! clears the set, silently. setSelectionMode turns it on too.
+    void setSelectable(bool selectable);
+    bool isSelectable() const { return m_selectable; }
+    //! Single (the default) or Multiple; a switch fires nothing, and back to
+    //! Single the set keeps one key (ItemSelection::setSelectionMode).
+    void setSelectionMode(SelectionMode mode);
+    SelectionMode getSelectionMode() const { return m_selection.getSelectionMode(); }
+    //! The app's stable ids for its items (VirtualListReorder's scheme):
+    //! keyOf(index) unique among the items, indexOf(key) the item showing it
+    //! now or ItemSelection::NoIndex. Without them the key is the index, which
+    //! insertItems/removeItems do not shift (and setItemCount drops the keys
+    //! past the new count), so a list that is edited gives its own.
+    using ItemKeyOf=std::function<uint64_t(size_t index)>;
+    using ItemIndexOf=std::function<size_t(uint64_t key)>;
+    void setItemKeys(ItemKeyOf keyOf, ItemIndexOf indexOf);
+    uint64_t itemKey(size_t index) const;
+    //! The item showing the key, NoItem for none.
+    size_t itemForKey(uint64_t key) const;
+    //! The selected keys; their anchor and focus are getItemSelection()'s.
+    const ItemSelection::Keys &getSelectedKeys() const { return m_selection.getSelection(); }
+    const ItemSelection &getItemSelection() const { return m_selection; }
+    //! Replaces the selection, firing nothing (the first key the anchor, the
+    //! last the focus).
+    void setSelectedKeys(const std::vector<uint64_t> &keys);
+    //! The app deleted the item with this key: it leaves the selection,
+    //! firing nothing. Whether the set changed.
+    bool deselectKey(uint64_t key);
+    bool isItemSelected(size_t index) const;
+    //! The focus's item if it is selected, else the anchor's, else NoItem.
+    size_t getSelectedItem() const;
+    //! Fired once per user change of the set: `integer` the focus's item
+    //! (NoItem when hidden), `control` the row showing it, if any.
+    gweni::event::Caller onSelectionChange;
+
+    bool onKeyUp(bool down) override;
+    bool onKeyDown(bool down) override;
+    bool onKeyHome(bool down) override;
+    bool onKeyend(bool down) override;
+    bool onKeyPageUp(bool down) override;
+    bool onKeyPageDown(bool down) override;
+    //! Ctrl+A is the focused list's only while its selection is on.
+    bool AccelOnlyFocus() override { return m_selectable || ParentClass::AccelOnlyFocus(); }
 
     //! The Y arrange takes a bar the user moved first (takeBarScroll()).
     void arrange(skin::Base *skin, Dim dim) override;
@@ -296,6 +360,9 @@ private:
         Base *control=nullptr;
         size_t item=NoItem;
         bool stale=true;   //!< bind again, even showing the same item
+        //! The list took the row's keyboard focus and Tab stop (selection on).
+        bool keyboardTaken=false;
+        bool wasTabable=false;
     };
 
     friend class internal::VirtualListRow;
@@ -332,12 +399,23 @@ private:
     void releaseRow(Base *control);
     // an edit the list cannot describe to a reorder drag: it looks its item up
     void reorderItemsChanged();
-    void rowPressed(Base *row);
     //! The pooled rows' items, and a pending scrollToItem, after count items
     //! were inserted at at (count > 0) or removed from it (count < 0).
     void shiftItems(size_t at, int64_t count);
     //! The pool size the viewport needs: ceil(viewport/rowHeight)+1.
     size_t poolSizeFor(int viewport) const;
+    //! Selection: the order of the items, a row's look from the set, every
+    //! pooled row's, a user change (the looks, then onSelectionChange if the
+    //! set changed), the row keys and Ctrl+A.
+    ItemSelection::Order itemOrder() const;
+    void syncRowSelection(Base *control, size_t item);
+    void syncSelectionLooks();
+    void selectionGesture(bool changed);
+    bool selectionKey(int key, bool down);
+    void onSelectAll(event::Info info);
+    //! The rows take no keyboard focus while selection is on; off, a row
+    //! the list took them from gets them back.
+    void setRowKeyboard(Row &row);
 
     RowFactory m_factory;
     RowBinder m_binder;
@@ -387,6 +465,12 @@ private:
     size_t m_remeasureCursor=0;
     anim::Animation *m_remeasure=nullptr;
     bool m_autoHideBefore=true;
+
+    // Selection
+    bool m_selectable=false;
+    ItemSelection m_selection;
+    ItemKeyOf m_keyOf;
+    ItemIndexOf m_indexOf;
 };
 
 }//namespace controls

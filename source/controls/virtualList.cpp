@@ -9,6 +9,7 @@
 #include <gweni/controls/canvas.h>
 #include <gweni/controls/reorderable.h>
 #include <gweni/anim.h>
+#include <gweni/inputHandler.h>
 #include <gweni/skin.h>
 #include <gweni/platforms/baseRender.h>
 
@@ -108,6 +109,25 @@ void VirtualList::setItemCount(size_t count)
 {
     if(m_itemCount == count)
         return;
+
+    // with the index as the key, an item past the end is gone
+    if(m_selectable && !m_keyOf && count < m_itemCount)
+    {
+        std::vector<uint64_t> gone;
+
+        for(uint64_t key : m_selection.getSelection())
+        {
+            if(key >= count)
+                gone.push_back(key);
+        }
+
+        bool changed=false;
+
+        for(uint64_t key : gone)
+            changed=m_selection.erase(key) || changed;
+        if(changed)
+            selectionGesture(true);
+    }
 
     if(isVariableHeight())
     {
@@ -855,10 +875,286 @@ void VirtualList::rowPressed(Base *control)
     if(item == NoItem)
         return;
 
+    if(m_selectable)
+    {
+        // Ctrl toggles, Shift the range from the anchor (Ctrl+Shift adding it)
+        const uint64_t key=itemKey(item);
+        const bool ctrl=input::isControlDown();
+        bool changed;
+
+        if(input::isShiftDown())
+            changed=m_selection.extendTo(key, itemOrder(), ctrl);
+        else if(ctrl)
+            changed=m_selection.toggle(key);
+        else
+            changed=m_selection.select(key);
+        selectionGesture(changed);
+    }
+
     event::Info info(control);
 
     info.integer=item;
     onItemPressed.call(this, info);
+}
+
+///////////////////////////////////////////////////////////////////////////
+// Selection
+
+void VirtualList::setRowKeyboard(Row &row)
+{
+    // the list holds the keyboard focus while selection is on; a row it took
+    // it from (a Selectable's Space and Return) gets it back once it is off
+    Base *control=row.control;
+
+    if(m_selectable && !row.keyboardTaken && control->getKeyboardInputEnabled())
+    {
+        row.keyboardTaken=true;
+        row.wasTabable=control->isTabable();
+        control->setKeyboardInputEnabled(false);
+        control->setTabable(false);
+    }
+    else if(!m_selectable && row.keyboardTaken)
+    {
+        row.keyboardTaken=false;
+        control->setKeyboardInputEnabled(true);
+        control->setTabable(row.wasTabable);
+    }
+}
+
+void VirtualList::setSelectable(bool selectable)
+{
+    if(m_selectable == selectable)
+        return;
+
+    const String ctrlA=acceleratorKey("Ctrl + A");
+
+    if(!selectable)
+    {
+        // the rows shown selected drop it while the list still draws them
+        m_selection.clear();
+        syncSelectionLooks();
+
+        AccelMap::iterator found=m_accelerators.find(ctrlA);
+
+        if(found != m_accelerators.end())
+        {
+            delete found->second;
+            m_accelerators.erase(found);
+        }
+    }
+    else
+        addAccelerator("Ctrl + A", &VirtualList::onSelectAll);
+    m_selectable=selectable;
+    setKeyboardInputEnabled(selectable);
+    setTabable(selectable);
+    for(Row &row : m_rows)
+        setRowKeyboard(row);
+    syncSelectionLooks();
+}
+
+void VirtualList::setSelectionMode(SelectionMode mode)
+{
+    setSelectable(true);
+    m_selection.setSelectionMode(mode);
+    syncSelectionLooks();
+}
+
+void VirtualList::setItemKeys(ItemKeyOf keyOf, ItemIndexOf indexOf)
+{
+    if(!keyOf || !indexOf)
+    {
+        keyOf=nullptr;
+        indexOf=nullptr;
+    }
+    m_keyOf=std::move(keyOf);
+    m_indexOf=std::move(indexOf);
+    syncSelectionLooks();
+}
+
+uint64_t VirtualList::itemKey(size_t index) const
+{
+    return m_keyOf?m_keyOf(index):static_cast<uint64_t>(index);
+}
+
+size_t VirtualList::itemForKey(uint64_t key) const
+{
+    const size_t item=m_indexOf?m_indexOf(key):
+        (key < m_itemCount?static_cast<size_t>(key):NoItem);
+
+    return item < m_itemCount?item:NoItem;
+}
+
+ItemSelection::Order VirtualList::itemOrder() const
+{
+    ItemSelection::Order order;
+
+    order.count=m_itemCount;
+    order.key=[this](size_t item) { return itemKey(item); };
+    order.indexOf=[this](uint64_t key)
+        {
+            const size_t item=itemForKey(key);
+
+            return item == NoItem?ItemSelection::NoIndex:item;
+        };
+    return order;
+}
+
+void VirtualList::setSelectedKeys(const std::vector<uint64_t> &keys)
+{
+    if(!m_selectable)
+        return;
+    m_selection.setSelection(keys);
+    syncSelectionLooks();
+}
+
+bool VirtualList::deselectKey(uint64_t key)
+{
+    if(!m_selection.erase(key))
+        return false;
+    syncSelectionLooks();
+    return true;
+}
+
+bool VirtualList::isItemSelected(size_t index) const
+{
+    return m_selectable && index != NoItem && m_selection.contains(itemKey(index));
+}
+
+size_t VirtualList::getSelectedItem() const
+{
+    for(const std::optional<uint64_t> &end : {m_selection.focus(), m_selection.anchor()})
+    {
+        if(end && m_selection.contains(*end))
+        {
+            const size_t item=itemForKey(*end);
+
+            if(item != NoItem)
+                return item;
+        }
+    }
+    return NoItem;
+}
+
+void VirtualList::syncRowSelection(Base *control, size_t item)
+{
+    if(!m_selectable)
+        return;
+    if(Selectable *row=gweni_cast<Selectable>(control))
+        row->setSelected(isItemSelected(item), false);
+}
+
+void VirtualList::syncSelectionLooks()
+{
+    for(const Row &row : m_rows)
+    {
+        if(row.item != NoItem)
+            syncRowSelection(row.control, row.item);
+    }
+}
+
+void VirtualList::selectionGesture(bool changed)
+{
+    if(!changed)
+        return;
+    syncSelectionLooks();
+
+    const size_t item=m_selection.focus()?itemForKey(*m_selection.focus()):NoItem;
+    event::Info info(this);
+
+    info.control=rowForItem(item);
+    info.integer=item;
+    onSelectionChange.call(this, info);
+}
+
+void VirtualList::onSelectAll(event::Info)
+{
+    if(!m_selectable)
+        return;
+    selectionGesture(m_selection.selectAll(itemOrder()));
+}
+
+// Up and Down an item, Home and End to the first and the last, PageUp and
+// PageDown the rows the viewport shows whole, from the focus (with none, the
+// first item, End the last); Shift extends from the anchor. A release is
+// taken too; with selection off, on an empty list or from a focused control
+// in a row they go on.
+bool VirtualList::selectionKey(int key, bool down)
+{
+    if(!m_selectable || m_itemCount == 0 || KeyboardFocus != this)
+        return false;
+    if(!down)
+        return true;
+
+    const size_t last=m_itemCount-1;
+    const size_t at=m_selection.focus()?itemForKey(*m_selection.focus()):NoItem;
+    const bool none=(at == NoItem);
+    const size_t page=static_cast<size_t>(std::max(1, getViewportHeight()/m_rowHeight));
+    size_t item=none?0:at;
+
+    switch(key)
+    {
+    case keys::Up:
+        if(!none && at > 0)
+            item=at-1;
+        break;
+    case keys::Down:
+        if(!none)
+            item=std::min(at+1, last);
+        break;
+    case keys::PageUp:
+        if(!none)
+            item=(at > page)?at-page:0;
+        break;
+    case keys::PageDown:
+        if(!none)
+            item=std::min(at+page, last);
+        break;
+    case keys::Home:
+        item=0;
+        break;
+    case keys::End:
+        item=last;
+        break;
+    default:
+        return false;
+    }
+
+    const uint64_t itemKeyValue=itemKey(item);
+
+    selectionGesture(input::isShiftDown()?m_selection.extendTo(itemKeyValue, itemOrder())
+        :m_selection.select(itemKeyValue));
+    scrollToItem(item);
+    return true;
+}
+
+bool VirtualList::onKeyUp(bool down)
+{
+    return selectionKey(keys::Up, down) || ParentClass::onKeyUp(down);
+}
+
+bool VirtualList::onKeyDown(bool down)
+{
+    return selectionKey(keys::Down, down) || ParentClass::onKeyDown(down);
+}
+
+bool VirtualList::onKeyHome(bool down)
+{
+    return selectionKey(keys::Home, down) || ParentClass::onKeyHome(down);
+}
+
+bool VirtualList::onKeyend(bool down)
+{
+    return selectionKey(keys::End, down) || ParentClass::onKeyend(down);
+}
+
+bool VirtualList::onKeyPageUp(bool down)
+{
+    return selectionKey(keys::PageUp, down) || ParentClass::onKeyPageUp(down);
+}
+
+bool VirtualList::onKeyPageDown(bool down)
+{
+    return selectionKey(keys::PageDown, down) || ParentClass::onKeyPageDown(down);
 }
 
 size_t VirtualList::poolSizeFor(int viewport) const
@@ -1243,6 +1539,7 @@ void VirtualList::contentsPlaced(skin::Base *skin)
 
             control->setPlacement(Placement::Owner);
             m_rows.push_back({control, NoItem, true});
+            setRowKeyboard(m_rows.back());
             keeps.push_back(false);
         }
     }
@@ -1298,6 +1595,8 @@ void VirtualList::contentsPlaced(skin::Base *skin)
         control->setHidden(false);
         row.stale=false;
 
+        if(bind)
+            syncRowSelection(control, row.item);
         if(bind && m_binder)
             m_binder(control, row.item);
 

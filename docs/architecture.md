@@ -7403,7 +7403,24 @@ once. `getSelectedNode()` is the selected focus, else the selected anchor; Right
 Left, Return and `*` act on the focus. Back to Single, the node the model keeps
 (the focus, else the anchor, else the lowest id) is the selection, hidden or not
 (`TreeTable::getSelection()` is it in Single)
-(`tests/unit/treeTableMultiSelect.cpp`). VirtualList still has no selection.
+(`tests/unit/treeTableMultiSelect.cpp`).
+
+**In VirtualList** the selection is off by default, so no row stays selected and a
+default row still takes the focus, as before. `setSelectable(true)` or
+`setSelectionMode(mode)` turns it on: the list holds an `ItemSelection` keyed by
+`setItemKeys(keyOf, indexOf)` (the index without them, which `insertItems` and
+`removeItems` do not shift, and `setItemCount` drops the keys past a smaller count),
+adds Ctrl+A (`AccelOnlyFocus()` is true only while selection is on, so LogView's own
+accelerators are as they were) and takes the keyboard focus and the Tab stop from
+its pooled rows (each row it took them from gets them back when it is turned off).
+A default row's press, or a factory row's call to the public `rowPressed(row)`,
+selects as DataTable's rows do, then fires `onItemPressed`; Up, Down, PageUp,
+PageDown, Home and End move the focus, Shift extending. A row that is a `Selectable`
+is set selected from the set before the binder runs (`syncRowSelection`) and after
+each user change (`syncSelectionLooks`), and a binder may read `isItemSelected()`.
+`getSelectedKeys()`, `setSelectedKeys(keys)` and `deselectKey` are named apart from
+the subclasses' own `getSelection`/`setSelection` (CodeEditor, LogView, Terminal)
+and fire nothing (`tests/unit/virtualListMultiSelect.cpp`).
 
 ## Reordering by drag and drop
 
