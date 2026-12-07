@@ -322,6 +322,8 @@ set(GWENI_CONTROL_SOURCES
     source/controls/dockBase.cpp
     include/gweni/controls/dockedTabControl.h
     source/controls/dockedTabControl.cpp
+    include/gweni/controls/dockLayout.h
+    source/controls/dockLayout.cpp
     include/gweni/controls/dragger.h
     source/controls/dragger.cpp
     include/gweni/controls/dropDownButton.h
