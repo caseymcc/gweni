@@ -281,6 +281,9 @@ protected:
     void keyChange(double value);
     void onVisibleChanged() override;
     void endDrag();
+    void stopEditing();
+    //! Neither disabled nor read-only.
+    bool takesEdits();
     //! The mouse's angle about the dial's centre at canvas point \p x, \p y,
     //! false when it is too close to the centre to have one.
     bool mouseAngle(int x, int y, double &degrees);

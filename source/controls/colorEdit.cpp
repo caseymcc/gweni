@@ -87,6 +87,8 @@ GWENI_CONTROL_CONSTRUCTOR(ColorEdit)
     m_edits.setStateHandler([this](ValueEditor::State state) {
         if(state == ValueEditor::State::Mixed)
             showMixed();
+        else if(state == ValueEditor::State::ReadOnly)
+            showReadOnly();
     });
 }
 
@@ -99,6 +101,21 @@ void ColorEdit::showMixed()
     {
         if(field)
             field->asValueEditor()->setMixed(mixed);
+    }
+}
+
+// Read-only: the fields take the focus, a selection and Ctrl+C but no typing,
+// and the swatch opens no picker (an open one closes).
+void ColorEdit::showReadOnly()
+{
+    const bool readOnly=m_edits.isReadOnly();
+
+    if(readOnly && isPickerOpen())
+        m_popup->close();
+    for(TextBox *field : m_fields)
+    {
+        if(field)
+            field->asValueEditor()->setReadOnly(readOnly);
     }
 }
 
@@ -188,6 +205,7 @@ void ColorEdit::buildFields()
         m_fields[i]->asValueEditor()->onEdit.add(this, &ColorEdit::onPartEdit);
         m_fields[i]->setDisabled(isDisabled());
         m_fields[i]->asValueEditor()->setMixed(m_edits.isMixed());
+        m_fields[i]->asValueEditor()->setReadOnly(m_edits.isReadOnly());
         if(m_labels[i])
             m_labels[i]->setDisabled(isDisabled());
     }
@@ -358,7 +376,7 @@ void ColorEdit::togglePicker()
         return;
     }
 
-    if(!getCanvas())
+    if(!getCanvas() || m_edits.isReadOnly())
         return;
 
     if(!m_popup)

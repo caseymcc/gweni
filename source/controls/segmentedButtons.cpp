@@ -63,6 +63,9 @@ void SegmentedButton::onPress(event::Info info)
 
     if(!row)
         return ParentClass::onPress(info);
+    // a read-only row's segments take the focus but select nothing
+    if(row->asValueEditor()->isReadOnly())
+        return;
 
     const std::vector<int> before=row->getSelectedIndices();
 
@@ -677,7 +680,8 @@ bool SegmentedButtons::focusSegment(SegmentedButton *segment)
         return false;
 
     segment->focus();
-    if(m_mode == Mode::Exclusive)
+    // read-only, the keys move the focus alone
+    if(m_mode == Mode::Exclusive && !m_edits.isReadOnly())
     {
         const std::vector<int> before=getSelectedIndices();
 

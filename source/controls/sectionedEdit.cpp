@@ -121,6 +121,11 @@ GWENI_CONTROL_CONSTRUCTOR(SectionedEdit)
     setFormat("YYYY-MM-DD");
 
     m_edits.onEdit.add(this, &SectionedEdit::onTextEdit);
+    // the value's read-only state is the box's (setEditable(false))
+    m_valueEdits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::ReadOnly)
+            setEditable(!m_valueEdits.isReadOnly());
+    });
     m_valueEdits.setFormatter([this]() -> String {
         if(!m_value)
             return String();
@@ -166,6 +171,12 @@ GWENI_CONTROL_CONSTRUCTOR(SectionedEdit)
         setFieldValue(value);
         return pasted();
     });
+}
+
+void SectionedEdit::setEditable(bool b)
+{
+    ParentClass::setEditable(b);
+    m_valueEdits.setReadOnly(!b);
 }
 
 void SectionedEdit::onTextEdit(event::Info info)

@@ -68,6 +68,8 @@ GWENI_CONTROL_CONSTRUCTOR(DragNumber)
     m_edits.setStateHandler([this](ValueEditor::State state) {
         if(state == ValueEditor::State::Mixed)
             updateText();
+        else if(state == ValueEditor::State::ReadOnly)
+            readOnlyChanged();
     });
 }
 
@@ -317,22 +319,40 @@ void DragNumber::setValue(const String &value)
         setNumber(number);
 }
 
+// What a disable or read-only stops: typed entry cancelled, a drag keeping
+// the value it reached.
+void DragNumber::stopEditing()
+{
+    cancelEdit(false);
+    if(m_depressed)
+    {
+        endDrag();
+        m_edits.commit();
+    }
+}
+
 void DragNumber::setDisabled(bool active)
 {
     if(active == isDisabled())
         return;
 
     if(active)
-    {
-        cancelEdit(false);
-        // a drag the disable stops keeps the value it reached
-        if(m_depressed)
-        {
-            endDrag();
-            m_edits.commit();
-        }
-    }
+        stopEditing();
     ParentClass::setDisabled(active);
+}
+
+// Read-only, the field shows its value and takes the focus and Ctrl+C, but no
+// drag, step or typed entry; its cursor is the arrow.
+void DragNumber::readOnlyChanged()
+{
+    if(m_edits.isReadOnly())
+        stopEditing();
+    setCursor(m_edits.isReadOnly()?cursor::Normal:cursor::SizeWE);
+}
+
+bool DragNumber::takesEdits()
+{
+    return !isDisabled() && !m_edits.isReadOnly();
 }
 
 void DragNumber::updateColors()
@@ -351,7 +371,7 @@ double DragNumber::modifierFactor()
 
 void DragNumber::onMouseClickLeft(int x, int /*y*/, bool down)
 {
-    if(isDisabled())
+    if(!takesEdits())
         return;
 
     if(down)
@@ -421,7 +441,7 @@ bool DragNumber::onKeyEscape(bool down)
 
 void DragNumber::onMouseDoubleClickLeft(int /*x*/, int /*y*/)
 {
-    if(isDisabled())
+    if(!takesEdits())
         return;
 
     beginEdit();
@@ -432,7 +452,7 @@ void DragNumber::onMouseDoubleClickLeft(int /*x*/, int /*y*/)
 // is held at the range's ends, so turning back moves the value at once.
 void DragNumber::onMouseMoved(int x, int /*y*/, int /*deltaX*/, int /*deltaY*/)
 {
-    if(!m_depressed || isDisabled())
+    if(!m_depressed || !takesEdits())
         return;
 
     const int dx=x-m_lastMouseX;
@@ -501,7 +521,7 @@ void DragNumber::step(double direction)
 
 bool DragNumber::onKeyUp(bool down)
 {
-    if(down && !m_editing && !isDisabled())
+    if(down && !m_editing && takesEdits())
         step(1.0);
     return true;
 }
@@ -513,7 +533,7 @@ bool DragNumber::onKeyRight(bool down)
 
 bool DragNumber::onKeyDown(bool down)
 {
-    if(down && !m_editing && !isDisabled())
+    if(down && !m_editing && takesEdits())
         step(-1.0);
     return true;
 }
@@ -525,14 +545,14 @@ bool DragNumber::onKeyLeft(bool down)
 
 bool DragNumber::onKeyReturn(bool down)
 {
-    if(!down && !m_editing && !isDisabled())
+    if(!down && !m_editing && takesEdits())
         beginEdit();
     return true;
 }
 
 void DragNumber::beginEdit()
 {
-    if(m_editing || isDisabled())
+    if(m_editing || !takesEdits())
         return;
 
     // a drag in progress keeps what it reached, its edit committed

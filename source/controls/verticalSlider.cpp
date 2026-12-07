@@ -45,8 +45,9 @@ void VerticalSlider::onMouseClickLeft(int x, int y, bool down)
 {
     if(typedEntryPress(down))
         return;
-    // a release once Escape cancelled the drag (the thumb let go) moves nothing
-    if(!down && !m_sliderBar->isDepressed())
+    // a release once Escape cancelled the drag (the thumb let go) moves
+    // nothing, and a read-only slider takes no press on its track
+    if((!down && !m_sliderBar->isDepressed()) || (down && asValueEditor()->isReadOnly()))
         return;
 
     const Point pos=m_sliderBar->restrictedPos(0,

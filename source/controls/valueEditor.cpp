@@ -54,6 +54,17 @@ void ValueEditor::setReadOnly(bool readOnly)
     setState(State::ReadOnly, m_readOnly, readOnly);
 }
 
+void ValueEditor::setPartsReadOnly(Base *composite, bool readOnly)
+{
+    for(Base *child : composite->getChildren())
+    {
+        if(ValueEditor *part=child->asValueEditor())
+            part->setReadOnly(readOnly);
+        else
+            setPartsReadOnly(child, readOnly);
+    }
+}
+
 void ValueEditor::setInherited(bool inherited)
 {
     setState(State::Inherited, m_inherited, inherited);

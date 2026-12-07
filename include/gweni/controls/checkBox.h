@@ -129,6 +129,9 @@ public:
         m_edits.setStateHandler([this](ValueEditor::State state) {
             if(state == ValueEditor::State::Mixed && !m_syncingMixed)
                 m_checkbox->asValueEditor()->setMixed(m_edits.isMixed());
+            // read-only, the box (and so its label's click) takes no toggle
+            else if(state == ValueEditor::State::ReadOnly)
+                m_checkbox->asValueEditor()->setReadOnly(m_edits.isReadOnly());
         });
     }
 

@@ -76,7 +76,7 @@ void GradientStopStrip::onMouseClickLeft(int x, int y, bool down)
         return;
     }
 
-    if(editor->isDisabled())
+    if(!editor->takesEdits())
         return;
 
     const Point at=canvasPosToLocal(Point(x, y));
@@ -163,7 +163,7 @@ void GradientStopHandle::onMouseClickLeft(int x, int /*y*/, bool down)
         return;
     }
 
-    if(editor->isDisabled())
+    if(!editor->takesEdits())
         return;
 
     editor->beginDrag(this, canvasPosToLocal(Point(x, 0)).x);
@@ -175,7 +175,7 @@ void GradientStopHandle::onMouseDoubleClickLeft(int x, int y)
 
     GradientEditor *editor=getEditor();
 
-    if(editor && !editor->isDisabled() && editor->getColorEdit() && !editor->getColorEdit()->isPickerOpen())
+    if(editor && editor->takesEdits() && editor->getColorEdit() && !editor->getColorEdit()->isPickerOpen())
         editor->getColorEdit()->togglePicker();
 }
 
@@ -206,7 +206,7 @@ bool GradientStopHandle::onKeyLeft(bool down)
 {
     GradientEditor *editor=getEditor();
 
-    if(down && editor && !editor->isDisabled())
+    if(down && editor && editor->takesEdits())
         editor->userEdit(this, [&]() {
             editor->nudgeStop(editor->indexOf(this),
                 -(input::isShiftDown()?GradientEditor::NudgeShiftStep:
@@ -219,7 +219,7 @@ bool GradientStopHandle::onKeyRight(bool down)
 {
     GradientEditor *editor=getEditor();
 
-    if(down && editor && !editor->isDisabled())
+    if(down && editor && editor->takesEdits())
         editor->userEdit(this, [&]() {
             editor->nudgeStop(editor->indexOf(this),
                 input::isShiftDown()?GradientEditor::NudgeShiftStep:
@@ -233,7 +233,7 @@ bool GradientStopHandle::onKeyDelete(bool down)
     GradientEditor *editor=getEditor();
 
     // the edit names the editor: this handle goes with the stop
-    if(down && editor && !editor->isDisabled())
+    if(down && editor && editor->takesEdits())
         editor->userEdit(nullptr, [&]() { editor->deleteStop(editor->indexOf(this)); });
     return true;
 }
@@ -282,6 +282,10 @@ GWENI_CONTROL_CONSTRUCTOR(GradientEditor)
 
     m_edits.setFormatter([this]() { return stopsText(); });
     m_edits.setParser([this](const String &text) { return setStopsText(text); });
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::ReadOnly)
+            readOnlyChanged();
+    });
 
     syncHandles();
     syncRow();
@@ -758,6 +762,23 @@ void GradientEditor::onPositionChanged(event::Info /*info*/)
 
     if(moveStop(index, (float)m_position->getNumber()))
         fireChanged(index);
+}
+
+bool GradientEditor::takesEdits()
+{
+    return !isDisabled() && !m_edits.isReadOnly();
+}
+
+// Read-only, the handles take the focus (selecting their stop) and Ctrl+C but
+// no drag, nudge, delete or add, and the colour and position fields no edit.
+void GradientEditor::readOnlyChanged()
+{
+    const bool readOnly=m_edits.isReadOnly();
+
+    if(readOnly && isDragging())
+        endDrag();
+    m_colorEdit->asValueEditor()->setReadOnly(readOnly);
+    m_position->asValueEditor()->setReadOnly(readOnly);
 }
 
 void GradientEditor::setDisabled(bool active)

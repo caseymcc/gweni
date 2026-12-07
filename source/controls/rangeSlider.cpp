@@ -137,6 +137,11 @@ GWENI_CONTROL_CONSTRUCTOR(RangeSlider)
         // the thumbs take the focus: Ctrl+C and Ctrl+V on either are the pair's
         m_edits.addClipboardAccelerators(m_thumbs[i]);
     }
+    // read-only, a drag in progress keeps the values it reached
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::ReadOnly && m_edits.isReadOnly() && (m_dragged >= 0))
+            thumbPressed(m_dragged, Point(), false);
+    });
 
     m_edits.setFormatter([this]() {
         return ValueEditor::numberText(m_values[0])+", "+ValueEditor::numberText(m_values[1]);
@@ -664,6 +669,13 @@ void RangeSlider::setDisabled(bool disabled)
     updateColors();
 }
 
+// Neither disabled nor read-only: a drag, a track press or a key is taken (a
+// read-only slider's thumbs still take the focus and Ctrl+C).
+bool RangeSlider::takesEdits()
+{
+    return !isDisabled() && !m_edits.isReadOnly();
+}
+
 void RangeSlider::onVisibleChanged()
 {
     if(!visible() && m_dragged >= 0)
@@ -711,7 +723,7 @@ void RangeSlider::thumbPressed(int thumb, Point local, bool down)
         return;
     }
 
-    if(isDisabled())
+    if(!takesEdits())
         return;
 
     m_pressValues[0]=m_values[0];
@@ -728,7 +740,7 @@ void RangeSlider::thumbPressed(int thumb, Point local, bool down)
 void RangeSlider::thumbMoved(int thumb, Point local)
 {
     thumb=thumb?1:0;
-    if(isDisabled() || (m_dragged < 0) || (thumb != m_dragged))
+    if(!takesEdits() || (m_dragged < 0) || (thumb != m_dragged))
         return;
 
     const int at=along(local);
@@ -811,7 +823,7 @@ void RangeSlider::onMouseClickLeft(int x, int y, bool down)
         return;
     }
 
-    if(isDisabled())
+    if(!takesEdits())
         return;
 
     const int at=along(canvasPosToLocal(Point(x, y)));
@@ -851,7 +863,7 @@ void RangeSlider::onMouseClickLeft(int x, int y, bool down)
     startDrag(pick, ThumbLength/2);
     m_thumbs[pick]->focus();
     // A value callback can disable the slider and cancel this drag.
-    if(!isDisabled())
+    if(takesEdits())
     {
         const double target=std::clamp(value, getLowerLimit(pick), getUpperLimit(pick));
 
@@ -865,7 +877,7 @@ void RangeSlider::onMouseClickLeft(int x, int y, bool down)
 void RangeSlider::thumbStepped(int thumb, int steps)
 {
     thumb=thumb?1:0;
-    if(isDisabled())
+    if(!takesEdits())
         return;
 
     double factor=1.0;
@@ -880,7 +892,7 @@ void RangeSlider::thumbStepped(int thumb, int steps)
 void RangeSlider::thumbToLimit(int thumb, bool upper)
 {
     thumb=thumb?1:0;
-    if(isDisabled())
+    if(!takesEdits())
         return;
     keyChanged(thumb, moveThumb(thumb, upper?getUpperLimit(thumb):getLowerLimit(thumb)));
 }

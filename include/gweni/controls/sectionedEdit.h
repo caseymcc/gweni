@@ -222,6 +222,9 @@ public:
     //! date's ISO form, "2026-10-15", or the time's "14:30" (empty for
     //! none), set back through setFieldValue().
     ValueEditor *asValueEditor() override { return &m_valueEdits; }
+    //! Read-only (asValueEditor()->setReadOnly()) is setEditable(false):
+    //! the field takes no typing or step.
+    void setEditable(bool b) override;
 
 protected:
 

@@ -422,6 +422,8 @@ GWENI_CONTROL_CONSTRUCTOR(SearchComboBox)
     // mixed, the box shows ValueEditor::MixedText and no chips, its value
     // kept beneath
     m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::ReadOnly)
+            return readOnlyChanged();
         if(state != ValueEditor::State::Mixed)
             return;
         for(const Pick &pick : m_picks)
@@ -1021,6 +1023,7 @@ void SearchComboBox::setFilterable(bool filterable)
         m_field->setTextAlignment(Alignment::Left|Alignment::CenterV);
         m_field->setFont(getFont());
         m_field->setDisabled(isDisabled());
+        m_field->setEditable(!m_edits.isReadOnly());
     }
 
     const bool hadFocus=isFocussed() || (m_field && m_field->isFocussed());
@@ -1129,8 +1132,8 @@ void SearchComboBox::optionsChanged()
 
 void SearchComboBox::showList(bool edited)
 {
-    // a disabled box picks nothing, so it shows no list either
-    if(isDisabled())
+    // a disabled or read-only box picks nothing, so it shows no list either
+    if(!takesEdits())
         return;
 
     if(!m_list)
@@ -1162,6 +1165,25 @@ void SearchComboBox::showList(bool edited)
         m_rows->scrollToItem(position-1);
     m_rows->scrollToItem((position == VirtualList::NoItem)?0:position);
     m_list->openNextTo(this, PopupPlacement::Below, 0);
+}
+
+bool SearchComboBox::takesEdits()
+{
+    return !isDisabled() && !m_edits.isReadOnly();
+}
+
+// Read-only, the box shows its value and takes the focus and Ctrl+C, but opens
+// no list, picks nothing and takes no typing; its chips show no x.
+void SearchComboBox::readOnlyChanged()
+{
+    const bool readOnly=m_edits.isReadOnly();
+
+    if(readOnly)
+        closeList();
+    if(m_field)
+        m_field->setEditable(!readOnly);
+    for(const Pick &pick : m_picks)
+        pick.chip->setRemovable(!readOnly);
 }
 
 void SearchComboBox::openList()
@@ -1213,7 +1235,7 @@ void SearchComboBox::fieldTextChanged()
 // selected, so what is typed replaces it. A disabled box opens nothing.
 bool SearchComboBox::fieldClicked()
 {
-    if(isListOpen() || isDisabled())
+    if(isListOpen() || !takesEdits())
         return false;
 
     if(Canvas *canvas=getCanvas())
@@ -1567,7 +1589,7 @@ void SearchComboBox::bindRow(Base *control, size_t item)
 // unless the handler refused it.
 void SearchComboBox::pickPosition(size_t position)
 {
-    if(isDisabled())
+    if(!takesEdits())
         return;
 
     EditBase base(*this);
@@ -1684,7 +1706,7 @@ int SearchComboBox::adjacentOption(int index, int direction) const
 
 bool SearchComboBox::onKeyUp(bool down)
 {
-    if(!down || isDisabled())
+    if(!down || !takesEdits())
         return true;
 
     if(isListOpen())
@@ -1704,7 +1726,7 @@ bool SearchComboBox::onKeyUp(bool down)
 
 bool SearchComboBox::onKeyDown(bool down)
 {
-    if(!down || isDisabled())
+    if(!down || !takesEdits())
         return true;
 
     if(isListOpen())
@@ -1728,7 +1750,7 @@ bool SearchComboBox::onKeyDown(bool down)
 // a free-text box takes what was typed (resolveText()).
 bool SearchComboBox::onKeyReturn(bool down)
 {
-    if(isDisabled())
+    if(!takesEdits())
         return false;
 
     if(!isListOpen())
@@ -1751,7 +1773,7 @@ bool SearchComboBox::onKeyReturn(bool down)
 
 bool SearchComboBox::onKeyBackspace(bool down)
 {
-    if(!m_multi || isDisabled())
+    if(!m_multi || !takesEdits())
         return false;
 
     if(down && !m_picks.empty())
@@ -1878,7 +1900,8 @@ void SearchComboBox::addPick(int index, const String &text)
 
     chip->setPlacement(Placement::Owner);
     chip->setText((index == NoOption)?text:m_options[index].label);
-    chip->setRemovable(true);
+    // read-only, the chips show no x
+    chip->setRemovable(!m_edits.isReadOnly());
     chip->setKeyboardInputEnabled(false);
     chip->setTabable(false);
     chip->setDisabled(isDisabled());

@@ -186,7 +186,11 @@ public:
     void setMixed(bool mixed);
     bool isMixed() const { return m_mixed; }
     //! Read-only: the editor shows its value and takes the focus, a selection
-    //! and Ctrl+C, but no edit (pasteValue() takes nothing).
+    //! and Ctrl+C, but no drag, key step, typed entry, pick, toggle or paste
+    //! (pasteValue() takes nothing), so it fires no onEdit; an edit in
+    //! progress when it is set ends keeping what it did (typed entry not yet
+    //! applied is cancelled). A composite sets it on its parts
+    //! (setPartsReadOnly()); a TextBox's is setEditable(false).
     void setReadOnly(bool readOnly);
     bool isReadOnly() const { return m_readOnly; }
     //! Inherited: the value comes from elsewhere (a parent, a prefab), drawn
@@ -199,6 +203,10 @@ public:
     //! The editor's: called after a state's flag changed, to show it.
     using StateHandler=std::function<void(State)>;
     void setStateHandler(StateHandler handler) { m_stateHandler=std::move(handler); }
+
+    //! A composite's read-only state onto its parts: every editor under
+    //! \p composite (not under those editors) set read-only or not.
+    static void setPartsReadOnly(Base *composite, bool readOnly);
 
     //! The text a mixed editor shows: an em dash.
     static const char *const MixedText;

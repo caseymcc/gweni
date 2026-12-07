@@ -285,7 +285,9 @@ public:
 
     //! Not editable, the box takes no composition and asks for no keyboard
     //! (platform::setTextInputRect); made so while composing, it commits
-    //! what was composed first.
+    //! what was composed first. It is the box's read-only state:
+    //! asValueEditor()->setReadOnly(true) is setEditable(false), and either
+    //! sets the other (the selection and Ctrl+C still work).
     virtual void setEditable(bool b);
     bool isEditable() const { return m_editable; }
 

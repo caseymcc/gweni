@@ -30,7 +30,8 @@ GWENI_CONTROL_CONSTRUCTOR(CheckBox)
 
 void CheckBox::onPress(event::Info)
 {
-    if(isDisabled())
+    // read-only, it takes the focus and Ctrl+C but no toggle
+    if(isDisabled() || m_edits.isReadOnly())
         return;
 
     // a mixed box's click checks it: one edit, even if it was checked beneath

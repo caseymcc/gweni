@@ -67,6 +67,8 @@ GWENI_CONTROL_CONSTRUCTOR(TextBox)
     m_edits.setStateHandler([this](ValueEditor::State state) {
         if(state == ValueEditor::State::Mixed)
             mixedChanged();
+        else if(state == ValueEditor::State::ReadOnly)
+            setEditable(!m_edits.isReadOnly());
     });
 }
 
@@ -1597,8 +1599,13 @@ void TextBox::setEditable(bool b)
 
     // what was composed goes in while it still may
     if(!b)
+    {
         commitPendingComposition();
+        m_edits.commit();
+    }
     m_editable=b;
+    // read-only is the editor's state of the same name (asValueEditor())
+    m_edits.setReadOnly(!b);
     if(!isFocussed())
         return;
     if(b)

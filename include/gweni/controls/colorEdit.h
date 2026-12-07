@@ -129,6 +129,7 @@ protected:
 
     //! The mixed state onto the swatch and the fields.
     void showMixed();
+    void showReadOnly();
 
     void onSwatchPressed(event::Info info);
     void onFieldTyped(event::Info info);

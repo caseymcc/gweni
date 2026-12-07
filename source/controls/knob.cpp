@@ -58,7 +58,16 @@ GWENI_CONTROL_CONSTRUCTOR(Knob)
     m_edits.addClipboardAccelerators();
     // mixed, the value text is ValueEditor::MixedText and the renderer draws
     // no value arc or indicator
+    // read-only, it takes the focus and Ctrl+C but no drag, step or typed
+    // entry, and its cursor is the arrow
     m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::ReadOnly)
+        {
+            if(m_edits.isReadOnly())
+                stopEditing();
+            setCursor(m_edits.isReadOnly()?cursor::Normal:cursor::SizeNS);
+            return;
+        }
         if(state != ValueEditor::State::Mixed)
             return;
         updateText();
@@ -356,17 +365,26 @@ void Knob::setDisabled(bool active)
         return;
 
     if(active)
-    {
-        cancelEdit(false);
-        // a drag the disable stops keeps the value it reached
-        if(m_depressed)
-        {
-            endDrag();
-            m_edits.commit();
-        }
-    }
+        stopEditing();
     ParentClass::setDisabled(active);
     updateColors();
+}
+
+// What a disable or read-only stops: typed entry cancelled, a drag keeping
+// the value it reached.
+void Knob::stopEditing()
+{
+    cancelEdit(false);
+    if(m_depressed)
+    {
+        endDrag();
+        m_edits.commit();
+    }
+}
+
+bool Knob::takesEdits()
+{
+    return !isDisabled() && !m_edits.isReadOnly();
 }
 
 // The skin's Knob colours, the disabled button colour while disabled; read
@@ -468,7 +486,7 @@ bool Knob::mouseAngle(int x, int y, double &degrees)
 
 void Knob::onMouseClickLeft(int x, int y, bool down)
 {
-    if(isDisabled())
+    if(!takesEdits())
         return;
 
     if(down)
@@ -563,7 +581,7 @@ void Knob::keyChange(double value)
 
 void Knob::onMouseDoubleClickLeft(int /*x*/, int /*y*/)
 {
-    if(isDisabled())
+    if(!takesEdits())
         return;
 
     beginEdit();
@@ -576,7 +594,7 @@ void Knob::onMouseDoubleClickLeft(int /*x*/, int /*y*/)
 // the arc and, held at the end, never jumps across the gap.
 void Knob::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
 {
-    if(!m_depressed || isDisabled())
+    if(!m_depressed || !takesEdits())
         return;
 
     const double factor=modifierFactor();
@@ -666,7 +684,7 @@ void Knob::step(double steps)
 
 bool Knob::onKeyUp(bool down)
 {
-    if(down && !m_editing && !isDisabled())
+    if(down && !m_editing && takesEdits())
         step(1.0);
     return true;
 }
@@ -678,7 +696,7 @@ bool Knob::onKeyRight(bool down)
 
 bool Knob::onKeyDown(bool down)
 {
-    if(down && !m_editing && !isDisabled())
+    if(down && !m_editing && takesEdits())
         step(-1.0);
     return true;
 }
@@ -690,42 +708,42 @@ bool Knob::onKeyLeft(bool down)
 
 bool Knob::onKeyPageUp(bool down)
 {
-    if(down && !m_editing && !isDisabled())
+    if(down && !m_editing && takesEdits())
         step(PageFactor);
     return true;
 }
 
 bool Knob::onKeyPageDown(bool down)
 {
-    if(down && !m_editing && !isDisabled())
+    if(down && !m_editing && takesEdits())
         step(-PageFactor);
     return true;
 }
 
 bool Knob::onKeyHome(bool down)
 {
-    if(down && !m_editing && !isDisabled())
+    if(down && !m_editing && takesEdits())
         keyChange(m_min);
     return true;
 }
 
 bool Knob::onKeyend(bool down)
 {
-    if(down && !m_editing && !isDisabled())
+    if(down && !m_editing && takesEdits())
         keyChange(m_max);
     return true;
 }
 
 bool Knob::onKeyReturn(bool down)
 {
-    if(!down && !m_editing && !isDisabled())
+    if(!down && !m_editing && takesEdits())
         beginEdit();
     return true;
 }
 
 void Knob::beginEdit()
 {
-    if(m_editing || isDisabled())
+    if(m_editing || !takesEdits())
         return;
 
     // a drag in progress keeps what it reached, its edit committed

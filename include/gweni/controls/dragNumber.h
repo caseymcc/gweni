@@ -250,6 +250,10 @@ protected:
     //! Ends a drag: the mouse let go and the field's look back at rest.
     void onVisibleChanged() override;
     void endDrag();
+    void stopEditing();
+    void readOnlyChanged();
+    //! Neither disabled nor read-only: a drag, a step or typed entry is taken.
+    bool takesEdits();
 
     double m_value=0.0;
     internal::NumberMapping m_mapping;

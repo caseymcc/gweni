@@ -206,7 +206,8 @@ void ColorLerpBox::setHue(float hue, bool doEvents)
 
 void ColorLerpBox::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
 {
-    if(m_depressed)
+    // read-only, a press or a drag moves nothing
+    if(m_depressed && !m_edits.isReadOnly())
     {
         const gweni::Point local=canvasPosToLocal(gweni::Point(x, y));
         const float saturation=fraction(local.x, getWidth());
@@ -384,7 +385,8 @@ int ColorSlider::getSelectedDist() const
 
 void ColorSlider::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
 {
-    if(m_depressed)
+    // read-only, a press or a drag moves nothing
+    if(m_depressed && !m_edits.isReadOnly())
     {
         const gweni::Point local=canvasPosToLocal(gweni::Point(x, y));
         const float hue=fraction(local.y, getHeight())*360.f;

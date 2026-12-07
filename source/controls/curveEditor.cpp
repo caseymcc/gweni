@@ -404,6 +404,10 @@ GWENI_CONTROL_CONSTRUCTOR(CurveEditor)
 
     m_edits.setFormatter([this]() { return keysText(); });
     m_edits.setParser([this](const String &text) { return setKeysText(text); });
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::ReadOnly)
+            readOnlyChanged();
+    });
     m_edits.addClipboardAccelerators(m_plot);
 
     syncFields();
@@ -1401,7 +1405,7 @@ static void sortForMotion(std::vector<size_t> &order, const std::vector<CurveKey
 void CurveEditor::nudgeSelection(double dt, double dv)
 {
     ++m_modelSerial;
-    if(isDisabled() || (m_gesture != Gesture::None) || (selectionSize() == 0))
+    if(!takesEdits() || (m_gesture != Gesture::None) || (selectionSize() == 0))
         return;
 
     std::vector<CurveKeyRef> refs=getSelection();
@@ -1485,7 +1489,7 @@ size_t CurveEditor::addKeyAt(size_t curve, double time)
 bool CurveEditor::deleteSelection()
 {
     ++m_modelSerial;
-    if(isDisabled() || (m_gesture != Gesture::None) || (selectionSize() == 0))
+    if(!takesEdits() || (m_gesture != Gesture::None) || (selectionSize() == 0))
         return false;
 
     const uint64_t serial=m_modelSerial;
@@ -1706,7 +1710,8 @@ void CurveEditor::pressAt(const Point &canvasPoint)
     m_moved=false;
     m_snapshot=snapshotSelection();
 
-    if(handleAt(at, ref, out))
+    // read-only, a press selects (and a marquee) but drags no key or handle
+    if(takesEdits() && handleAt(at, ref, out))
     {
         const Curve::Key &key=m_curves[ref.curve].curve->key(ref.key);
 
@@ -1742,7 +1747,7 @@ void CurveEditor::pressAt(const Point &canvasPoint)
             m_snapshot=snapshotSelection();
         }
         // a key Ctrl takes off is not dragged
-        if(!isSelected(ref.curve, ref.key))
+        if(!isSelected(ref.curve, ref.key) || !takesEdits())
             return;
 
         m_gesture=Gesture::Keys;
@@ -2072,7 +2077,7 @@ void CurveEditor::finishGesture()
 
 void CurveEditor::doubleClickAt(const Point &canvasPoint)
 {
-    if(isDisabled())
+    if(!takesEdits())
         return;
 
     const PointF at=plotPoint(canvasPoint);
@@ -2100,7 +2105,7 @@ void CurveEditor::rightPressAt(const Point &canvasPoint)
     ++m_modelSerial;
     CurveKeyRef ref;
 
-    if(isDisabled() || (m_gesture != Gesture::None) || !keyAt(plotPoint(canvasPoint), ref))
+    if(!takesEdits() || (m_gesture != Gesture::None) || !keyAt(plotPoint(canvasPoint), ref))
     {
         m_plot->setContextMenu(nullptr);
         return;
@@ -2167,7 +2172,7 @@ void CurveEditor::rightPressAt(const Point &canvasPoint)
 
 void CurveEditor::onMenuMode(event::Info info)
 {
-    if(isDisabled())
+    if(!takesEdits())
         return;
     if(info.packet && info.packet->isInt())
         userEdit([&]() { setSelectionMode(Curve::TangentMode(info.packet->get<int>())); });
@@ -2178,13 +2183,13 @@ void CurveEditor::onMenuBroken(event::Info info)
 {
     MenuItem *item=gweni_cast<MenuItem>(info.controlCaller);
 
-    if(item && !isDisabled())
+    if(item && takesEdits())
         userEdit([&]() { setSelectionBroken(item->isChecked()); });
 }
 
 void CurveEditor::onMenuDelete(event::Info /*info*/)
 {
-    // deleteSelection() refuses a disabled editor itself
+    // deleteSelection() refuses a disabled or read-only editor itself
     userEdit([&]() { deleteSelection(); });
 }
 
@@ -2236,6 +2241,29 @@ bool CurveEditor::marqueeActive() const
 //------------------------------------------------------------------------------
 // Base
 //------------------------------------------------------------------------------
+
+bool CurveEditor::takesEdits()
+{
+    return !isDisabled() && !m_edits.isReadOnly();
+}
+
+// Read-only, the plot still zooms, pans, selects (a click, a marquee) and
+// copies, but drags, adds, nudges and deletes no key and opens no key menu;
+// the footer fields take no edit. A key or handle drag in progress keeps
+// what it did.
+void CurveEditor::readOnlyChanged()
+{
+    const bool readOnly=m_edits.isReadOnly();
+
+    if(readOnly)
+    {
+        if((m_gesture == Gesture::Keys) || (m_gesture == Gesture::Tangent))
+            finishGesture();
+        m_plot->setContextMenu(nullptr);
+    }
+    m_timeField->asValueEditor()->setReadOnly(readOnly);
+    m_valueField->asValueEditor()->setReadOnly(readOnly);
+}
 
 void CurveEditor::setDisabled(bool active)
 {

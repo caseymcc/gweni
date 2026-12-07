@@ -344,6 +344,10 @@ public:
     DragNumber *getValueField() const { return m_valueField; }
 
     void setDisabled(bool active) override;
+    //! Neither disabled nor read-only (asValueEditor()->setReadOnly()): a key
+    //! or handle drag, an add, a nudge, a delete and the key menu are taken.
+    bool takesEdits();
+    void readOnlyChanged();
     //! Hidden, a gesture ends.
     void onVisibleChanged() override;
 

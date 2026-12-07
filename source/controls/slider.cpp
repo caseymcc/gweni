@@ -29,15 +29,19 @@ GWENI_CONTROL_CONSTRUCTOR(SliderBar)
 
 void SliderBar::onMouseClickLeft(int x, int y, bool down)
 {
-    if(Slider *slider=gweni_cast<Slider>(getParent()))
-        if(slider->typedEntryPress(down))
-            return;
+    Slider *slider=gweni_cast<Slider>(getParent());
+
+    if(slider && slider->typedEntryPress(down))
+        return;
     const bool wasDepressed=m_depressed;
 
+    // a read-only slider's thumb takes no drag (the press still focuses it)
+    if(down && slider && slider->asValueEditor()->isReadOnly())
+        return;
     ParentClass::onMouseClickLeft(x, y, down);
     if(m_depressed == wasDepressed)
         return;
-    if(Slider *slider=gweni_cast<Slider>(getParent()))
+    if(slider)
         slider->thumbPressed(down);
 }
 
@@ -88,6 +92,19 @@ GWENI_CONTROL_CONSTRUCTOR(Slider)
     // mixed, the thumb is not drawn and the value text is
     // ValueEditor::MixedText
     m_edits.setStateHandler([this](ValueEditor::State state) {
+        // read-only, typed entry is cancelled and a drag in progress keeps
+        // the value it reached
+        if(state == ValueEditor::State::ReadOnly)
+        {
+            if(m_edits.isReadOnly())
+                cancelEdit(false);
+            if(m_edits.isReadOnly() && m_sliderBar->isDepressed())
+            {
+                m_sliderBar->cancelDrag();
+                m_edits.commit();
+            }
+            return;
+        }
         if(state != ValueEditor::State::Mixed)
             return;
         updateValueText();
@@ -205,7 +222,7 @@ float Slider::getKeyStep()
 
 void Slider::keyStep(float direction)
 {
-    if(isDisabled() || m_editing)
+    if(isDisabled() || m_editing || m_edits.isReadOnly())
         return;
 
     float factor=1.0f;
@@ -337,7 +354,8 @@ bool Slider::typedEntryPress(bool down)
 {
     if(isDisabled() || m_editing)
         return true;
-    if(down && input::isControlDown())
+    // read-only, a Ctrl+click opens no typed entry (and the press no drag)
+    if(down && input::isControlDown() && !m_edits.isReadOnly())
     {
         beginEdit();
         return true;
@@ -352,7 +370,7 @@ void Slider::onMouseDoubleClickLeft(int, int)
 
 void Slider::beginEdit()
 {
-    if(m_editing || isDisabled())
+    if(m_editing || isDisabled() || m_edits.isReadOnly())
         return;
     if(m_sliderBar->isDepressed())
     {

@@ -61,6 +61,10 @@ GWENI_CONTROL_CONSTRUCTOR(NumericUpDown)
 
 void NumericUpDown::stepBy(int direction)
 {
+    // read-only (not editable) or disabled, the buttons and keys step nothing
+    if(!isEditable() || isDisabled())
+        return;
+
     // a step from mixed starts at the value beneath, shown again
     const bool unmixed=m_edits.isMixed();
 

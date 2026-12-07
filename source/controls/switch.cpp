@@ -252,7 +252,8 @@ void Switch::setDisabled(bool disabled)
 
 void Switch::onPress(event::Info info)
 {
-    if(isDisabled())
+    // read-only, it takes the focus and Ctrl+C but no toggle
+    if(isDisabled() || m_edits.isReadOnly())
         return;
 
     // a mixed switch's press turns it on: one edit, even if it was on beneath

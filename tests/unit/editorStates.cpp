@@ -49,13 +49,38 @@
  *  the dash) and dashed fields, typing in a field clears every part, and a
  *  disabled ColorEdit disables its swatch, labels and fields and opens no
  *  picker (#724).
+ *
+ *  Read-only, per editor (DragNumber, Knob, HorizontalSlider, RangeSlider,
+ *  VectorField, TextBox, NumericUpDown, DateEdit, TimeEdit, CheckBox,
+ *  CheckBoxWithLabel, Switch, SegmentedButtons, ComboBox, SearchComboBox,
+ *  ColorEdit, HSVColorPicker, ColorPicker, GradientEditor, CurveEditor): a
+ *  click, a drag, a double-click, the arrow, page, Home, End, Space, Delete
+ *  and Backspace keys, typing with Return and a paste change nothing and fire
+ *  no onEdit, a press still focuses it (or its part) and Ctrl+C copies its
+ *  value; writable again, the same attempts edit it. A composite's
+ *  read-only reaches its parts; a TextBox's is setEditable(false), and a
+ *  DateEdit's too; an open ComboBox list or ColorEdit picker closes; a
+ *  DragNumber's drag in progress ends keeping its value and its cursor is
+ *  the arrow while read-only.
  */
 #include "headlessFixture.h"
 
 #include <gweni/controls/button.h>
 #include <gweni/controls/checkBox.h>
+#include <gweni/controls/chip.h>
 #include <gweni/controls/colorButton.h>
 #include <gweni/controls/colorEdit.h>
+#include <gweni/controls/colorControls.h>
+#include <gweni/controls/colorPicker.h>
+#include <gweni/controls/curveEditor.h>
+#include <gweni/controls/dateEdit.h>
+#include <gweni/controls/gradientEditor.h>
+#include <gweni/controls/hsvColorPicker.h>
+#include <gweni/controls/rangeSlider.h>
+#include <gweni/controls/segmentedButtons.h>
+#include <gweni/controls/timeEdit.h>
+#include <gweni/curve.h>
+#include <gweni/date.h>
 #include <gweni/controls/comboBox.h>
 #include <gweni/controls/menuItem.h>
 #include <gweni/controls/numericUpDown.h>
@@ -74,6 +99,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <vector>
 
 using namespace gweni;
@@ -1029,4 +1055,502 @@ TEST_CASE("Editor states: a disabled ColorEdit disables its swatch, labels and f
     edit->togglePicker();
     scene.frame();
     CHECK(edit->isPickerOpen());
+}
+
+namespace
+{
+
+bool inside(Base *control, Base *editor)
+{
+    for(Base *at=control; at; at=at->getParent())
+    {
+        if(at == editor)
+            return true;
+    }
+    return false;
+}
+
+// Every kind of edit a user can try at \p at: a click, a drag, a double-click,
+// the arrow, page, Home, End, Space, Delete and Backspace keys, typing with
+// Return, and a paste; whatever it opened is closed after it, and the focus
+// taken away.
+void tryEdits(Scene &scene, Point at)
+{
+    scene.press(at);
+    scene.release();
+    scene.drag(at, Point(6, -4), 5);
+    // a double-click: two presses at one time
+    scene.move(at);
+    scene.canvas->inputMouseButton(0, true);
+    scene.canvas->inputMouseButton(0, false);
+    scene.canvas->inputMouseButton(0, true);
+    scene.canvas->inputMouseButton(0, false);
+    scene.frame();
+    for(int key : {keys::Up, keys::Down, keys::Left, keys::Right, keys::PageUp, keys::PageDown, keys::Home,
+        keys::End, keys::Space, keys::Delete, keys::Backspace})
+        scene.key(key);
+    scene.press(at);
+    scene.release();
+    scene.paste("7");
+    scene.press(at);
+    scene.release();
+    scene.type("5");
+    scene.key(keys::Return);
+    scene.canvas->closeMenus();
+    scene.canvas->closePopup();
+    scene.frame();
+    // with no list open, Down steps a combo box's choice
+    scene.key(keys::Down);
+    // the focus leaves (a Return may have moved it on), ending what is open
+    scene.press(Scene::centreOf(scene.other));
+    scene.release();
+}
+
+struct ReadOnlyTry
+{
+    //! The editor (asValueEditor()) and where the attempts go.
+    Base *editor=nullptr;
+    Point at;
+    //! The control pressed (at its centre) for Ctrl+C, null for none; with
+    //! selectAll a Ctrl+A first (a text box copies its selection).
+    Base *copyFrom=nullptr;
+    bool selectAll=false;
+    //! What Ctrl+C copies when it is not the editor's value: a composite's
+    //! part copies its own.
+    String copied;
+    //! False for an editor a press does not focus (a CheckBox): it is
+    //! focused by hand for Ctrl+C.
+    bool pressFocuses=true;
+};
+
+// Read-only, every attempt changes nothing and fires no onEdit, a press
+// focuses the editor (or a part of it) and Ctrl+C copies its value; writable
+// again, the same attempts edit it, so each was a real edit refused.
+void checkReadOnly(Scene &scene, const ReadOnlyTry &t)
+{
+    ValueEditor *edits=t.editor->asValueEditor();
+    Recorder recorder;
+
+    INFO(String(t.editor->getTypeName()));
+    REQUIRE(edits);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    const String before=edits->valueText();
+
+    edits->setReadOnly(true);
+    scene.frame();
+    tryEdits(scene, t.at);
+    CHECK(edits->valueText() == before);
+    CHECK(phasesText(recorder.phases) == "(none)");
+
+    if(t.copyFrom)
+    {
+        scene.press(Scene::centreOf(t.copyFrom));
+        scene.release();
+        if(t.pressFocuses)
+            CHECK(inside(KeyboardFocus, t.editor));
+        else
+            t.copyFrom->focus();
+        platform::setClipboardText("");
+        if(t.selectAll)
+            scene.ctrl('a');
+        scene.ctrl('c');
+        CHECK(platform::getClipboardText() == (t.copied.empty()?before:t.copied));
+        CHECK(edits->valueText() == before);
+        CHECK(phasesText(recorder.phases) == "(none)");
+    }
+
+    edits->setReadOnly(false);
+    scene.frame();
+    tryEdits(scene, t.at);
+    CHECK(phasesText(recorder.phases) != "(none)");
+    edits->onEdit.removeHandler(&recorder);
+}
+
+template<typename T>
+T *findChild(Base *control)
+{
+    for(Base *child : control->getChildren())
+    {
+        if(T *found=gweni_cast<T>(child))
+            return found;
+        if(T *found=findChild<T>(child))
+            return found;
+    }
+    return nullptr;
+}
+
+}//namespace
+
+TEST_CASE("Editor states: a read-only DragNumber, Knob and Slider take no drag, step or typed entry")
+{
+    Scene scene;
+    DragNumber *field=scene.canvas->newChild<DragNumber>();
+    controls::Knob *knob=scene.canvas->newChild<controls::Knob>();
+    controls::HorizontalSlider *slider=scene.canvas->newChild<controls::HorizontalSlider>();
+
+    field->setBounds(20, 20, 80, 20);
+    field->setRange(0, 100);
+    field->setNumber(40, false);
+    knob->setPos(20, 60);
+    knob->setRange(0, 100);
+    knob->setNumber(40, false);
+    slider->setBounds(20, 200, 200, 20);
+    slider->setRange(0, 100);
+    slider->setFloatValue(40);
+    scene.frame();
+
+    checkReadOnly(scene, {field, Scene::centreOf(field), field});
+    CHECK_FALSE(field->isEditing());
+
+    const Rect dial=knob->getDialRect();
+    const Point dialCentre=knob->localPosToCanvas(Point(dial.x+dial.w/2, dial.y+dial.h/2));
+
+    checkReadOnly(scene, {knob, dialCentre, knob});
+    checkReadOnly(scene, {slider, Scene::centreOf(slider), slider});
+}
+
+TEST_CASE("Editor states: a read-only DragNumber's cursor is the arrow and a drag it ends keeps its value")
+{
+    Scene scene;
+    DragNumber *field=scene.canvas->newChild<DragNumber>();
+    ValueEditor *edits=field->asValueEditor();
+    Recorder recorder;
+
+    field->setBounds(20, 20, 80, 20);
+    field->setInteger(true);
+    field->setNumber(10, false);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    const Point at=Scene::centreOf(field);
+
+    scene.press(at);
+    scene.move(Point(at.x+5, at.y));
+    scene.frame();
+    REQUIRE(field->isDepressed());
+    edits->setReadOnly(true);
+    CHECK_FALSE(field->isDepressed());
+    CHECK(field->getNumber() == 15.0);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    CHECK(field->getCursor() == cursor::Normal);
+    scene.release();
+    edits->setReadOnly(false);
+    CHECK(field->getCursor() == cursor::SizeWE);
+}
+
+TEST_CASE("Editor states: a read-only RangeSlider and VectorField take no edit on any part")
+{
+    Scene scene;
+    controls::RangeSlider *range=scene.canvas->newChild<controls::RangeSlider>();
+    controls::VectorField *vector=scene.canvas->newChild<controls::VectorField>();
+
+    range->setBounds(20, 20, 240, 30);
+    range->setRange(0, 100);
+    range->setValues(20, 80);
+    vector->setBounds(20, 100, 300, 20);
+    vector->setValues({1.0, 2.0, 3.0, 0.0});
+    scene.frame();
+
+    checkReadOnly(scene, {range, Scene::centreOf(range), nullptr});
+    vector->asValueEditor()->setReadOnly(true);
+    for(int i=0; i < vector->getComponentCount(); ++i)
+        CHECK(vector->getField(i)->asValueEditor()->isReadOnly());
+    vector->asValueEditor()->setReadOnly(false);
+    checkReadOnly(scene, {vector, Scene::centreOf(vector->getField(0)), vector->getField(0), false, "1"});
+}
+
+TEST_CASE("Editor states: a read-only TextBox is setEditable(false), selects and copies but takes no typing")
+{
+    Scene scene;
+    controls::TextBox *box=scene.canvas->newChild<controls::TextBox>();
+    controls::NumericUpDown *number=scene.canvas->newChild<controls::NumericUpDown>();
+
+    box->setBounds(20, 20, 160, 24);
+    box->setText("hello");
+    number->setBounds(20, 60, 100, 20);
+    number->setIntValue(12);
+    scene.frame();
+
+    // one state, set from either side
+    box->setEditable(false);
+    CHECK(box->asValueEditor()->isReadOnly());
+    box->asValueEditor()->setReadOnly(false);
+    CHECK(box->isEditable());
+
+    // a typing edit open as it is made read-only is committed
+    Recorder recorder;
+
+    box->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    box->focus();
+    scene.frame();
+    scene.type("!");
+    CHECK(phasesText(recorder.phases) == "Begin Update");
+    box->setEditable(false);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    box->setEditable(true);
+    box->asValueEditor()->onEdit.removeHandler(&recorder);
+
+    checkReadOnly(scene, {box, Scene::centreOf(box), box, true});
+    checkReadOnly(scene, {number, Scene::centreOf(number), number, true});
+}
+
+TEST_CASE("Editor states: a read-only DateEdit and TimeEdit take no typing or step")
+{
+    Scene scene;
+    controls::DateEdit *date=scene.canvas->newChild<controls::DateEdit>();
+    controls::TimeEdit *time=scene.canvas->newChild<controls::TimeEdit>();
+
+    date->setBounds(20, 20, 140, 24);
+    date->setDate(Date(2026, 10, 15));
+    time->setBounds(20, 60, 100, 24);
+    time->setTime(TimeOfDay(14, 30));
+    scene.frame();
+
+    date->asValueEditor()->setReadOnly(true);
+    CHECK_FALSE(date->isEditable());
+    date->setEditable(true);
+    CHECK_FALSE(date->asValueEditor()->isReadOnly());
+
+    checkReadOnly(scene, {date, Scene::centreOf(date), date, true});
+    checkReadOnly(scene, {time, Scene::centreOf(time), time, true});
+}
+
+TEST_CASE("Editor states: a read-only CheckBox, CheckBoxWithLabel and Switch take no toggle")
+{
+    Scene scene;
+    controls::CheckBox *box=scene.canvas->newChild<controls::CheckBox>();
+    controls::CheckBoxWithLabel *row=scene.canvas->newChild<controls::CheckBoxWithLabel>();
+    controls::Switch *toggle=scene.canvas->newChild<controls::Switch>();
+
+    box->setPos(20, 20);
+    row->setBounds(20, 60, 160, 20);
+    row->label()->setText("Label");
+    toggle->setPos(20, 100);
+    toggle->setText("Switch");
+    scene.frame();
+
+    // a press does not focus a check box (Tab does)
+    checkReadOnly(scene, {box, Scene::centreOf(box), box, false, "", false});
+    checkReadOnly(scene, {row, Scene::centreOf(row->label()), row->checkBox(), false, "", false});
+    CHECK_FALSE(row->checkBox()->asValueEditor()->isReadOnly());
+    checkReadOnly(scene, {toggle, Scene::centreOf(toggle), toggle});
+}
+
+TEST_CASE("Editor states: a read-only SegmentedButtons row moves the focus but selects nothing")
+{
+    Scene scene;
+    controls::SegmentedButtons *segments=scene.canvas->newChild<controls::SegmentedButtons>();
+
+    segments->setPos(20, 20);
+    segments->addSegment("Day");
+    segments->addSegment("Week");
+    segments->addSegment("Month");
+    segments->setSelected(0, true);
+    scene.frame();
+
+    checkReadOnly(scene, {segments, Scene::centreOf(segments->getSegment(1)), segments->getSegment(1)});
+}
+
+TEST_CASE("Editor states: a read-only ComboBox and SearchComboBox open no list and pick nothing")
+{
+    Scene scene;
+    controls::ComboBox *combo=scene.canvas->newChild<controls::ComboBox>();
+    controls::SearchComboBox *search=scene.canvas->newChild<controls::SearchComboBox>();
+
+    combo->setBounds(20, 20, 140, 20);
+    combo->addItem("Linear");
+    combo->selectItem(combo->addItem("Smooth"), false);
+    combo->addItem("Step");
+    search->setBounds(20, 300, 140, 20);
+    for(const char *option : {"Alpha", "Beta", "Gamma"})
+        search->addOption(option);
+    search->setSelectedIndex(1);
+    scene.frame();
+
+    combo->getCanvas()->closeMenus();
+    combo->onPress(event::Info(combo));
+    scene.frame();
+    REQUIRE(combo->isMenuOpen());
+    combo->asValueEditor()->setReadOnly(true);
+    CHECK_FALSE(combo->isMenuOpen());
+    combo->asValueEditor()->setReadOnly(false);
+    scene.canvas->closeMenus();
+    scene.frame();
+    checkReadOnly(scene, {combo, Scene::centreOf(combo), combo});
+    // read-only, a click opens no list
+    combo->asValueEditor()->setReadOnly(true);
+    scene.press(Scene::centreOf(combo));
+    scene.release();
+    CHECK_FALSE(combo->isMenuOpen());
+    combo->asValueEditor()->setReadOnly(false);
+    scene.press(Scene::centreOf(combo));
+    scene.release();
+    CHECK(combo->isMenuOpen());
+    scene.canvas->closeMenus();
+
+    checkReadOnly(scene, {search, Scene::centreOf(search), search});
+    // an open list closes as it is made read-only
+    search->openList();
+    scene.frame();
+    REQUIRE(search->isListOpen());
+    search->asValueEditor()->setReadOnly(true);
+    CHECK_FALSE(search->isListOpen());
+    search->asValueEditor()->setReadOnly(false);
+    // a filterable box's field takes no typing
+    search->setFilterable(true);
+    search->asValueEditor()->setReadOnly(true);
+    REQUIRE(search->getField());
+    CHECK_FALSE(search->getField()->isEditable());
+    search->asValueEditor()->setReadOnly(false);
+    CHECK(search->getField()->isEditable());
+
+    // a multi-select box's chips show no x while it is read-only
+    search->setMultiSelect(true);
+    search->setSelectedIndices({0, 2});
+    scene.frame();
+    REQUIRE(search->getChips().size() == 2);
+    search->asValueEditor()->setReadOnly(true);
+    for(controls::Chip *chip : search->getChips())
+        CHECK_FALSE(chip->isRemovable());
+    search->asValueEditor()->setReadOnly(false);
+    for(controls::Chip *chip : search->getChips())
+        CHECK(chip->isRemovable());
+}
+
+TEST_CASE("Editor states: a read-only ColorEdit's fields take no typing and its swatch opens no picker")
+{
+    Scene scene;
+    controls::ColorEdit *edit=scene.canvas->newChild<controls::ColorEdit>();
+
+    edit->setPos(20, 20);
+    edit->setColor(Color(10, 20, 30, 255), false);
+    scene.frame();
+    edit->togglePicker();
+    scene.frame();
+    REQUIRE(edit->isPickerOpen());
+    edit->asValueEditor()->setReadOnly(true);
+    CHECK_FALSE(edit->isPickerOpen());
+    for(int i=0; i < 4; ++i)
+        CHECK_FALSE(edit->getField(i)->isEditable());
+    scene.press(Scene::centreOf(edit->getSwatch()));
+    scene.release();
+    CHECK_FALSE(edit->isPickerOpen());
+    edit->asValueEditor()->setReadOnly(false);
+    CHECK(edit->getField(0)->isEditable());
+
+    checkReadOnly(scene, {edit, Scene::centreOf(edit->getField(0)), edit->getSwatch()});
+}
+
+TEST_CASE("Editor states: a read-only HSVColorPicker and ColorPicker take no drag or typing on their parts")
+{
+    Scene scene;
+    controls::HSVColorPicker *hsv=scene.canvas->newChild<controls::HSVColorPicker>();
+    controls::ColorPicker *rgb=scene.canvas->newChild<controls::ColorPicker>();
+
+    hsv->setBounds(20, 20, 250, 130);
+    hsv->setColor(Color(200, 100, 50, 255));
+    rgb->setBounds(20, 200, 300, 200);
+    scene.frame();
+
+    controls::ColorLerpBox *box=findChild<controls::ColorLerpBox>(hsv);
+    controls::HorizontalSlider *slider=findChild<controls::HorizontalSlider>(rgb);
+
+    REQUIRE(box);
+    REQUIRE(slider);
+    checkReadOnly(scene, {hsv, Scene::centreOf(box), box});
+    rgb->asValueEditor()->setReadOnly(true);
+    CHECK(slider->asValueEditor()->isReadOnly());
+    rgb->asValueEditor()->setReadOnly(false);
+    checkReadOnly(scene, {rgb, Scene::centreOf(slider), nullptr});
+}
+
+TEST_CASE("Editor states: a read-only GradientEditor and CurveEditor take no stop or key edit")
+{
+    Scene scene;
+    controls::GradientEditor *gradient=scene.canvas->newChild<controls::GradientEditor>();
+    controls::CurveEditor *curves=scene.canvas->newChild<controls::CurveEditor>();
+    Curve curve;
+
+    curve.addKey(0.0, 0.0);
+    curve.addKey(1.0, 1.0);
+    curve.addKey(2.0, 0.5);
+    gradient->setBounds(20, 20, 300, 80);
+    curves->setBounds(20, 140, 400, 300);
+    curves->addCurve(&curve);
+    scene.frame();
+    curves->frameAll();
+    scene.frame();
+
+    checkReadOnly(scene, {gradient, Scene::centreOf(gradient->getStrip()), gradient->getHandle(0)});
+    gradient->asValueEditor()->setReadOnly(true);
+    CHECK(gradient->getColorEdit()->asValueEditor()->isReadOnly());
+    CHECK(gradient->getPositionField()->asValueEditor()->isReadOnly());
+    gradient->asValueEditor()->setReadOnly(false);
+
+    // the attempts on the key at (1, 1): a drag moves it, Delete deletes it
+    const PointF key=curves->curveToLocal(CurvePoint{1.0, 1.0});
+    const Point keyAt=curves->getPlot()->localPosToCanvas(Point(int(std::lround(key.x)), int(std::lround(key.y))));
+
+    checkReadOnly(scene, {curves, keyAt, curves->getPlot()});
+    curves->asValueEditor()->setReadOnly(true);
+    CHECK(curves->getTimeField()->asValueEditor()->isReadOnly());
+    curves->asValueEditor()->setReadOnly(false);
+}
+
+TEST_CASE("Editor states: made read-only mid-drag, a Slider, Knob and RangeSlider keep what the drag reached")
+{
+    Scene scene;
+    controls::HorizontalSlider *slider=scene.canvas->newChild<controls::HorizontalSlider>();
+    controls::Knob *knob=scene.canvas->newChild<controls::Knob>();
+    controls::RangeSlider *range=scene.canvas->newChild<controls::RangeSlider>();
+
+    slider->setBounds(20, 20, 200, 20);
+    slider->setRange(0, 100);
+    slider->setFloatValue(50);
+    knob->setPos(20, 60);
+    knob->setRange(0, 100);
+    knob->setNumber(50, false);
+    range->setBounds(20, 200, 240, 30);
+    range->setRange(0, 100);
+    range->setValues(20, 80);
+    scene.frame();
+
+    const Rect dial=knob->getDialRect();
+    const Rect thumb=range->getThumbRect(0);
+
+    struct Drag
+    {
+        Base *editor;
+        Point from;
+        Point step;
+    };
+
+    for(const Drag &drag : {Drag{slider, Scene::centreOf(slider), Point(5, 0)},
+        Drag{knob, knob->localPosToCanvas(Point(dial.x+dial.w/2, dial.y+dial.h/2)), Point(0, -5)},
+        Drag{range, range->localPosToCanvas(Point(thumb.x+thumb.w/2, thumb.y+thumb.h/2)), Point(5, 0)}})
+    {
+        ValueEditor *edits=drag.editor->asValueEditor();
+        Recorder recorder;
+
+        INFO(String(drag.editor->getTypeName()));
+        edits->onEdit.add(&recorder, &Recorder::edited);
+        scene.press(drag.from);
+        scene.move(Point(drag.from.x+drag.step.x, drag.from.y+drag.step.y));
+        scene.frame();
+
+        const String reached=edits->valueText();
+
+        CHECK(phasesText(recorder.phases) == "Begin Update");
+        edits->setReadOnly(true);
+        CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+        scene.move(Point(drag.from.x+drag.step.x*4, drag.from.y+drag.step.y*4));
+        scene.frame();
+        scene.release();
+        CHECK(edits->valueText() == reached);
+        CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+        edits->setReadOnly(false);
+        edits->onEdit.removeHandler(&recorder);
+    }
 }

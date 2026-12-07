@@ -226,6 +226,10 @@ public:
     DragNumber *getPositionField() const { return m_position; }
 
     void setDisabled(bool active) override;
+    //! Neither disabled nor read-only (asValueEditor()->setReadOnly()): a
+    //! handle's drag, nudge or delete and a press adding a stop are taken.
+    bool takesEdits();
+    void readOnlyChanged();
     //! Hidden, the editor's drag ends (the canvas takes the mouse from it).
     void onVisibleChanged() override;
 

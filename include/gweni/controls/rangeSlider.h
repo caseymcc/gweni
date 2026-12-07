@@ -251,6 +251,7 @@ public:
     void thumbToLimit(int thumb, bool upper);
     //! From a thumb that took the focus: it goes in front.
     void thumbFocused(int thumb);
+    bool takesEdits();
     //! From a thumb's Escape: cancels the drag in progress, both values put
     //! back as the press found them (firing onValueChanged for each that
     //! moved). False, changing nothing, with no drag.

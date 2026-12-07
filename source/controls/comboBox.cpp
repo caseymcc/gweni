@@ -89,6 +89,10 @@ GWENI_CONTROL_CONSTRUCTOR(ComboBox)
     m_edits.setStateHandler([this](ValueEditor::State state) {
         if(state == ValueEditor::State::Mixed)
             showSelection();
+        // read-only, its list does not open (an open one closes) and its keys
+        // pick nothing
+        else if(state == ValueEditor::State::ReadOnly && m_edits.isReadOnly() && isMenuOpen())
+            closeList();
     });
 }
 
@@ -249,7 +253,7 @@ void ComboBox::onPress(event::Info)
     const bool wasMenuHidden=m_menu && m_menu->hidden();
     getCanvas()->closeMenus();
 
-    if(wasMenuHidden)
+    if(wasMenuHidden && !m_edits.isReadOnly())
         openList();
 }
 
@@ -438,7 +442,7 @@ void ComboBox::closeList()
 
 bool ComboBox::onKeyUp(bool down)
 {
-    if(down && m_menu)
+    if(down && m_menu && !m_edits.isReadOnly())
     {
         Base::List &children=m_menu->getChildren();
         Base::List::reverse_iterator it=std::find(children.rbegin(),
@@ -459,7 +463,7 @@ bool ComboBox::onKeyUp(bool down)
 
 bool ComboBox::onKeyDown(bool down)
 {
-    if(down && m_menu)
+    if(down && m_menu && !m_edits.isReadOnly())
     {
         Base::List &children=m_menu->getChildren();
         Base::List::iterator it=std::find(children.begin(), children.end(), m_selectedItem);

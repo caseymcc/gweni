@@ -501,6 +501,8 @@ public:
     void openList();
     void closeList();
     bool isListOpen() const;
+    //! Neither disabled nor read-only: a list, a pick or typing is taken.
+    bool takesEdits();
     //! The list, made with the box (null once deleted from outside).
     internal::SearchComboBoxList *getList() const { return m_list; }
     internal::SearchComboBoxOptions *getOptionsList() const { return m_rows; }
@@ -589,6 +591,7 @@ protected:
 
     //! The list is being deleted: it is no longer held.
     void listDeleted();
+    void readOnlyChanged();
     //! The list was shown or hidden, by the box or from outside (a press
     //! outside it, the canvas's Escape over a Popup, Canvas::closingOnEscape()):
     //! the box's open look follows it.

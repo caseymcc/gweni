@@ -9714,8 +9714,34 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
 `ColorEdit::setDisabled` disables its swatch, labels and fields (#724), those of a new mode too; the
 picker closes with its disabled anchor and opens on none (the popup's rule).
 
-**Read-only** takes no paste (`pasteValue`); the editors' own input follows. Inherited is a theme
-variant per editor family.
+**Read-only** keeps the editor showing its value and taking the focus, a selection and Ctrl+C,
+but no drag, key step, typed entry, pick, toggle or paste (`pasteValue`), so it fires no `onEdit`.
+An edit in progress as it is set ends keeping what it did (a drag commits, typed entry not yet
+applied is cancelled, a TextBox's open typing step commits). Each editor guards its own input:
+
+- `DragNumber`, `Knob` and `RangeSlider` (`takesEdits()`: neither disabled nor read-only) take no
+  drag, step or typed entry, a DragNumber's and a Knob's cursor the arrow meanwhile; a `Slider`'s
+  thumb and track take no press (the press still focuses it) and its keys step nothing;
+  `VectorField`, `HSVColorPicker` and `ColorPicker` set it on their parts
+  (`ValueEditor::setPartsReadOnly`, every editor under the composite), a colour box or hue strip
+  moving nothing on a press or a drag.
+- The `TextBox` family's read-only is `setEditable(false)`: either sets the other. `NumericUpDown`'s
+  buttons and keys step nothing; a `DateEdit`'s and `TimeEdit`'s value editor (`SectionedEdit`'s
+  own) maps onto the same `setEditable`, so a DateEdit's calendar button is disabled too.
+- `CheckBox`, `CheckBoxWithLabel` (its box with it) and `Switch` take no toggle;
+  `SegmentedButtons`' keys move the focus alone and a segment's press selects nothing.
+- `ComboBox` opens no list (an open one closes) and its keys pick nothing; `SearchComboBox` opens no
+  list, picks nothing, its field takes no typing and its chips show no x (a chip without its
+  remove button is narrower, so that lays the box out once).
+- `ColorEdit`'s fields are read-only and its swatch opens no picker (an open one closes);
+  `GradientEditor`'s handles take the focus (selecting their stop) but no drag, nudge, delete or add,
+  its colour and position fields read-only; `CurveEditor` still zooms, pans and selects (a click, a
+  marquee), but drags, adds, nudges and deletes no key and opens no key menu, its footer fields
+  read-only.
+
+`tests/unit/editorStates.cpp` tries every kind of edit on each editor read-only (nothing changes,
+no `onEdit`, Ctrl+C copies its value) and then writable (the same attempts edit it). Inherited is
+a theme variant per editor family.
 
 ## The raw key path
 

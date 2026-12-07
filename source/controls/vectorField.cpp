@@ -66,6 +66,13 @@ GWENI_CONTROL_CONSTRUCTOR(VectorField)
     // the whole row mixed is every component mixed; a component's own is
     // setComponentMixed()'s
     m_edits.setStateHandler([this](ValueEditor::State state) {
+        // read-only reaches every component
+        if(state == ValueEditor::State::ReadOnly)
+        {
+            for(int i=0; i < m_count; ++i)
+                m_fields[i]->asValueEditor()->setReadOnly(m_edits.isReadOnly());
+            return;
+        }
         if(state != ValueEditor::State::Mixed || m_syncingMixed)
             return;
         for(int i=0; i < m_count; ++i)
@@ -144,6 +151,7 @@ void VectorField::addComponent()
         field->setRange(m_min, m_max);
     field->setDisabled(isDisabled());
     field->asValueEditor()->setMixed(m_edits.isMixed());
+    field->asValueEditor()->setReadOnly(m_edits.isReadOnly());
     field->onValueChanged.add(this, &VectorField::onFieldChanged);
     field->asValueEditor()->onEdit.add(this, &VectorField::onFieldEdit);
     m_fields[index]=field;
