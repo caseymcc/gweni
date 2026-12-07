@@ -4,18 +4,19 @@
  *  MIT License, see LICENSE
  *
  *  DockSpace builds its controls from its DockLayout: the first panel docked
- *  is a root DockGroup filling the space, the panel its page laid out in it, an edge area a DockSplit of the two
- *  groups at the share asked, Center a second tab (the strip shown, the
- *  title hidden; one shown panel the other way round, with no header at all
- *  for a panel that shows no title). A hidden panel's group gives its pane's
- *  room and its bar to the other pane and gets them back on show; a folded
- *  group is its header's height in a vertical split; a closable panel closes
- *  (parked in the space, hidden, its group gone), a plain one does not; the
- *  panels' least and largest sizes hold the split; the panels' area masks and
- *  filter refuse a dock. The setters fire nothing, while a tab pressed, a bar
- *  moved, a title double-clicked or a close button pressed fires
- *  onLayoutChanged once (and onPanelClosed for the close). A panel deleted
- *  leaves the layout, and deleting the space gives every control back.
+ *  is a root DockGroup filling the space, the panel its page laid out in it,
+ *  an edge area a DockSplit of the two groups at the share asked, Center a
+ *  second tab (the strip shown, the title hidden; one shown panel the other
+ *  way round, with no header at all for a panel that shows no title). A
+ *  hidden panel's group gives its pane's room and its bar to the other pane
+ *  and gets them back on show; a folded group is its header's height in a
+ *  vertical split; a closable panel closes (parked in the space, hidden, its
+ *  tab no group's, its group gone), a plain one does not; the panels' least
+ *  and largest sizes hold the split; the panels' area masks and filter refuse
+ *  a dock. The setters fire nothing, while a tab pressed, a bar moved, a
+ *  title double-clicked or a close button pressed fires onLayoutChanged once
+ *  (and onPanelClosed for the close). A panel deleted leaves the layout, and
+ *  deleting the space gives every control back.
  */
 #include "headlessFixture.h"
 
@@ -302,6 +303,9 @@ TEST_CASE("DockSpace: close takes a closable panel out and keeps it, a plain one
     CHECK_FALSE(scene.space->isDocked(b));
     CHECK(b->getParent() == scene.space);
     CHECK(b->hidden());
+    // its tab is no group's, so drawing it after its group goes reads nothing
+    // of that group
+    CHECK(b->getTabButton()->getTabControl() == nullptr);
     CHECK(group->hidden());
     CHECK(scene.space->getRootControl() == scene.space->getGroup(a));
     scene.settle();

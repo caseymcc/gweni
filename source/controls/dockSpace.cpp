@@ -652,6 +652,13 @@ void DockSpace::park(DockPanel *panel)
 
         if(group && group->holdsTab(tab))
             group->removePage(tab);
+        // a parked tab belongs to no group: its group may go before it is
+        // drawn again (its look reads its TabControl)
+        if(group)
+        {
+            tab->onPressCaller.removeHandler(group);
+            tab->setTabControl(nullptr);
+        }
         tab->setParent(this);
         tab->setPlacement(Placement::Owner);
         tab->setHidden(true);
@@ -1101,6 +1108,11 @@ void DockSpace::panelDeleted(DockPanel *panel)
 
         if(group && group->holdsTab(tab))
             group->removePage(tab);
+        if(group)
+        {
+            tab->onPressCaller.removeHandler(group);
+            tab->setTabControl(nullptr);
+        }
         tab->setPage(nullptr);
         tab->setParent(this);
         retire(tab);
