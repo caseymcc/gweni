@@ -114,6 +114,9 @@ protected:
     bool m_depressed;          ///< Is button currently being pressed?
     bool m_toggle;             ///< Is this a toggling button, i.e. on or off.
     bool m_toggleStatus;
+    //! While set, setToggleState() changes the state without firing the
+    //! toggle callers (a subclass's set with doEvents false, Switch::setOn).
+    bool m_toggleEventsSuppressed=false;
 
     bool m_centerImage;        ///< Centre the image in the button?
 };

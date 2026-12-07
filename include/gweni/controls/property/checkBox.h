@@ -45,9 +45,9 @@ public:
     void setPropertyValue(const String &v, bool fireChangeEvents) override
     {
         if(v == "1" || v == "true" || v == "TRUE" || v == "yes" || v == "YES")
-            return m_checkbox->setChecked(true);
+            return m_checkbox->setChecked(true, fireChangeEvents);
 
-        return m_checkbox->setChecked(false);
+        return m_checkbox->setChecked(false, fireChangeEvents);
     }
 
     bool isEditing() override

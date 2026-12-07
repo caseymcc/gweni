@@ -28,7 +28,10 @@ public:
     //void render(skin::Base *skin) override;
     void onPress(event::Info) override;
 
-    virtual void setChecked(bool checked);
+    //! Checks or unchecks it; a change fires onChecked or onUnChecked and
+    //! onCheckChanged unless \p doEvents is false (the value set as the app's
+    //! own, a property row's setPropertyValue(v, false)).
+    virtual void setChecked(bool checked, bool doEvents=true);
     void toggle() override
     {
         setChecked(!isChecked());

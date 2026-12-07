@@ -57,6 +57,7 @@ class LayoutItem;
 struct UpdateStats;
 class Menu;
 class Popup;
+class ValueEditor;
 
 constexpr int StateChange_Nothing=0x0000;
 constexpr int StateChange_Created=0x0001;
@@ -1082,6 +1083,11 @@ public:
     virtual bool onKeyPageDown(bool /*down*/) { return false; }
     //! F4, which opens a drop-down (DropDownButton, SplitButton) as Alt+Down does.
     virtual bool onKeyF4(bool /*down*/) { return false; }
+
+    //! The user-edit lifecycle and text value of a value editor (DragNumber,
+    //! Slider, TextBox, Switch, ColorEdit, ...; docs/architecture.md -> "The
+    //! edit lifecycle"), null for every other control.
+    virtual ValueEditor *asValueEditor() { return nullptr; }
 
     //! The raw key path (docs/architecture.md -> "The raw key path"): a
     //! control that returns true here is offered every key while it is the

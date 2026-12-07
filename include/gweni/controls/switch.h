@@ -80,7 +80,9 @@ public:
     //! the Switch's own notifications left (Button's onToggleOnCaller or
     //! onToggleOffCaller still fires the state it ends in once more when an
     //! onToggleCaller handler turned it back, as for any toggle Button).
-    void setOn(bool on) { setToggleState(on); }
+    //! With \p doEvents false the state, the thumb and the look change as
+    //! they would, firing none of those notifications (the app's own set).
+    void setOn(bool on, bool doEvents=true);
     bool isOn() const { return getToggleState(); }
     void toggle() override { setToggleState(!getToggleState()); }
 
@@ -125,7 +127,8 @@ public:
 
     void calculateSize(skin::Base *skin, Dim dim) override;
 
-    //! Fired once per real change of the state, from a click, a key or setOn.
+    //! Fired once per real change of the state, from a click, a key or setOn
+    //! (but setOn(on, false)).
     gweni::event::Caller onToggled;
     gweni::event::Caller onToggledOn;
     gweni::event::Caller onToggledOff;

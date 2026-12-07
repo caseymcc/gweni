@@ -43,7 +43,7 @@ void CheckBox::onCheckStatusChanged()
     onCheckChanged.call(this);
 }
 
-void CheckBox::setChecked(bool checked)
+void CheckBox::setChecked(bool checked, bool doEvents)
 {
     if(m_checked == checked)
         return;
@@ -52,7 +52,8 @@ void CheckBox::setChecked(bool checked)
     // Checked state is visual (box fill / checkmark / radio dot), so the skin
     // must regenerate the primitive — otherwise the toggle never re-renders.
     addStateChange(StateChange_Background);
-    onCheckStatusChanged();
+    if(doEvents)
+        onCheckStatusChanged();
 }
 
 void CheckBox::setLabelHovered(bool hovered)

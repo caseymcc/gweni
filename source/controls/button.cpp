@@ -173,12 +173,15 @@ void Button::setToggleState(bool b)
         return;
 
     m_toggleStatus=b;
-    onToggleCaller.call(this);
+    if(!m_toggleEventsSuppressed)
+    {
+        onToggleCaller.call(this);
 
-    if(m_toggleStatus)
-        onToggleOnCaller.call(this);
-    else
-        onToggleOffCaller.call(this);
+        if(m_toggleStatus)
+            onToggleOnCaller.call(this);
+        else
+            onToggleOffCaller.call(this);
+    }
 
     redraw();
 }

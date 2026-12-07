@@ -50,6 +50,21 @@ GWENI_CONTROL_CONSTRUCTOR(Switch)
     updatePadding();
 }
 
+void Switch::setOn(bool on, bool doEvents)
+{
+    if(doEvents)
+    {
+        setToggleState(on);
+        return;
+    }
+
+    const bool suppressed=m_toggleEventsSuppressed;
+
+    m_toggleEventsSuppressed=true;
+    setToggleState(on);
+    m_toggleEventsSuppressed=suppressed;
+}
+
 void Switch::setToggleState(bool on)
 {
     if(on == getToggleState())
@@ -62,6 +77,8 @@ void Switch::setToggleState(bool on)
     if(getToggleState() != on)
         return;
     moveThumb();
+    if(m_toggleEventsSuppressed)
+        return;
 
     onToggled.call(this);
     if(getToggleState() != on)

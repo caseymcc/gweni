@@ -1,0 +1,125 @@
+/*
+  * Gweni
+  * Copyright (c) 2010 Facepunch Studios
+  * See license in gweni.h
+ */
+
+
+#ifndef _gweni_controls_valueeditor_h_
+#define _gweni_controls_valueeditor_h_
+
+#include <gweni/events.h>
+#include <gweni/export.h>
+#include <gweni/platforms/platformTypes.h>
+
+#include <cstddef>
+#include <functional>
+
+namespace gweni
+{
+namespace controls
+{
+class Base;
+
+//! Where a user's edit of a value editor stands (ValueEditor::onEdit, the
+//! phase in event::Info::integer).
+enum class EditPhase: size_t
+{
+    //! The user started changing the value: a drag's first move past its
+    //! threshold, typed entry opening, the first keystroke of a text edit.
+    Begin=0,
+    //! The value changed, once per real change while the edit lasts.
+    Update=1,
+    //! The edit ended and keeps its value: a drag's release, Return, a lost
+    //! focus.
+    Commit=2,
+    //! The edit ended and the value from Begin is back (Escape): the editor
+    //! has restored it before Cancel is fired.
+    Cancel=3
+};
+
+//! The user-edit lifecycle a value editor reports (docs/architecture.md ->
+//! "The edit lifecycle"), and its value as text.
+//!
+//! An editor holds one and returns it from Base::asValueEditor() (null for
+//! every other control), so code that edits values without knowing their
+//! types (a property grid, a table's cell editing, copy and paste) reaches
+//! every editor the same way, with no dynamic_cast and no second control base.
+//!
+//! onEdit is for the user's edits alone: an edit is a Begin, one Update per
+//! real change of the value, then a Commit or a Cancel; a key step, a paste
+//! or a discrete pick (a switch, a check, a combo option) is the three in one
+//! frame (discrete()). No setter fires it, setValueText() included: an
+//! editor's own change event (onValueChanged, onToggled, ...) still fires for
+//! the app's sets as it always has, so an app tells its own changes from the
+//! user's by listening here. A composite (a VectorField, a ColorEdit) reports
+//! one lifecycle on itself, the part being edited in event::Info::control
+//! (the editor itself when it has no parts); event::Info::controlCaller is
+//! the editor.
+class GWENI_EXPORT ValueEditor
+{
+public:
+    //! The value as text, in the editor's own format.
+    using Formatter=std::function<String()>;
+    //! Sets the value from text through the editor's own setter (so its
+    //! change event fires as for any set); false, changing nothing, for text
+    //! that is no value.
+    using Parser=std::function<bool(const String &)>;
+
+    explicit ValueEditor(Base *owner, Formatter format=Formatter(), Parser parse=Parser());
+    ValueEditor(const ValueEditor &)=delete;
+    ValueEditor &operator=(const ValueEditor &)=delete;
+
+    //! The editor this belongs to.
+    Base *owner() const { return m_owner; }
+
+    //! Fired for each phase of a user's edit: EditPhase in info.integer, the
+    //! part edited (or the editor) in info.control.
+    event::Caller onEdit;
+
+    //! The value as text (empty without a formatter).
+    String valueText() const;
+    //! Sets the value from text, through the parser; fires no onEdit. False,
+    //! changing nothing, for text that is no value or without a parser.
+    bool setValueText(const String &text);
+
+    void setFormatter(Formatter format) { m_format=std::move(format); }
+    void setParser(Parser parse) { m_parse=std::move(parse); }
+
+    //! Whether a user's edit has begun and not yet been committed or
+    //! cancelled.
+    bool isEditing() const { return m_editing; }
+    //! The part the edit in progress is on, the editor itself when it has no
+    //! parts; null while no edit is in progress.
+    Base *editPart() const { return m_editing?m_part:nullptr; }
+
+    //! The editor's side: what its input code calls as the user edits.
+    //!
+    //! Begin, unless an edit is in progress already (on \p part, or the
+    //! editor when null).
+    void begin(Base *part=nullptr);
+    //! Update, beginning first if no edit is in progress.
+    void update(Base *part=nullptr);
+    //! Commit, ending the edit; nothing when none is in progress.
+    void commit();
+    //! Cancel, ending the edit; nothing when none is in progress. The editor
+    //! puts the value from Begin back before it calls this.
+    void cancel();
+    //! A whole edit in one: Begin, Update and Commit (a key step, a paste, a
+    //! pick). An edit already in progress gets the Update and the Commit.
+    void discrete(Base *part=nullptr);
+
+private:
+    void fire(EditPhase phase);
+
+    Base *m_owner;
+    Formatter m_format;
+    Parser m_parse;
+    Base *m_part=nullptr;
+    bool m_editing=false;
+};
+
+}//namespace controls
+}//namespace gweni
+
+#endif//_gweni_controls_valueeditor_h_

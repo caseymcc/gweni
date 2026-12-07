@@ -137,6 +137,7 @@
 #include <gweni/controls/treeControl.h>
 #include <gweni/controls/treeTable.h>
 #include <gweni/controls/treeNode.h>
+#include <gweni/controls/valueEditor.h>
 #include <gweni/controls/vectorField.h>
 #include <gweni/controls/verticalScrollBar.h>
 #include <gweni/controls/verticalSlider.h>

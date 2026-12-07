@@ -1,0 +1,1458 @@
+/*
+ *  Gweni
+ *  Copyright (c) 2010 Facepunch Studios
+ *  MIT License, see LICENSE
+ *
+ *  The user-edit lifecycle (controls::ValueEditor, docs/architecture.md ->
+ *  "The edit lifecycle"), on a real Canvas with the real (un-init()'d)
+ *  textured skin on a StubRenderer, driven through the canvas's mouse, keys
+ *  (input::onKeyEvent) and typing (Canvas::inputCharacter).
+ *
+ *  ValueEditor itself: begin() fires Begin once, update() begins first,
+ *  commit() and cancel() end an edit and do nothing with none in progress,
+ *  discrete() is all three, the phase is in info.integer, the part (or the
+ *  editor) in info.control and the editor in info.controlCaller, and
+ *  setValueText() goes through the parser, firing no onEdit.
+ *
+ *  The setters an app calls keep their events: CheckBox::setChecked and
+ *  Switch::setOn fire their change events unless doEvents is false, and
+ *  property::CheckBox::setPropertyValue(v, false) reaches no
+ *  onPropertyValueChanged handler.
+ *
+ *  Then one table, a row per value editor (DragNumber, HorizontalSlider,
+ *  VerticalSlider, RangeSlider, Knob, VectorField, NumericUpDown, TextBox,
+ *  TextBoxMultiline, TextBoxNumeric, PasswordTextBox, Switch, CheckBox,
+ *  CheckBoxWithLabel, SegmentedButtons, ComboBox, SearchComboBox, ColorEdit,
+ *  HSVColorPicker, ColorPicker, GradientEditor, CurveEditor, DateEdit,
+ *  TimeEdit). Each row's scripts are what a user does to it (a press with no
+ *  motion, a drag, a drag Escape cancels, a key step, typed entry, a paste, a
+ *  click), each on a fresh canvas, with the phases they must give (Begin, one
+ *  Update per real change of the value, Commit or Cancel; a press with no
+ *  motion none), the part they are on for a composite, whether the value
+ *  (valueText()) must have changed or be the one from before, and the value
+ *  they must leave. Each row's setters (setNumber, setText, setChecked,
+ *  setValueText, ...) must fire no onEdit and the editor's change event as
+ *  many times as they always have.
+ *
+ *  An editor not wired to the lifecycle yet has its case marked
+ *  doctest::should_fail(): its rows fail (no ValueEditor), and the mark goes
+ *  when the step that wires it lands.
+ */
+#include "headlessFixture.h"
+
+#include <gweni/controls/button.h>
+#include <gweni/controls/checkBox.h>
+#include <gweni/controls/colorButton.h>
+#include <gweni/controls/colorEdit.h>
+#include <gweni/controls/colorPicker.h>
+#include <gweni/controls/comboBox.h>
+#include <gweni/controls/curveEditor.h>
+#include <gweni/controls/dateEdit.h>
+#include <gweni/controls/dragNumber.h>
+#include <gweni/controls/gradientEditor.h>
+#include <gweni/controls/horizontalSlider.h>
+#include <gweni/controls/hsvColorPicker.h>
+#include <gweni/controls/knob.h>
+#include <gweni/controls/menuItem.h>
+#include <gweni/controls/numericUpDown.h>
+#include <gweni/controls/property/checkBox.h>
+#include <gweni/controls/rangeSlider.h>
+#include <gweni/controls/searchComboBox.h>
+#include <gweni/controls/segmentedButtons.h>
+#include <gweni/controls/switch.h>
+#include <gweni/controls/textBox.h>
+#include <gweni/controls/timeEdit.h>
+#include <gweni/controls/valueEditor.h>
+#include <gweni/controls/vectorField.h>
+#include <gweni/controls/verticalSlider.h>
+#include <gweni/curve.h>
+#include <gweni/date.h>
+#include <gweni/gradient.h>
+#include <gweni/inputHandler.h>
+#include <gweni/platforms/inputEvent.h>
+#include <gweni/platforms/platform.h>
+#include <gweni/skins/textured/texturedSkin.h>
+
+#include <doctest/doctest.h>
+
+#include <functional>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
+using namespace gweni;
+using controls::Base;
+using controls::EditPhase;
+using controls::ValueEditor;
+
+namespace
+{
+
+struct Scene
+{
+    test::StubRenderer renderer;
+    skin::textured::TexturedSkin skin{&renderer};
+    controls::Canvas *canvas=nullptr;
+    //! A control to give the focus to, so the one edited loses it.
+    controls::Button *other=nullptr;
+    //! What a row's editor needs kept alive beside it (a Gradient, a Curve).
+    std::vector<std::shared_ptr<void>> owned;
+
+    //! The clock only moves on, and every press is a second after the last,
+    //! so two presses are a double-click only when a script makes them one.
+    static double &clock()
+    {
+        static double now=5000.0;
+        return now;
+    }
+
+    Scene()
+    {
+        input::resetPointerState();
+        clock()+=100.0;
+        platform::setTimeSource([]() { return clock(); });
+        canvas=new controls::Canvas(&skin);
+        canvas->setSize(800, 600);
+        other=canvas->newChild<controls::Button>("other");
+        other->setBounds(700, 560, 60, 20);
+        platform::setClipboardText("");
+    }
+
+    Scene(const Scene &)=delete;
+    Scene &operator=(const Scene &)=delete;
+
+    ~Scene()
+    {
+        // the button and key state, the hover and the focus are process-global
+        canvas->inputMouseButton(0, false);
+        for(int key : {keys::Shift, keys::Alt, keys::Control})
+            input::onKeyEvent(canvas, key, false);
+        HoveredControl=nullptr;
+        KeyboardFocus=nullptr;
+        MouseFocus=nullptr;
+        delete canvas;
+        platform::setTimeSource(nullptr);
+    }
+
+    template<typename T>
+    T *own(T value)
+    {
+        auto kept=std::make_shared<T>(std::move(value));
+
+        owned.push_back(kept);
+        return kept.get();
+    }
+
+    void frame()
+    {
+        canvas->updateCanvas();
+        canvas->renderCanvas();
+    }
+
+    static Point centreOf(Base *control)
+    {
+        const Point at=control->localPosToCanvas();
+
+        return Point(at.x+control->getWidth()/2, at.y+control->getHeight()/2);
+    }
+
+    //! The canvas point of \p local in \p control.
+    static Point in(Base *control, Point local)
+    {
+        const Point at=control->localPosToCanvas();
+
+        return Point(at.x+local.x, at.y+local.y);
+    }
+
+    void move(Point to)
+    {
+        canvas->inputMouseMoved(to.x, to.y, 0, 0);
+    }
+
+    void press(Point at)
+    {
+        clock()+=1.0;
+        pressNow(at);
+    }
+
+    //! A press with the clock where it is: a double-click's second press.
+    void pressNow(Point at)
+    {
+        move(at);
+        canvas->inputMouseButton(0, true);
+    }
+
+    void release()
+    {
+        canvas->inputMouseButton(0, false);
+        frame();
+    }
+
+    void click(Point at)
+    {
+        press(at);
+        release();
+    }
+
+    void doubleClick(Point at)
+    {
+        press(at);
+        canvas->inputMouseButton(0, false);
+        pressNow(at);
+        release();
+    }
+
+    void key(int key)
+    {
+        input::onKeyEvent(canvas, key, true);
+        input::onKeyEvent(canvas, key, false);
+        frame();
+    }
+
+    void hold(int key, bool down)
+    {
+        input::onKeyEvent(canvas, key, down);
+    }
+
+    void type(const char *text)
+    {
+        for(const char *c=text; *c; ++c)
+            canvas->inputCharacter(static_cast<UnicodeChar>(*c));
+        frame();
+    }
+
+    //! Ctrl+\p letter, the way an accelerator arrives: Control held through
+    //! the character.
+    void ctrl(char letter)
+    {
+        hold(keys::Control, true);
+        canvas->inputCharacter(static_cast<UnicodeChar>(letter));
+        hold(keys::Control, false);
+        frame();
+    }
+
+    void paste(const char *text)
+    {
+        platform::setClipboardText(text);
+        ctrl('v');
+    }
+
+    //! Gives the focus away, so \p control loses it.
+    void blur()
+    {
+        click(centreOf(other));
+    }
+};
+
+//! Each phase onEdit fired, and the part it named.
+struct Recorder: public event::Handler
+{
+    std::vector<EditPhase> phases;
+    std::vector<Base *> parts;
+    std::vector<Base *> callers;
+
+    void edited(event::Info info)
+    {
+        phases.push_back(static_cast<EditPhase>(info.integer));
+        parts.push_back(info.control);
+        callers.push_back(info.controlCaller);
+    }
+};
+
+struct Counter: public event::Handler
+{
+    int count=0;
+    void changed(event::Info) { ++count; }
+};
+
+const char *phaseName(EditPhase phase)
+{
+    switch(phase)
+    {
+    case EditPhase::Begin: return "Begin";
+    case EditPhase::Update: return "Update";
+    case EditPhase::Commit: return "Commit";
+    case EditPhase::Cancel: return "Cancel";
+    }
+    return "?";
+}
+
+String phasesText(const std::vector<EditPhase> &phases)
+{
+    String text;
+
+    for(EditPhase phase : phases)
+    {
+        if(!text.empty())
+            text+=" ";
+        text+=phaseName(phase);
+    }
+    return text.empty()?String("(none)"):text;
+}
+
+//! The phases with each run of Updates as one: for a drag whose count of real
+//! changes depends on the control's geometry.
+std::vector<EditPhase> compressed(const std::vector<EditPhase> &phases)
+{
+    std::vector<EditPhase> out;
+
+    for(EditPhase phase : phases)
+    {
+        if(phase == EditPhase::Update && !out.empty() && out.back() == EditPhase::Update)
+            continue;
+        out.push_back(phase);
+    }
+    return out;
+}
+
+const std::vector<EditPhase> None;
+const std::vector<EditPhase> Discrete{EditPhase::Begin, EditPhase::Update, EditPhase::Commit};
+const std::vector<EditPhase> Cancelled{EditPhase::Begin, EditPhase::Update, EditPhase::Cancel};
+
+//! What a script leaves the value as.
+enum class Outcome
+{
+    Unchanged,  //!< valueText() is the one from before
+    Changed     //!< valueText() is not
+};
+
+struct Script
+{
+    const char *name;
+    std::function<void(Scene &, Base *)> run;
+    std::vector<EditPhase> phases;
+    Outcome outcome;
+    //! Each run of Updates counted as one (a drag's count of real changes).
+    bool anyUpdates=false;
+    //! The part every phase must name; null: the editor itself.
+    std::function<Base *(Base *)> part=nullptr;
+    //! Checks the value it left, through the editor's own getter.
+    std::function<void(Base *)> check=nullptr;
+};
+
+struct Setter
+{
+    const char *name;
+    std::function<void(Base *)> set;
+    //! The change event's calls it makes (as it always has).
+    int changes;
+};
+
+struct Row
+{
+    std::function<Base *(Scene &)> make;
+    //! The editor's change event (onValueChanged, onToggled, ...).
+    std::function<event::Caller &(Base *)> changed;
+    std::vector<Script> scripts;
+    std::vector<Setter> setters;
+};
+
+void runScript(const Row &row, const Script &script)
+{
+    const std::string scriptName=script.name;
+    CAPTURE(scriptName);
+    Scene scene;
+    Base *editor=row.make(scene);
+
+    scene.frame();
+    scene.frame();
+
+    ValueEditor *value=editor->asValueEditor();
+
+    // Not REQUIRE: an editor not wired yet still runs its script and the
+    // checks of the value it leaves, which hold today.
+    CHECK_MESSAGE(value != nullptr, "asValueEditor() is null");
+
+    Recorder recorder;
+    String before;
+
+    if(value)
+    {
+        CHECK(value->owner() == editor);
+        value->onEdit.add(&recorder, &Recorder::edited);
+        before=value->valueText();
+    }
+
+    script.run(scene, editor);
+    scene.frame();
+
+    if(script.check)
+        script.check(editor);
+
+    if(!value)
+        return;
+
+    const std::vector<EditPhase> got=script.anyUpdates?compressed(recorder.phases):recorder.phases;
+
+    CHECK(phasesText(got) == phasesText(script.phases));
+    CHECK_FALSE(value->isEditing());
+    CHECK(value->editPart() == nullptr);
+
+    Base *part=script.part?script.part(editor):editor;
+
+    for(size_t i=0; i < recorder.parts.size(); ++i)
+    {
+        CAPTURE(i);
+        CHECK(recorder.parts[i] == part);
+        CHECK(recorder.callers[i] == editor);
+    }
+
+    if(script.outcome == Outcome::Unchanged)
+        CHECK(value->valueText() == before);
+    else
+        CHECK(value->valueText() != before);
+}
+
+void runSetters(const Row &row)
+{
+    Scene scene;
+    Base *editor=row.make(scene);
+
+    scene.frame();
+    scene.frame();
+
+    ValueEditor *value=editor->asValueEditor();
+
+    CHECK_MESSAGE(value != nullptr, "asValueEditor() is null");
+
+    Recorder recorder;
+    Counter changes;
+
+    if(value)
+        value->onEdit.add(&recorder, &Recorder::edited);
+    row.changed(editor).add(&changes, &Counter::changed);
+
+    for(const Setter &setter : row.setters)
+    {
+        const std::string setterName=setter.name;
+        CAPTURE(setterName);
+        changes.count=0;
+        setter.set(editor);
+        scene.frame();
+        CHECK(changes.count == setter.changes);
+        CHECK(phasesText(recorder.phases) == "(none)");
+        if(value)
+            CHECK_FALSE(value->isEditing());
+    }
+}
+
+void runRow(const Row &row)
+{
+    for(const Script &script : row.scripts)
+        runScript(row, script);
+    runSetters(row);
+}
+
+template<typename T>
+T *as(Base *control)
+{
+    return gweni_cast<T>(control);
+}
+
+template<typename T>
+T *find(Base *root)
+{
+    T *found=nullptr;
+
+    test::forEachControl(root, [&](Base *control) {
+        if(!found)
+            found=gweni_cast<T>(control);
+    });
+    return found;
+}
+
+//! A drag from \p from by \p steps moves of \p step each, then the release;
+//! \p modifier (keys::Shift, keys::Alt) held from after the press, once the
+//! press has given the focus (a key held across a focus change is let go).
+void drag(Scene &scene, Point from, Point step, int steps, int modifier=keys::Invalid)
+{
+    scene.press(from);
+    scene.frame();
+    if(modifier != keys::Invalid)
+        scene.hold(modifier, true);
+    for(int i=1; i <= steps; ++i)
+    {
+        scene.move(Point(from.x+step.x*i, from.y+step.y*i));
+        scene.frame();
+    }
+    scene.release();
+    if(modifier != keys::Invalid)
+        scene.hold(modifier, false);
+}
+
+//! The same drag, Escape pressed before the release.
+void dragEscaped(Scene &scene, Point from, Point step, int steps)
+{
+    scene.press(from);
+    scene.frame();
+    for(int i=1; i <= steps; ++i)
+    {
+        scene.move(Point(from.x+step.x*i, from.y+step.y*i));
+        scene.frame();
+    }
+    scene.key(keys::Escape);
+    // the mouse moves nothing more, and the release commits nothing
+    scene.move(Point(from.x+step.x*(steps+3), from.y+step.y*(steps+3)));
+    scene.frame();
+    scene.release();
+}
+
+void pressStill(Scene &scene, Point at)
+{
+    scene.press(at);
+    scene.frame();
+    scene.release();
+}
+
+void focusAndKey(Scene &scene, Base *control, int key)
+{
+    control->focus();
+    scene.frame();
+    scene.key(key);
+}
+
+//! Selects all of \p box's text and types \p text over it.
+void typeOver(Scene &scene, controls::TextBox *box, const char *text)
+{
+    box->focus();
+    box->onSelectAll(box);
+    scene.frame();
+    scene.type(text);
+}
+
+//! ValueEditor::setValueText on \p editor; false for no value editor.
+bool setText(Base *editor, const char *text)
+{
+    ValueEditor *value=editor->asValueEditor();
+
+    return value && value->setValueText(text);
+}
+
+// --- the rows ---------------------------------------------------------------
+
+using controls::DragNumber;
+
+Row dragNumberRow()
+{
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        DragNumber *field=scene.canvas->newChild<DragNumber>();
+
+        field->setPos(20, 20);
+        return field;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<DragNumber>(e)->onValueChanged; };
+    auto number=[](Base *e) { return as<DragNumber>(e)->getNumber(); };
+    row.scripts={
+        {"a press with no motion", [](Scene &s, Base *e) { pressStill(s, Scene::centreOf(e)); }, None,
+            Outcome::Unchanged},
+        {"a drag of two moves", [](Scene &s, Base *e) { drag(s, Scene::centreOf(e), Point(10, 0), 2); },
+            {EditPhase::Begin, EditPhase::Update, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(number(e) == doctest::Approx(2.0)); }},
+        {"a drag Escape cancels", [](Scene &s, Base *e) { dragEscaped(s, Scene::centreOf(e), Point(10, 0), 1); },
+            Cancelled, Outcome::Unchanged, false, nullptr, [=](Base *e) { CHECK(number(e) == 0.0); }},
+        {"a drag with Shift is coarse", [](Scene &s, Base *e) {
+                drag(s, Scene::centreOf(e), Point(1, 0), 1, keys::Shift);
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(number(e) == doctest::Approx(1.0)); }},
+        {"a drag with Alt is fine", [](Scene &s, Base *e) {
+                drag(s, Scene::centreOf(e), Point(10, 0), 1, keys::Alt);
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(number(e) == doctest::Approx(0.1)); }},
+        {"a key step", [](Scene &s, Base *e) { focusAndKey(s, e, keys::Up); }, Discrete, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(number(e) == doctest::Approx(0.1)); }},
+        {"typed entry committed by Return", [](Scene &s, Base *e) {
+                s.doubleClick(Scene::centreOf(e));
+                s.type("7");
+                s.key(keys::Return);
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(number(e) == 7.0); }},
+        {"typed entry committed by a lost focus", [](Scene &s, Base *e) {
+                s.doubleClick(Scene::centreOf(e));
+                s.type("4");
+                s.blur();
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(number(e) == 4.0); }},
+        {"typed entry Escape cancels", [](Scene &s, Base *e) {
+                s.doubleClick(Scene::centreOf(e));
+                s.type("7");
+                s.key(keys::Escape);
+            }, {EditPhase::Begin, EditPhase::Cancel}, Outcome::Unchanged, false, nullptr,
+            [=](Base *e) { CHECK(number(e) == 0.0); }},
+        {"typed entry committed unchanged", [](Scene &s, Base *e) {
+                s.doubleClick(Scene::centreOf(e));
+                s.key(keys::Return);
+            }, {EditPhase::Begin, EditPhase::Commit}, Outcome::Unchanged},
+        {"a paste", [](Scene &s, Base *e) {
+                e->focus();
+                s.paste("3.5");
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(number(e) == 3.5); }},
+        {"a paste of no number", [](Scene &s, Base *e) {
+                e->focus();
+                s.paste("abc");
+            }, None, Outcome::Unchanged},
+    };
+    row.setters={
+        {"setNumber", [](Base *e) { as<DragNumber>(e)->setNumber(5.0); }, 1},
+        {"setNumber without events", [](Base *e) { as<DragNumber>(e)->setNumber(6.0, false); }, 0},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "4")); }, 1},
+        {"setValueText of no number", [](Base *e) { CHECK_FALSE(setText(e, "x")); }, 0},
+    };
+    return row;
+}
+
+template<typename SliderT>
+Row sliderRow(bool horizontal)
+{
+    Row row;
+
+    row.make=[horizontal](Scene &scene) -> Base * {
+        SliderT *slider=scene.canvas->newChild<SliderT>();
+
+        if(horizontal)
+            slider->setBounds(20, 20, 200, 20);
+        else
+            slider->setBounds(20, 20, 20, 200);
+        slider->setRange(0, 100);
+        slider->setFloatValue(50, false);
+        return slider;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<controls::Slider>(e)->onValueChanged; };
+    auto thumb=[](Base *e) { return Scene::centreOf(as<controls::Slider>(e)->getSliderBar()); };
+    auto value=[](Base *e) { return as<controls::Slider>(e)->getFloatValue(); };
+    const Point step=horizontal?Point(20, 0):Point(0, -20);
+    // the track's far end, away from the thumb
+    auto track=[horizontal](Base *e) {
+        return horizontal?Scene::in(e, Point(e->getWidth()-4, e->getHeight()/2)):Scene::in(e, Point(e->getWidth()/2, 4));
+    };
+    row.scripts={
+        {"a press on the thumb with no motion", [=](Scene &s, Base *e) { pressStill(s, thumb(e)); }, None,
+            Outcome::Unchanged},
+        {"a thumb drag", [=](Scene &s, Base *e) { drag(s, thumb(e), step, 2); },
+            {EditPhase::Begin, EditPhase::Update, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(value(e) > 50.0f); }},
+        {"a thumb drag Escape cancels", [=](Scene &s, Base *e) { dragEscaped(s, thumb(e), step, 1); },
+            Cancelled, Outcome::Unchanged, false, nullptr, [=](Base *e) { CHECK(value(e) == 50.0f); }},
+        {"a track press", [=](Scene &s, Base *e) { pressStill(s, track(e)); }, Discrete, Outcome::Changed,
+            false, nullptr, [=](Base *e) { CHECK(value(e) > 50.0f); }},
+        {"a key step", [](Scene &s, Base *e) { focusAndKey(s, e, keys::Right); }, Discrete, Outcome::Changed,
+            false, nullptr, [=](Base *e) { CHECK(value(e) == 51.0f); }},
+        {"a paste", [](Scene &s, Base *e) {
+                e->focus();
+                s.paste("25");
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(value(e) == 25.0f); }},
+    };
+    row.setters={
+        {"setFloatValue", [](Base *e) { as<controls::Slider>(e)->setFloatValue(10); }, 1},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "20")); }, 1},
+    };
+    return row;
+}
+
+Row rangeSliderRow()
+{
+    using controls::RangeSlider;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        RangeSlider *slider=scene.canvas->newChild<RangeSlider>();
+
+        slider->setBounds(20, 20, 220, 30);
+        slider->setRange(0, 100);
+        slider->setValues(30, 70);
+        return slider;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<RangeSlider>(e)->onValueChanged; };
+    auto lowThumb=[](Base *e) {
+        const Rect r=as<RangeSlider>(e)->getThumbRect(0);
+        return Scene::in(e, Point(r.x+r.w/2, r.y+r.h/2));
+    };
+    auto low=[](Base *e) { return as<RangeSlider>(e)->getLow(); };
+    auto thumb0=[](Base *e) -> Base * { return as<RangeSlider>(e)->getThumb(0); };
+    row.scripts={
+        {"a press on a thumb with no motion", [=](Scene &s, Base *e) { pressStill(s, lowThumb(e)); }, None,
+            Outcome::Unchanged},
+        {"a thumb drag", [=](Scene &s, Base *e) { drag(s, lowThumb(e), Point(10, 0), 2); },
+            {EditPhase::Begin, EditPhase::Update, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, false,
+            thumb0, [=](Base *e) { CHECK(low(e) > 30.0); }},
+        {"a thumb drag Escape cancels", [=](Scene &s, Base *e) { dragEscaped(s, lowThumb(e), Point(10, 0), 1); },
+            Cancelled, Outcome::Unchanged, false, thumb0, [=](Base *e) { CHECK(low(e) == 30.0); }},
+        {"a track press", [](Scene &s, Base *e) { pressStill(s, Scene::in(e, Point(6, e->getHeight()/2))); },
+            Discrete, Outcome::Changed, false, thumb0, [=](Base *e) { CHECK(low(e) < 30.0); }},
+        {"a key step", [](Scene &s, Base *e) { focusAndKey(s, as<RangeSlider>(e)->getThumb(0), keys::Right); },
+            Discrete, Outcome::Changed, false, thumb0, [=](Base *e) { CHECK(low(e) > 30.0); }},
+    };
+    row.setters={
+        {"setValues", [](Base *e) { as<RangeSlider>(e)->setValues(10, 90); }, 0},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "20, 80")); }, 0},
+    };
+    return row;
+}
+
+Row knobRow()
+{
+    using controls::Knob;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        Knob *knob=scene.canvas->newChild<Knob>();
+
+        knob->setPos(20, 20);
+        knob->setNumber(0.5, false);
+        return knob;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<Knob>(e)->onValueChanged; };
+    auto dial=[](Base *e) {
+        const Rect r=as<Knob>(e)->getDialRect();
+        return Scene::in(e, Point(r.x+r.w/2, r.y+r.h/2));
+    };
+    auto number=[](Base *e) { return as<Knob>(e)->getNumber(); };
+    auto shifted=[](int key, int modifier) {
+        return [=](Scene &s, Base *e) {
+            e->focus();
+            s.frame();
+            s.hold(modifier, true);
+            s.key(key);
+            s.hold(modifier, false);
+        };
+    };
+    row.scripts={
+        {"a press with no motion", [=](Scene &s, Base *e) { pressStill(s, dial(e)); }, None, Outcome::Unchanged},
+        {"a drag up of two moves", [=](Scene &s, Base *e) { drag(s, dial(e), Point(0, -10), 2); },
+            {EditPhase::Begin, EditPhase::Update, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(number(e) == doctest::Approx(0.5+20.0/Knob::DragRange)); }},
+        {"a drag Escape cancels", [=](Scene &s, Base *e) { dragEscaped(s, dial(e), Point(0, -10), 1); },
+            Cancelled, Outcome::Unchanged, false, nullptr, [=](Base *e) { CHECK(number(e) == 0.5); }},
+        {"a key step", [](Scene &s, Base *e) { focusAndKey(s, e, keys::Up); }, Discrete, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(number(e) == doctest::Approx(0.51)); }},
+        {"a key step with Shift is coarse", shifted(keys::Up, keys::Shift), Discrete, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(number(e) == doctest::Approx(0.6)); }},
+        {"a key step with Alt is fine", shifted(keys::Up, keys::Alt), Discrete, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(number(e) == doctest::Approx(0.501)); }},
+        {"typed entry committed by Return", [=](Scene &s, Base *e) {
+                s.doubleClick(dial(e));
+                s.type("0.25");
+                s.key(keys::Return);
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(number(e) == 0.25); }},
+        {"typed entry Escape cancels", [=](Scene &s, Base *e) {
+                s.doubleClick(dial(e));
+                s.type("0.25");
+                s.key(keys::Escape);
+            }, {EditPhase::Begin, EditPhase::Cancel}, Outcome::Unchanged, false, nullptr,
+            [=](Base *e) { CHECK(number(e) == 0.5); }},
+        {"a paste", [](Scene &s, Base *e) {
+                e->focus();
+                s.paste("0.75");
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(number(e) == 0.75); }},
+    };
+    row.setters={
+        {"setNumber", [](Base *e) { as<Knob>(e)->setNumber(0.2); }, 1},
+        {"setNumber without events", [](Base *e) { as<Knob>(e)->setNumber(0.3, false); }, 0},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "0.4")); }, 1},
+    };
+    return row;
+}
+
+Row vectorFieldRow()
+{
+    using controls::VectorField;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        VectorField *field=scene.canvas->newChild<VectorField>();
+
+        field->setComponentCount(3);
+        field->setBounds(20, 20, 300, 20);
+        return field;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<VectorField>(e)->onChanged; };
+    auto field=[](int i) { return [=](Base *e) -> Base * { return as<VectorField>(e)->getField(i); }; };
+    auto value=[](Base *e, int i) { return as<VectorField>(e)->getValue(i); };
+    row.scripts={
+        {"a drag of a component", [=](Scene &s, Base *e) { drag(s, Scene::centreOf(field(1)(e)), Point(1, 0), 2); },
+            {EditPhase::Begin, EditPhase::Update, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, false,
+            field(1), [=](Base *e) { CHECK(value(e, 1) == doctest::Approx(0.2)); }},
+        {"a drag of a component Escape cancels",
+            [=](Scene &s, Base *e) { dragEscaped(s, Scene::centreOf(field(2)(e)), Point(1, 0), 1); },
+            Cancelled, Outcome::Unchanged, false, field(2), [=](Base *e) { CHECK(value(e, 2) == 0.0); }},
+        {"typed entry in a component", [=](Scene &s, Base *e) {
+                s.doubleClick(Scene::centreOf(field(0)(e)));
+                s.type("5");
+                s.key(keys::Return);
+            }, Discrete, Outcome::Changed, false, field(0), [=](Base *e) { CHECK(value(e, 0) == 5.0); }},
+        {"a key step in a component", [=](Scene &s, Base *e) { focusAndKey(s, field(2)(e), keys::Up); },
+            Discrete, Outcome::Changed, false, field(2), [=](Base *e) { CHECK(value(e, 2) == doctest::Approx(0.1)); }},
+    };
+    row.setters={
+        {"setValue", [](Base *e) { as<VectorField>(e)->setValue(0, 1.0); }, 1},
+        {"setValue without events", [](Base *e) { as<VectorField>(e)->setValue(0, 2.0, false); }, 0},
+        {"setValues", [](Base *e) { as<VectorField>(e)->setValues({3.0, 4.0, 0.0, 0.0}); }, 2},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "3, 4, 5")); }, 1},
+    };
+    return row;
+}
+
+Row numericUpDownRow()
+{
+    using controls::NumericUpDown;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        NumericUpDown *box=scene.canvas->newChild<NumericUpDown>();
+
+        box->setBounds(20, 20, 80, 20);
+        box->setMin(0);
+        box->setMax(100);
+        box->setIntValue(10);
+        return box;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<NumericUpDown>(e)->onChanged; };
+    auto value=[](Base *e) { return as<NumericUpDown>(e)->getIntValue(); };
+    row.scripts={
+        {"a key step", [](Scene &s, Base *e) { focusAndKey(s, e, keys::Up); }, Discrete, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(value(e) == 11); }},
+        {"a press of the up button", [](Scene &s, Base *e) {
+                s.click(Scene::centreOf(find<controls::NumericUpDownButton_Up>(e)));
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(value(e) == 11); }},
+        {"typed text committed by Return", [](Scene &s, Base *e) {
+                typeOver(s, as<controls::TextBox>(e), "42");
+                s.key(keys::Return);
+            }, {EditPhase::Begin, EditPhase::Update, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(value(e) == 42); }},
+    };
+    row.setters={
+        {"setIntValue", [](Base *e) { as<NumericUpDown>(e)->setIntValue(20); }, 1},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "30")); }, 1},
+    };
+    return row;
+}
+
+//! A TextBox family member: typing begins, Return (single-line) or a lost
+//! focus commits; a plain box's Escape cancels nothing.
+template<typename BoxT>
+Row textBoxRow(bool multiline, const char *typed)
+{
+    Row row;
+
+    row.make=[multiline](Scene &scene) -> Base * {
+        BoxT *box=scene.canvas->newChild<BoxT>();
+
+        box->setBounds(20, 20, 200, multiline?80:20);
+        box->setText("1");
+        return box;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<controls::TextBox>(e)->onTextChangedCaller; };
+    const String expected=String(typed);
+    row.scripts={
+        {"typing committed by a lost focus", [=](Scene &s, Base *e) {
+                typeOver(s, as<controls::TextBox>(e), typed);
+                s.blur();
+            }, {EditPhase::Begin, EditPhase::Update, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(as<controls::TextBox>(e)->getText() == expected); }},
+        {"a plain box's Escape cancels nothing", [=](Scene &s, Base *e) {
+                typeOver(s, as<controls::TextBox>(e), typed);
+                s.key(keys::Escape);
+                s.blur();
+            }, {EditPhase::Begin, EditPhase::Update, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(as<controls::TextBox>(e)->getText() == expected); }},
+        {"focus lost with nothing typed", [](Scene &s, Base *e) {
+                e->focus();
+                s.frame();
+                s.blur();
+            }, None, Outcome::Unchanged},
+    };
+    if(!multiline)
+    {
+        row.scripts.push_back({"typing committed by Return", [=](Scene &s, Base *e) {
+                typeOver(s, as<controls::TextBox>(e), typed);
+                s.key(keys::Return);
+            }, {EditPhase::Begin, EditPhase::Update, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(as<controls::TextBox>(e)->getText() == expected); }});
+    }
+    row.setters={
+        {"setText", [](Base *e) { as<controls::TextBox>(e)->setText("2"); }, 1},
+        {"setText without events", [](Base *e) { as<controls::TextBox>(e)->setText("3", false); }, 0},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "4")); }, 1},
+    };
+    return row;
+}
+
+Row switchRow()
+{
+    using controls::Switch;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        Switch *control=scene.canvas->newChild<Switch>();
+
+        control->setText("Wi-Fi");
+        control->setPos(20, 20);
+        return control;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<Switch>(e)->onToggled; };
+    auto on=[](Base *e) { return as<Switch>(e)->isOn(); };
+    row.scripts={
+        {"a click", [](Scene &s, Base *e) { s.click(Scene::centreOf(e)); }, Discrete, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(on(e)); }},
+        {"Space", [](Scene &s, Base *e) { focusAndKey(s, e, keys::Space); }, Discrete, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(on(e)); }},
+        {"a paste", [](Scene &s, Base *e) {
+                e->focus();
+                s.paste("1");
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(on(e)); }},
+    };
+    row.setters={
+        {"setOn", [](Base *e) { as<Switch>(e)->setOn(true); }, 1},
+        {"setOn without events", [](Base *e) { as<Switch>(e)->setOn(false, false); }, 0},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "1")); }, 1},
+    };
+    return row;
+}
+
+Row checkBoxRow()
+{
+    using controls::CheckBox;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        CheckBox *box=scene.canvas->newChild<CheckBox>();
+
+        box->setPos(20, 20);
+        return box;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<CheckBox>(e)->onCheckChanged; };
+    auto checked=[](Base *e) { return as<CheckBox>(e)->isChecked(); };
+    row.scripts={
+        {"a click", [](Scene &s, Base *e) { s.click(Scene::centreOf(e)); }, Discrete, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(checked(e)); }},
+        {"Space", [](Scene &s, Base *e) { focusAndKey(s, e, keys::Space); }, Discrete, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(checked(e)); }},
+    };
+    row.setters={
+        {"setChecked", [](Base *e) { as<CheckBox>(e)->setChecked(true); }, 1},
+        {"setChecked without events", [](Base *e) { as<CheckBox>(e)->setChecked(false, false); }, 0},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "1")); }, 1},
+    };
+    return row;
+}
+
+Row checkBoxWithLabelRow()
+{
+    using controls::CheckBoxWithLabel;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        CheckBoxWithLabel *box=scene.canvas->newChild<CheckBoxWithLabel>();
+
+        box->label()->setText("Visible");
+        box->setBounds(20, 20, 200, 20);
+        return box;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<CheckBoxWithLabel>(e)->checkBox()->onCheckChanged; };
+    auto box=[](Base *e) -> Base * { return as<CheckBoxWithLabel>(e)->checkBox(); };
+    auto checked=[](Base *e) { return as<CheckBoxWithLabel>(e)->checkBox()->isChecked(); };
+    row.scripts={
+        {"a click on the box", [=](Scene &s, Base *e) { s.click(Scene::centreOf(box(e))); }, Discrete,
+            Outcome::Changed, false, box, [=](Base *e) { CHECK(checked(e)); }},
+        {"a click on the label", [](Scene &s, Base *e) {
+                s.click(Scene::centreOf(as<CheckBoxWithLabel>(e)->label()));
+            }, Discrete, Outcome::Changed, false, box, [=](Base *e) { CHECK(checked(e)); }},
+    };
+    row.setters={
+        {"setChecked", [](Base *e) { as<CheckBoxWithLabel>(e)->checkBox()->setChecked(true); }, 1},
+    };
+    return row;
+}
+
+Row segmentedRow()
+{
+    using controls::SegmentedButtons;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        SegmentedButtons *buttons=scene.canvas->newChild<SegmentedButtons>();
+
+        buttons->addSegment("Day");
+        buttons->addSegment("Week");
+        buttons->addSegment("Month");
+        buttons->setPos(20, 20);
+        return buttons;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<SegmentedButtons>(e)->onSelectionChange; };
+    auto segment=[](int i) { return [=](Base *e) -> Base * { return as<SegmentedButtons>(e)->getSegment(i); }; };
+    auto selected=[](Base *e) { return as<SegmentedButtons>(e)->getSelectedIndex(); };
+    row.scripts={
+        {"a click on a segment", [=](Scene &s, Base *e) { s.click(Scene::centreOf(segment(2)(e))); }, Discrete,
+            Outcome::Changed, false, segment(2), [=](Base *e) { CHECK(selected(e) == 2); }},
+        {"a click on the selected segment", [=](Scene &s, Base *e) { s.click(Scene::centreOf(segment(0)(e))); },
+            None, Outcome::Unchanged},
+        {"Right on the focused segment", [=](Scene &s, Base *e) { focusAndKey(s, segment(0)(e), keys::Right); },
+            Discrete, Outcome::Changed, false, segment(1), [=](Base *e) { CHECK(selected(e) == 1); }},
+    };
+    row.setters={
+        {"setSelected", [](Base *e) { as<SegmentedButtons>(e)->setSelected(1, true); }, 1},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "Month")); }, 1},
+    };
+    return row;
+}
+
+Row comboBoxRow()
+{
+    using controls::ComboBox;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        ComboBox *combo=scene.canvas->newChild<ComboBox>();
+
+        combo->setBounds(20, 20, 150, 20);
+        combo->addItem("Linear", "linear");
+        combo->addItem("Smooth", "smooth");
+        combo->addItem("Constant", "constant");
+        return combo;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<ComboBox>(e)->onSelection; };
+    auto selectedText=[](Base *e) { return as<ComboBox>(e)->getSelectedItem()->getText(); };
+    row.scripts={
+        {"an item picked from the list", [](Scene &s, Base *e) {
+                ComboBox *combo=as<ComboBox>(e);
+                controls::MenuItem *item=nullptr;
+
+                s.click(Scene::centreOf(combo));
+                s.frame();
+                test::forEachControl(s.canvas, [&](Base *control) {
+                    auto *candidate=gweni_cast<controls::MenuItem>(control);
+                    if(candidate && candidate->visible() && candidate->getText() == "Constant")
+                        item=candidate;
+                });
+                REQUIRE(item != nullptr);
+                s.click(Scene::centreOf(item));
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(selectedText(e) == "Constant"); }},
+    };
+    row.setters={
+        {"selectItemByName", [](Base *e) { as<ComboBox>(e)->selectItemByName("smooth"); }, 1},
+        {"selectItemByName without events", [](Base *e) { as<ComboBox>(e)->selectItemByName("constant", false); }, 0},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "Linear")); }, 1},
+    };
+    return row;
+}
+
+Row searchComboRow()
+{
+    using controls::SearchComboBox;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        SearchComboBox *box=scene.canvas->newChild<SearchComboBox>();
+
+        box->setBounds(20, 20, 150, 20);
+        box->addOption("Alpha");
+        box->addOption("Beta");
+        box->addOption("Gamma");
+        return box;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<SearchComboBox>(e)->onSelection; };
+    auto selected=[](Base *e) { return as<SearchComboBox>(e)->getSelectedIndex(); };
+    row.scripts={
+        {"Down on the closed box", [](Scene &s, Base *e) { focusAndKey(s, e, keys::Down); }, Discrete,
+            Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(selected(e) == 1); }},
+    };
+    row.setters={
+        {"setSelectedIndex", [](Base *e) { as<SearchComboBox>(e)->setSelectedIndex(2); }, 0},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "Beta")); }, 0},
+    };
+    return row;
+}
+
+Row colorEditRow()
+{
+    using controls::ColorEdit;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        ColorEdit *edit=scene.canvas->newChild<ColorEdit>();
+
+        edit->setPos(20, 20);
+        edit->setColor(Color(224, 175, 104, 200), false);
+        return edit;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<ColorEdit>(e)->onColorChanged; };
+    auto field0=[](Base *e) -> Base * { return as<ColorEdit>(e)->getField(0); };
+    row.scripts={
+        {"typing into the R field, committed by Return", [=](Scene &s, Base *e) {
+                typeOver(s, as<ColorEdit>(e)->getField(0), "90");
+                s.key(keys::Return);
+            }, {EditPhase::Begin, EditPhase::Update, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, false,
+            field0, [](Base *e) { CHECK(as<ColorEdit>(e)->getColor().r == 90); }},
+        {"a paste on the swatch", [](Scene &s, Base *e) {
+                as<ColorEdit>(e)->getSwatch()->focus();
+                s.paste("#102030FF");
+            }, Discrete, Outcome::Changed, false, nullptr, [](Base *e) { CHECK(as<ColorEdit>(e)->getColor().g == 0x20); }},
+    };
+    row.setters={
+        {"setColor", [](Base *e) { as<ColorEdit>(e)->setColor(Color(1, 2, 3, 4)); }, 1},
+        {"setColor without events", [](Base *e) { as<ColorEdit>(e)->setColor(Color(5, 6, 7, 8), false); }, 0},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "#0A0B0CFF")); }, 1},
+    };
+    return row;
+}
+
+Row hsvPickerRow()
+{
+    using controls::HSVColorPicker;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        HSVColorPicker *picker=scene.canvas->newChild<HSVColorPicker>();
+
+        picker->setPos(20, 20);
+        return picker;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<HSVColorPicker>(e)->onColorChanged; };
+    auto box=[](Base *e) -> Base * { return find<controls::ColorLerpBox>(e); };
+    // the picker's colour against its default, the colour it was made with
+    auto unmoved=[](bool same) {
+        return [=](Base *e) {
+            HSVColorPicker *picker=as<HSVColorPicker>(e);
+            CHECK((picker->getColor() == picker->getDefaultColor()) == same);
+        };
+    };
+    row.scripts={
+        {"a drag in the box", [=](Scene &s, Base *e) { drag(s, Scene::centreOf(box(e)), Point(-8, 8), 2); },
+            {EditPhase::Begin, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, true, box, unmoved(false)},
+        {"a drag in the box Escape cancels", [=](Scene &s, Base *e) {
+                dragEscaped(s, Scene::centreOf(box(e)), Point(-8, 8), 2);
+            }, {EditPhase::Begin, EditPhase::Update, EditPhase::Cancel}, Outcome::Unchanged, true, box, unmoved(true)},
+    };
+    row.setters={
+        // it fires nothing, and so it stays
+        {"setColor", [](Base *e) { as<HSVColorPicker>(e)->setColor(Color(10, 20, 30, 255)); }, 0},
+    };
+    return row;
+}
+
+Row colorPickerRow()
+{
+    using controls::ColorPicker;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        ColorPicker *picker=scene.canvas->newChild<ColorPicker>();
+
+        picker->setPos(20, 20);
+        picker->setColor(Color(128, 128, 128, 255));
+        return picker;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<ColorPicker>(e)->onColorChanged; };
+    auto slider=[](Base *e) -> Base * { return find<controls::HorizontalSlider>(e); };
+    row.scripts={
+        {"a drag of a channel's slider", [=](Scene &s, Base *e) {
+                drag(s, Scene::centreOf(as<controls::Slider>(slider(e))->getSliderBar()), Point(10, 0), 2);
+            }, {EditPhase::Begin, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, true, slider,
+            [](Base *e) {
+                const Color color=as<ColorPicker>(e)->getColor();
+                CHECK_FALSE((color.r == 128 && color.g == 128 && color.b == 128));
+            }},
+    };
+    row.setters={
+        // once per channel it moves and once more for each row it sets: as it
+        // always has
+        {"setColor", [](Base *e) { as<ColorPicker>(e)->setColor(Color(10, 20, 30, 255)); }, 7},
+    };
+    return row;
+}
+
+Row gradientEditorRow()
+{
+    using controls::GradientEditor;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        Gradient *gradient=scene.own(Gradient({{0.0f, Color(10, 0, 0, 255)}, {0.5f, Color(20, 0, 0, 255)},
+            {0.8f, Color(30, 0, 0, 255)}}));
+        GradientEditor *editor=scene.canvas->newChild<GradientEditor>();
+
+        editor->setPos(20, 20);
+        editor->setGradient(gradient);
+        return editor;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<GradientEditor>(e)->onChanged; };
+    auto handle=[](Base *e) -> Base * { return as<GradientEditor>(e)->getHandle(1); };
+    auto position=[](Base *e) { return as<GradientEditor>(e)->getGradient()->stop(1).position; };
+    row.scripts={
+        {"a stop's handle dragged", [=](Scene &s, Base *e) { drag(s, Scene::centreOf(handle(e)), Point(10, 0), 2); },
+            {EditPhase::Begin, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, true, handle,
+            [=](Base *e) { CHECK(position(e) > 0.5f); }},
+        {"a stop's handle dragged, Escape cancels", [=](Scene &s, Base *e) {
+                dragEscaped(s, Scene::centreOf(handle(e)), Point(10, 0), 2);
+            }, {EditPhase::Begin, EditPhase::Update, EditPhase::Cancel}, Outcome::Unchanged, true, handle,
+            [=](Base *e) { CHECK(position(e) == 0.5f); }},
+    };
+    row.setters={
+        {"gradientChanged", [](Base *e) { as<GradientEditor>(e)->gradientChanged(); }, 0},
+    };
+    return row;
+}
+
+Row curveEditorRow()
+{
+    using controls::CurveEditor;
+    Row row;
+
+    // the plot is 400x200 over 0..4 x 0..2: the key (1, 1.5) at (100, 50)
+    row.make=[](Scene &scene) -> Base * {
+        Curve::Key a, b, c;
+
+        a.time=0; a.value=0.5;
+        b.time=1; b.value=1.5;
+        c.time=2; c.value=0.5;
+
+        Curve *curve=scene.own(Curve({a, b, c}));
+        CurveEditor *editor=scene.canvas->newChild<CurveEditor>();
+
+        editor->setBounds(20, 30, 400, 224);
+        editor->addCurve(curve);
+        editor->setView(0, 4, 0, 2);
+        return editor;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<CurveEditor>(e)->onChanged; };
+    auto key=[](Base *e) { return Scene::in(as<CurveEditor>(e)->getPlot(), Point(100, 50)); };
+    auto plot=[](Base *e) -> Base * { return as<CurveEditor>(e)->getPlot(); };
+    auto time=[](Base *e) { return as<CurveEditor>(e)->getCurve(0)->key(1).time; };
+    row.scripts={
+        {"a key dragged", [=](Scene &s, Base *e) { drag(s, key(e), Point(10, 5), 2); },
+            {EditPhase::Begin, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, true, plot,
+            [=](Base *e) { CHECK(time(e) > 1.0); }},
+        {"a key dragged, Escape cancels", [=](Scene &s, Base *e) { dragEscaped(s, key(e), Point(10, 5), 2); },
+            {EditPhase::Begin, EditPhase::Update, EditPhase::Cancel}, Outcome::Unchanged, true, plot,
+            [=](Base *e) { CHECK(time(e) == 1.0); }},
+    };
+    row.setters={
+        {"curveChanged", [](Base *e) { as<CurveEditor>(e)->curveChanged(0); }, 0},
+    };
+    return row;
+}
+
+Row dateEditRow()
+{
+    using controls::DateEdit;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        DateEdit *edit=scene.canvas->newChild<DateEdit>();
+
+        edit->setPos(20, 20);
+        edit->setDate(Date(2026, 10, 15));
+        return edit;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<DateEdit>(e)->onValueChanged; };
+    auto date=[](Base *e) { return as<DateEdit>(e)->getDate()?as<DateEdit>(e)->getDate()->toIso():String("none"); };
+    row.scripts={
+        {"Up in the day", [](Scene &s, Base *e) {
+                DateEdit *edit=as<DateEdit>(e);
+                edit->focus();
+                edit->setCursorPos(9);
+                edit->setCursorend(9);
+                s.key(keys::Up);
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(date(e) == "2026-10-16"); }},
+        {"a date typed, committed by Return", [](Scene &s, Base *e) {
+                typeOver(s, as<DateEdit>(e), "2027-01-02");
+                s.key(keys::Return);
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(date(e) == "2027-01-02"); }},
+    };
+    row.setters={
+        {"setDate", [](Base *e) { as<DateEdit>(e)->setDate(Date(2026, 1, 1)); }, 0},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "2026-02-03")); }, 0},
+    };
+    return row;
+}
+
+Row timeEditRow()
+{
+    using controls::TimeEdit;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        TimeEdit *edit=scene.canvas->newChild<TimeEdit>();
+
+        edit->setPos(20, 20);
+        edit->setTime(TimeOfDay(14, 30));
+        return edit;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<TimeEdit>(e)->onValueChanged; };
+    auto minute=[](Base *e) { return as<TimeEdit>(e)->getTime()?as<TimeEdit>(e)->getTime()->minute:-1; };
+    row.scripts={
+        {"Up in the minute", [](Scene &s, Base *e) {
+                TimeEdit *edit=as<TimeEdit>(e);
+                edit->focus();
+                edit->setCursorPos(4);
+                edit->setCursorend(4);
+                s.key(keys::Up);
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(minute(e) == 31); }},
+        {"a time typed, committed by Return", [](Scene &s, Base *e) {
+                typeOver(s, as<TimeEdit>(e), "09:15");
+                s.key(keys::Return);
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(minute(e) == 15); }},
+    };
+    row.setters={
+        {"setTime", [](Base *e) { as<TimeEdit>(e)->setTime(TimeOfDay(8, 0)); }, 0},
+    };
+    return row;
+}
+
+}//namespace
+
+TEST_CASE("ValueEditor: begin, update, commit, cancel and discrete fire the phases once each, in order")
+{
+    test::StubRenderer renderer;
+    test::StubSkin skin{&renderer};
+    controls::Canvas canvas(&skin);
+    controls::Base *editor=canvas.newChild<controls::Base>();
+    controls::Base *part=editor->newChild<controls::Base>();
+    String value="1";
+    ValueEditor edits(editor, [&]() { return value; }, [&](const String &text) {
+        if(text.empty())
+            return false;
+        value=text;
+        return true;
+    });
+    Recorder recorder;
+
+    edits.onEdit.add(&recorder, &Recorder::edited);
+    CHECK(edits.owner() == editor);
+    CHECK_FALSE(edits.isEditing());
+
+    // nothing to end
+    edits.commit();
+    edits.cancel();
+    CHECK(recorder.phases.empty());
+
+    // Begin once, however often it is asked for
+    edits.begin(part);
+    edits.begin();
+    CHECK(edits.isEditing());
+    CHECK(edits.editPart() == part);
+    edits.update();
+    edits.update();
+    edits.commit();
+    CHECK_FALSE(edits.isEditing());
+    CHECK(edits.editPart() == nullptr);
+    CHECK(phasesText(recorder.phases) == "Begin Update Update Commit");
+    CHECK(recorder.parts == std::vector<Base *>(4, part));
+    CHECK(recorder.callers == std::vector<Base *>(4, editor));
+
+    // an update with no edit in progress begins one; no part is the editor
+    recorder.phases.clear();
+    recorder.parts.clear();
+    edits.update();
+    edits.cancel();
+    CHECK(phasesText(recorder.phases) == "Begin Update Cancel");
+    CHECK(recorder.parts == std::vector<Base *>(3, editor));
+
+    recorder.phases.clear();
+    edits.discrete();
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+
+    // the value as text, through the formatter and the parser, firing nothing
+    recorder.phases.clear();
+    CHECK(edits.valueText() == "1");
+    CHECK(edits.setValueText("2"));
+    CHECK(edits.valueText() == "2");
+    CHECK_FALSE(edits.setValueText(""));
+    CHECK(edits.valueText() == "2");
+    CHECK(recorder.phases.empty());
+
+    // with neither: no text, nothing parsed
+    ValueEditor bare(editor);
+    CHECK(bare.valueText().empty());
+    CHECK_FALSE(bare.setValueText("3"));
+
+    // every other control is no value editor
+    CHECK(editor->asValueEditor() == nullptr);
+}
+
+TEST_CASE("CheckBox::setChecked and Switch::setOn fire their change events unless doEvents is false")
+{
+    Scene scene;
+    controls::CheckBox *box=scene.canvas->newChild<controls::CheckBox>();
+    controls::Switch *toggle=scene.canvas->newChild<controls::Switch>();
+    Counter checkChanged, checked, unchecked, toggled, toggledOn, buttonToggle;
+
+    box->onCheckChanged.add(&checkChanged, &Counter::changed);
+    box->onChecked.add(&checked, &Counter::changed);
+    box->onUnChecked.add(&unchecked, &Counter::changed);
+    toggle->onToggled.add(&toggled, &Counter::changed);
+    toggle->onToggledOn.add(&toggledOn, &Counter::changed);
+    toggle->onToggleCaller.add(&buttonToggle, &Counter::changed);
+    scene.frame();
+
+    box->setChecked(true);
+    CHECK(box->isChecked());
+    CHECK(checkChanged.count == 1);
+    CHECK(checked.count == 1);
+    box->setChecked(false, false);
+    CHECK_FALSE(box->isChecked());
+    CHECK(checkChanged.count == 1);
+    CHECK(unchecked.count == 0);
+    box->setChecked(true, false);
+    CHECK(box->isChecked());
+    CHECK(checked.count == 1);
+
+    toggle->setOn(true);
+    CHECK(toggle->isOn());
+    CHECK(toggled.count == 1);
+    CHECK(toggledOn.count == 1);
+    CHECK(buttonToggle.count == 1);
+    toggle->setOn(false, false);
+    CHECK_FALSE(toggle->isOn());
+    toggle->setOn(true, false);
+    CHECK(toggle->isOn());
+    CHECK(toggled.count == 1);
+    CHECK(toggledOn.count == 1);
+    CHECK(buttonToggle.count == 1);
+    // the events come back for the next set that wants them
+    toggle->setOn(false);
+    CHECK(toggled.count == 2);
+    CHECK(buttonToggle.count == 2);
+}
+
+TEST_CASE("property::CheckBox::setPropertyValue honours fireChangeEvents")
+{
+    Scene scene;
+    auto *property=scene.canvas->newChild<controls::property::CheckBox>();
+    Counter changed;
+
+    property->onChange.add(&changed, &Counter::changed);
+    scene.frame();
+
+    property->setPropertyValue("1", false);
+    CHECK(property->getPropertyValue() == "1");
+    CHECK(changed.count == 0);
+    property->setPropertyValue("0", true);
+    CHECK(property->getPropertyValue() == "0");
+    CHECK(changed.count == 1);
+}
+
+// One case per editor; should_fail() marks an editor not wired yet, and goes
+// with the step that wires it.
+TEST_CASE("Edit lifecycle: DragNumber" * doctest::should_fail()) { runRow(dragNumberRow()); }
+TEST_CASE("Edit lifecycle: HorizontalSlider" * doctest::should_fail()) { runRow(sliderRow<controls::HorizontalSlider>(true)); }
+TEST_CASE("Edit lifecycle: VerticalSlider" * doctest::should_fail()) { runRow(sliderRow<controls::VerticalSlider>(false)); }
+TEST_CASE("Edit lifecycle: RangeSlider" * doctest::should_fail()) { runRow(rangeSliderRow()); }
+TEST_CASE("Edit lifecycle: Knob" * doctest::should_fail()) { runRow(knobRow()); }
+TEST_CASE("Edit lifecycle: VectorField" * doctest::should_fail()) { runRow(vectorFieldRow()); }
+TEST_CASE("Edit lifecycle: NumericUpDown" * doctest::should_fail()) { runRow(numericUpDownRow()); }
+TEST_CASE("Edit lifecycle: TextBox" * doctest::should_fail()) { runRow(textBoxRow<controls::TextBox>(false, "ab")); }
+TEST_CASE("Edit lifecycle: TextBoxMultiline" * doctest::should_fail()) { runRow(textBoxRow<controls::TextBoxMultiline>(true, "ab")); }
+TEST_CASE("Edit lifecycle: TextBoxNumeric" * doctest::should_fail()) { runRow(textBoxRow<controls::TextBoxNumeric>(false, "42")); }
+TEST_CASE("Edit lifecycle: PasswordTextBox" * doctest::should_fail()) { runRow(textBoxRow<controls::PasswordTextBox>(false, "ab")); }
+TEST_CASE("Edit lifecycle: Switch" * doctest::should_fail()) { runRow(switchRow()); }
+TEST_CASE("Edit lifecycle: CheckBox" * doctest::should_fail()) { runRow(checkBoxRow()); }
+TEST_CASE("Edit lifecycle: CheckBoxWithLabel" * doctest::should_fail()) { runRow(checkBoxWithLabelRow()); }
+TEST_CASE("Edit lifecycle: SegmentedButtons" * doctest::should_fail()) { runRow(segmentedRow()); }
+TEST_CASE("Edit lifecycle: ComboBox" * doctest::should_fail()) { runRow(comboBoxRow()); }
+TEST_CASE("Edit lifecycle: SearchComboBox" * doctest::should_fail()) { runRow(searchComboRow()); }
+TEST_CASE("Edit lifecycle: ColorEdit" * doctest::should_fail()) { runRow(colorEditRow()); }
+TEST_CASE("Edit lifecycle: HSVColorPicker" * doctest::should_fail()) { runRow(hsvPickerRow()); }
+TEST_CASE("Edit lifecycle: ColorPicker" * doctest::should_fail()) { runRow(colorPickerRow()); }
+TEST_CASE("Edit lifecycle: GradientEditor" * doctest::should_fail()) { runRow(gradientEditorRow()); }
+TEST_CASE("Edit lifecycle: CurveEditor" * doctest::should_fail()) { runRow(curveEditorRow()); }
+TEST_CASE("Edit lifecycle: DateEdit" * doctest::should_fail()) { runRow(dateEditRow()); }
+TEST_CASE("Edit lifecycle: TimeEdit" * doctest::should_fail()) { runRow(timeEditRow()); }

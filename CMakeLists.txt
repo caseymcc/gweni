@@ -298,6 +298,8 @@ set(GWENI_CONTROL_SOURCES
     source/controls/gradientEditor.cpp
     include/gweni/controls/vectorField.h
     source/controls/vectorField.cpp
+    include/gweni/controls/valueEditor.h
+    source/controls/valueEditor.cpp
     include/gweni/controls/colorControls.h
     source/controls/colorControls.cpp
     include/gweni/controls/colorEdit.h
