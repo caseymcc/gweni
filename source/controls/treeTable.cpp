@@ -7,6 +7,7 @@
 #include <gweni/controls/treeTable.h>
 #include <gweni/controls/canvas.h>
 #include <gweni/controls/reorderable.h>
+#include <gweni/controls/filteredList.h>
 
 #include <algorithm>
 #include <climits>
@@ -403,6 +404,8 @@ bool TreeTable::insertNodes(NodeId parent, size_t index, const NodeId *ids, size
     if(parent != Root && !getNode(parent))
         return false;
 
+    const FilterEditScope filterEdit(*this);
+
     // Validate the entire batch before modifying either the hierarchy or its
     // projection. The common one-node edit needs no duplicate-check set.
     std::unordered_set<NodeId> unique;
@@ -455,6 +458,11 @@ bool TreeTable::insertNodes(NodeId parent, size_t index, const NodeId *ids, size
     siblings.insert(siblings.begin()+index, ids, ids+count);
     if(parent != Root)
         m_nodes[m_nodeIndex.at(parent)].hasChildren=true;
+    if(m_filter)
+    {
+        for(size_t i=0; i < count; ++i)
+            filterAdd(ids[i]);
+    }
 
     // Sorted: a group that had no children is sorted whole and shown as one
     // run (a lazy node's answer in its placeholder's place); otherwise each
@@ -548,6 +556,7 @@ bool TreeTable::removeNode(NodeId id)
     if(!node)
         return false;
 
+    const FilterEditScope filterEdit(*this);
     const NodeId parent=node->parent;
     auto &siblings=childrenOf(parent);
     const auto found=std::find(siblings.begin(), siblings.end(), id);
@@ -570,6 +579,7 @@ bool TreeTable::removeNode(NodeId id)
             :index > 0?shown[index-1]:parent;
     if(order)
         order->erase(order->begin()+index);
+    filterDetach(id);
     siblings.erase(found);
 
     const bool emptied=collapseIfEmpty(parent);
@@ -617,6 +627,17 @@ bool TreeTable::eraseRecords(std::vector<NodeId> pending)
         m_nodeIndex.erase(next);
         if(!m_sortedGroups.empty())
             m_sortedGroups.erase(next);
+        if(m_filter)
+        {
+            const auto state=m_filter->nodes.find(next);
+
+            if(state != m_filter->nodes.end())
+            {
+                m_filter->matches-=state->second.match ? 1 : 0;
+                m_filter->nodes.erase(state);
+            }
+            m_filter->savedExpanded.erase(next);
+        }
     }
     return erasedSelected;
 }
@@ -716,6 +737,7 @@ void TreeTable::resetChildren(NodeId id)
         return;
 
     const bool selectionMoved=m_selectedNode != id && isInSubtree(m_selectedNode, id);
+    const FilterEditScope filterEdit(*this);
     std::optional<AnchorScope> anchor(std::in_place, *this);
     Node &node=m_nodes[found->second];
     const bool wasExpanded=node.expanded;
@@ -738,6 +760,11 @@ void TreeTable::resetChildren(NodeId id)
             spliceVisible(item+1, end-item-1, {});
     }
     const bool erasedSelected=eraseRecords(std::move(children));
+    if(m_filter)
+    {
+        m_filter->nodes[id].keptChildren=0;
+        filterRecheck(id);
+    }
     syncVisibleSelection();
     refreshNode(id, false);
     anchor.reset();
@@ -764,6 +791,8 @@ bool TreeTable::moveNode(NodeId id, NodeId newParent, size_t index)
     if(oldParent == newParent && oldIndex == index)
         return true;
 
+    const FilterEditScope filterEdit(*this);
+
     // Follow the original node through every re-placement, its parents'
     // included: intermediate removals may have clamped the viewport.
     std::optional<AnchorScope> anchor(std::in_place, *this);
@@ -773,6 +802,7 @@ bool TreeTable::moveNode(NodeId id, NodeId newParent, size_t index)
         spliceVisible(item, subtreeEnd(item)-item, {});
     if(std::vector<NodeId> *order=currentSorted(oldParent))
         order->erase(std::find(order->begin(), order->end(), id));
+    filterDetach(id);
     old.erase(found);
 
     const bool emptied=collapseIfEmpty(oldParent);
@@ -813,6 +843,7 @@ bool TreeTable::moveNode(NodeId id, NodeId newParent, size_t index)
     m_nodes[m_nodeIndex.at(id)].parent=newParent;
     if(newParent != Root)
         m_nodes[m_nodeIndex.at(newParent)].hasChildren=true;
+    filterAttach(id);
 
     // A moved subtree's hidden nodes need the new depth too, so a later
     // expansion agrees with a tree built directly at the destination.
@@ -847,6 +878,21 @@ bool TreeTable::moveNode(NodeId id, NodeId newParent, size_t index)
 
 void TreeTable::nodeChanged(NodeId id)
 {
+    const FilterEditScope filterEdit(*this);
+
+    if(m_filter && getNode(id))
+    {
+        FilterNode &state=m_filter->nodes[id];
+        const bool match=nodeMatches(*m_filter, id);
+
+        if(match != state.match)
+        {
+            state.match=match;
+            m_filter->matches+=match ? 1 : 0;
+            m_filter->matches-=match ? 0 : 1;
+            filterRecheck(id);
+        }
+    }
     refreshNode(id, true);
 }
 
@@ -1268,6 +1314,9 @@ void TreeTable::spliceVisible(size_t at, size_t removed, const VisibleNode *adde
 {
     if(removed == 0 && count == 0)
         return;
+    // an edit while filtered: built again once it is done
+    if(m_filter && m_filterEditDepth > 0)
+        return;
 
     sourceScrollOffset();
     VirtualList *body=getVirtualBody();
@@ -1306,6 +1355,8 @@ void TreeTable::appendVisible(std::vector<VisibleNode> &into,
         const Node &node=m_nodes[m_nodeIndex.at(id)];
 
         pending.pop_back();
+        if(m_filter && !keptChild(id))
+            continue;
         into.push_back({id, node.depth});
         if(node.expanded && node.loading)
             into.push_back({NoNode, node.depth+1});
@@ -2336,6 +2387,280 @@ bool TreeTableReorder::reportDrop(Reorderable *source, size_t /*sourceIndex*/, s
         handler(drop);
     }
     return true;
+}
+
+///////////////////////////////////////////////////////////////////////////
+// The filter
+
+TreeTable::FilterEditScope::FilterEditScope(TreeTable &table):
+    m_table(table)
+{
+    ++m_table.m_filterEditDepth;
+}
+
+TreeTable::FilterEditScope::~FilterEditScope()
+{
+    if(--m_table.m_filterEditDepth == 0 && m_table.m_filter)
+        m_table.rebuildProjection();
+}
+
+void TreeTable::setFilterText(FilterText text)
+{
+    m_filterText=std::move(text);
+
+    // a query filter reads the texts: it is applied again
+    if(m_filter && !m_filter->predicate)
+        setFilter(String(m_filter->query));
+}
+
+void TreeTable::setFilter(const String &query)
+{
+    if(query.empty())
+    {
+        clearFilter();
+        return;
+    }
+
+    auto filter=std::make_unique<FilterState>();
+
+    filter->query=FilteredList::lowerAscii(query);
+    applyFilter(std::move(filter));
+}
+
+void TreeTable::setFilter(FilterPredicate predicate)
+{
+    if(!predicate)
+    {
+        clearFilter();
+        return;
+    }
+
+    auto filter=std::make_unique<FilterState>();
+
+    filter->predicate=std::move(predicate);
+    applyFilter(std::move(filter));
+}
+
+void TreeTable::clearFilter()
+{
+    applyFilter(nullptr);
+}
+
+const String &TreeTable::getFilterQuery() const
+{
+    static const String none;
+
+    return m_filter ? m_filter->query : none;
+}
+
+bool TreeTable::nodeMatches(const FilterState &filter, NodeId id) const
+{
+    if(filter.predicate)
+        return filter.predicate(id);
+    if(!m_filterText)
+        return false;
+    return FilteredList::lowerAscii(m_filterText(id)).find(filter.query) != String::npos;
+}
+
+bool TreeTable::keptChild(NodeId id) const
+{
+    const auto found=m_filter->nodes.find(id);
+
+    return found != m_filter->nodes.end() && found->second.keep;
+}
+
+bool TreeTable::filterMatches(NodeId id) const
+{
+    if(!m_filter)
+        return false;
+
+    const auto found=m_filter->nodes.find(id);
+
+    return found != m_filter->nodes.end() && found->second.match;
+}
+
+bool TreeTable::filterKeeps(NodeId id) const
+{
+    return m_filter && keptChild(id);
+}
+
+size_t TreeTable::filterMatchCount() const
+{
+    return m_filter ? m_filter->matches : 0;
+}
+
+// The pass over every node: its match, then (children before parents, the
+// reverse of a preorder) its keep and its parent's count; an ancestor of a
+// kept node is expanded, every other node collapsed in the filtered view
+void TreeTable::applyFilter(std::unique_ptr<FilterState> filter)
+{
+    if(!filter)
+    {
+        if(!m_filter)
+            return;
+
+        // the expansion as the filter found it; a node added since keeps its own
+        for(const auto &saved : m_filter->savedExpanded)
+        {
+            const auto found=m_nodeIndex.find(saved.first);
+
+            if(found != m_nodeIndex.end())
+            {
+                Node &node=m_nodes[found->second];
+
+                node.expanded=saved.second && node.hasChildren;
+            }
+        }
+        m_filter.reset();
+        rebuildProjection();
+        return;
+    }
+
+    if(m_filter)
+        filter->savedExpanded=std::move(m_filter->savedExpanded);
+    else
+    {
+        filter->savedExpanded.reserve(m_nodes.size());
+        for(const Node &node : m_nodes)
+            filter->savedExpanded.emplace(node.id, node.expanded);
+    }
+
+    filter->nodes.reserve(m_nodes.size());
+
+    std::vector<NodeId> order;
+    std::vector<NodeId> pending(m_roots.rbegin(), m_roots.rend());
+
+    order.reserve(m_nodes.size());
+    while(!pending.empty())
+    {
+        const NodeId id=pending.back();
+        const Node &node=m_nodes[m_nodeIndex.at(id)];
+
+        pending.pop_back();
+        order.push_back(id);
+        pending.insert(pending.end(), node.children.rbegin(), node.children.rend());
+    }
+
+    for(auto at=order.rbegin(); at != order.rend(); ++at)
+    {
+        Node &node=m_nodes[m_nodeIndex.at(*at)];
+        FilterNode &state=filter->nodes[*at];
+
+        state.match=nodeMatches(*filter, *at);
+        state.keep=state.match || state.keptChildren > 0;
+        filter->matches+=state.match ? 1 : 0;
+        node.expanded=state.keptChildren > 0;
+        if(state.keep && node.parent != Root)
+            ++filter->nodes[node.parent].keptChildren;
+    }
+
+    m_filter=std::move(filter);
+    rebuildProjection();
+}
+
+void TreeTable::filterRecheck(NodeId id)
+{
+    while(id != Root)
+    {
+        FilterNode &state=m_filter->nodes[id];
+        const bool keep=state.match || state.keptChildren > 0;
+
+        if(keep == state.keep)
+            return;
+        state.keep=keep;
+
+        const NodeId parent=getNode(id)->parent;
+
+        if(parent == Root)
+            return;
+
+        FilterNode &parentState=m_filter->nodes[parent];
+
+        if(keep)
+        {
+            // newly an ancestor of a kept node: its path shows
+            if(parentState.keptChildren++ == 0)
+                m_nodes[m_nodeIndex.at(parent)].expanded=true;
+        }
+        else
+            --parentState.keptChildren;
+        id=parent;
+    }
+}
+
+void TreeTable::filterAttach(NodeId id)
+{
+    if(!m_filter)
+        return;
+
+    const NodeId parent=getNode(id)->parent;
+
+    if(!keptChild(id) || parent == Root)
+        return;
+
+    if(m_filter->nodes[parent].keptChildren++ == 0)
+        m_nodes[m_nodeIndex.at(parent)].expanded=true;
+    filterRecheck(parent);
+}
+
+void TreeTable::filterDetach(NodeId id)
+{
+    if(!m_filter)
+        return;
+
+    const NodeId parent=getNode(id)->parent;
+
+    if(!keptChild(id) || parent == Root)
+        return;
+
+    --m_filter->nodes[parent].keptChildren;
+    filterRecheck(parent);
+}
+
+void TreeTable::filterAdd(NodeId id)
+{
+    FilterNode &state=m_filter->nodes[id];
+
+    state=FilterNode();
+    state.match=nodeMatches(*m_filter, id);
+    m_filter->matches+=state.match ? 1 : 0;
+    filterRecheck(id);
+}
+
+// Where the projection built again differs from the shown one: its common
+// start and end kept, the middle spliced, so only the pooled rows showing
+// another node are bound again; the first shown node stays at the top, and
+// every pooled row shows its node's expansion (a filter expands paths)
+void TreeTable::rebuildProjection()
+{
+    std::vector<VisibleNode> visible;
+
+    visible.reserve(m_visible.size());
+    appendVisible(visible, getShownChildren(Root));
+
+    const size_t shorter=std::min(visible.size(), m_visible.size());
+
+    const auto same=[](const VisibleNode &a, const VisibleNode &b) { return a.id == b.id && a.depth == b.depth; };
+    size_t first=0;
+
+    while(first < shorter && same(visible[first], m_visible[first]))
+        ++first;
+
+    size_t last=0;
+
+    while(last < shorter-first && same(visible[visible.size()-1-last], m_visible[m_visible.size()-1-last]))
+        ++last;
+
+    if(first == visible.size() && first == m_visible.size())
+    {
+        syncExpanders(NoItem);
+        return;
+    }
+
+    const AnchorScope anchor(*this);
+
+    spliceVisible(first, m_visible.size()-first-last, visible.data()+first, visible.size()-first-last);
+    syncExpanders(NoItem);
 }
 
 }//namespace controls

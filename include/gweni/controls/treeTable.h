@@ -315,6 +315,41 @@ public:
     //! The visible item of id, or NoItem when unknown or hidden. O(visible N).
     size_t itemForNode(NodeId id) const;
 
+    //! The filter. setFilter(query) keeps the nodes whose filter text (the
+    //! app's setFilterText function; none matches nothing) holds the query as
+    //! a substring, ASCII letters folded (FilteredList::lowerAscii);
+    //! setFilter(predicate) keeps those the app's test takes. An empty query
+    //! or a null predicate clears it, as clearFilter() does. The shown nodes
+    //! are the kept ones and their ancestors, each ancestor of a kept node
+    //! expanded; a node's other children are not shown, so a kept folder with
+    //! no kept descendant shows nothing when expanded. Only loaded nodes are
+    //! searched: a lazy node's children are the app's to supply, and are
+    //! filtered as they come. The pass is over every node, once per filter
+    //! change (the projection is then spliced, binding only the rows on screen
+    //! that show another node); setFilter fires no onExpanded/onCollapsed.
+    //!
+    //! While filtered, expand and collapse act on the filtered view, and live
+    //! edits are filtered: an inserted, moved or changed node shows when it is
+    //! kept (its path expanding as it becomes a kept node's), and an ancestor
+    //! left with no kept node is hidden. Clearing gives back the expansion
+    //! every node had when the filter was set (nodes added since keep theirs).
+    //! The selection stays on its nodes throughout, shown or not.
+    using FilterText=std::function<String(NodeId id)>;
+    using FilterPredicate=std::function<bool(NodeId id)>;
+    void setFilterText(FilterText text);
+    void setFilter(const String &query);
+    void setFilter(FilterPredicate predicate);
+    void clearFilter();
+    bool isFiltered() const { return m_filter != nullptr; }
+    //! The query of a query filter ("" for none or a predicate)
+    const String &getFilterQuery() const;
+    //! Whether the node matches the filter itself, and whether it is kept (it
+    //! or a descendant matches); false for both when not filtered
+    bool filterMatches(NodeId id) const;
+    bool filterKeeps(NodeId id) const;
+    //! The nodes the filter matches
+    size_t filterMatchCount() const;
+
     //! Nodes reparented and reordered by drag and drop (TreeTableReorder, a
     //! VirtualListReorder over the body keyed by NodeId): a drop before,
     //! after or into a node is reported and the app applies it (moveNode,
@@ -447,7 +482,58 @@ private:
     void setAllExpanded(bool expanded);
     void expansionEvent(NodeId id, bool expanded);
 
+    //! The filter's state, only while one is set: each node's match, its
+    //! kept children's count and whether it is kept, and the expansion every
+    //! node had as the filter was set. Kept beside the store, so an unfiltered
+    //! table carries nothing for it.
+    struct FilterNode
+    {
+        bool match=false;
+        bool keep=false;
+        uint32_t keptChildren=0;
+    };
+    struct FilterState
+    {
+        String query;
+        FilterPredicate predicate;
+        std::unordered_map<NodeId, FilterNode> nodes;
+        std::unordered_map<NodeId, bool> savedExpanded;
+        size_t matches=0;
+    };
+    //! An edit while filtered: the projection is not spliced step by step
+    //! (its positions assume every child shows) but built again once as the
+    //! outermost scope ends, and spliced into place
+    class FilterEditScope
+    {
+    public:
+        explicit FilterEditScope(TreeTable &table);
+        ~FilterEditScope();
+        FilterEditScope(const FilterEditScope &)=delete;
+        FilterEditScope &operator=(const FilterEditScope &)=delete;
+
+    private:
+        TreeTable &m_table;
+    };
+    void applyFilter(std::unique_ptr<FilterState> filter);
+    bool nodeMatches(const FilterState &filter, NodeId id) const;
+    bool keptChild(NodeId id) const;
+    //! The node's keep from its match and kept children; a change goes to
+    //! its parent's count and on up, a parent newly holding a kept child
+    //! expanding
+    void filterRecheck(NodeId id);
+    //! The node (kept or not) joins or leaves its parent's kept count
+    void filterAttach(NodeId id);
+    void filterDetach(NodeId id);
+    //! A new node while filtered: its own state, then attached
+    void filterAdd(NodeId id);
+    //! The projection built again from the model and spliced in where it
+    //! differs from the shown one
+    void rebuildProjection();
+
     std::vector<Node> m_nodes;
+    std::unique_ptr<FilterState> m_filter;
+    FilterText m_filterText;
+    int m_filterEditDepth=0;
     std::unordered_map<NodeId, size_t> m_nodeIndex;
     std::vector<NodeId> m_roots;
     std::vector<VisibleNode> m_visible;
