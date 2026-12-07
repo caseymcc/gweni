@@ -294,6 +294,13 @@ void ToolBarOverflowButton::aboutToOpenMenu(Menu *menu)
         bar->prepareOverflowMenu(menu);
 }
 
+PopupPlacement ToolBarOverflowButton::menuPlacement() const
+{
+    const ToolBar *bar=getToolBar();
+
+    return (bar && bar->isVertical())?PopupPlacement::Right:PopupPlacement::Below;
+}
+
 GWENI_CONTROL_CONSTRUCTOR(ToolBarDropDown)
 {
 }
@@ -387,7 +394,10 @@ Separator *ToolBar::addSeparator()
 {
     Separator *separator=newChild<Separator>();
 
-    separator->setVertical();
+    if(isVertical())
+        separator->setHorizontal();
+    else
+        separator->setVertical();
     addItem(separator, true, false);
     return separator;
 }
@@ -434,6 +444,39 @@ Base *ToolBar::addControl(Base *control, const String &overflowText)
     addItem(control, false, true);
     m_info.back().overflowText=overflowText;
     return control;
+}
+
+void ToolBar::setOrientation(Orientation orientation)
+{
+    if(m_orientation == orientation)
+        return;
+
+    m_orientation=orientation;
+    for(size_t i=0; i < m_items.size(); ++i)
+    {
+        if(!m_info[i].separator)
+            continue;
+        if(Separator *separator=gweni_cast<Separator>(m_items[i]))
+        {
+            if(isVertical())
+                separator->setHorizontal();
+            else
+                separator->setVertical();
+        }
+    }
+    // its chevron turns
+    if(m_overflowButton)
+        m_overflowButton->redraw();
+    invalidate();
+}
+
+void ToolBar::setAlignment(ToolBarAlignment alignment)
+{
+    if(m_itemAlignment == alignment)
+        return;
+
+    m_itemAlignment=alignment;
+    invalidate();
 }
 
 int ToolBar::indexOf(const Base *item) const
@@ -544,19 +587,39 @@ void ToolBar::onChildRemoved(Base *child)
     ParentClass::onChildRemoved(child);
 }
 
-int ToolBar::itemWidth(size_t i) const
+int ToolBar::itemLength(size_t i) const
 {
     if(m_info[i].separator)
         return SeparatorSlot;
-    return m_items[i]->getPreferredSize().width;
+
+    const Size &preferred=m_items[i]->getPreferredSize();
+
+    return isVertical()?preferred.height:preferred.width;
 }
 
-bool ToolBar::fillsHeight(size_t i) const
+int ToolBar::buttonLength() const
+{
+    if(!m_overflowButton)
+        return 0;
+
+    const Size &preferred=m_overflowButton->getPreferredSize();
+
+    return isVertical()?preferred.height:preferred.width;
+}
+
+int ToolBar::paddingAlong() const
+{
+    const gweni::Padding &padding=getPadding();
+
+    return isVertical()?padding.top+padding.bottom:padding.left+padding.right;
+}
+
+bool ToolBar::fillsAcross(size_t i) const
 {
     return !m_info[i].control;
 }
 
-int ToolBar::rowWidth(std::vector<bool> &shown) const
+int ToolBar::rowLength(std::vector<bool> &shown) const
 {
     // a separator shows only with a shown item before it (since the last
     // shown separator) and one after it
@@ -586,20 +649,20 @@ int ToolBar::rowWidth(std::vector<bool> &shown) const
         }
     }
 
-    int width=0;
+    int length=0;
     bool first=true;
 
     for(size_t i=0; i < m_items.size(); ++i)
     {
         if(!shown[i])
             continue;
-        width+=(first?0:Spacing)+itemWidth(i);
+        length+=(first?0:Spacing)+itemLength(i);
         first=false;
     }
-    return width;
+    return length;
 }
 
-int ToolBar::fullWidth() const
+int ToolBar::fullLength() const
 {
     std::vector<bool> shown(m_items.size(), true);
     bool forced=false;
@@ -614,14 +677,14 @@ int ToolBar::fullWidth() const
         }
     }
 
-    int width=rowWidth(shown);
+    int length=rowLength(shown);
 
     if(forced && m_overflowButton)
-        width+=(width > 0?Spacing:0)+m_overflowButton->getPreferredSize().width;
-    return width+getPadding().left+getPadding().right;
+        length+=(length > 0?Spacing:0)+buttonLength();
+    return length+paddingAlong();
 }
 
-int ToolBar::minimumWidth() const
+int ToolBar::minimumLength() const
 {
     std::vector<bool> shown(m_items.size());
     bool overflows=false;
@@ -632,12 +695,12 @@ int ToolBar::minimumWidth() const
         overflows=overflows || (!m_info[i].separator && canOverflow(m_items[i]));
     }
 
-    int width=rowWidth(shown);
+    int length=rowLength(shown);
 
     if(overflows && m_overflowButton)
-        width+=(width > 0?Spacing:0)+m_overflowButton->getPreferredSize().width;
-    // never past the width that shows everything with no button
-    return std::min(width+getPadding().left+getPadding().right, fullWidth());
+        length+=(length > 0?Spacing:0)+buttonLength();
+    // never past the length that shows everything with no button
+    return std::min(length+paddingAlong(), fullLength());
 }
 
 void ToolBar::calculateSize(skin::Base *skin, Dim dim)
@@ -654,34 +717,50 @@ void ToolBar::calculateSize(skin::Base *skin, Dim dim)
     if(m_overflowButton && m_overflowButton->hidden())
         m_overflowButton->doCalculateSize(skin, dim);
 
-    const gweni::Padding &padding=getPadding();
-
-    if(dim == Dim::X)
+    if(dim == along())
     {
-        m_preferredSize.width=preferredFromContent(fullWidth(), Dim::X);
+        if(dim == Dim::X)
+            m_preferredSize.width=preferredFromContent(fullLength(), Dim::X);
+        else
+            m_preferredSize.height=preferredFromContent(fullLength(), Dim::Y);
         return;
     }
 
-    int height=m_overflowButton?m_overflowButton->getPreferredSize().height:0;
+    // across the bar: the widest (tallest) item's, wherever it is
+    const gweni::Padding &padding=getPadding();
+    const auto across=[dim](const Base *control)
+        {
+            const Size &preferred=control->getPreferredSize();
+
+            return (dim == Dim::X)?preferred.width:preferred.height;
+        };
+    int size=m_overflowButton?across(m_overflowButton):0;
 
     for(size_t i=0; i < m_items.size(); ++i)
     {
         if(!m_info[i].separator)
-            height=std::max(height, m_items[i]->getPreferredSize().height);
+            size=std::max(size, across(m_items[i]));
     }
-    m_preferredSize.height=preferredFromContent(height+padding.top+padding.bottom, Dim::Y);
+    if(dim == Dim::X)
+        m_preferredSize.width=preferredFromContent(size+padding.left+padding.right, Dim::X);
+    else
+        m_preferredSize.height=preferredFromContent(size+padding.top+padding.bottom, Dim::Y);
 }
 
-// Which items show needs only this control's width, final in the X arrange,
-// and the items' preferred widths, so it is decided before the items are
-// placed, under a PlacementScope (the items are owner-placed and none of it
-// changes a preferred size). Their y and heights wait for the Y pass.
+// Which items show needs only this control's length, final in the arrange
+// along it (X in a row, Y in a column), and the items' preferred lengths, so
+// it is decided before the items are placed, under a PlacementScope (the
+// items are owner-placed and none of it changes a preferred size). Their
+// place across the bar is set in the other arrange: a row's y and heights
+// wait for the Y pass; a column's x and widths come first, in the X pass,
+// for every item, since the Y pass may show a hidden one.
 void ToolBar::arrange(skin::Base *skin, Dim dim)
 {
-    Base *focused=(dim == Dim::X)?focusedItem():nullptr;
+    const bool deciding=(dim == along());
+    Base *focused=deciding?focusedItem():nullptr;
     // the overflow button's open menu (or a submenu of it) holds the focus
     // for it
-    const bool menuFocused=(dim == Dim::X) && !focused && overflowMenuFocused();
+    const bool menuFocused=deciding && !focused && overflowMenuFocused();
     std::vector<bool> wasHidden;
 
     if(focused || menuFocused)
@@ -693,43 +772,73 @@ void ToolBar::arrange(skin::Base *skin, Dim dim)
     {
         PlacementScope placement;
 
-        if(dim == Dim::X)
+        if(deciding)
             handleOverflow();
         else
-        {
-            const gweni::Padding &padding=getPadding();
-            const int content=std::max(0, getHeight()-padding.top-padding.bottom);
-
-            for(size_t i=0; i < m_items.size(); ++i)
-            {
-                Base *item=m_items[i];
-
-                if(item->hidden())
-                    continue;
-                if(m_info[i].separator)
-                    placeChild(item, item->getX(), padding.top+SeparatorInset, item->getWidth(),
-                        std::max(0, content-2*SeparatorInset));
-                else if(fillsHeight(i))
-                    placeChild(item, item->getX(), padding.top, item->getWidth(), content);
-                else
-                {
-                    const int height=std::min(content, item->getPreferredSize().height);
-
-                    placeChild(item, item->getX(), padding.top+(content-height)/2, item->getWidth(), height);
-                }
-            }
-            if(m_overflowButton && !m_overflowButton->hidden())
-                placeChild(m_overflowButton, m_overflowButton->getX(), padding.top,
-                    m_overflowButton->getWidth(), content);
-        }
+            placeAcross();
     }
     // the focus moves outside the placement, which it changes nothing of
     if(focused || menuFocused)
         passFocusOn(focused, menuFocused, wasHidden);
-    if(dim == Dim::X)
+    if(deciding)
         postMenuCheck();
 
     ParentClass::arrange(skin, dim);
+
+    // A column's hidden items are arranged too (the generic arrange passes
+    // them over): in X, as one the Y pass shows has its new width laid out
+    // before it is shown; in Y, so they do not stay dirty and are entered
+    // again by every pass.
+    if(isVertical())
+    {
+        for(Base *item : m_items)
+        {
+            if(item->hidden())
+                item->doArrange(skin, dim);
+        }
+        if(m_overflowButton && m_overflowButton->hidden())
+            m_overflowButton->doArrange(skin, dim);
+    }
+}
+
+void ToolBar::placeSpan(Base *control, Dim dim, int pos, int length)
+{
+    if(dim == Dim::X)
+        placeChild(control, pos, control->getY(), length, control->getHeight());
+    else
+        placeChild(control, control->getX(), pos, control->getWidth(), length);
+}
+
+void ToolBar::placeAcross()
+{
+    const gweni::Padding &padding=getPadding();
+    const bool vertical=isVertical();
+    const Dim across=vertical?Dim::X:Dim::Y;
+    const int start=vertical?padding.left:padding.top;
+    const int content=std::max(0, vertical?getWidth()-padding.left-padding.right:
+        getHeight()-padding.top-padding.bottom);
+
+    for(size_t i=0; i < m_items.size(); ++i)
+    {
+        Base *item=m_items[i];
+
+        // a row's hidden items are placed when the X arrange shows them
+        if(item->hidden() && !vertical)
+            continue;
+        if(m_info[i].separator)
+            placeSpan(item, across, start+SeparatorInset, std::max(0, content-2*SeparatorInset));
+        else if(fillsAcross(i))
+            placeSpan(item, across, start, content);
+        else
+        {
+            const Size &preferred=item->getPreferredSize();
+            const int size=std::min(content, vertical?preferred.width:preferred.height);
+
+            placeSpan(item, across, start+(content-size)/2, size);
+        }
+    }
+    if(m_overflowButton && (vertical || !m_overflowButton->hidden()))
+        placeSpan(m_overflowButton, across, start, content);
 }
 
 // While the overflow menu is open every other menu is closed (opening it
@@ -854,7 +963,9 @@ void ToolBar::passFocusOn(Base *focused, bool menuFocused, const std::vector<boo
 void ToolBar::handleOverflow()
 {
     const gweni::Padding &padding=getPadding();
-    const int available=getWidth()-padding.left-padding.right;
+    const Dim dim=along();
+    const int start=isVertical()?padding.top:padding.left;
+    const int available=(isVertical()?getHeight():getWidth())-paddingAlong();
     const size_t count=m_items.size();
     std::vector<bool> shown(count);
     bool forced=false;
@@ -867,22 +978,21 @@ void ToolBar::handleOverflow()
         forced=forced || (always && !m_info[i].separator);
     }
 
-    int width=rowWidth(shown);
-    bool overflow=forced || width > available;
+    int length=rowLength(shown);
+    bool overflow=forced || length > available;
+    const int button=buttonLength();
 
     if(overflow)
     {
-        const int button=m_overflowButton?m_overflowButton->getPreferredSize().width:0;
-
         // the Normal items go from the end until the rest and the button fit
-        for(size_t n=count; n > 0 && (width+(width > 0?Spacing:0)+button) > available; --n)
+        for(size_t n=count; n > 0 && (length+(length > 0?Spacing:0)+button) > available; --n)
         {
             const size_t i=n-1;
 
             if(!shown[i] || m_info[i].separator || !canOverflow(m_items[i]))
                 continue;
             shown[i]=false;
-            width=rowWidth(shown);
+            length=rowLength(shown);
         }
 
         // nothing went (every item stays): no button
@@ -893,8 +1003,16 @@ void ToolBar::handleOverflow()
         overflow=any;
     }
 
+    // the block of shown items in the room the button leaves
+    const int room=overflow?available-button-(length > 0?Spacing:0):available;
+    int pos=start;
+
+    if(m_itemAlignment == ToolBarAlignment::Center)
+        pos+=std::max(0, (room-length)/2);
+    else if(m_itemAlignment == ToolBarAlignment::End)
+        pos+=std::max(0, room-length);
+
     bool changed=false;
-    int x=padding.left;
 
     for(size_t i=0; i < count; ++i)
     {
@@ -911,27 +1029,22 @@ void ToolBar::handleOverflow()
         if(!itemShown)
             continue;
 
-        const int slot=itemWidth(i);
+        const int slot=itemLength(i);
 
         if(m_info[i].separator)
-            placeChild(item, x+(slot-1)/2, item->getY(), 1, item->getHeight());
+            placeSpan(item, dim, pos+(slot-1)/2, 1);
         else
-            placeChild(item, x, item->getY(), slot, item->getHeight());
-        x+=slot+Spacing;
+            placeSpan(item, dim, pos, slot);
+        pos+=slot+Spacing;
     }
 
     if(m_overflowButton)
     {
         m_overflowButton->setHidden(!overflow);
+        // at the end, inside the bar even when the AlwaysShow items do not
+        // fit (they run on under it, so it stays in reach)
         if(overflow)
-        {
-            const int button=m_overflowButton->getPreferredSize().width;
-
-            // at the right edge, inside the bar even when the AlwaysShow
-            // items do not fit (they run on under it, so it stays in reach)
-            placeChild(m_overflowButton, std::max(padding.left, padding.left+available-button),
-                m_overflowButton->getY(), button, m_overflowButton->getHeight());
-        }
+            placeSpan(m_overflowButton, dim, std::max(start, start+available-button), button);
     }
 
     if(changed)
@@ -1349,14 +1462,28 @@ bool focusInToolItem(const ToolBar *bar)
 
 bool ToolBar::onKeyLeft(bool down)
 {
-    if(!focusInToolItem(this))
+    if(isVertical() || !focusInToolItem(this))
         return false;
     return down?moveFocus(-1):true;
 }
 
 bool ToolBar::onKeyRight(bool down)
 {
-    if(!focusInToolItem(this))
+    if(isVertical() || !focusInToolItem(this))
+        return false;
+    return down?moveFocus(1):true;
+}
+
+bool ToolBar::onKeyUp(bool down)
+{
+    if(!isVertical() || !focusInToolItem(this))
+        return false;
+    return down?moveFocus(-1):true;
+}
+
+bool ToolBar::onKeyDown(bool down)
+{
+    if(!isVertical() || !focusInToolItem(this))
         return false;
     return down?moveFocus(1):true;
 }

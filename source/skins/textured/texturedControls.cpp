@@ -18,6 +18,7 @@
 #include "gweni/controls/scrollBarBar.h"
 #include "gweni/controls/statusBar.h"
 #include "gweni/controls/tabControl.h"
+#include "gweni/controls/toolBar.h"
 #include "gweni/controls/text.h"
 #include "gweni/controls/collapsibleCategory.h"
 #include "gweni/controls/listBox.h"
@@ -851,10 +852,13 @@ void ToolBarOverflowButton::update(renderer::Base *renderer, controls::Base *bas
         return;
     }
 
-    // kind 1, direction 0: down, the DropDownButton's chevron size
+    // kind 1, the DropDownButton's chevron size, pointing where the menu
+    // opens: direction 0 down, 3 right (a vertical bar's)
     const int sz=controls::DropDownButton::ChevronSize;
+    const auto *bar=gweni_cast<controls::ToolBar>(baseControl->getParent());
+    const int direction=(bar && bar->isVertical())?3:0;
 
-    renderer->drawIcon(m_primitives[1], gweni::Rect(r.x+(r.w-sz)/2, r.y+(r.h-sz)/2, sz, sz), 1, 0,
+    renderer->drawIcon(m_primitives[1], gweni::Rect(r.x+(r.w-sz)/2, r.y+(r.h-sz)/2, sz, sz), 1, direction,
         button->getTextColor(), baseControl->getZIndex()+1);
 }
 

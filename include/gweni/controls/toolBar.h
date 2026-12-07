@@ -47,6 +47,18 @@ enum class OverflowPriority
     AlwaysOverflow
 };
 
+//! Where a toolbar places the block of its shown items along its length when
+//! they leave room to spare (ToolBar::setAlignment).
+enum class ToolBarAlignment
+{
+    //! At the left (top) end, the default.
+    Start,
+    //! In the middle of the room the overflow button leaves.
+    Center,
+    //! At the right (bottom) end, just before the overflow button.
+    End
+};
+
 //! A toolbar's tool button: a flat Button showing an icon, a text or both,
 //! as its toolbar's display says, as large as its content.
 class GWENI_EXPORT ToolButton: public Button
@@ -135,6 +147,8 @@ public:
 protected:
     //! The toolbar fills or updates the menu (ToolBar::prepareOverflowMenu).
     void aboutToOpenMenu(Menu *menu) override;
+    //! Below it in a horizontal bar, on its right in a vertical one.
+    PopupPlacement menuPlacement() const override;
 };
 
 //! A toolbar's drop-down item (ToolBar::addDropDown): a DropDownButton that
@@ -168,6 +182,17 @@ public:
 //! A row of tool buttons, toggles, separators, drop-down buttons and any
 //! other controls (Qt's QToolBar, WinUI's CommandBar) whose items that do not
 //! fit go into an overflow menu at its right end and come back as it widens.
+//!
+//! setOrientation(Vertical) makes it a column (a tool palette down the side
+//! of a viewport): everything below said of a row's left and right, its width
+//! and the X arrange holds of a column's top and bottom, its height and the Y
+//! arrange, and of its height for its width. The items are as high as their
+//! preferred heights and, but for an addControl one (centred at its preferred
+//! width), the content width; the separators are horizontal; the overflow
+//! button is at the bottom, its menu opening on its right; Up and Down move
+//! the focus instead of Left and Right. The width (the widest item's) and the
+//! items' x are set in the X arrange, the hidden items' too, so an item the Y
+//! arrange shows has its width's layout.
 //!
 //! Every item is made through the toolbar (addButton, addToggle,
 //! addSeparator, addDropDown, addSplitButton, addControl) and is one of its
@@ -216,12 +241,34 @@ public:
     //! items widen.
     static constexpr int FreshMenuWidth=10;
 
+    //! A row (the default) or a column of items.
+    enum class Orientation
+    {
+        Horizontal,
+        Vertical
+    };
+
+    //! Lays the items out in a row or a column; the separators turn with it.
+    void setOrientation(Orientation orientation);
+    Orientation getOrientation() const { return m_orientation; }
+    bool isVertical() const { return m_orientation == Orientation::Vertical; }
+
+    //! Where the block of shown items goes along the bar when it is longer
+    //! than they are (Start by default): Center puts it in the middle of the
+    //! room the overflow button (when shown) and its Spacing leave, End
+    //! against them. The overflow button stays at the end. Below the length
+    //! the items need it is Start's. Base's setAlignment(Alignment), how the
+    //! bar is placed in its parent, is a different thing and stays.
+    void setAlignment(ToolBarAlignment alignment);
+    using Base::setAlignment;
+    ToolBarAlignment getItemAlignment() const { return m_itemAlignment; }
+
     //! A tool button showing \p text and the image \p icon, as the display
     //! says.
     ToolButton *addButton(const String &text, const String &icon=String());
     //! A tool button that toggles (Button::setIsToggle).
     ToolButton *addToggle(const String &text, const String &icon=String(), bool on=false);
-    //! A vertical Separator.
+    //! A Separator across the bar: vertical in a row, horizontal in a column.
     Separator *addSeparator();
     //! A DropDownButton, its menu the app's to fill.
     DropDownButton *addDropDown(const String &text, const String &icon=String());
@@ -305,7 +352,8 @@ public:
     //! The tool items (tool buttons, drop-downs, split buttons and the
     //! overflow button) are one Tab stop, getTabStop(): the last one focused
     //! while it is shown and enabled, else the first that is. Left and Right
-    //! (and Home, End) move the focus over the shown, enabled tool items in
+    //! (Up and Down in a vertical bar, which leaves Left and Right alone; and
+    //! Home, End) move the focus over the shown, enabled tool items in
     //! order, the overflow button last, stopping at the ends; separators and
     //! addControl items (which keep their own keys and Tab stop) are passed
     //! over. Space and Return press the focused item; on the overflow button
@@ -326,18 +374,25 @@ public:
     bool moveFocus(int steps, bool toEnd=false);
     bool onKeyLeft(bool down) override;
     bool onKeyRight(bool down) override;
+    bool onKeyUp(bool down) override;
+    bool onKeyDown(bool down) override;
     bool onKeyHome(bool down) override;
     bool onKeyend(bool down) override;
     //! \}
 
-    //! The width that shows every item but the AlwaysOverflow ones, and the
-    //! overflow button if there are any: its preferred width with no width
-    //! asked for (a Fixed toolbar's preferred width is its request).
-    int fullWidth() const;
-    //! The least width that shows every AlwaysShow item and the overflow
+    //! The length (a row's width, a column's height) that shows every item
+    //! but the AlwaysOverflow ones, and the overflow button if there are any:
+    //! its preferred length with none asked for (a Fixed toolbar's preferred
+    //! size is its request).
+    int fullLength() const;
+    //! The least length that shows every AlwaysShow item and the overflow
     //! button (the button only if some item may overflow), never more than
-    //! fullWidth().
-    int minimumWidth() const;
+    //! fullLength().
+    int minimumLength() const;
+    //! A row's names for them (fullLength() and minimumLength() in either
+    //! orientation).
+    int fullWidth() const { return fullLength(); }
+    int minimumWidth() const { return minimumLength(); }
 
     void calculateSize(skin::Base *skin, Dim dim) override;
     void arrange(skin::Base *skin, Dim dim) override;
@@ -364,14 +419,25 @@ protected:
     int indexOf(const Base *item) const;
     //! A tool button's or a drop-down's display.
     void applyDisplay(Base *item);
-    //! The width an item takes in the row.
-    int itemWidth(size_t i) const;
+    //! The dimension along the bar: X in a row, Y in a column.
+    Dim along() const { return isVertical()?Dim::Y:Dim::X; }
+    //! The length an item (the overflow button) takes along the bar.
+    int itemLength(size_t i) const;
+    int buttonLength() const;
+    //! The padding at both ends of the bar, along it.
+    int paddingAlong() const;
     //! Which items show in a bar of \p shown (true: in the bar), separators
     //! settled: one shows only between two shown items with no shown
-    //! separator since the first. Returns the row's width.
-    int rowWidth(std::vector<bool> &shown) const;
-    //! Decides the overflow at the current width and places the items in X.
+    //! separator since the first. Returns the row's length.
+    int rowLength(std::vector<bool> &shown) const;
+    //! Decides the overflow at the current length and places the items along
+    //! the bar.
     void handleOverflow();
+    //! Places the items (in a row the shown ones, in a column every one) and
+    //! the overflow button across the bar.
+    void placeAcross();
+    //! Sets \p control's position and size along \p dim, keeping the other's.
+    static void placeSpan(Base *control, Dim dim, int pos, int length);
     //! The item (or the overflow button) holding the keyboard focus, itself
     //! or through a part of it or (a drop-down or split button) its own open
     //! menu, or null.
@@ -392,8 +458,9 @@ protected:
     void closeStaleMenu();
     //! closeStaleMenu() in the next update, for a layout's change.
     void postMenuCheck();
-    //! Whether the item has the bar's content height (not an addControl one).
-    bool fillsHeight(size_t i) const;
+    //! Whether the item fills the bar's content across it (not an addControl
+    //! one).
+    bool fillsAcross(size_t i) const;
 
     //! A menu entry: its MenuItem's id and its source's (a toolbar item, a
     //! SplitButton's main part, or a drop-down's menu item), and the toolbar
@@ -424,6 +491,8 @@ protected:
     std::vector<ItemInfo> m_info;
     internal::ToolBarOverflowButton *m_overflowButton=nullptr;
     ToolBarDisplay m_display=ToolBarDisplay::IconAndText;
+    Orientation m_orientation=Orientation::Horizontal;
+    ToolBarAlignment m_itemAlignment=ToolBarAlignment::Start;
     size_t m_overflowSerial=0;
     std::vector<MenuEntry> m_menuEntries;
     //! The overflow serial the menu was built at; none yet.

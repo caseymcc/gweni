@@ -118,6 +118,12 @@ protected:
     {
         return this;
     }
+    //! The side of menuAnchor() the menu opens on: Below (a vertical
+    //! toolbar's overflow button opens it on its Right).
+    virtual PopupPlacement menuPlacement() const
+    {
+        return PopupPlacement::Below;
+    }
     //! Whether it takes the keyboard focus and a Tab stop while enabled (a
     //! SplitButton's arrow part does not: the SplitButton takes them).
     virtual bool takesKeyboardFocus() const
