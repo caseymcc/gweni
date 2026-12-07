@@ -44,7 +44,7 @@ controls::Base *row(controls::Base *column)
 }//namespace
 
 // A column: the editor toolbar in its container, the width slider, the
-// icon-only toolbar, then the label.
+// icon-only toolbar, the label, then the palette and the aligned bars.
 GWENI_CONTROL_CONSTRUCTOR(ToolBarDemo)
 {
     setDock(DockPosition::Center);
@@ -120,6 +120,50 @@ GWENI_CONTROL_CONSTRUCTOR(ToolBarDemo)
     m_action->setDock(DockPosition::Top);
     m_action->setMargin(Margin(0, 12, 0, 0));
     m_action->setText("Last action: -");
+
+    caption(column, "A tool palette (a column, its overflow from the bottom); items centred and at the end");
+    // the row keeps its height as the palette is shortened: a clipping
+    // container resized around it would give every item a new clip box
+    controls::Base *paletteRow=row(column);
+
+    paletteRow->setSizeFlags({SizeFlag::Expand, SizeFlag::Fixed});
+    paletteRow->setHeight(PaletteRowHeight);
+
+    m_palette=paletteRow->newChild<controls::ToolBar>();
+    m_palette->setOrientation(controls::ToolBar::Orientation::Vertical);
+    m_palette->setDock(DockPosition::None);
+    m_palette->setPos(0, 0);
+    for(const char *text : {"Select", "Move", "Rotate", "Scale", "|", "Brush", "Erase"})
+    {
+        if(text[0] == '|')
+            m_palette->addSeparator();
+        else
+            m_palette->addButton(text, "test16.png")->onPressCaller.add(this, &ToolBarDemo::onAction);
+    }
+
+    int y=0;
+
+    for(controls::ToolBarAlignment alignment : {controls::ToolBarAlignment::Center, controls::ToolBarAlignment::End})
+    {
+        controls::ToolBar *bar=paletteRow->newChild<controls::ToolBar>();
+
+        bar->setDock(DockPosition::None);
+        bar->setSizeFlags({SizeFlag::Fixed, SizeFlag::Shrink});
+        bar->setPos(120, y);
+        bar->setWidth(AlignedWidth);
+        bar->setAlignment(alignment);
+        for(const char *text : {"Left", "Middle", "Right"})
+            bar->addButton(text)->onPressCaller.add(this, &ToolBarDemo::onAction);
+        (alignment == controls::ToolBarAlignment::Center?m_centred:m_end)=bar;
+        y+=40;
+    }
+}
+
+void ToolBarDemo::setPaletteHeight(int height)
+{
+    m_palette->setSizeFlags({SizeFlag::Shrink, (height > 0)?SizeFlag::Fixed:SizeFlag::Shrink});
+    if(height > 0)
+        m_palette->setHeight(height);
 }
 
 void ToolBarDemo::setBarWidth(int width)

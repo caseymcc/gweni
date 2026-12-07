@@ -38,7 +38,8 @@ controls::SegmentedButtons *row(controls::Base *column)
 // A column of captioned rows, then the label: the view (Week selected), the
 // layout in equal widths with an image and text each, the zoom as images alone
 // with their text as tooltips, the text format as a multi-select row with
-// checks (Bold on) and a disabled row (Auto on).
+// checks (Bold on) and a disabled row (Auto on); in a second column, a
+// vertical one of tools (Select on).
 GWENI_CONTROL_CONSTRUCTOR(SegmentedButtonsDemo)
 {
     setDock(DockPosition::Center);
@@ -86,6 +87,17 @@ GWENI_CONTROL_CONSTRUCTOR(SegmentedButtonsDemo)
     m_selection->setDock(DockPosition::Top);
     m_selection->setMargin(Margin(0, 12, 0, 0));
     updateLabel();
+
+    controls::Base *side=newChild<controls::Base>();
+
+    side->setSizeFlags({SizeFlag::Fixed, SizeFlag::Shrink});
+    side->setPos(560, 4);
+    side->setWidth(200);
+    caption(side, "Tool: a column");
+    m_vertical=row(side);
+    m_vertical->setOrientation(controls::SegmentedButtons::Orientation::Vertical);
+    for(const char *text : {"Select", "Move", "Rotate", "Scale"})
+        m_vertical->addSegment(text);
 
     for(controls::SegmentedButtons *buttons : {m_text, m_imageText, m_image, m_multi})
         buttons->onSelectionChange.add(this, &SegmentedButtonsDemo::onSelectionChange);

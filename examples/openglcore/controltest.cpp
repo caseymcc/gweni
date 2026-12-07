@@ -1517,7 +1517,14 @@
  *                 leaves its left and right joints one run of SegmentFocus's
  *                 border that wide, none of Segment's beside it (at 1.5 a
  *                 1-unit joint is 1 or 2 px by its position), and unfocused
- *                 gives the settled frame back;
+ *                 gives the settled frame back; vertical_joints and
+ *                 vertical_focus_joints: the same of the vertical Tool row,
+ *                 its joints scanned down a device column just inside its
+ *                 left border, one run of the border colour as high as its
+ *                 outer top border, and focused, one run of SegmentFocus's;
+ *                 vertical_keys: Down from its Select and Up write the two
+ *                 segments alone, lay nothing out, change no pixel outside
+ *                 them and Up gives the frame before Down back;
  *                 the hover writes the segment's one slot, no glyph and no
  *                 pixel outside it, marks no control outside it, and moving
  *                 off gives the frame back; the click and each key write the
@@ -1611,8 +1618,20 @@
  *                 changed outside it; settled frames write nothing with the
  *                 menu open and closed; Right visits every shown tool item
  *                 (not the separators or the search box) to the overflow
- *                 button and stays there, Left goes back the same way; the
- *                 demo gives every id back. Exits non-zero if any check is no.
+ *                 button and stays there, Left goes back the same way; then
+ *                 the vertical palette shortened a step at a time (each
+ *                 step's height found by halving) from its 6 items to none,
+ *                 each step one item into the menu in one pass, writing no
+ *                 slot but the moved items', the overflow button's (at the
+ *                 bottom, across the palette) and the palette's own, and
+ *                 lengthened back through the same heights, each frame byte
+ *                 for byte (vertical_steps=N <height>:ok|FAIL,...); Down
+ *                 visits the palette's tool items and stays at the last, Up
+ *                 goes back, Left and Right move nothing; the centred bar's
+ *                 items are in the middle of its content and the end bar's
+ *                 against its right padding; settled frames write nothing;
+ *                 the demo gives every id back. Exits non-zero if any check is
+ *                 no.
  *    range-slider RangeSliderDemo, the clock frozen (range-slider.png,
  *                 range-slider-gap.png): the mouse onto the price's low thumb
  *                 and off; a drag of each price thumb toward the other, of the
@@ -19737,6 +19756,31 @@ std::vector<std::pair<int, int>> borderRuns(const Session &s, const std::vector<
     return runs;
 }
 
+// The same down device column `x`, from y0 up to y1 (a vertical row's
+// joints are rows of its border).
+std::vector<std::pair<int, int>> borderRunsDown(const Session &s, const std::vector<uint8_t> &pixels, int x,
+    int y0, int y1, const gweni::Color &border=gweni::skin::textured::tokyonight::Segment.border)
+{
+    std::vector<std::pair<int, int>> runs;
+
+    if(x < 0 || x >= s.pixels.x)
+        return runs;
+    for(int y=std::max(y0, 0); y < std::min(y1, s.pixels.y); ++y)
+    {
+        const size_t at=(static_cast<size_t>(y)*s.pixels.x+x)*4;
+        const bool match=std::abs(int(pixels[at])-int(border.r)) <= 2 && std::abs(int(pixels[at+1])-int(border.g)) <= 2
+            && std::abs(int(pixels[at+2])-int(border.b)) <= 2;
+
+        if(!match)
+            continue;
+        if(!runs.empty() && runs.back().first+runs.back().second == y)
+            ++runs.back().second;
+        else
+            runs.push_back({y, 1});
+    }
+    return runs;
+}
+
 }//namespace
 
 static bool runSegmentedScenario(Session &s, const std::string &shotDir, bool &passed)
@@ -19864,6 +19908,99 @@ static bool runSegmentedScenario(Session &s, const std::string &shotDir, bool &p
     checks.check("focus_joints", focusJointsOk, "a focused segment's joint is not one focus-border column of "
         +std::to_string(borderPx)+" device px (blue runs/line runs):"+focusJoints);
 
+    // (1c) the vertical row: every inner joint, scanned down a device column
+    // just inside the left border (left of the text) from one segment's
+    // middle to the next one's, is one run of the border colour as high as
+    // the outer top border (scanned down its middle column)
+    gweni::controls::SegmentedButtons *column=demo->verticalRow();
+    bool vJointsOk=column->isVertical() && column->segmentCount() == 4;
+    std::string vJoints;
+
+    {
+        const gweni::Rect first=column->getSegment(0)->getCanvasBounds();
+        const int x=devicePixels(gweni::Point(first.x, 0), s.scale).x+borderPx+1;
+        const int top=devicePixels(gweni::Point(0, first.y), s.scale).y;
+        const auto outer=borderRunsDown(s, pixels, devicePixels(gweni::Point(first.x+first.w/2, 0), s.scale).x,
+            top-2, top+4*borderPx);
+
+        if(outer.size() != 1 || outer[0].second != borderPx)
+            vJointsOk=false;
+        vJoints="outer="+std::to_string(outer.empty()?0:outer[0].second);
+        for(int i=0; i+1 < column->segmentCount(); ++i)
+        {
+            const gweni::Rect a=column->getSegment(i)->getCanvasBounds();
+            const gweni::Rect b=column->getSegment(i+1)->getCanvasBounds();
+            const auto runs=borderRunsDown(s, pixels, x, devicePixels(gweni::Point(0, a.y+a.h/2), s.scale).y,
+                devicePixels(gweni::Point(0, b.y+b.h/2), s.scale).y);
+
+            vJoints+=" "+std::to_string(i)+"|"+std::to_string(i+1)+"=";
+            for(size_t r=0; r < runs.size(); ++r)
+                vJoints+=(r?",":"")+std::to_string(runs[r].second);
+            if(runs.size() != 1 || runs[0].second != borderPx)
+                vJointsOk=false;
+        }
+    }
+    checks.check("vertical_joints", vJointsOk, "an inner joint of the vertical row is not one border row of "
+        +std::to_string(borderPx)+" device px: "+vJoints);
+
+    // (1d) each of its segments after the first focused in turn: the joints
+    // above and below it are one run of the focus border that high, none of
+    // the border colour beside it, and unfocused the frame comes back
+    bool vFocusOk=true;
+    std::string vFocus;
+
+    {
+        const gweni::Color &focus=gweni::skin::textured::tokyonight::SegmentFocus.border;
+        const gweni::Rect first=column->getSegment(0)->getCanvasBounds();
+        const int x=devicePixels(gweni::Point(first.x, 0), s.scale).x+borderPx+1;
+        auto middle=[&](int i) {
+            const gweni::Rect bounds=column->getSegment(i)->getCanvasBounds();
+
+            return devicePixels(gweni::Point(0, bounds.y+bounds.h/2), s.scale).y;
+        };
+        auto jointOk=[&](const std::vector<uint8_t> &shown, int i, std::string &what) {
+            const auto line=borderRunsDown(s, shown, x, middle(i), middle(i+1));
+            const auto blue=borderRunsDown(s, shown, x, middle(i), middle(i+1), focus);
+
+            what+=std::to_string(i)+"|"+std::to_string(i+1)+"=";
+            for(size_t r=0; r < blue.size(); ++r)
+                what+=(r?",":"")+std::to_string(blue[r].second);
+            what+="/"+std::to_string(line.size());
+            return line.empty() && (blue.size() == 1) && (blue[0].second == borderPx);
+        };
+
+        for(int i=1; i < column->segmentCount(); ++i)
+        {
+            std::vector<uint8_t> shown;
+
+            column->getSegment(i)->focus();
+            renderFrames(s, 1);
+            s.renderer->readPixels(s.pixels.x, s.pixels.y, shown);
+            vFocus+=" "+std::to_string(i)+":";
+            if(!jointOk(shown, i-1, vFocus))
+                vFocusOk=false;
+            if(i+1 < column->segmentCount())
+            {
+                vFocus+=",";
+                if(!jointOk(shown, i, vFocus))
+                    vFocusOk=false;
+            }
+        }
+        column->getSegment(column->segmentCount()-1)->unfocus();
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> back;
+
+        s.renderer->readPixels(s.pixels.x, s.pixels.y, back);
+        if(back != pixels)
+        {
+            vFocusOk=false;
+            vFocus+=" unfocused_differs";
+        }
+    }
+    checks.check("vertical_focus_joints", vFocusOk, "a focused segment's joint in the vertical row is not one "
+        "focus-border row of "+std::to_string(borderPx)+" device px (blue runs/line runs):"+vFocus);
+
     demo->setLabelUpdates(false);
 
     // (2) a hover on an unselected segment: its slot alone, no glyph, no pixel
@@ -19972,6 +20109,54 @@ static bool runSegmentedScenario(Session &s, const std::string &shotDir, bool &p
         +" pixels outside the two, or Left did not give the frame before Right back");
     idleWork+=settleCodeEditor(s, pixels);
 
+    // (4b) the vertical row: Down from Select moves the focus and the
+    // selection to Move, writing the two segments alone, laying nothing out
+    // and changing no pixel outside them (a Joint taller above, as the
+    // focus's joint reaches there), and Up gives the frame before Down back
+    {
+        gweni::controls::SegmentedButton *top=column->getSegment(0);
+        gweni::controls::SegmentedButton *below=column->getSegment(1);
+        std::set<size_t> vKeyPrims, vKeyTexts;
+
+        idsOf({top, below}, vKeyPrims, vKeyTexts);
+        top->focus();
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> focused;
+
+        idleWork+=settleCodeEditor(s, focused);
+
+        gweni::Rect belowRect=below->getCanvasBounds();
+
+        belowRect.y-=gweni::controls::SegmentedButtons::Joint;
+        belowRect.h+=gweni::controls::SegmentedButtons::Joint;
+        sendKey(s, "down");
+
+        const CodeEditorFrame vDown=codeEditorFrame(s);
+        const size_t downOutside=differencesOutsideRects(s, focused, vDown.pixels,
+            {top->getCanvasBounds(), belowRect});
+        const int afterDown=column->getSelectedIndex();
+
+        sendKey(s, "up");
+
+        const CodeEditorFrame vUp=codeEditorFrame(s);
+
+        checks.check("vertical_keys",
+            afterDown == 1 && column->getSelectedIndex() == 0 && column->indexOf(gweni::KeyboardFocus) == 0
+                && !vDown.primitives.empty() && idsWithin(vDown.primitives, vKeyPrims)
+                && idsWithin(vDown.texts, vKeyTexts) && idsWithin(vUp.primitives, vKeyPrims)
+                && idsWithin(vUp.texts, vKeyTexts) && vDown.passes == 0 && vUp.passes == 0 && downOutside == 0
+                && vUp.pixels == focused,
+            "Down selected "+std::to_string(afterDown)+" and Up "+std::to_string(column->getSelectedIndex())
+            +" (1 and 0 expected), wrote "+std::to_string(vDown.primitives.size())+"+"
+            +std::to_string(vUp.primitives.size())+" primitive ids (the two segments' allowed), ran "
+            +std::to_string(vDown.passes+vUp.passes)+" layout passes, changed "+std::to_string(downOutside)
+            +" pixels outside the two, or Up did not give the frame before Down back");
+        top->unfocus();
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, pixels);
+    }
+
     // (5) a multi toggle by Space and by a click: the one segment, and a
     // second toggle gives the first frame back
     gweni::controls::SegmentedButtons *multi=demo->multiRow();
@@ -20065,7 +20250,7 @@ static bool runSegmentedScenario(Session &s, const std::string &shotDir, bool &p
     std::cout<<"segmented";
     for(const auto &result : checks.results)
         std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
-    std::cout<<" border_px="<<borderPx<<" "<<joints<<" focus"<<focusJoints<<" hover_prims="<<hover.primitives.size()
+    std::cout<<" border_px="<<borderPx<<" "<<joints<<" focus"<<focusJoints<<" vertical "<<vJoints<<" vertical_focus"<<vFocus<<" hover_prims="<<hover.primitives.size()
              <<" hover_changed="<<hover.changed<<" click_changed="<<click.changed
              <<" click_prims="<<click.primitives.size()<<" click_texts="<<click.texts.size()
              <<" toggle_prims="<<on.primitives.size()<<"\n";
@@ -21148,6 +21333,204 @@ static bool runToolBarScenario(Session &s, const std::string &shotDir, bool &pas
         +(hit == more ? ", hit" : ", not hit")+" at "+std::to_string(at.x)+","+std::to_string(at.y));
     demo->setBarWidth(gweni::ToolBarDemo::DefaultWidth);
     renderFrames(s, 1);
+    idleWork=0;
+    idleWork+=settleCodeEditor(s, pixels);
+
+    // (8) the vertical palette shortened a step at a time, as (1) narrows
+    // the editor bar: each step's height found by halving, one more item in
+    // the menu per step, in one pass, writing no slot but the moved items',
+    // the overflow button's and the palette's own; lengthened back through
+    // the same heights, each frame comes back byte for byte
+    gweni::controls::ToolBar *palette=demo->paletteBar();
+    gweni::controls::internal::ToolBarOverflowButton *paletteMore=palette->getOverflowButton();
+    const int paletteFull=palette->getHeight();
+    const size_t paletteItems=shownToolItems(palette);
+    std::vector<int> heights{paletteFull};
+    std::vector<std::vector<uint8_t>> paletteFrames{pixels};
+    bool vStepsOk=paletteMore->hidden() && palette->isVertical();
+    std::string vStepsWhat;
+    std::set<size_t> paletteOwn;
+
+    for(size_t id : palette->getSkinControl()->getPrimitives())
+        paletteOwn.insert(id);
+    demo->setPaletteHeight(paletteFull);
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, pixels);
+    for(int step=0; step < 20; ++step)
+    {
+        const size_t shown=shownToolItems(palette);
+        int hi=palette->getHeight();
+        int lo=1;
+
+        demo->setPaletteHeight(lo);
+        renderFrames(s, 1);
+        if(shownToolItems(palette) == shown)
+            break;
+        while(hi-lo > 1)
+        {
+            const int mid=(lo+hi)/2;
+
+            demo->setPaletteHeight(mid);
+            renderFrames(s, 1);
+            if(shownToolItems(palette) == shown)
+                hi=mid;
+            else
+                lo=mid;
+        }
+        demo->setPaletteHeight(hi);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, pixels);
+        heights.push_back(hi);
+        paletteFrames.push_back(pixels);
+
+        std::vector<bool> hidden;
+
+        for(gweni::controls::Base *item : palette->getItems())
+            hidden.push_back(item->hidden());
+        demo->setPaletteHeight(hi-1);
+
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        std::set<size_t> allowedPrims=paletteOwn, allowedTexts;
+        std::string movedWhat;
+
+        subtreeIds(paletteMore, allowedPrims, allowedTexts);
+        for(size_t i=0; i < hidden.size(); ++i)
+        {
+            gweni::controls::Base *item=palette->getItems()[i];
+
+            if(hidden[i] == item->hidden())
+                continue;
+            subtreeIds(item, allowedPrims, allowedTexts);
+            if(!gweni::gweni_cast<gweni::controls::Separator>(item))
+                movedWhat+=(movedWhat.empty() ? "" : "+")+std::to_string(i);
+        }
+
+        // the overflow button at the bottom, across the palette's width
+        const gweni::Rect paletteRect=palette->getCanvasBounds();
+        const gweni::Rect moreRect=paletteMore->getCanvasBounds();
+        const bool atBottom=moreRect.y+moreRect.h == paletteRect.y+paletteRect.h-palette->getPadding().bottom
+            && moreRect.w == paletteRect.w-palette->getPadding().left-palette->getPadding().right;
+        const bool stepOk=shownToolItems(palette) == shown-1 && frame.passes == 1 && !paletteMore->hidden()
+            && atBottom && idsWithin(frame.primitives, allowedPrims) && idsWithin(frame.texts, allowedTexts);
+
+        vStepsWhat+=" "+std::to_string(hi-1)+":"+(stepOk ? "ok" : "FAIL")+",moved="+movedWhat+",passes="
+            +std::to_string(frame.passes)+",prims="+std::to_string(frame.primitives.size())+",texts="
+            +std::to_string(frame.texts.size())+(atBottom ? "" : ",button_not_at_bottom");
+        if(!stepOk)
+            vStepsOk=false;
+    }
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, pixels);
+
+    const size_t paletteLeast=shownToolItems(palette);
+
+    checks.check("vertical_shrink", vStepsOk && paletteItems == 6 && paletteLeast == 0 && heights.size() == 7,
+        "shortening the palette a step at a time did not move one item per step into the menu in one pass, "
+        "writing only the moved items', the overflow button's (at the bottom) and the palette's slots, from "
+        +std::to_string(paletteItems)+" items (6 expected) down to none ("+std::to_string(paletteLeast)+" left after "
+        +std::to_string(heights.size()-1)+" steps, 6 expected):"+vStepsWhat);
+
+    bool vGrowOk=true;
+    std::string vGrowWhat;
+
+    for(size_t i=heights.size(); i > 0; --i)
+    {
+        demo->setPaletteHeight(heights[i-1]);
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> again;
+
+        idleWork+=settleCodeEditor(s, again);
+        if(again != paletteFrames[i-1])
+        {
+            vGrowOk=false;
+            vGrowWhat+=" "+std::to_string(heights[i-1]);
+        }
+    }
+    idleWork+=settleCodeEditor(s, pixels);
+    checks.check("vertical_grow", vGrowOk && paletteMore->hidden(), "lengthening the palette back did not give the "
+        "frame at each height back, or left the overflow button shown; differing at:"+vGrowWhat);
+
+    // (9) Down moves the focus over the palette's tool items and stays at the
+    // last, Up goes back, and Left and Right are not the palette's
+    std::vector<gweni::controls::Base *> column;
+
+    for(gweni::controls::Base *item : palette->getItems())
+    {
+        if(palette->canFocus(item))
+            column.push_back(item);
+    }
+
+    std::vector<gweni::controls::Base *> down{column.front()}, up;
+
+    column.front()->focus();
+    renderFrames(s, 1);
+    for(size_t i=0; i < column.size(); ++i)
+    {
+        sendKey(s, "down");
+        renderFrames(s, 1);
+        if(i+1 < column.size())
+            down.push_back(gweni::KeyboardFocus);
+    }
+
+    const bool vStayed=gweni::KeyboardFocus == column.back();
+
+    sendKey(s, "up");
+    renderFrames(s, 1);
+
+    gweni::controls::Base *beforeSide=gweni::KeyboardFocus;
+
+    sendKey(s, "left");
+    sendKey(s, "right");
+    renderFrames(s, 1);
+
+    const bool sideKept=gweni::KeyboardFocus == beforeSide;
+
+    up.push_back(gweni::KeyboardFocus);
+    for(size_t i=2; i < column.size(); ++i)
+    {
+        sendKey(s, "up");
+        renderFrames(s, 1);
+        up.insert(up.begin(), gweni::KeyboardFocus);
+    }
+    up.push_back(column.back());
+    checks.check("vertical_keys", column.size() == 6 && down == column && vStayed && up == column && sideKept,
+        "Down and Up did not move the focus over the palette's "+std::to_string(column.size())
+        +" tool items and back (or Down left the last, or Left/Right moved it)");
+    if(gweni::KeyboardFocus)
+        gweni::KeyboardFocus->unfocus();
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, pixels);
+
+    // (10) the aligned bars: the block of items in the middle of the centred
+    // bar's content (within the half unit an odd spare leaves) and against
+    // the end bar's right padding
+    auto blockOf=[](gweni::controls::ToolBar *aligned, int &first, int &last) {
+        first=aligned->getItems().front()->getX();
+        last=aligned->getItems().back()->right();
+    };
+    int cFirst=0, cLast=0, eFirst=0, eLast=0;
+    gweni::controls::ToolBar *centred=demo->centredBar();
+    gweni::controls::ToolBar *end=demo->endBar();
+
+    blockOf(centred, cFirst, cLast);
+    blockOf(end, eFirst, eLast);
+
+    const gweni::Padding cPad=centred->getPadding();
+    const gweni::Padding ePad=end->getPadding();
+    const int cContent=centred->getWidth()-cPad.left-cPad.right;
+    const int cSpare=cContent-(cLast-cFirst);
+    const bool centredOk=cFirst == cPad.left+cSpare/2 && cSpare > 0
+        && centred->getItemAlignment() == gweni::controls::ToolBarAlignment::Center;
+    const bool endOk=eLast == end->getWidth()-ePad.right && eFirst > ePad.left
+        && end->getItemAlignment() == gweni::controls::ToolBarAlignment::End
+        && (eLast-eFirst) == (cLast-cFirst);
+
+    checks.check("alignment", centredOk && endOk,
+        "the centred bar's block runs "+std::to_string(cFirst)+".."+std::to_string(cLast)+" in "
+        +std::to_string(centred->getWidth())+" (its middle expected), the end bar's "+std::to_string(eFirst)+".."
+        +std::to_string(eLast)+" in "+std::to_string(end->getWidth())+" (against its right padding expected)");
+    checks.check("vertical_settled", idleWork == 0, "settled frames wrote or changed "+std::to_string(idleWork));
 
     dropControl(s, control);
     renderFrames(s, 1);
@@ -21160,7 +21543,8 @@ static bool runToolBarScenario(Session &s, const std::string &shotDir, bool &pas
     std::cout<<"toolbar";
     for(const auto &result : checks.results)
         std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
-    std::cout<<" steps="<<(widths.size()-1)<<stepsWhat<<" hover_prims="<<hover.primitives.size()<<"\n";
+    std::cout<<" steps="<<(widths.size()-1)<<stepsWhat<<" vertical_steps="<<(heights.size()-1)<<vStepsWhat
+             <<" hover_prims="<<hover.primitives.size()<<"\n";
     return ok;
 }
 

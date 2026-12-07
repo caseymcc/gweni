@@ -963,7 +963,7 @@ CommandBar) is one row of items, each made through it: `addButton(text, icon)` (
 `setDisplay(IconOnly | TextOnly | IconAndText)` picks from, Qt's `toolButtonStyle`; in
 IconOnly the text is its tooltip, the tooltip it had before (or one the app sets
 meanwhile, `ToolButton::setToolTipText`) put aside and given back after), `addToggle` (one with `setIsToggle`), `addSeparator`
-(a vertical `Separator`), `addDropDown` and `addSplitButton` (an
+(a vertical `Separator`, horizontal in a vertical bar), `addDropDown` and `addSplitButton` (an
 `internal::ToolBarDropDown` and `internal::ToolBarSplitButton`, the #632 controls with
 the toolbar's Tab stop rule below) and `addControl(control, overflowText)` (anything, a
 search box; a control that is already an item, or the overflow button, is left as it is, so
@@ -1092,9 +1092,36 @@ while it is hovered, pressed or on), `ToolButtonHover`, `ToolButtonDown`, and `T
 for a toggle that is on (disabled too, as a Button's on look is, so the bar shows the state
 the menu's check does; its text dimmed), with `ButtonFocus`'s border while it is focused. The overflow
 button draws the same surfaces (Down while its menu is open) and the down chevron at
-z+1. Separators, drop-downs and split buttons keep their own renderers. ToolBarDemo
-shows an editor's toolbar whose width a slider sets and an icon-only one, and
-`--scenario toolbar` holds a width step to its moved item's slots.
+z+1. Separators, drop-downs and split buttons keep their own renderers.
+
+**A column.** `setOrientation(ToolBar::Orientation::Vertical)` (a tool palette down the
+side of a viewport) lays the same items out top to bottom: each its preferred height and
+the content width (an addControl item its preferred width, centred), the separators
+horizontal rules `SeparatorInset` short of the sides (`setOrientation` turns the ones
+already made), the overflow decided along the bar's height, from the bottom, with the
+overflow button at the bottom across the bar; its chevron points right and its menu opens
+on its right (`DropDownButton::menuPlacement()`, a protected virtual, `Below` by
+default). Up and Down move the focus there, and Left and Right are not taken (in a row the
+other way round). Everything above holds with the axes swapped (`along()`,
+`itemLength`, `fullLength()`/`minimumLength()`, which `fullWidth()`/`minimumWidth()`
+are a row's names for), with one more step: the decision is made in the Y arrange, when
+the height is final, so the X arrange, which comes first, places every item across the
+bar, the hidden ones too, and arranges them (`doArrange`: Base's arrange passes hidden
+children over), so an item the Y arrange shows again has its parts laid out at the
+bar's width; the Y arrange arranges the still-hidden ones too, so they do not stay
+dirty. Without that, an item shown after a width change kept its old Text placement,
+which `--verify-layout` reports. A height change is one pass.
+
+**Alignment.** `setAlignment(ToolBarAlignment::Start | Center | End)` (an overload beside
+Base's `setAlignment(Alignment)`, which places the bar in its parent; the getter is
+`getItemAlignment()`) places the block of shown items in the room left once the overflow
+button and its `Spacing` are taken out: at the start (the default), in its middle, or
+against the button; the button stays at the end. With no spare room (the items need more
+than the bar has) it is Start's. ToolBarDemo shows an editor's toolbar whose width a
+slider sets, an icon-only one, a vertical palette in a row of a fixed height (a clipping
+container resized around it would give every item a new clip box) and a centred and an
+end-aligned bar; `--scenario toolbar` holds a width step and a palette's height step to
+their moved items' slots.
 
 #### The modal stack: what a dialog blocks
 
@@ -5869,7 +5896,11 @@ two programs and the draws. What follows describes both together:
     its content width (or with `setEqualWidths(true)` the widest one's), all the
     tallest one's height (a row its dock or a layout makes taller keeps them at it, at
     its top padding), and each one after the first starting `Joint` (1) unit left
-    of the previous one's right edge (`segmentPositions`). A segment places its own
+    of the previous one's right edge (`segmentPositions`). In a column
+    (`setOrientation(SegmentedButtons::Orientation::Vertical)`) each is its preferred
+    height and the widest one's width (`setEqualWidths` changes nothing there), at the
+    left padding, each one after the first starting `Joint` above the previous one's
+    bottom edge. A segment places its own
     Owner Text and image too, as one group centred in it: the check's room
     (`CheckSize` and `CheckGap`, in every segment while the row `setShowCheck`s, so a
     selection never changes a width), the image, the text, `SidePadding` in from its
@@ -5896,7 +5927,12 @@ two programs and the draws. What follows describes both together:
     where it lands and the border always 2, so drawn over its bounds it left a column
     of the neighbour's border beside it on every other joint (3 px in all). The slot is
     hidden while the segment is not focused (`requiredPrimitives()` 3), and the
-    scenario's `focus_joints` scans each joint with each segment focused. It is not an
+    scenario's `focus_joints` scans each joint with each segment focused. A column is
+    the same turned: the first segment square at its bottom, the last at its top, a
+    segment after the first drawn from `Joint` into its bounds with `NoBorderTop`, so a
+    joint is the segment above's border row, and the focus joint a rect of no height
+    at the fill's top edge with `NoBorderTop` and the same reach (`vertical_joints`,
+    `vertical_focus_joints`). It is not an
     inset ring: style 4's alpha is the fill's times the shape's, so a rect with a
     transparent fill shows no border either. The text is `Colors.SegmentedButton`'s
     (`SegmentNormal`, `SegmentHover` (the normal one, so a hover writes no glyph),
@@ -5905,7 +5941,7 @@ two programs and the draws. What follows describes both together:
     `getTabStop()`: the focused segment, else the exclusive selection, else the first
     enabled one), so Tab enters at the selection and Shift+Tab leaves from wherever
     the focus moved. Left/Up and Right/Down step to the previous and next enabled
-    segment, Home/End to the ends, without wrapping; an Exclusive row's selection
+    segment (in a row and in a column alike), Home/End to the ends, without wrapping; an Exclusive row's selection
     moves with the focus, a Multi row's focus moves alone and Space/Return
     (Selectable's) toggle the focused segment. An Exclusive row's segment does not take
     Return, which has nothing to toggle there, so Enter goes on up to a dialog's
