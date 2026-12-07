@@ -1214,6 +1214,46 @@ Row searchComboRow()
     return row;
 }
 
+//! Multi-select (the tag editor): Alpha picked, free text allowed.
+Row searchComboMultiRow()
+{
+    using controls::SearchComboBox;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        auto *box=as<SearchComboBox>(searchComboRow().make(scene));
+
+        box->setMultiSelect(true);
+        box->setAllowCustomValue(true);
+        box->setSelectedIndices({0});
+        return box;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<SearchComboBox>(e)->onSelectionChange; };
+    auto indices=[](Base *e) { return as<SearchComboBox>(e)->getSelectedIndices(); };
+    row.scripts={
+        {"a pick from the list", [](Scene &s, Base *e) {
+                auto *box=as<SearchComboBox>(e);
+                box->getField()->focus();
+                s.frame();
+                s.key(keys::Down);
+                REQUIRE(box->isListOpen());
+                s.key(keys::Down);
+                s.key(keys::Down);
+                s.key(keys::Return);
+            }, Discrete, Outcome::Changed, false, nullptr,
+            [=](Base *e) { CHECK(indices(e) == std::vector<int>{0, 1}); }},
+        {"Backspace in the empty field", [](Scene &s, Base *e) {
+                as<SearchComboBox>(e)->getField()->focus();
+                s.frame();
+                s.key(keys::Backspace);
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(indices(e).empty()); }},
+    };
+    row.setters={
+        {"setSelectedIndices", [](Base *e) { as<SearchComboBox>(e)->setSelectedIndices({1, 2}); }, 0},
+    };
+    return row;
+}
+
 Row colorEditRow()
 {
     using controls::ColorEdit;
@@ -2781,6 +2821,7 @@ TEST_CASE("Edit lifecycle: CheckBoxWithLabel") { runRow(checkBoxWithLabelRow());
 TEST_CASE("Edit lifecycle: SegmentedButtons") { runRow(segmentedRow()); }
 TEST_CASE("Edit lifecycle: ComboBox") { runRow(comboBoxRow()); }
 TEST_CASE("Edit lifecycle: SearchComboBox") { runRow(searchComboRow()); }
+TEST_CASE("Edit lifecycle: SearchComboBox multi-select") { runRow(searchComboMultiRow()); }
 TEST_CASE("Edit lifecycle: ColorEdit") { runRow(colorEditRow()); }
 TEST_CASE("Edit lifecycle: HSVColorPicker") { runRow(hsvPickerRow()); }
 TEST_CASE("Edit lifecycle: ColorPicker") { runRow(colorPickerRow()); }
@@ -3183,6 +3224,7 @@ TEST_CASE("Edit lifecycle review R9: a step or pick its own change handler turns
         {"Knob", knobRow()}, {"VectorField", vectorFieldRow()}, {"NumericUpDown", numericUpDownRow()},
         {"Switch", switchRow()}, {"CheckBox", checkBoxRow()}, {"CheckBoxWithLabel", checkBoxWithLabelRow()},
         {"SegmentedButtons", segmentedRow()}, {"ComboBox", comboBoxRow()}, {"SearchComboBox", searchComboRow()},
+        {"SearchComboBox multi-select", searchComboMultiRow()},
         {"ColorEdit", colorEditRow()}, {"HSVColorPicker", hsvPickerRow()},
         {"GradientEditor", gradientEditorRow()}, {"CurveEditor", curveEditorRow()},
         {"DateEdit", dateEditRow()}, {"TimeEdit", timeEditRow()},
@@ -3234,7 +3276,7 @@ TEST_CASE("Edit lifecycle review R9: a step or pick its own change handler turns
         CHECK(((phases == "(none)") || (phases == "Begin Commit")));
     }
     // the four the review found among them, and most of the rest
-    CHECK(turnedBack >= 30);
+    CHECK(turnedBack >= 32);
 }
 
 TEST_CASE("Edit lifecycle review R11: a CurveEditor refuses a blank paste and keeps its keys")
@@ -3259,4 +3301,83 @@ TEST_CASE("Edit lifecycle review R11: a CurveEditor refuses a blank paste and ke
     CHECK_FALSE(editor->asValueEditor()->setValueText("  "));
     CHECK(editor->getCurve(0)->keyCount() == keys);
 }
+}
+
+// R12: the turned-back check compares the selection, not valueText(),
+// which lists no free-text pick and is one text for two options of one label.
+TEST_CASE("Edit lifecycle review R12: a pick between two options of one label is an edit")
+{
+    Scene scene;
+    auto *box=scene.canvas->newChild<controls::SearchComboBox>();
+    box->setBounds(20, 20, 150, 20);
+    box->addOption("Paris", "fr");
+    box->addOption("Paris", "tx");
+    box->setSelectedIndex(0);
+    scene.frame(); scene.frame();
+    Counter changes;
+    Recorder recorder;
+    box->onSelection.add(&changes, &Counter::changed);
+    box->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    focusAndKey(scene, box, keys::Down);
+    scene.frame();
+    CHECK(box->getSelectedIndex() == 1);
+    CHECK(box->getValue() == "tx");
+    CHECK(changes.count == 1);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Edit lifecycle review R12: a multi-select free-text chip added or removed is an edit, turned back none")
+{
+    Scene scene;
+    auto *box=as<controls::SearchComboBox>(searchComboMultiRow().make(scene));
+    scene.frame(); scene.frame();
+    Counter changes;
+    Recorder recorder;
+    box->onSelectionChange.add(&changes, &Counter::changed);
+    box->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    box->getField()->focus();
+    scene.frame();
+    scene.type("Zeta");
+    box->closeList();
+    scene.key(keys::Return);
+    scene.frame();
+    CHECK(box->getSelectedValues() == std::vector<String>{"Alpha", "Zeta"});
+    CHECK(changes.count == 1);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    // Backspace takes the free-text chip off again
+    recorder=Recorder();
+    box->getField()->focus();
+    scene.frame();
+    scene.key(keys::Backspace);
+    scene.frame();
+    CHECK(box->getSelectedValues() == std::vector<String>{"Alpha"});
+    CHECK(changes.count == 2);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+
+    // a handler putting the picks back (setSelectedIndices() drops the
+    // free-text one): no edit
+    struct TurnBack: public event::Handler
+    {
+        controls::SearchComboBox *box=nullptr;
+        bool busy=false;
+        void changed(event::Info)
+        {
+            if(busy)
+                return;
+            busy=true;
+            box->setSelectedIndices({0});
+            busy=false;
+        }
+    } turnBack;
+    turnBack.box=box;
+    box->onSelectionChange.add(&turnBack, &TurnBack::changed);
+    recorder=Recorder();
+    box->getField()->focus();
+    scene.frame();
+    scene.type("Omega");
+    box->closeList();
+    scene.key(keys::Return);
+    scene.frame();
+    CHECK(box->getSelectedValues() == std::vector<String>{"Alpha"});
+    CHECK(phasesText(recorder.phases) == "(none)");
 }

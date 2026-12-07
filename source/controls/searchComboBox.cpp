@@ -733,7 +733,7 @@ String SearchComboBox::getValue()
 
 bool SearchComboBox::select(int index, bool doEvents)
 {
-    EditBase base(*this);
+    EditBase base(*this, doEvents);
 
     if((index < 0) || (static_cast<size_t>(index) >= m_options.size()))
         index=NoOption;
@@ -775,13 +775,50 @@ SearchComboBox::Busy::~Busy() noexcept(false)
         m_box.m_lostFocusPending=false;
 }
 
-SearchComboBox::EditBase::EditBase(SearchComboBox &box):
+bool SearchComboBox::SelectionState::operator==(const SelectionState &other) const
+{
+    if((selected != other.selected) || (held != other.held) || (hasCustom != other.hasCustom)
+        || (picks.size() != other.picks.size()))
+        return false;
+    if(held && !sameOption(heldOption, other.heldOption))
+        return false;
+    if(hasCustom && (custom != other.custom))
+        return false;
+    for(size_t i=0; i < picks.size(); ++i)
+    {
+        const PickState &a=picks[i];
+        const PickState &b=other.picks[i];
+
+        if((a.option != b.option) || (a.custom != b.custom) || !sameOption(a.value, b.value))
+            return false;
+    }
+    return true;
+}
+
+SearchComboBox::SelectionState SearchComboBox::selectionState() const
+{
+    SelectionState state;
+
+    state.selected=m_selected;
+    state.held=m_held;
+    if(m_held)
+        state.heldOption=m_heldOption;
+    state.hasCustom=m_hasCustom;
+    if(m_hasCustom)
+        state.custom=m_custom;
+    state.picks.reserve(m_picks.size());
+    for(const Pick &pick : m_picks)
+        state.picks.push_back({pick.option, pick.custom, pick.value});
+    return state;
+}
+
+SearchComboBox::EditBase::EditBase(SearchComboBox &box, bool enabled):
     m_box(box),
-    m_outermost(!box.m_hasEditBase)
+    m_outermost(enabled && !box.m_hasEditBase)
 {
     if(!m_outermost)
         return;
-    m_box.m_editBase=m_box.m_edits.valueText();
+    m_box.m_editBase=m_box.selectionState();
     m_box.m_hasEditBase=true;
 }
 
@@ -790,7 +827,7 @@ SearchComboBox::EditBase::~EditBase()
     if(!m_outermost)
         return;
     m_box.m_hasEditBase=false;
-    m_box.m_editBase.clear();
+    m_box.m_editBase=SelectionState();
 }
 
 // A handler opening a dialog or moving the focus takes the focus from the
@@ -807,7 +844,7 @@ void SearchComboBox::callEvent(event::Caller &caller, event::Info info)
     // (and one a handler turned back, to the value from before the pick, is
     // no edit)
     if((&caller == &onSelection || &caller == &onSelectionChange) && !m_edits.isPasting()
-        && (!m_hasEditBase || (m_edits.valueText() != m_editBase)))
+        && (!m_hasEditBase || (selectionState() != m_editBase)))
         m_edits.discrete();
 }
 
@@ -1303,7 +1340,7 @@ bool SearchComboBox::commitCustom(const String &text, bool &added)
     event::Info info(this);
 
     added=false;
-    const String before=m_edits.valueText();
+    const SelectionState before=selectionState();
 
     // a new free-text pick past the limit: refused before the app is asked
     if(m_multi && atSelectionLimit())
@@ -1353,7 +1390,7 @@ bool SearchComboBox::commitCustom(const String &text, bool &added)
     showSelection();
     // its width is in the box's (calculateSize)
     invalidate();
-    if(m_edits.valueText() != before)
+    if(selectionState() != before)
         m_edits.discrete();
     return true;
 }
@@ -1867,7 +1904,7 @@ void SearchComboBox::addPick(int index, const String &text)
 // remove button's click.
 void SearchComboBox::removePick(size_t at, bool doEvents)
 {
-    EditBase base(*this);
+    EditBase base(*this, doEvents);
 
     if(at >= m_picks.size())
         return;

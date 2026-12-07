@@ -609,13 +609,38 @@ protected:
         int m_exceptions;
     };
 
+    //! The selection as an edit compares it: the selected option, held or
+    //! free-text value, and each pick's option, free text and label and name
+    //! (not valueText(), which leaves custom picks out and is the same for
+    //! two options of one label).
+    struct SelectionState
+    {
+        int selected=NoOption;
+        bool held=false;
+        Option heldOption;
+        bool hasCustom=false;
+        String custom;
+        struct PickState
+        {
+            int option=NoOption;
+            bool custom=false;
+            Option value;
+        };
+        std::vector<PickState> picks;
+
+        bool operator==(const SelectionState &other) const;
+        bool operator!=(const SelectionState &other) const { return !(*this == other); }
+    };
+    SelectionState selectionState() const;
+
     //! While one is alive a user's pick or step is under way: the outermost
-    //! one keeps the value text from before it (m_editBase), which
-    //! callEvent() compares with the value after the handlers, so a pick a
-    //! handler turned back reports no edit.
+    //! one keeps the selection from before it (m_editBase), which
+    //! callEvent() compares with the selection after the handlers, so a pick
+    //! a handler turned back reports no edit. One made with \p enabled false
+    //! (a setter's call, which fires nothing) takes no snapshot.
     struct EditBase
     {
-        explicit EditBase(SearchComboBox &box);
+        explicit EditBase(SearchComboBox &box, bool enabled=true);
         ~EditBase();
 
         EditBase(const EditBase &)=delete;
@@ -768,8 +793,8 @@ protected:
     bool m_refusing=false;
     //! How many Busy are alive.
     int m_busy=0;
-    //! The value text before the user's pick an EditBase is alive for.
-    String m_editBase;
+    //! The selection before the user's pick an EditBase is alive for.
+    SelectionState m_editBase;
     bool m_hasEditBase=false;
     //! The field lost the focus while the box was Busy.
     bool m_lostFocusPending=false;
