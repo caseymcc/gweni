@@ -101,7 +101,13 @@ GWENI_CONTROL_CONSTRUCTOR(HSVColorPicker)
 
         if(!ColorButton::fromHex(text, color, true))
             return false;
+
+        const Color before=m_color;
+
         setColor(color);
+        // setColor() fires nothing; a paste is the user's change
+        if(m_edits.isPasting() && !(m_color == before))
+            onColorChanged.call(this);
         return true;
     });
     m_edits.addClipboardAccelerators();

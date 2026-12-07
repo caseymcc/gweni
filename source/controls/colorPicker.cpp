@@ -106,7 +106,9 @@ GWENI_CONTROL_CONSTRUCTOR(ColorPicker)
 
         if(!ColorButton::fromHex(text, color, true))
             return false;
-        setColor(color);
+        // setColor() fires onColorChanged even for the colour it has
+        if(!(color == m_color))
+            setColor(color);
         return true;
     });
     m_edits.addClipboardAccelerators();

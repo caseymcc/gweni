@@ -207,8 +207,18 @@ void ValueEditor::copyValue() const
     platform::setClipboardText(valueText());
 }
 
+// Disabled, the editor takes no paste: asked as the key comes and again as
+// the text does, which may be later.
+static bool takesPaste(Base *owner, Base *part)
+{
+    return !owner->isDisabled() && !(part && part->isDisabled());
+}
+
 void ValueEditor::pasteValue(Base *part)
 {
+    if(!takesPaste(m_owner, part))
+        return;
+
     const size_t id=m_owner->getControlId();
     const size_t partId=part?part->getControlId():0;
 
@@ -216,14 +226,19 @@ void ValueEditor::pasteValue(Base *part)
         Base *owner=Base::getControlById(id);
         ValueEditor *edits=owner?owner->asValueEditor():nullptr;
 
-        if(!edits)
+        Base *part=partId?Base::getControlById(partId):nullptr;
+
+        if(!edits || !takesPaste(owner, part))
             return;
 
         const String before=edits->valueText();
 
-        if(!edits->setValueText(text) || edits->valueText() == before)
+        edits->m_pasting=true;
+        const bool parsed=edits->setValueText(text);
+        edits->m_pasting=false;
+
+        if(!parsed || edits->valueText() == before)
             return;
-        Base *part=partId?Base::getControlById(partId):nullptr;
 
         if(edits->isEditing())
             edits->update(part);

@@ -9422,7 +9422,11 @@ with Alt.
 the accelerator walk reaches every control): a numeric editor's text at full precision
 (`ValueEditor::numberText`), a check's or a switch's "1" or "0" (`boolText`, `parseBool`), a
 colour's "#RRGGBBAA", a gradient's stops, a curve editor's keys a line a curve, a date's ISO
-form. A paste is one discrete edit; text that does not parse, or the value already shown,
+form. A paste is one discrete edit, and the user's change: it fires the change event a user's
+change fires, where the parser's setter fires none too (`ValueEditor::isPasting()`: a
+RangeSlider's, a SearchComboBox's, the HSV picker's, a DateEdit's and TimeEdit's), so a
+ColorEdit follows a paste on its open picker. A disabled editor, or a disabled part, takes no
+paste, though it may keep the focus. Text that does not parse, or the value already shown,
 changes nothing and fires nothing; an answer that comes after its editor was deleted does
 nothing (the editor looked up again by its id). The parts take them where the focus is: a
 RangeSlider's thumbs, a VectorField's fields (each its own component), a ColorEdit's swatch

@@ -29,7 +29,7 @@ GWENI_CONTROL_CONSTRUCTOR(KnobDemo)
         return knob;
     };
 
-    label("Drag up to raise a value; Shift for fine steps.", 10, 10);
+    label("Drag up to raise a value; Shift for coarse steps, Alt for fine.", 10, 10);
 
     m_vertical=knob("Vertical", 20, 40, 80);
     m_vertical->setRange(0, 10);

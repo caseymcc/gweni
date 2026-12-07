@@ -388,7 +388,8 @@ GWENI_CONTROL_CONSTRUCTOR(SearchComboBox)
 
             if(index == NoOption)
                 return false;
-            setSelectedIndex(index);
+            // a paste is the user's change: onSelection, as for a pick
+            select(index, m_edits.isPasting());
             return true;
         }
 
@@ -409,7 +410,12 @@ GWENI_CONTROL_CONSTRUCTOR(SearchComboBox)
             indices.push_back(index);
             start=comma+2;
         }
+        const String before=m_edits.valueText();
+
         setSelectedIndices(indices);
+        // a paste is the user's change: one onSelectionChange for the set
+        if(m_edits.isPasting() && (m_edits.valueText() != before))
+            fireSelectionChange(NoOption);
         return true;
     });
     m_edits.addClipboardAccelerators();
@@ -776,8 +782,9 @@ void SearchComboBox::callEvent(event::Caller &caller, event::Info info)
     Busy busy(*this);
 
     caller.call(this, info);
-    // the user's picks are the only calls of these
-    if(&caller == &onSelection || &caller == &onSelectionChange)
+    // the user's picks are the only calls of these (a paste's phases are
+    // pasteValue()'s, after the parser)
+    if((&caller == &onSelection || &caller == &onSelectionChange) && !m_edits.isPasting())
         m_edits.discrete();
 }
 

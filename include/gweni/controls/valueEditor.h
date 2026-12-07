@@ -156,8 +156,16 @@ public:
     //! meanwhile does nothing), set through the parser: a change of the value
     //! is a discrete edit, Begin, Update and Commit after the editor's change
     //! event (an Update of an edit in progress); text that is no value, or the
-    //! value already shown, changes nothing and fires nothing.
+    //! value already shown, changes nothing and fires nothing. A disabled
+    //! editor (or \p part) takes no paste.
+    //!
+    //! The paste is the user's change, so it fires what a user's change of
+    //! the value fires: a parser whose setter fires nothing (a newer
+    //! control's) fires the editor's change event itself while isPasting().
     void pasteValue(Base *part=nullptr);
+    //! Whether the parser is running for a paste (pasteValue()), not for
+    //! setValueText().
+    bool isPasting() const { return m_pasting; }
     //! Ctrl+C and Ctrl+V on \p on (the owner when null) calling copyValue()
     //! and pasteValue(). \p on must take them only while it has the focus
     //! (AccelOnlyFocus() true): the accelerator walk reaches every control.
@@ -176,6 +184,7 @@ private:
     Base *m_part=nullptr;
     bool m_editing=false;
     bool m_discrete=false;
+    bool m_pasting=false;
 };
 
 }//namespace controls

@@ -148,7 +148,16 @@ GWENI_CONTROL_CONSTRUCTOR(RangeSlider)
         if(comma == String::npos || !DragNumber::parseNumber(text.substr(0, comma), low)
             || !DragNumber::parseNumber(text.substr(comma+1), high))
             return false;
+
+        const double before[2]={m_values[0], m_values[1]};
+
         setValues(low, high);
+        // setValues() fires nothing; a paste is the user's change
+        for(int thumb=0; m_edits.isPasting() && (thumb < 2); ++thumb)
+        {
+            if(m_values[thumb] != before[thumb])
+                fireThumbChanged(thumb);
+        }
         return true;
     });
 }
@@ -328,7 +337,12 @@ bool RangeSlider::moveThumb(int thumb, double value)
     updateValueText();
     // the fill
     redraw();
+    fireThumbChanged(thumb);
+    return true;
+}
 
+void RangeSlider::fireThumbChanged(int thumb)
+{
     event::Info info(this);
 
     info.integer=size_t(thumb);
@@ -337,7 +351,6 @@ bool RangeSlider::moveThumb(int thumb, double value)
         onHighChanged.call(this, info);
     else
         onLowChanged.call(this, info);
-    return true;
 }
 
 int RangeSlider::getTravel() const
@@ -780,15 +793,7 @@ bool RangeSlider::cancelDrag()
         placeThumb(thumb);
         updateValueText();
         redraw();
-
-        event::Info info(this);
-
-        info.integer=size_t(thumb);
-        onValueChanged.call(this, info);
-        if(thumb)
-            onHighChanged.call(this, info);
-        else
-            onLowChanged.call(this, info);
+        fireThumbChanged(thumb);
     }
     m_edits.cancel();
     return true;

@@ -109,7 +109,7 @@ and a selection dragged across the blocks copies them as plain text.
 **Knob**: rotary value controls, as in audio plug-ins and dense tool panels: a disc with a track arc,
 the value arc (from the start, or from 0 for a bipolar range), an indicator and optional ticks, a caption
 above and the value's text below. Drag up to raise a value or round the arc in angular mode, Shift for
-fine steps, the arrows, PageUp/PageDown, Home and End, or double-click to type one. A drag frame rewrites
+coarse steps and Alt for fine, the arrows, PageUp/PageDown, Home and End, or double-click to type one. A drag frame rewrites
 the indicator and the value arc, one slot each, and the value text's glyphs only when its string changes.
 
 [![An agent run's log beside three five-line excerpts](docs/images/LogViewDemo.png)](https://caseymcc.github.io/gweni/controltest.html?control=LogViewDemo)

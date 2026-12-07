@@ -437,7 +437,10 @@ struct Row
     std::vector<Setter> setters;
 };
 
-void runScript(const Row &row, const Script &script)
+//! With \p countChanges, the row's change event must fire for a script that
+//! changes the value and not for one that does not (a paste is the user's
+//! change, whatever its setter fires).
+void runScript(const Row &row, const Script &script, bool countChanges=false)
 {
     const std::string scriptName=script.name;
     CAPTURE(scriptName);
@@ -454,8 +457,11 @@ void runScript(const Row &row, const Script &script)
     CHECK_MESSAGE(value != nullptr, "asValueEditor() is null");
 
     Recorder recorder;
+    Counter changes;
     String before;
 
+    if(countChanges)
+        row.changed(editor).add(&changes, &Counter::changed);
     if(value)
     {
         CHECK(value->owner() == editor);
@@ -491,6 +497,14 @@ void runScript(const Row &row, const Script &script)
         CHECK(value->valueText() == before);
     else
         CHECK(value->valueText() != before);
+
+    if(countChanges)
+    {
+        if(script.outcome == Outcome::Unchanged)
+            CHECK(changes.count == 0);
+        else
+            CHECK(changes.count > 0);
+    }
 }
 
 void runSetters(const Row &row)
@@ -537,7 +551,7 @@ void runPastes(const Row &row)
 {
     REQUIRE_FALSE(row.pastes.empty());
     for(const Script &script : row.pastes)
-        runScript(row, script);
+        runScript(row, script, true);
 }
 
 template<typename T>
@@ -2086,6 +2100,7 @@ TEST_CASE("Edit lifecycle copy and paste: Ctrl+C copies the value only while foc
     controls::RangeSlider *range=scene.canvas->newChild<controls::RangeSlider>();
     controls::VectorField *row=scene.canvas->newChild<controls::VectorField>();
     Recorder rangeEdits, rowEdits;
+    Counter rangeChanges, lowChanges, highChanges;
 
     field->setPos(20, 20);
     field->setNumber(2.125, false);
@@ -2096,6 +2111,9 @@ TEST_CASE("Edit lifecycle copy and paste: Ctrl+C copies the value only while foc
     row->setBounds(20, 120, 300, 20);
     range->asValueEditor()->onEdit.add(&rangeEdits, &Recorder::edited);
     row->asValueEditor()->onEdit.add(&rowEdits, &Recorder::edited);
+    range->onValueChanged.add(&rangeChanges, &Counter::changed);
+    range->onLowChanged.add(&lowChanges, &Counter::changed);
+    range->onHighChanged.add(&highChanges, &Counter::changed);
     scene.frame();
 
     // the focused field copies its value at full precision
@@ -2125,10 +2143,15 @@ TEST_CASE("Edit lifecycle copy and paste: Ctrl+C copies the value only while foc
     CHECK(range->getHigh() == 90.0);
     CHECK(phasesText(rangeEdits.phases) == "Begin Update Commit");
     CHECK(rangeEdits.parts == std::vector<Base *>(3, range));
+    // the user's change: each thumb's events, as a drag of each fires them
+    CHECK(rangeChanges.count == 2);
+    CHECK(lowChanges.count == 1);
+    CHECK(highChanges.count == 1);
     // the same pair again, or no pair: nothing
     scene.paste("10, 90");
     scene.paste("10");
     CHECK(phasesText(rangeEdits.phases) == "Begin Update Commit");
+    CHECK(rangeChanges.count == 2);
 
     // a component's field: its own number, the row's pick with the field
     row->getField(1)->focus();
@@ -2780,23 +2803,27 @@ TEST_CASE("Edit lifecycle review R2: picker clipboard copies and pastes only whi
         const char *paste;
         const char *invalid;
         bool composite;
+        //! The editor's change event, which the paste fires as a user's
+        //! change does.
+        std::function<event::Caller &(Base *)> changed;
     };
     const std::vector<ClipboardRow> rows={
-        {"ComboBox", comboBoxRow().make, [](Base *e) { return e; }, "Smooth", "missing", false},
-        {"SearchComboBox", searchComboRow().make, [](Base *e) { return e; }, "Beta", "missing", false},
+        {"ComboBox", comboBoxRow().make, [](Base *e) { return e; }, "Smooth", "missing", false, comboBoxRow().changed},
+        {"SearchComboBox", searchComboRow().make, [](Base *e) { return e; }, "Beta", "missing", false, searchComboRow().changed},
         {"Segments", segmentedRow().make, [](Base *e) -> Base * {
             return as<controls::SegmentedButtons>(e)->getSegment(0);
-        }, "Month", "missing", true},
-        {"CheckBox", checkBoxRow().make, [](Base *e) { return e; }, "1", "missing", false},
+        }, "Month", "missing", true, segmentedRow().changed},
+        {"CheckBox", checkBoxRow().make, [](Base *e) { return e; }, "1", "missing", false, checkBoxRow().changed},
         {"CheckBoxWithLabel box", checkBoxWithLabelRow().make, [](Base *e) -> Base * {
             return as<controls::CheckBoxWithLabel>(e)->checkBox();
-        }, "1", "missing", true},
-        {"CheckBoxWithLabel row", checkBoxWithLabelRow().make, [](Base *e) { return e; }, "1", "missing", false},
+        }, "1", "missing", true, checkBoxWithLabelRow().changed},
+        {"CheckBoxWithLabel row", checkBoxWithLabelRow().make, [](Base *e) { return e; }, "1", "missing", false,
+            checkBoxWithLabelRow().changed},
         {"HSV box", hsvPickerRow().make, [](Base *e) -> Base * { return find<controls::ColorLerpBox>(e); },
-            "#204060FF", "missing", true},
+            "#204060FF", "missing", true, hsvPickerRow().changed},
         {"HSV strip", hsvPickerRow().make, [](Base *e) -> Base * { return find<controls::ColorSlider>(e); },
-            "#204060FF", "missing", true},
-        {"ColorPicker", colorPickerRow().make, [](Base *e) { return e; }, "#204060FF", "missing", false},
+            "#204060FF", "missing", true, hsvPickerRow().changed},
+        {"ColorPicker", colorPickerRow().make, [](Base *e) { return e; }, "#204060FF", "missing", false, colorPickerRow().changed},
     };
     for(const auto &row : rows)
     {
@@ -2811,7 +2838,9 @@ TEST_CASE("Edit lifecycle review R2: picker clipboard copies and pastes only whi
         REQUIRE(KeyboardFocus == part);
         auto *edits=editor->asValueEditor();
         Recorder recorder;
+        Counter changes;
         edits->onEdit.add(&recorder, &Recorder::edited);
+        row.changed(editor).add(&changes, &Counter::changed);
         const String before=edits->valueText();
         platform::setClipboardText("untouched");
         scene.ctrl('c');
@@ -2819,15 +2848,19 @@ TEST_CASE("Edit lifecycle review R2: picker clipboard copies and pastes only whi
         scene.paste(row.invalid);
         CHECK(edits->valueText() == before);
         CHECK(recorder.phases.empty());
+        CHECK(changes.count == 0);
         scene.paste(row.paste);
         CHECK(edits->valueText() == String(row.paste));
         CHECK(phasesText(recorder.phases) == phasesText(Discrete));
+        CHECK(changes.count > 0);
+        changes.count=0;
         for(Base *reported : recorder.parts)
             CHECK(reported == (row.composite?part:editor));
         CHECK_FALSE(edits->isEditing());
         recorder.phases.clear();
         scene.paste(row.paste);
         CHECK(recorder.phases.empty());
+        CHECK(changes.count == 0);
         scene.blur();
         platform::setClipboardText("untouched");
         scene.ctrl('c');
@@ -2999,5 +3032,134 @@ TEST_CASE("Edit lifecycle review R5: NumericUpDown step after typing reports the
     scene.blur(); scene.frame();
     CHECK(numeric->getIntValue() == 5);
     CHECK(phasesText(recorder.phases) == "Begin Update Update Commit");
+}
+// Review R6: a paste is the user's change and fires the change event a
+// user's change fires, also where the parser's setter fires none (a newer
+// control's, decision 4); setValueText() still fires nothing (the rows'
+// setters).
+TEST_CASE("Edit lifecycle review R6: a paste fires the change event where the setter fires none")
+{
+    SUBCASE("a ColorEdit follows a paste on its open picker's box")
+    {
+        Scene scene;
+        auto *edit=as<controls::ColorEdit>(colorEditRow().make(scene));
+        scene.frame(); scene.frame();
+        Recorder recorder;
+        Counter changes;
+        edit->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+        edit->onColorChanged.add(&changes, &Counter::changed);
+        scene.click(Scene::centreOf(edit->getSwatch()));
+        scene.frame();
+        Base *box=find<controls::ColorLerpBox>(scene.canvas);
+        REQUIRE(box != nullptr);
+        REQUIRE(box->visible());
+        box->focus();
+        scene.frame();
+        REQUIRE(KeyboardFocus == box);
+        recorder.phases.clear();
+        scene.paste("#204060FF");
+        // the picker has no alpha: the ColorEdit keeps its own
+        CHECK(edit->asValueEditor()->valueText() == "#204060C8");
+        CHECK(changes.count == 1);
+        CHECK(phasesText(recorder.phases) == phasesText(Discrete));
+    }
+    SUBCASE("a multi-select SearchComboBox: one onSelectionChange for the pasted set")
+    {
+        Scene scene;
+        auto *box=as<controls::SearchComboBox>(searchComboRow().make(scene));
+        box->setMultiSelect(true);
+        scene.frame(); scene.frame();
+        Counter changes;
+        Recorder recorder;
+        box->onSelectionChange.add(&changes, &Counter::changed);
+        box->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+        platform::setClipboardText("Alpha, Gamma");
+        box->asValueEditor()->pasteValue();
+        CHECK(box->asValueEditor()->valueText() == "Alpha, Gamma");
+        CHECK(changes.count == 1);
+        CHECK(phasesText(recorder.phases) == phasesText(Discrete));
+        // the same set again: nothing
+        box->asValueEditor()->pasteValue();
+        CHECK(changes.count == 1);
+        CHECK(box->asValueEditor()->setValueText("Beta"));
+        CHECK(changes.count == 1);
+    }
+    SUBCASE("DateEdit and TimeEdit: pasteValue() fires onValueChanged, setValueText() none")
+    {
+        Scene scene;
+        auto *date=as<controls::DateEdit>(dateEditRow().make(scene));
+        auto *time=scene.canvas->newChild<controls::TimeEdit>();
+        time->setPos(20, 60);
+        time->setTime(TimeOfDay(14, 30));
+        scene.frame(); scene.frame();
+        Counter dateChanges, timeChanges;
+        Recorder dateEdits;
+        date->onValueChanged.add(&dateChanges, &Counter::changed);
+        time->onValueChanged.add(&timeChanges, &Counter::changed);
+        date->asValueEditor()->onEdit.add(&dateEdits, &Recorder::edited);
+
+        platform::setClipboardText("2027-03-04");
+        date->asValueEditor()->pasteValue();
+        CHECK(date->getDate()->toIso() == "2027-03-04");
+        CHECK(dateChanges.count == 1);
+        CHECK(phasesText(dateEdits.phases) == phasesText(Discrete));
+        platform::setClipboardText("09:05");
+        time->asValueEditor()->pasteValue();
+        CHECK(time->asValueEditor()->valueText() == "09:05");
+        CHECK(timeChanges.count == 1);
+
+        CHECK(date->asValueEditor()->setValueText("2028-01-01"));
+        CHECK(time->asValueEditor()->setValueText("10:00"));
+        CHECK(dateChanges.count == 1);
+        CHECK(timeChanges.count == 1);
+    }
+}
+// Review R7: a disabled editor, or a disabled part of one, takes no paste,
+// though it may keep the keyboard focus.
+TEST_CASE("Edit lifecycle review R7: a disabled editor or part takes no paste")
+{
+    SUBCASE("a DragNumber disabled while focused")
+    {
+        Scene scene;
+        auto *number=as<DragNumber>(dragNumberRow().make(scene));
+        scene.frame(); scene.frame();
+        number->focus();
+        scene.frame();
+        number->setDisabled(true);
+        scene.frame();
+        const double before=number->getNumber();
+        Recorder recorder;
+        Counter changes;
+        number->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+        number->onValueChanged.add(&changes, &Counter::changed);
+        scene.paste("42");
+        number->asValueEditor()->pasteValue();
+        CHECK(number->getNumber() == before);
+        CHECK(recorder.phases.empty());
+        CHECK(changes.count == 0);
+        // enabled again, the same paste is taken
+        number->setDisabled(false);
+        number->asValueEditor()->pasteValue();
+        CHECK(number->getNumber() == 42.0);
+    }
+    SUBCASE("an HSV picker's box disabled")
+    {
+        Scene scene;
+        auto *picker=as<controls::HSVColorPicker>(hsvPickerRow().make(scene));
+        scene.frame(); scene.frame();
+        Base *box=find<controls::ColorLerpBox>(picker);
+        box->focus();
+        scene.frame();
+        REQUIRE(KeyboardFocus == box);
+        box->setDisabled(true);
+        scene.frame();
+        const String before=picker->asValueEditor()->valueText();
+        Recorder recorder;
+        picker->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+        platform::setClipboardText("#204060FF");
+        picker->asValueEditor()->pasteValue(box);
+        CHECK(picker->asValueEditor()->valueText() == before);
+        CHECK(recorder.phases.empty());
+    }
 }
 }

@@ -281,6 +281,8 @@ protected:
     void applyConstraints();
     //! Places the thumbs at their values.
     void placeThumbs();
+    //! onValueChanged, then onLowChanged or onHighChanged, for `thumb`.
+    void fireThumbChanged(int thumb);
     void placeThumb(int thumb);
     //! Places the value texts (Owner children) at their preferred sizes.
     void placeValueText();

@@ -127,12 +127,20 @@ GWENI_CONTROL_CONSTRUCTOR(SectionedEdit)
         return m_dateFormat?m_value->date.toIso():m_value->time.toText(false);
     });
     m_valueEdits.setParser([this](const String &text) {
+        const std::optional<Value> before=m_value;
+        // setFieldValue() fires nothing; a paste is the user's change
+        auto pasted=[this, &before]() {
+            if(m_valueEdits.isPasting() && (m_value != before))
+                onValueChanged.call(this);
+            return true;
+        };
+
         if(isBlank(text))
         {
             if(!m_allowEmpty)
                 return false;
             setFieldValue(std::nullopt);
-            return true;
+            return pasted();
         }
 
         Value value=m_value?*m_value:m_emptyStepValue;
@@ -156,7 +164,7 @@ GWENI_CONTROL_CONSTRUCTOR(SectionedEdit)
         if(!isValidValue(value) || !acceptsValue(clampValue(value)))
             return false;
         setFieldValue(value);
-        return true;
+        return pasted();
     });
 }
 
