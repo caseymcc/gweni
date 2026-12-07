@@ -293,14 +293,15 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # added key, the sequencer's drags, scrub, zoom, pan and deletes, a
     # finger's taps, drag-scrolls and pans, an input method's
     # compositions, lazy pages built, kept and released, the terminal's
-    # output, holds, scroll and resizes, and the collapsible panels' toggles
-    # and animated moves
+    # output, holds, scroll and resizes, the collapsible panels' toggles and
+    # animated moves, and the split container's drags, Escape, folds, keys
+    # and resizes
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch collapsible-panel spinner navigation-rail board field-validation segmented
             tree-table tree-table-live split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
-            gradient-editor curve-editor sequencer touch ime lazy-pages terminal)
+            gradient-editor curve-editor sequencer touch ime lazy-pages terminal split-container)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
@@ -928,6 +929,19 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     gweni_whole_app_test(controltest_collapsible_panel 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario collapsible-panel --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/collapsible_panel@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # SplitContainerDemo, the clock frozen: every frame of a drag of a split's
+    # bar lays out in one pass inside the split and its way up, writes its ids
+    # alone and changes no pixel outside it, onSplitChanged firing once on the
+    # release; Escape gives back the frame before the press; a double-click
+    # folds the output pane and a second gives the frame back; the arrows
+    # step the focused bar; at a narrow canvas every bar is inside its split
+    # with the minimums held, the fixed sidebar keeps its width at a wide one;
+    # settled frames write nothing and the demo gives its ids back
+    gweni_whole_app_test(controltest_split_container 60
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario split-container --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/split_container@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # RangeSliderDemo, the clock frozen: a hover writes the thumb's slot alone;

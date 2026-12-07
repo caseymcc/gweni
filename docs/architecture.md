@@ -3601,6 +3601,42 @@ two programs and the draws. What follows describes both together:
   the header, the cards and the bars draw). BoardDemo has five columns of wrapped cards,
   an overflowing Backlog and a fitting Ready; `tests/unit/board.cpp` and
   `ControlTest --scenario board` pin it (`docs/layout.md` -> "Board").
+- **The split container: two panes and a bar.** `controls::SplitContainer`
+  (`include/gweni/controls/splitContainer.h`) holds two panes, `getFirst()` and
+  `getSecond()` (plain containers it makes) or an app's controls (`setPane(i, control)`,
+  the made pane `delayedDelete()`d, an app's one taken out given back to the generic
+  arrange), side by side (`Horizontal`) or one above the other (`Vertical`), with an
+  `internal::SplitContainerBar` between them, a `SplitterBar` whose press, moves, Escape,
+  double-click and arrows are the container's. All three are Owner-placed by its
+  `layout()` from its size and a `SplitState` (headless, `tests/unit/splitContainer.cpp`):
+  the bar at `round(room*fraction)` of the room it has (the extent less `getBarSize()`, 5),
+  or where a fixed pane's size puts it (`setFixedSize(pane, units)`: the other pane takes
+  the rest), kept inside `[minimum[0], room-minimum[1]]` (`setMinimumSize`) while both fit
+  and, when they do not, at the room shared in the minimums' proportion, so the bar never
+  leaves the container. Nothing the layout clamps is written back, so a fraction or a
+  fixed size comes back as the container grows again. `setCollapsed(pane, true)` hides
+  the pane and puts the bar at its edge, the fraction and fixed size kept, so restoring
+  gives the split back; collapsing one pane restores the other. A press on the bar takes
+  the keyboard focus (it is a Tab stop, between the panes' controls: the children go
+  first pane, bar, second pane) and starts a drag; each move goes through
+  `SplitState::setPosition` (into the fixed size when a pane is fixed, else the fraction,
+  clamped to the minimums, a collapsed pane given back), only when it puts the bar
+  somewhere else (a fraction the room cannot hold exactly is left as it is), and back at
+  the press's place the press's state comes back exactly; `onSplitChanged` fires once on
+  the release of a drag that changed the split, never on its frames. Escape during a drag
+  gives back the state the press found and ends the press at once (the release then
+  reaches whatever is under the mouse and does nothing); with no drag it is not taken.
+  A double-click on the bar collapses `setCollapseOnDoubleClick(pane)`'s pane and a second
+  restores it, each firing `onSplitChanged`; the arrows along the split move the focused
+  bar `KeyStep` (10) units, `CoarseKeyStep` (100) with Shift, each firing it too, and the
+  two across it are not taken. None of the setters fires it. A drag frame invalidates the
+  container alone, so its one layout pass enters the container's subtree and its way up,
+  and a pane can hold another SplitContainer. The textured `SplitContainerBar` renderer is
+  one slot in the `SplitContainerBar`, `-Hover`, `-Down` (dragged), `-Focus` (focused,
+  neither hovered nor dragged) or `-Disabled` surface. SplitContainerDemo (the shell's
+  "Split container") is a fixed sidebar beside a vertical split of a nested horizontal one
+  over an output pane a double-click folds; `tests/unit/splitContainerInput.cpp` and
+  `ControlTest --scenario split-container` pin it (`docs/layout.md` -> "SplitContainer").
 - **The virtual list: a pool of the rows on screen.** `controls::VirtualList`
   (`include/gweni/controls/virtualList.h`) shows `setItemCount(n)` fixed-height rows
   (`setRowHeight`, 20 by default) through a pool of row controls: `ceil(viewport/rowHeight)+1`,
@@ -8154,12 +8190,12 @@ set by its bare name and one with some of them as `Name.field` per missing field
 the shipped theme with `"strict": true` added):
 
 ```
-theme strict: 292 of 296 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
+theme strict: 297 of 301 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
 theme strict: 130 of 132 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
-(`theme strict: all 296 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 296 surfaces and 132 text colors set` when there are none at all). A
+(`theme strict: all 301 surfaces set` for a kind with no gaps, and a single
+`theme strict: all 301 surfaces and 132 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The

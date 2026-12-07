@@ -887,3 +887,25 @@ scrolls its cards vertically on its own.
   board anywhere on it (`docs/architecture.md` -> "The board: columns that
   scroll on their own"). `tests/unit/board.cpp` and `ControlTest --scenario
   board` pin all of it.
+
+## SplitContainer
+
+`controls::SplitContainer` (`include/gweni/controls/splitContainer.h`) places its two
+panes and its bar itself (Placement::Owner) in `layout()`, from its own size alone.
+
+* **The split is state, not pixels.** `SplitState::geometry(extent)` gives the bar's
+  position from a fraction of the bar's room (`setSplitFraction`) or a fixed pane's
+  size (`setFixedSize`), kept to the minimums (`setMinimumSize`) while both fit and the
+  room shared in their proportion when they do not. What the layout clamps is never
+  written back, so a resize down and up again gives the same split, and a fixed pane
+  keeps its size through any resize that leaves room for it.
+* **One pass, its subtree.** A drag, a key or a setter invalidates the container
+  alone; its arrange places the panes and the bar, and a pane given a new size lays its
+  own content out in the same pass. Nothing outside the container is entered but its
+  way up. A pane's content laid out at its new size is linear in that content by
+  design.
+* **Nesting.** A pane can hold another SplitContainer (`setPane`), placed like any pane;
+  its own bar moves only its own panes.
+* `tests/unit/splitContainer.cpp`, `tests/unit/splitContainerInput.cpp` and
+  `ControlTest --scenario split-container` pin it (`docs/architecture.md` -> "The split
+  container: two panes and a bar").

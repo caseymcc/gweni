@@ -45,6 +45,7 @@
 #include "demo/chipBadge.h"
 #include "demo/spinner.h"
 #include "demo/switch.h"
+#include "demo/splitContainer.h"
 #include "demo/fieldValidation.h"
 #include "demo/segmentedButtons.h"
 #include "demo/breadcrumb.h"
@@ -314,6 +315,7 @@ void Demo::init(const String &name)
         addDemo<TabCloseDemo>(cat, "TabCloseDemo", "Closable tabs");
         addDemo<TabOverflowDemo>(cat, "TabOverflowDemo", "Tab overflow");
         addDemo<ScrollControlDemo>(cat, "ScrollControlDemo", "Scroll control");
+        addDemo<SplitContainerDemo>(cat, "SplitContainerDemo", "Split container");
         addDemo<BoardDemo>(cat, "BoardDemo", "Board");
         addDemo<PageControlDemo>(cat, "PageControlDemo", "Page control");
         addDemo<CollapsiblePanelDemo>(cat, "CollapsiblePanelDemo", "Collapsible panels");

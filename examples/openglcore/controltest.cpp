@@ -209,7 +209,8 @@
  *                       search-combo | command-palette |
  *                       reorder |
  *                       calendar | date-time | translucency |
- *                       gradient-editor | curve-editor | lazy-pages (see below)
+ *                       gradient-editor | curve-editor | lazy-pages |
+ *                       split-container (see below)
  *    --dump-bounds [<path>]
  *                       print the laid-out control tree as text: one line per
  *                       control, depth-first in child order, indented by depth,
@@ -1301,6 +1302,33 @@
  *                 the hide runs no animation, the thumb at its end; settled
  *                 frames write nothing; the demo gives every id back. Exits
  *                 non-zero if any check is no.
+ *    split-container
+ *                 SplitContainerDemo, the clock frozen (split-container.png,
+ *                 -dragged, -folded, -narrow): the nested editors' bar and
+ *                 the fixed sidebar's dragged in four steps, each focused
+ *                 first; a press on the editors' bar, a move and Escape,
+ *                 then the release and the mouse back at the press; a
+ *                 double-click on the output pane's bar and one on where it
+ *                 went; Left, Shift+Left, Right and Shift+Right on the
+ *                 focused editors' bar; the canvas at 300 wide, 1000 wide and
+ *                 back. One line
+ *                   split-container settled_start=yes|no drag=yes|no ...
+ *                   ids_back=yes|no drag_steps=<n> split_changes=<n>
+ *                 reports the checks: every drag frame moves the bar with the
+ *                 mouse in one layout pass entering no more than the split's
+ *                 subtree and its way up, writes the split's ids alone and
+ *                 changes no pixel outside it, and onSplitChanged fires once
+ *                 on the release (the sidebar's fixed size following the
+ *                 drag); Escape gives back the frame before the press and
+ *                 fires nothing; the double-click folds the output pane and
+ *                 the second gives the unfolded frame back, each firing once;
+ *                 each arrow moves the bar KeyStep or CoarseKeyStep units
+ *                 under the same bounds, and the four give the frame back;
+ *                 at 300 wide every bar is inside its split and the panes
+ *                 keep their minimums where they fit, at 1000 the sidebar
+ *                 keeps its width, and back at the first size the first frame
+ *                 comes back; settled frames write nothing; the demo gives
+ *                 every id back. Exits non-zero if any check is no.
  *    lazy-pages   LazyPagesDemo, the clock stepping (lazy-pages.png): first
  *                 an eager LazyPagesDemo (LazyPagesDemo::eager(true)) on a
  *                 canvas of its own, each page selected, as the reference;
@@ -2088,6 +2116,8 @@
 #include <demo/chipBadge.h>
 #include <demo/spinner.h>
 #include <demo/switch.h>
+#include <demo/splitContainer.h>
+#include <gweni/controls/splitContainer.h>
 #include <demo/collapsiblePanel.h>
 #include <demo/fieldValidation.h>
 #include <gweni/controls/spinner.h>
@@ -2259,7 +2289,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(ButtonDemo) X(LabelDemo) X(LabelMultilineDemo) X(ProgressBarDemo) \
     X(GroupBoxDemo) X(ImagePanelDemo) X(StatusBarDemo) X(SeparatorDemo) X(PlotHistogramDemo) X(PlotLinesDemo) X(ChartTimeBarsDemo) X(ChartLinesDemo) X(ChartAreasDemo) X(TimelineDemo) X(ComboBoxDemo) X(SearchComboDemo) X(CommandPaletteDemo) \
     X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListVariableDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
-    X(CheckBoxDemo) X(SwitchDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
+    X(CheckBoxDemo) X(SwitchDemo) X(SplitContainerDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
     X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(TerminalDemo) \
     X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
     X(UnicodeTextDemo) X(TextSizesDemo) X(TextDemo) X(LayoutDemo) X(InspectorDemo) X(ThemeEditorDemo) \
@@ -2371,7 +2401,8 @@ static void printUsage(std::ostream &out)
          "                     | toolbar | range-slider | stepper | code-view\n"
          "                     | rich-text\n"
          "                     | search-combo | command-palette | reorder | calendar | date-time\n"
-         "                     | translucency | gradient-editor | curve-editor | lazy-pages;\n"
+         "                     | translucency | gradient-editor | curve-editor | lazy-pages\n"
+         "                     | split-container;\n"
          "                     resize prints listing_settled, mirror_settled,\n"
          "                     shrink_settled and fresh_matches, interaction one\n"
          "                     yes/no per repaint check, typing its keyboard\n"
@@ -3347,7 +3378,7 @@ enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typ
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, Spinner, FieldValidation, ImageGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
-    OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages };
+    OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer };
 
 static bool parseScenario(const std::string &name, Scenario &scenario)
 {
@@ -3402,6 +3433,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "board") scenario=Scenario::Board;
     else if(name == "reorder") scenario=Scenario::Reorder;
     else if(name == "switch") scenario=Scenario::Switch;
+    else if(name == "split-container") scenario=Scenario::SplitContainer;
     else if(name == "collapsible-panel") scenario=Scenario::CollapsiblePanel;
     else if(name == "lazy-pages") scenario=Scenario::LazyPages;
     else if(name == "spinner") scenario=Scenario::Spinner;
@@ -17050,6 +17082,411 @@ static bool runCollapsiblePanelScenario(Session &s, const std::string &shotDir, 
 }
 
 //-----------------------------------------------------------------------------
+// --scenario split-container: SplitContainerDemo's nested splits, the clock
+// frozen
+//
+// A SplitContainer places its two panes and its bar itself, so a drag of the
+// bar lays out the container's subtree alone, in one pass, and changes no
+// pixel outside it. Each check is held to the split it drives: its subtree's
+// ids, its canvas rect's pixels, and the controls its layout may enter (each
+// control of its subtree and of its way up, four times: a measure and an
+// arrange per axis).
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+struct SplitChangeCounter: public gweni::event::Handler
+{
+    int count=0;
+    void changed(gweni::event::Info) { ++count; }
+};
+
+size_t splitDepth(gweni::controls::Base *control)
+{
+    size_t depth=0;
+
+    for(gweni::controls::Base *p=control->getParent(); p; p=p->getParent())
+        ++depth;
+    return depth;
+}
+
+// The canvas point in the middle of a split's bar.
+gweni::Point splitBarCentre(gweni::controls::SplitContainer *split)
+{
+    gweni::controls::Base *bar=split->getBar();
+
+    return bar->localPosToCanvas(gweni::Point(bar->getWidth()/2, bar->getHeight()/2));
+}
+
+// A frame's work held to \p split: its subtree's ids, its pixels, one pass
+// entering no more than its subtree and its way up.
+struct SplitFrameCheck
+{
+    bool within=true;
+    size_t outside=0;
+    int passes=0;
+    size_t visited=0;
+    size_t bound=0;
+};
+
+SplitFrameCheck splitFrameCheck(Session &s, const CodeEditorFrame &frame, gweni::controls::SplitContainer *split,
+    const std::vector<uint8_t> &before)
+{
+    SplitFrameCheck check;
+    std::set<size_t> prims, texts;
+
+    subtreeIds(split, prims, texts);
+    check.within=idsWithin(frame.primitives, prims) && idsWithin(frame.texts, texts);
+    check.outside=differencesOutsideRects(s, before, frame.pixels, {split->getCanvasBounds()});
+    check.passes=frame.passes;
+    check.visited=frame.visited;
+    check.bound=4*(subtreeControls(split)+splitDepth(split));
+    return check;
+}
+
+bool splitFrameGood(const SplitFrameCheck &check, bool layout=true)
+{
+    return check.within && check.outside == 0 && check.visited <= check.bound
+        && (layout ? check.passes == 1 : check.passes <= 1);
+}
+
+std::string splitFrameReport(const SplitFrameCheck &check)
+{
+    return std::string("ids within the split: ")+(check.within?"yes":"no")+", "+std::to_string(check.outside)
+        +" pixels changed outside it, "+std::to_string(check.passes)+" layout passes entering "
+        +std::to_string(check.visited)+" (at most "+std::to_string(check.bound)+")";
+}
+
+// Every split of the demo with its bar inside it, and each pane at least its
+// minimum while the split has room for both and none is collapsed.
+bool splitsInReach(std::initializer_list<gweni::controls::SplitContainer *> splits, std::string &why)
+{
+    bool good=true;
+
+    for(gweni::controls::SplitContainer *split : splits)
+    {
+        const int extent=split->splitExtent();
+        const gweni::Rect &bar=split->getBar()->getBounds();
+        const int pos=split->isVertical() ? bar.y : bar.x;
+        const int size=split->isVertical() ? bar.h : bar.w;
+        const gweni::controls::SplitState &state=split->getState();
+        const bool room=state.collapsed == gweni::controls::SplitState::NoPane
+            && state.minimum[0]+state.minimum[1] <= state.room(extent);
+        const int first=split->isVertical() ? split->getFirst()->getHeight() : split->getFirst()->getWidth();
+        const int second=split->isVertical() ? split->getSecond()->getHeight() : split->getSecond()->getWidth();
+
+        if(pos < 0 || pos+size > extent || (room && (first < state.minimum[0] || second < state.minimum[1])))
+        {
+            good=false;
+            why+=split->getName()+": bar at "+std::to_string(pos)+" of "+std::to_string(extent)+", panes "
+                +std::to_string(first)+" and "+std::to_string(second)+"; ";
+        }
+    }
+    return good;
+}
+
+}//namespace
+
+static bool runSplitContainerScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    using gweni::controls::SplitContainer;
+
+    s.freezeClock=true;
+
+    InteractionChecks checks;
+    checks.scenario="split-container";
+
+    const gweni::Point size=s.size;
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    gweni::controls::Base *control=addControl(s, "SplitContainerDemo");
+    auto *demo=gweni::gweni_cast<gweni::SplitContainerDemo>(control);
+
+    if(!demo || !demo->outerSplit() || !demo->outputSplit() || !demo->editorSplit())
+    {
+        std::cerr<<"ControlTest: split-container: SplitContainerDemo was not built\n";
+        return false;
+    }
+
+    SplitContainer *outer=demo->outerSplit();
+    SplitContainer *output=demo->outputSplit();
+    SplitContainer *editors=demo->editorSplit();
+    SplitChangeCounter changes;
+
+    for(SplitContainer *split : {outer, output, editors})
+        split->onSplitChanged.add(&changes, &SplitChangeCounter::changed);
+
+    s.label="split-container";
+    renderFrames(s, s.frames);
+
+    const gweni::Point off(size.x-2, size.y-2);
+    std::vector<uint8_t> rest;
+    size_t idleWork=settleCodeEditor(s, rest);
+    bool ok=shoot(s, shotDir+"/split-container.png");
+
+    checks.check("settled_start", idleWork == 0, "the demo's first settled frames wrote or changed "
+        +std::to_string(idleWork));
+
+    // (1) a drag of the nested editors' bar, and of the fixed sidebar's
+    std::string dragReport;
+    bool dragGood=true;
+    int dragSteps=0;
+
+    for(SplitContainer *split : {editors, outer})
+    {
+        split->getBar()->focus();
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> before;
+
+        idleWork+=settleCodeEditor(s, before);
+
+        const gweni::Point from=splitBarCentre(split);
+        const int startPos=split->getSplitPosition();
+        const int changesBefore=changes.count;
+
+        mouseDown(s, from.x, from.y, true);
+        renderFrames(s, 1);
+        for(int step=1; step <= 4; ++step)
+        {
+            const int dx=step*13;
+
+            moveMouse(s, from.x+dx, from.y+step);
+
+            const CodeEditorFrame frame=codeEditorFrame(s);
+            const SplitFrameCheck check=splitFrameCheck(s, frame, split, before);
+            const bool moved=split->getSplitPosition() == startPos+dx;
+
+            ++dragSteps;
+            if(!splitFrameGood(check) || !moved || changes.count != changesBefore)
+            {
+                dragGood=false;
+                dragReport+=split->getName()+" step "+std::to_string(step)+": "+splitFrameReport(check)
+                    +", bar at "+std::to_string(split->getSplitPosition())+" (wanted "
+                    +std::to_string(startPos+dx)+"), "+std::to_string(changes.count-changesBefore)
+                    +" onSplitChanged before the release; ";
+            }
+        }
+        mouseUp(s, from.x+52, from.y+4);
+        renderFrames(s, 1);
+        if(changes.count != changesBefore+1)
+        {
+            dragGood=false;
+            dragReport+=split->getName()+": the release fired onSplitChanged "
+                +std::to_string(changes.count-changesBefore)+" times; ";
+        }
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);
+    }
+    checks.check("drag", dragGood && outer->getFixedPane() == 0
+        && outer->getFixedSize() == gweni::SplitContainerDemo::SidebarWidth+52, dragReport
+        +"the sidebar's fixed size is "+std::to_string(outer->getFixedSize()));
+    ok=shoot(s, shotDir+"/split-container-dragged.png") && ok;
+
+    // (2) Escape mid-drag: the frame before the press back once the mouse is
+    // back where it pressed
+    {
+        editors->getBar()->focus();
+        const gweni::Point from=splitBarCentre(editors);
+
+        moveMouse(s, from.x, from.y);
+        renderFrames(s, 1);   // the focus and the hover
+
+        std::vector<uint8_t> beforePress;
+
+        idleWork+=settleCodeEditor(s, beforePress);
+
+        const int changesBefore=changes.count;
+        const int startPos=editors->getSplitPosition();
+
+        mouseDown(s, from.x, from.y, true);
+        renderFrames(s, 1);
+        moveMouse(s, from.x-70, from.y);
+        renderFrames(s, 1);
+
+        const bool movedFirst=editors->isDragging() && editors->getSplitPosition() == startPos-70;
+
+        glfwKey(s, GLFW_KEY_ESCAPE, GLFW_PRESS, 0);
+        glfwKey(s, GLFW_KEY_ESCAPE, GLFW_RELEASE, 0);
+
+        const CodeEditorFrame escaped=codeEditorFrame(s);
+        const SplitFrameCheck check=splitFrameCheck(s, escaped, editors, beforePress);
+
+        mouseUp(s, from.x-70, from.y);
+        moveMouse(s, from.x, from.y);
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> back;
+
+        idleWork+=settleCodeEditor(s, back);
+        checks.check("escape", movedFirst && !editors->isDragging() && back == beforePress
+            && changes.count == changesBefore && splitFrameGood(check),
+            std::string(movedFirst?"":"the drag did not move the bar; ")+"escape frame: "+splitFrameReport(check)
+            +(back == beforePress?"":"; the frame before the press did not come back")
+            +"; "+std::to_string(changes.count-changesBefore)+" onSplitChanged");
+    }
+
+    // (3) a double-click on the output pane's bar folds it, a second one gives
+    // the frame back
+    {
+        output->getBar()->focus();
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> unfolded;
+
+        idleWork+=settleCodeEditor(s, unfolded);
+
+        const int changesBefore=changes.count;
+        gweni::Point at=splitBarCentre(output);
+
+        doubleClickMouse(s, at.x, at.y);
+
+        const CodeEditorFrame folded=codeEditorFrame(s);
+        const SplitFrameCheck foldCheck=splitFrameCheck(s, folded, output, unfolded);
+        const bool collapsed=output->isCollapsed(1) && output->getSecond()->hidden();
+
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> foldedLook;
+
+        idleWork+=settleCodeEditor(s, foldedLook);
+        ok=shoot(s, shotDir+"/split-container-folded.png") && ok;
+
+        g_clockSteps+=60;   // the next double-click is not a third click
+        at=splitBarCentre(output);
+        doubleClickMouse(s, at.x, at.y);
+
+        const CodeEditorFrame restored=codeEditorFrame(s);
+        const SplitFrameCheck restoreCheck=splitFrameCheck(s, restored, output, foldedLook);
+        const bool restoredState=!output->isCollapsed(1) && !output->getSecond()->hidden();
+
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> back;
+
+        idleWork+=settleCodeEditor(s, back);
+        checks.check("double_click", collapsed && restoredState && splitFrameGood(foldCheck, false)
+            && splitFrameGood(restoreCheck, false) && back == unfolded && changes.count == changesBefore+2,
+            std::string(collapsed?"":"the first double-click did not fold the output pane; ")
+            +(restoredState?"":"the second did not restore it; ")+"fold: "+splitFrameReport(foldCheck)
+            +"; restore: "+splitFrameReport(restoreCheck)+(back == unfolded?"":"; the unfolded frame did not come back")
+            +"; "+std::to_string(changes.count-changesBefore)+" onSplitChanged (2 wanted)");
+    }
+
+    // (4) the arrows on the focused editors' bar, Shift a coarse step, and
+    // back again
+    {
+        editors->getBar()->focus();
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> before;
+
+        idleWork+=settleCodeEditor(s, before);
+
+        const int start=editors->getSplitPosition();
+        std::string report;
+        bool good=true;
+        const std::vector<std::pair<std::string, int>> keys={{"left", -SplitContainer::KeyStep},
+            {"shift+left", -SplitContainer::CoarseKeyStep}, {"right", SplitContainer::KeyStep},
+            {"shift+right", SplitContainer::CoarseKeyStep}};
+        int expected=start;
+
+        for(const auto &key : keys)
+        {
+            sendKey(s, key.first);
+
+            const CodeEditorFrame frame=codeEditorFrame(s);
+            const SplitFrameCheck check=splitFrameCheck(s, frame, editors, before);
+
+            expected+=key.second;
+            if(!splitFrameGood(check) || editors->getSplitPosition() != expected)
+            {
+                good=false;
+                report+=key.first+": "+splitFrameReport(check)+", bar at "
+                    +std::to_string(editors->getSplitPosition())+" (wanted "+std::to_string(expected)+"); ";
+            }
+        }
+
+        std::vector<uint8_t> back;
+
+        idleWork+=settleCodeEditor(s, back);
+        checks.check("keys", good && back == before, report+(back == before?"":"the frame before the keys did not come back"));
+    }
+
+    // (5) a narrow canvas: every bar inside its split, the minimums held
+    // where they fit; (6) a wide one: the sidebar keeps its width; back at
+    // the first size, the first frame
+    {
+        if(gweni::KeyboardFocus)
+            gweni::KeyboardFocus->unfocus();
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> atStart, scratch;
+
+        idleWork+=settleCodeEditor(s, atStart);
+
+        const int sidebar=outer->getFirst()->getWidth();
+        std::string why;
+
+        resizeSession(s, 300, size.y);
+
+        const CodeEditorFrame narrow=codeEditorFrame(s);
+        const bool narrowReach=splitsInReach({outer, output, editors}, why);
+
+        ok=shoot(s, shotDir+"/split-container-narrow.png") && ok;
+        checks.check("narrow", narrowReach && narrow.passes == 1, why+std::to_string(narrow.passes)+" layout passes");
+        idleWork+=settleCodeEditor(s, scratch);
+
+        resizeSession(s, 1000, size.y);
+
+        const CodeEditorFrame wide=codeEditorFrame(s);
+        const int wideSidebar=outer->getFirst()->getWidth();
+
+        why.clear();
+        checks.check("fixed_pane", wideSidebar == sidebar && wide.passes == 1 && splitsInReach({outer, output, editors}, why),
+            why+"the sidebar is "+std::to_string(wideSidebar)+" wide at 1000 (was "+std::to_string(sidebar)
+            +" at "+std::to_string(size.x)+"), "+std::to_string(wide.passes)+" layout passes");
+        idleWork+=settleCodeEditor(s, scratch);
+
+        resizeSession(s, size.x, size.y);
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> back;
+
+        idleWork+=settleCodeEditor(s, back);
+        checks.check("resize_back", back == atStart, "back at "+std::to_string(size.x)+"x"+std::to_string(size.y)
+            +" the frame is not the one before the resizes");
+    }
+
+    forgetMouse(s);
+    renderFrames(s, 1);
+
+    std::vector<uint8_t> last;
+
+    idleWork+=settleCodeEditor(s, last);
+    checks.check("settled", idleWork == 0, "settled frames wrote or changed "+std::to_string(idleWork));
+
+    dropControl(s, control);
+    renderFrames(s, 1);
+
+    const size_t idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+
+    checks.check("ids_back", idsLeft == 0, std::to_string(idsLeft)+" ids not given back");
+
+    passed=checks.allPassed();
+    std::cout<<"split-container";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
+    std::cout<<" drag_steps="<<dragSteps<<" split_changes="<<changes.count<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
 // --scenario lazy-pages: LazyPagesDemo's lazy tabs, the clock stepping
 //
 // A LazyPage builds its controls in the frame that first shows it, before that
@@ -30516,6 +30953,15 @@ int main(int argc, char *argv[])
             ok=runCollapsiblePanelScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a toggle, an action, an animation frame or the stored state did more or less than its part
+            break;
+        }
+
+        case Scenario::SplitContainer:
+        {
+            bool passed=false;
+            ok=runSplitContainerScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a split's drag, Escape, fold, keys or resize did more than its part
             break;
         }
 
