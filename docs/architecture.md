@@ -3757,7 +3757,8 @@ two programs and the draws. What follows describes both together:
   or where a fixed pane's size puts it (`setFixedSize(pane, units)`: the other pane takes
   the rest), kept inside `[minimum[0], room-minimum[1]]` (`setMinimumSize`) while both fit
   and, when they do not, at the room shared in the minimums' proportion, so the bar never
-  leaves the container. Nothing the layout clamps is written back, so a fraction or a
+  leaves the container; a pane's maximum (`setMaximumSize`, 0 for none) is applied before
+  the minimums, held while the other pane can take the rest. Nothing the layout clamps is written back, so a fraction or a
   fixed size comes back as the container grows again. `setCollapsed(pane, true)` hides
   the pane and puts the bar at its edge, the fraction and fixed size kept, so restoring
   gives the split back; collapsing one pane restores the other. A press on the bar takes
@@ -3783,6 +3784,105 @@ two programs and the draws. What follows describes both together:
   "Split container") is a fixed sidebar beside a vertical split of a nested horizontal one
   over an output pane a double-click folds; `tests/unit/splitContainerInput.cpp` and
   `ControlTest --scenario split-container` pin it (`docs/layout.md` -> "SplitContainer").
+- **The dock space: a layout as data, its controls built from it.** `controls::DockSpace`
+  (`include/gweni/controls/dockSpace.h`, #990, replacing GWEN's DockBase,
+  DockedTabControl and TabTitleBar) is a docking workspace whose source of truth is a
+  headless `controls::DockLayout` (`include/gweni/controls/dockLayout.h`,
+  `tests/unit/dockLayout.cpp`): a binary tree of splits (`Horizontal` or `Vertical`, a
+  fraction or one child's fixed size) over tab groups (an ordered list of panel ids,
+  an active one and a collapsed flag), the floating windows, each a tree of its own
+  with a rect (`FloatId`), and the hidden panels, which stay in their group so `show`
+  puts them back where they were. Node ids are handed out once and never reused (they
+  are not saved); a tree never holds an empty group or a one-child split; every
+  operation returns whether it changed something and refuses what it cannot do (an
+  unknown id, a move onto itself, a window's only panel floated again) with nothing
+  changed. `DockLayout::Root` (-2) names the main tree as a target: an edge area docks
+  beside the whole tree. `toJson()`/`fromJson()` are the saved form (`"version": 1`).
+
+  The app makes its `DockPanel`s with `newPanel(id, title)` (its content its own
+  children; `setIcon`, `setMinimumSize`/`setMaximumSize`, `setClosable`,
+  `setFloatable`, the group and edge areas it may go to, `dockAreaBit()` masks and a
+  `DockFilter`, `setShowTitleBar`, `setFramed`) and places them with `dock(panel,
+  target, area, share)`: Center into the target's group as a tab, Left/Right/Top/Bottom
+  beside the target's group, or with no target at the space's edge; `hide`/`show`,
+  `collapse` (the group folded to its header), `activate`, `setPanelSize` (the split's
+  fixed size: a sidebar keeping its width), `close` (a closable panel undocked, still
+  the space's) and `floatPanel(panel, rect)`. Every one changes the layout and then
+  `sync()`s the controls to it: an `internal::DockSplit` (a SplitContainer, its
+  `SplitState` the node's split and the pane limits from its subtree's panels,
+  `limitsOf`) per split and an `internal::DockGroup` (a TabControl of the panels as
+  pages, its tabs `internal::DockTab`s) per group, each kept by its node id, so a
+  change rebuilds nothing that stays; a node gone hides its control and
+  `delayedDelete()`s it; a panel out of the layout is parked in the space, hidden and
+  Owner-placed, its tab no group's (so a tab drawn after its group went reads nothing
+  of it). A group showing one panel shows that panel's `internal::DockTitleBar` (its
+  title, a close button for a closable one, a double-click folding the group) in its
+  frame, two or more its strip; a lone panel that is not framed has no header, no
+  padding and no frame, the whole pane (the demo shell's page area). A group whose
+  panels are all hidden takes no room and its split no bar. The setters fire nothing:
+  `onLayoutChanged` fires once per user change (a tab chosen, a split dragged, a group
+  folded, a tab closed, a drop), `onPanelClosed` for the user's close.
+
+  **The drag.** A press on a tab, a one-panel group's title or the strip around the
+  tabs (the strip takes no mouse input: the group does) moved `DragThreshold` (5) units
+  drags the panel or the whole group: the space takes the canvas's input
+  (`Canvas::setInputCapture`, so nothing is hit-tested and the hover and focus stay),
+  the tab's press look given back. Each move finds the target from the groups' rects:
+  the compass of the group under the mouse (Center, Left, Right, Top, Bottom,
+  `TargetSize` 32 with `TargetGap` 4, `compassTargetRect`) and the four edge targets
+  `EdgeInset` (8) in from the space's edges (`edgeTargetRect`), those the panel's masks,
+  its filter or the layout refuse (a group into or beside itself) not shown. The
+  `internal::DockDragOverlay` is one canvas overlay of ten slots, the preview
+  (`previewRect`: the group's `LeafShare` 0.5 beside it, the space's `EdgeShare` 0.25 at
+  an edge, the whole group into it) and the nine targets, the one under the mouse lit,
+  in the `DockPreview`, `DockTarget` and `DockTargetHot` surfaces, and it is marked
+  only when a slot changes, so a move that keeps the target writes nothing and one
+  that changes it writes the overlay's ids alone, laying nothing out. A release on a
+  target docks there (one `onLayoutChanged`); on nothing it floats a floatable panel
+  (every panel of a dragged group) at the mouse, at least `FloatMinWidth` x
+  `FloatMinHeight`, kept inside the canvas, and cancels otherwise; Escape cancels with
+  the layout, the tab and the next release as they were. A panel or the space deleted
+  mid-drag ends it with the input given back.
+
+  **Floating windows.** Each floating tree is an `internal::DockFloatWindow` (a
+  WindowControl on the canvas, made by the space and deleted with it) holding the
+  tree's root control, titled by its root group's shown panel (that group then shows
+  no title bar), closable with it. A press on its title bar drags the window
+  (`beginWindowDrag`): a pure move kept inside the canvas, the layout's rect written
+  on the release, or over a target of the space its root group docked there and the
+  window gone; Escape puts it back. A window's group takes a dragged tab and a tab
+  dragged out of it docks in the main tree; its resize writes its rect, its close
+  button closes its panel; a window the app deletes deletes its panels with it. A window made
+  before the space has a skin (in a parent's constructor) is skinned as it is synced.
+
+  **Saving and workspaces.** `saveLayout()` is the layout's JSON (the tree, the splits,
+  the panels' ids, the active tabs, the floating rects, the hidden and collapsed
+  panels); `restoreLayout(json, factory)` moves the panels the space holds there, asks
+  the `PanelFactory` (else `setPanelFactory`'s) once for each id it does not hold,
+  leaves out one the factory does not know, undocks a held panel the layout does not
+  name, fires nothing, and refuses text that is no layout. Named workspaces keep a
+  layout each: `saveWorkspace(name)` keeps the current layout and makes it current,
+  `switchWorkspace(name)` keeps the current one's first and restores the other (so a
+  switch and back gives the first arrangement), `removeWorkspace`, `workspaceNames`;
+  the app keeps them (`workspacesJson()`, `loadWorkspaces()`), or
+  `setWorkspaceStorageKey(key)` keeps them in `platform::storageSet`, rewritten on
+  every save, switch and removal, a fresh space reading them back and restoring the
+  one that was current.
+
+  The demo shell (`Demo`) is a DockSpace, `DemoDockSpace` (`Demo::dockSpace()`): the
+  page area an unframed, untitled panel that does not float, the demo list docked Left at a fixed
+  153 units and the Output pane Bottom at 198. DockSpaceDemo (ControlTest's `--list`,
+  not the shell) is an editor's five panels (Scene, Game, Hierarchy, Inspector 160 to
+  320 units wide, a closable Console) with an Editing and a Debugging workspace (the
+  Debugging one with the Console floating) and a factory that makes any of them again.
+  `tests/unit/dockSpace.cpp`, `dockSpaceDrag.cpp`, `dockSpaceFloat.cpp` and
+  `dockSpaceLayout.cpp` pin it, with `ControlTest --scenario dock` (`controltest_dock`,
+  `_vulkan`, `controltest_verify_layout_dock`), whose comment lists its checks.
+  `gweni_bench`'s `dock-preview` (a tab dragged across the targets of four leaves holding
+  N Labels between them) is `scaling=local`: a frame writes the overlay's slots alone,
+  hit-tests nothing and lays nothing out at any N; its `allocs_flush` is in
+  `bench_scaling`'s EXCLUDED with #671's draw-list rebuild (the translucent preview
+  moving over the Labels' runs). `docs/layout.md` -> "DockSpace" has its layout.
 - **The virtual list: a pool of the rows on screen.** `controls::VirtualList`
   (`include/gweni/controls/virtualList.h`) shows `setItemCount(n)` fixed-height rows
   (`setRowHeight`, 20 by default) through a pool of row controls: `ceil(viewport/rowHeight)+1`,
@@ -8658,12 +8758,12 @@ set by its bare name and one with some of them as `Name.field` per missing field
 the shipped theme with `"strict": true` added):
 
 ```
-theme strict: 300 of 304 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
+theme strict: 303 of 307 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
 theme strict: 131 of 133 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
-(`theme strict: all 304 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 304 surfaces and 133 text colors set` when there are none at all). A
+(`theme strict: all 307 surfaces set` for a kind with no gaps, and a single
+`theme strict: all 307 surfaces and 133 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The

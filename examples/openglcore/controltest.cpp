@@ -212,7 +212,7 @@
  *                       reorder |
  *                       calendar | date-time | translucency |
  *                       gradient-editor | curve-editor | lazy-pages |
- *                       split-container (see below)
+ *                       split-container | dock (see below)
  *    --dump-bounds [<path>]
  *                       print the laid-out control tree as text: one line per
  *                       control, depth-first in child order, indented by depth,
@@ -1397,6 +1397,44 @@
  *                 keeps its width, and back at the first size the first frame
  *                 comes back; settled frames write nothing; the demo gives
  *                 every id back. Exits non-zero if any check is no.
+ *    dock         DockSpaceDemo, the clock frozen, at the --size given (its
+ *                 test runs 865x545; dock.png, -preview, -moved, -saved):
+ *                 the Game tab dragged over the Inspector's compass and
+ *                 Escape with the mouse back at the press; Game into the
+ *                 Inspector's leaf, the Hierarchy's title onto the Scene's
+ *                 Bottom target and the Console's onto the space's bottom
+ *                 edge; the Inspector's tab dropped on nothing, its window
+ *                 dragged by its title (past the canvas's corner too) and
+ *                 dropped on the Scene's Center; the Hierarchy hidden and
+ *                 shown, the Console folded and unfolded, then closed by its
+ *                 title's x; the Inspector's split bar dragged 40 left, 400
+ *                 left and 400 right; Debugging switched to and back; a
+ *                 layout saved and restored in a fresh demo on a fresh
+ *                 canvas, then a restore naming a deleted Console and an
+ *                 unknown id. One line
+ *                   dock settled_start=yes|no preview=yes|no ...
+ *                   factory=yes|no layout_changes=<n>
+ *                 reports the checks: a preview frame that changes the
+ *                 target writes the drag overlay's ids alone and lays
+ *                 nothing out, one that keeps it writes nothing; Escape
+ *                 gives back the frame before the press, firing nothing;
+ *                 each drop docks as a tab, splits the leaf or docks at the
+ *                 edge with one onLayoutChanged; the dropped tab floats, its
+ *                 window moves as a pure move (its and the overlay's ids,
+ *                 at most 12 layout entries, its size kept) inside the
+ *                 canvas and docks again with the window gone; hide, show,
+ *                 collapse and its undo give the frame back, the folded
+ *                 group its header's height; the close fires onPanelClosed
+ *                 and onLayoutChanged once; every frame of the bar's drag
+ *                 lays out in one pass inside the split and its way up,
+ *                 writes its ids alone and changes no pixel outside it, and
+ *                 the Inspector stays 160..320 wide; settled frames write
+ *                 nothing; the shown controls' --dump-bounds lines (a
+ *                 hidden control keeps its last bounds, which are history)
+ *                 after the switch back and after the restore are the ones
+ *                 before; the factory is asked once for the Console and
+ *                 once for the unknown id, which is left out; the demo gives
+ *                 every id back. Exits non-zero if any check is no.
  *    lazy-pages   LazyPagesDemo, the clock stepping (lazy-pages.png): first
  *                 an eager LazyPagesDemo (LazyPagesDemo::eager(true)) on a
  *                 canvas of its own, each page selected, as the reference;
@@ -2313,6 +2351,8 @@
 #include <demo/spinner.h>
 #include <demo/switch.h>
 #include <demo/splitContainer.h>
+#include <demo/dockSpace.h>
+#include <gweni/controls/dockSpace.h>
 #include <gweni/controls/splitContainer.h>
 #include <demo/collapsiblePanel.h>
 #include <demo/drawer.h>
@@ -2494,7 +2534,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(ButtonDemo) X(LabelDemo) X(LabelMultilineDemo) X(ProgressBarDemo) \
     X(GroupBoxDemo) X(ImagePanelDemo) X(StatusBarDemo) X(SeparatorDemo) X(PlotHistogramDemo) X(PlotLinesDemo) X(ChartTimeBarsDemo) X(ChartLinesDemo) X(ChartAreasDemo) X(TimelineDemo) X(ComboBoxDemo) X(SearchComboDemo) X(CommandPaletteDemo) \
     X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListSelectDemo) X(VirtualListVariableDemo) X(ThumbnailGridDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
-    X(CheckBoxDemo) X(SwitchDemo) X(SplitContainerDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(PropertySliderDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
+    X(CheckBoxDemo) X(SwitchDemo) X(SplitContainerDemo) X(DockSpaceDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(PropertySliderDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
     X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(EditLifecycleDemo) X(TerminalDemo) \
     X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(OverlayPanelDemo) X(DrawerDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
     X(UnicodeTextDemo) X(TextSizesDemo) X(TextDemo) X(LayoutDemo) X(InspectorDemo) X(ThemeEditorDemo) \
@@ -2609,7 +2649,7 @@ static void printUsage(std::ostream &out)
          "                     | rich-text\n"
          "                     | search-combo | command-palette | reorder | calendar | date-time\n"
          "                     | translucency | gradient-editor | curve-editor | lazy-pages\n"
-         "                     | split-container | property-slider;\n"
+         "                     | split-container | property-slider | dock;\n"
          "                     resize prints listing_settled, mirror_settled,\n"
          "                     shrink_settled and fresh_matches, interaction one\n"
          "                     yes/no per repaint check, typing its keyboard\n"
@@ -3593,7 +3633,7 @@ enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typ
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, ThumbnailGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
-    OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider };
+    OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock };
 
 static bool parseScenario(const std::string &name, Scenario &scenario)
 {
@@ -3653,6 +3693,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "switch") scenario=Scenario::Switch;
     else if(name == "split-container") scenario=Scenario::SplitContainer;
     else if(name == "property-slider") scenario=Scenario::PropertySlider;
+    else if(name == "dock") scenario=Scenario::Dock;
     else if(name == "collapsible-panel") scenario=Scenario::CollapsiblePanel;
     else if(name == "overlay-panel") scenario=Scenario::OverlayPanel;
     else if(name == "drawer") scenario=Scenario::Drawer;
@@ -18963,6 +19004,542 @@ static bool runPropertySliderScenario(Session &s, const std::string &shotDir, bo
     for(const auto &result : checks.results)
         std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
     std::cout<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
+// --scenario dock: DockSpaceDemo's workspace, the clock frozen
+//
+// The dock's every user operation, each frame held to what it may touch: a
+// drag's preview frames to the overlay's ids, a split bar's drag to its split,
+// a floating window's move to the window and a pure move's layout entries.
+// Then the API's hide, show, collapse and close, the Inspector's least and
+// largest widths, a layout saved and restored on a fresh canvas, a restore's
+// factory and a workspace switch and back.
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+struct DockChangeCounter: public gweni::event::Handler
+{
+    int count=0;
+    void changed(gweni::event::Info) { ++count; }
+};
+
+gweni::Point dockRectCentre(const gweni::Rect &r)
+{
+    return gweni::Point(r.x+r.w/2, r.y+r.h/2);
+}
+
+gweni::Point dockCentre(gweni::controls::Base *control)
+{
+    return dockRectCentre(control->getCanvasBounds());
+}
+
+// The split whose child the panel's group is.
+gweni::controls::internal::DockSplit *parentSplit(gweni::controls::DockSpace *space, gweni::controls::DockPanel *panel)
+{
+    const gweni::controls::DockLayout &layout=space->getLayout();
+    const gweni::controls::DockLayout::Node *group=layout.node(layout.groupOf(panel->getId()));
+
+    return group?space->getSplit(group->parent):nullptr;
+}
+
+// The --dump-bounds listing of the controls shown: a hidden control keeps the
+// bounds of its last layout, which is its history's, not the layout's (a tab's
+// page not shown, the drag overlay between drags, a strip of one tab).
+std::string shownListing(const Session &s)
+{
+    std::istringstream in(boundsListing(s));
+    std::string line, out;
+
+    while(std::getline(in, line))
+    {
+        if(line.find("visible=yes") != std::string::npos)
+            out+=line+"\n";
+    }
+    return out;
+}
+
+}//namespace
+
+static bool runDockScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    using gweni::controls::DockArea;
+    using gweni::controls::DockLayout;
+    using gweni::controls::DockPanel;
+    using gweni::controls::DockSpace;
+
+    s.freezeClock=true;
+
+    InteractionChecks checks;
+    checks.scenario="dock";
+
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    gweni::controls::Base *control=addControl(s, "DockSpaceDemo");
+    auto *demo=gweni::gweni_cast<gweni::DockSpaceDemo>(control);
+
+    if(!demo || !demo->space())
+    {
+        std::cerr<<"ControlTest: dock: DockSpaceDemo was not built\n";
+        return false;
+    }
+
+    DockSpace *space=demo->space();
+    DockChangeCounter changes, closes;
+
+    space->onLayoutChanged.add(&changes, &DockChangeCounter::changed);
+    space->onPanelClosed.add(&closes, &DockChangeCounter::changed);
+
+    s.label="dock";
+    renderFrames(s, s.frames);
+
+    // the Editing workspace as built, given back between the checks
+    const std::string editing=space->workspaceLayout("Editing").value_or(std::string());
+
+    const gweni::Point off(s.size.x-2, s.size.y-2);
+    std::vector<uint8_t> rest;
+
+    moveMouse(s, off.x, off.y);
+    renderFrames(s, 1);
+    size_t idleWork=settleCodeEditor(s, rest);
+    bool ok=shoot(s, shotDir+"/dock.png");
+
+    checks.check("settled_start", idleWork == 0, "the demo's first settled frames wrote or changed "
+        +std::to_string(idleWork));
+
+    // (1) the drag's preview frames: the Game tab dragged over the Inspector's
+    // compass, a target change writing the overlay's ids alone, a move that
+    // keeps the target nothing; then (2) Escape with the mouse back at the
+    // press gives back the frame before it
+    {
+        DockPanel *game=demo->panel("game");
+        DockPanel *inspector=demo->panel("inspector");
+        const gweni::Point from=dockCentre(game->getTabButton());
+
+        moveMouse(s, from.x, from.y);
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> beforePress;
+
+        idleWork+=settleCodeEditor(s, beforePress);
+        mouseDown(s, from.x, from.y, true);
+        renderFrames(s, 1);
+        moveMouse(s, from.x, from.y+DockSpace::DragThreshold+10);
+        renderFrames(s, 1);   // the drag's first frame: the tab's look back, the overlay shown
+
+        const bool dragging=space->isDragging() && space->getDraggedPanel() == game;
+        const DockLayout::NodeId target=space->getLayout().groupOf("inspector");
+        std::set<size_t> overlayPrims, overlayTexts;
+
+        if(space->getDragOverlay())
+            subtreeIds(space->getDragOverlay(), overlayPrims, overlayTexts);
+
+        bool previewGood=dragging;
+        std::string report=dragging?"":"no drag started; ";
+        int changing=0, keeping=0;
+
+        for(DockArea area : {DockArea::Center, DockArea::Left, DockArea::Top, DockArea::Bottom})
+        {
+            const gweni::Rect rect=space->compassTargetRect(target, area);
+
+            moveMouse(s, rect.x+rect.w/2, rect.y+rect.h/2);
+
+            const CodeEditorFrame changed=codeEditorFrame(s);
+
+            ++changing;
+            if(!idsWithin(changed.primitives, overlayPrims) || !changed.texts.empty() || changed.passes != 0
+                || space->getDropTarget().area != area)
+            {
+                previewGood=false;
+                report+="a target change wrote "+std::to_string(changed.primitives.size())+" slots, "
+                    +std::to_string(changed.texts.size())+" runs, "+std::to_string(changed.passes)+" passes; ";
+            }
+            moveMouse(s, rect.x+rect.w/2+3, rect.y+rect.h/2+2);
+
+            const CodeEditorFrame kept=codeEditorFrame(s);
+
+            ++keeping;
+            if(!kept.primitives.empty() || !kept.texts.empty() || kept.changed != 0)
+            {
+                previewGood=false;
+                report+="a move keeping the target wrote "+std::to_string(kept.primitives.size())+" slots; ";
+            }
+        }
+        ok=shoot(s, shotDir+"/dock-preview.png") && ok;
+        checks.check("preview", previewGood, report+std::to_string(changing)+" changing and "
+            +std::to_string(keeping)+" keeping frames");
+
+        moveMouse(s, from.x, from.y);
+        glfwKey(s, GLFW_KEY_ESCAPE, GLFW_PRESS, 0);
+        glfwKey(s, GLFW_KEY_ESCAPE, GLFW_RELEASE, 0);
+        mouseUp(s, from.x, from.y);
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> back;
+
+        idleWork+=settleCodeEditor(s, back);
+        checks.check("escape", !space->isDragging() && back == beforePress && changes.count == 0
+            && space->getLayout().groupOf("game") == space->getLayout().groupOf("scene"),
+            std::string(space->isDragging()?"still dragging; ":"")+(back == beforePress?"":"the frame before the press did not come back; ")
+            +std::to_string(changes.count)+" onLayoutChanged");
+        (void)inspector;
+    }
+
+    // a drag of a source (a tab or a title) to a target, released there
+    auto dragTo=[&](gweni::controls::Base *source, const gweni::Point &to)
+        {
+            const gweni::Point from=dockCentre(source);
+
+            mouseDown(s, from.x, from.y, true);
+            renderFrames(s, 1);
+            moveMouse(s, from.x, from.y+DockSpace::DragThreshold+10);
+            renderFrames(s, 1);
+            moveMouse(s, to.x, to.y);
+            renderFrames(s, 1);
+            mouseUp(s, to.x, to.y);
+            renderFrames(s, 1);
+            moveMouse(s, off.x, off.y);
+            renderFrames(s, 2);
+        };
+    auto groupTitle=[&](const char *id) -> gweni::controls::Base *
+        {
+            return space->getGroup(demo->panel(id))->getTitleBar();
+        };
+    const DockLayout &layout=space->getLayout();
+
+    // (3) a tab into a leaf, (4) a group splitting a leaf, (5) one at the
+    // space's edge, each one onLayoutChanged
+    {
+        const int before=changes.count;
+
+        dragTo(demo->panel("game")->getTabButton(),
+            dockRectCentre(space->compassTargetRect(layout.groupOf("inspector"), DockArea::Center)));
+
+        const bool tab=layout.groupOf("game") == layout.groupOf("inspector");
+
+        dragTo(groupTitle("hierarchy"),
+            dockRectCentre(space->compassTargetRect(layout.groupOf("scene"), DockArea::Bottom)));
+
+        const DockLayout::Node *hierarchySplit=layout.node(layout.node(layout.groupOf("hierarchy"))->parent);
+        const bool split=hierarchySplit && hierarchySplit->kind == DockLayout::Kind::Split
+            && hierarchySplit->orientation == DockLayout::Orientation::Vertical
+            && hierarchySplit->children[1] == layout.groupOf("hierarchy");
+
+        dragTo(groupTitle("console"), dockRectCentre(space->edgeTargetRect(DockArea::Bottom)));
+
+        const DockLayout::Node *top=layout.node(layout.root());
+        const bool edge=top->kind == DockLayout::Kind::Split && top->children[1] == layout.groupOf("console")
+            && top->orientation == DockLayout::Orientation::Vertical;
+
+        checks.check("dock_moves", tab && split && edge && changes.count == before+3,
+            std::string(tab?"":"Game did not join the Inspector's group; ")+(split?"":"the Hierarchy did not split the Scene's leaf; ")
+            +(edge?"":"the Console is not at the space's bottom edge; ")
+            +std::to_string(changes.count-before)+" onLayoutChanged (3 wanted)");
+        ok=shoot(s, shotDir+"/dock-moved.png") && ok;
+    }
+
+    // (6) the Inspector's group dropped on nothing floats; (7) the window
+    // dragged by its title is a pure move kept inside the canvas; (8) dropped
+    // on the Scene's Center it docks again and the window goes
+    {
+        dragTo(demo->panel("inspector")->getTabButton(), gweni::Point(200, 120));
+
+        gweni::controls::internal::DockFloatWindow *window=space->getWindow(demo->panel("inspector"));
+        const bool floated=window != nullptr;
+        bool moveGood=floated;
+        std::string report=floated?"":"the Inspector did not float; ";
+
+        if(window)
+        {
+            renderFrames(s, 1);
+
+            std::vector<uint8_t> before;
+
+            idleWork+=settleCodeEditor(s, before);
+
+            const gweni::Rect start=window->getCanvasBounds();
+            const gweni::Point from=dockCentre(window->getTitleBar());
+
+            mouseDown(s, from.x, from.y, true);
+            renderFrames(s, 1);
+            for(int step=1; step <= 3; ++step)
+            {
+                std::set<size_t> prims, texts;
+
+                subtreeIds(window, prims, texts);
+                if(space->getDragOverlay())
+                    subtreeIds(space->getDragOverlay(), prims, texts);
+
+                const gweni::Rect was=window->getCanvasBounds();
+
+                moveMouse(s, from.x+step*20, from.y+step*10);
+
+                const CodeEditorFrame frame=codeEditorFrame(s);
+                const gweni::Rect now=window->getCanvasBounds();
+                const size_t outside=differencesOutsideRects(s, before, frame.pixels, {was, now,
+                    space->getDragOverlay()?space->getDragOverlay()->getCanvasBounds():gweni::Rect()});
+
+                // the canvas and the window, a measure and an arrange per
+                // axis each, and the drag overlay's own
+                if(!idsWithin(frame.primitives, prims) || !idsWithin(frame.texts, texts) || frame.visited > 12
+                    || now.w != start.w || now.h != start.h || (now.x == was.x && now.y == was.y))
+                {
+                    moveGood=false;
+                    report+="move "+std::to_string(step)+": ids within the window: "
+                        +(idsWithin(frame.primitives, prims)?"yes":"no")+", "+std::to_string(frame.visited)
+                        +" layout entries, "+std::to_string(outside)+" pixels changed outside; ";
+                }
+                before=frame.pixels;
+            }
+            moveMouse(s, s.size.x+400, s.size.y+400);
+            renderFrames(s, 1);
+
+            const gweni::Rect far=window->getCanvasBounds();
+            const bool inside=far.x >= 0 && far.y >= 0 && far.x+far.w <= s.size.x && far.y+far.h <= s.size.y;
+
+            if(!inside)
+            {
+                moveGood=false;
+                report+="dragged past the corner it is at "+rectText(far)+"; ";
+            }
+
+            const int beforeDock=changes.count;
+            const gweni::Point target=dockRectCentre(space->compassTargetRect(layout.groupOf("scene"), DockArea::Center));
+
+            moveMouse(s, target.x, target.y);
+            renderFrames(s, 1);
+            mouseUp(s, target.x, target.y);
+            moveMouse(s, off.x, off.y);
+            renderFrames(s, 2);
+
+            const bool redocked=space->getWindow(demo->panel("inspector")) == nullptr
+                && layout.groupOf("inspector") == layout.groupOf("scene") && layout.floating().empty()
+                && changes.count == beforeDock+1;
+
+            checks.check("redock", redocked, std::string("the Inspector ")+(redocked?"":"did not dock back into the Scene's group, ")
+                +std::to_string(changes.count-beforeDock)+" onLayoutChanged");
+        }
+        checks.check("float", moveGood, report);
+    }
+
+    // the Editing workspace again, for the rest
+    space->restoreLayout(editing);
+    renderFrames(s, 2);
+
+    // (9) hide and show, (10) collapse, each giving the frame back
+    {
+        std::vector<uint8_t> before, scratch, back;
+
+        idleWork+=settleCodeEditor(s, before);
+
+        DockPanel *hierarchy=demo->panel("hierarchy");
+        const bool hid=space->hide(hierarchy);
+
+        renderFrames(s, 1);
+
+        const bool gone=!hierarchy->visible() && demo->panel("scene")->getCanvasBounds().x
+            < space->getCanvasBounds().x+20;
+
+        idleWork+=settleCodeEditor(s, scratch);
+        space->show(hierarchy);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, back);
+        checks.check("hide_show", hid && gone && back == before, std::string(hid?"":"hide refused; ")
+            +(gone?"":"the Scene did not take the Hierarchy's room; ")+(back == before?"":"show did not give the frame back"));
+
+        DockPanel *console=demo->panel("console");
+        gweni::controls::internal::DockGroup *group=space->getGroup(console);
+
+        space->collapse(console);
+
+        const CodeEditorFrame folded=codeEditorFrame(s);
+        const int header=group->getTitleBar()->getHeight()+group->getPadding().top+group->getPadding().bottom;
+        const bool collapsedGood=!console->visible() && group->getHeight() == header && folded.passes == 1;
+
+        idleWork+=settleCodeEditor(s, scratch);
+        space->collapse(console, false);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, back);
+        checks.check("collapse", collapsedGood && back == before, std::string("the folded Console's group is ")
+            +std::to_string(group->getHeight())+" high (header "+std::to_string(header)+"), "
+            +std::to_string(folded.passes)+" layout passes"+(back == before?"":"; unfolding did not give the frame back"));
+    }
+
+    // (11) the user's close of the closable Console, by its title's x
+    {
+        DockPanel *console=demo->panel("console");
+        gweni::controls::Base *x=space->getGroup(console)->getTitleBar()->getCloseButton();
+        const int before=changes.count;
+
+        clickMouse(s, dockCentre(x).x, dockCentre(x).y);
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 2);
+        checks.check("close", !space->isDocked(console) && closes.count == 1 && changes.count == before+1
+            && console->hidden(), std::to_string(closes.count)+" onPanelClosed, "
+            +std::to_string(changes.count-before)+" onLayoutChanged, the Console "
+            +(space->isDocked(console)?"still docked":"undocked"));
+        space->restoreLayout(editing);
+        renderFrames(s, 2);
+    }
+
+    // (12) the Inspector's split bar dragged far both ways holds the panel to
+    // its least and largest widths; (13) each drag frame lays out the split's
+    // subtree alone
+    {
+        gweni::controls::internal::DockSplit *split=parentSplit(space, demo->panel("inspector"));
+        bool good=split != nullptr;
+        std::string report=split?"":"the Inspector is in no split; ";
+        int widest=0, narrowest=100000;
+
+        if(split)
+        {
+            std::vector<uint8_t> before;
+
+            idleWork+=settleCodeEditor(s, before);
+
+            const gweni::Point from=splitBarCentre(split);
+
+            mouseDown(s, from.x, from.y, true);
+            renderFrames(s, 1);
+            for(int dx : {-40, -400, 400})
+            {
+                moveMouse(s, from.x+dx, from.y);
+
+                const CodeEditorFrame frame=codeEditorFrame(s);
+                const SplitFrameCheck check=splitFrameCheck(s, frame, split, before);
+                const int width=space->getGroup(demo->panel("inspector"))->getWidth();
+
+                widest=std::max(widest, width);
+                narrowest=std::min(narrowest, width);
+                if(!splitFrameGood(check))
+                {
+                    good=false;
+                    report+="step "+std::to_string(dx)+": "+splitFrameReport(check)+"; ";
+                }
+                before=frame.pixels;
+            }
+            mouseUp(s, from.x+400, from.y);
+            moveMouse(s, off.x, off.y);
+            renderFrames(s, 2);
+        }
+        checks.check("split_drag", good, report);
+        checks.check("min_max", widest <= gweni::DockSpaceDemo::InspectorMaximum
+            && narrowest >= gweni::DockSpaceDemo::InspectorMinimum,
+            "the Inspector's group was "+std::to_string(narrowest)+" to "+std::to_string(widest)+" wide ("
+            +std::to_string(gweni::DockSpaceDemo::InspectorMinimum)+" to "
+            +std::to_string(gweni::DockSpaceDemo::InspectorMaximum)+" allowed)");
+        space->restoreLayout(editing);
+        renderFrames(s, 2);
+    }
+
+    forgetMouse(s);
+    renderFrames(s, 1);
+
+    std::vector<uint8_t> last;
+
+    idleWork+=settleCodeEditor(s, last);
+    checks.check("settled", idleWork == 0, "settled frames wrote or changed "+std::to_string(idleWork));
+
+    // (14) a workspace switch and a switch back give the first listing again
+    {
+        const std::string first=shownListing(s);
+
+        space->switchWorkspace("Debugging");
+        renderFrames(s, 2);
+
+        const std::string other=shownListing(s);
+
+        space->switchWorkspace("Editing");
+        renderFrames(s, 2);
+
+        const std::string back=shownListing(s);
+
+        if(back != first)
+        {
+            std::ofstream(shotDir+"/dock-workspace-first.txt")<<first;
+            std::ofstream(shotDir+"/dock-workspace-back.txt")<<back;
+        }
+        checks.check("workspace", other != first && back == first,
+            std::string(other != first?"":"Debugging lists as Editing; ")+(back == first?"":"the switch back did not give the first listing"));
+    }
+
+    // (15) the layout saved, changed, and restored on a fresh canvas: the
+    // listing it had
+    std::string saved, savedListing;
+    {
+        space->floatPanel(demo->panel("game"), gweni::Rect(300, 200, 260, 180));
+        space->collapse(demo->panel("hierarchy"));
+        renderFrames(s, 2);
+        saved=space->saveLayout();
+        savedListing=shownListing(s);
+        ok=shoot(s, shotDir+"/dock-saved.png") && ok;
+    }
+    dropControl(s, control);
+    renderFrames(s, 1);
+
+    const size_t idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+
+    checks.check("ids_back", idsLeft == 0, std::to_string(idsLeft)+" ids not given back");
+
+    replaceCanvas(s);
+    {
+        gweni::controls::Base *fresh=addControl(s, "DockSpaceDemo");
+        auto *freshDemo=gweni::gweni_cast<gweni::DockSpaceDemo>(fresh);
+
+        renderFrames(s, s.frames);
+
+        const bool restored=freshDemo->space()->restoreLayout(saved);
+
+        renderFrames(s, 2);
+
+        const std::string listing=shownListing(s);
+
+        checks.check("restore", restored && listing == savedListing,
+            std::string(restored?"":"restoreLayout refused the saved layout; ")+(listing == savedListing?"":"the listing differs"));
+        if(listing != savedListing)
+        {
+            std::ofstream(shotDir+"/dock-saved.txt")<<savedListing;
+            std::ofstream(shotDir+"/dock-restored.txt")<<listing;
+        }
+
+        // (16) a restore whose layout names a panel the space no longer holds
+        // asks the factory once, and one it does not know is left out
+        delete freshDemo->panel("console");
+        renderFrames(s, 1);
+
+        std::string named=saved;
+        const std::string tab="\"tabs\":[\"scene\"";
+        const size_t at=named.find(tab);
+
+        if(at != std::string::npos)
+            named.insert(at+tab.size(), ",\"nowhere\"");
+
+        std::map<std::string, int> asked;
+        const bool factoryRestored=freshDemo->space()->restoreLayout(named,
+            [&](DockSpace *space, const gweni::String &id) -> DockPanel *
+            {
+                ++asked[id];
+                return gweni::DockSpaceDemo::makePanel(space, id);
+            });
+
+        renderFrames(s, 2);
+        checks.check("factory", factoryRestored && at != std::string::npos
+            && asked == std::map<std::string, int>{{"console", 1}, {"nowhere", 1}}
+            && freshDemo->space()->isDocked(freshDemo->panel("console"))
+            && !freshDemo->space()->getLayout().contains("nowhere"),
+            "the factory was asked "+std::to_string(asked["console"])+" times for the console and "
+            +std::to_string(asked["nowhere"])+" for an unknown id");
+        dropControl(s, fresh);
+        renderFrames(s, 1);
+    }
+
+    passed=checks.allPassed();
+    std::cout<<"dock";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
+    std::cout<<" layout_changes="<<changes.count<<"\n";
     return ok;
 }
 
@@ -34325,6 +34902,15 @@ int main(int argc, char *argv[])
             ok=runPropertySliderScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;
+            break;
+        }
+
+        case Scenario::Dock:
+        {
+            bool passed=false;
+            ok=runDockScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a dock, a drag, a float, a restore or a workspace did more or less than its part
             break;
         }
 

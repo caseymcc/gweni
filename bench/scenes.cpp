@@ -15,6 +15,7 @@
 #include <gweni/controls/checkBox.h>
 #include <gweni/controls/codeEditor.h>
 #include <gweni/controls/curveEditor.h>
+#include <gweni/controls/dockSpace.h>
 #include <gweni/controls/drawer.h>
 #include <gweni/controls/groupBox.h>
 #include <gweni/controls/hexView.h>
@@ -2729,6 +2730,98 @@ private:
     Point m_mouse{-1, -1};
 };
 
+//-----------------------------------------------------------------------------
+// dock-preview: a DockSpace filling the canvas, four leaves (left, right, top
+// and bottom of the middle) holding N Labels between them, and a "drag" panel
+// of its own in the middle whose tab is pressed and dragged past the threshold
+// in the warm-up, so the space holds the input. Each measured frame moves the
+// mouse to the next of a cycle of the drop targets: each leaf's Center, Left
+// and Top compass targets, the space's four edge targets and a point on no
+// target. A frame writes only the overlay's slots (the targets of the group
+// under the mouse, the lit one and the preview), hit-tests nothing and lays
+// nothing out, at any N; the drag is never let go (the scene's canvas, deleted
+// with it held, ends it).
+//-----------------------------------------------------------------------------
+class DockPreviewScene: public Scene
+{
+public:
+    void build(SceneContext &ctx) override
+    {
+        static const char *const Names[]={"left", "right", "top", "bottom"};
+
+        m_space=ctx.canvas->newChild<controls::DockSpace>();
+        m_space->setDock(DockPosition::Center);
+        for(int i=0; i < 4; ++i)
+        {
+            controls::DockPanel *panel=m_space->newPanel(Names[i], Names[i]);
+            const int count=ctx.n/4+((i < ctx.n%4) ? 1 : 0);
+
+            labelGrid(panel, count, 4, 4, 3, "Label ");
+            m_panels.push_back(panel);
+        }
+        m_drag=m_space->newPanel("drag", "Drag me");
+        m_drag->newChild<controls::Label>()->setText("dragged");
+        m_space->dock(m_drag, nullptr, controls::DockArea::Center);
+        m_space->dock(m_panels[2], m_drag, controls::DockArea::Top, 0.3f);
+        m_space->dock(m_panels[3], m_drag, controls::DockArea::Bottom, 0.3f);
+        m_space->dock(m_panels[0], nullptr, controls::DockArea::Left, 0.25f);
+        m_space->dock(m_panels[1], nullptr, controls::DockArea::Right, 0.25f);
+    }
+
+    void step(SceneContext &ctx, int frame) override
+    {
+        if(frame == -3)
+        {
+            const Rect tab=m_drag->getTabButton()->getCanvasBounds();
+
+            moveMouse(ctx, m_mouse, Point(tab.x+tab.w/2, tab.y+tab.h/2));
+            ctx.canvas->inputMouseButton(0, true);
+            return;
+        }
+        if(frame == -2)
+        {
+            moveMouse(ctx, m_mouse, m_mouse+Point(0, 20));
+            return;
+        }
+        if(frame == -1)
+        {
+            // the cycle, worked out once the layout has placed every group
+            const controls::DockLayout &layout=m_space->getLayout();
+            static const controls::DockArea Areas[]={controls::DockArea::Center,
+                controls::DockArea::Left, controls::DockArea::Top};
+            static const controls::DockArea Edges[]={controls::DockArea::Left,
+                controls::DockArea::Top, controls::DockArea::Right, controls::DockArea::Bottom};
+
+            for(controls::DockPanel *panel:m_panels)
+            {
+                for(controls::DockArea area:Areas)
+                {
+                    const Rect r=m_space->compassTargetRect(layout.groupOf(panel->getId()), area);
+                    m_targets.push_back(Point(r.x+r.w/2, r.y+r.h/2));
+                }
+            }
+            for(controls::DockArea area:Edges)
+            {
+                const Rect r=m_space->edgeTargetRect(area);
+                m_targets.push_back(Point(r.x+r.w/2, r.y+r.h/2));
+            }
+            const Rect left=m_panels[0]->getCanvasBounds();
+            m_targets.push_back(Point(left.x+left.w/2, left.y+8));
+            return;
+        }
+        if(frame < 0 || m_targets.empty())
+            return;
+        moveMouse(ctx, m_mouse, m_targets[size_t(frame)%m_targets.size()]);
+    }
+
+private:
+    controls::DockSpace *m_space=nullptr;
+    controls::DockPanel *m_drag=nullptr;
+    std::vector<controls::DockPanel *> m_panels;
+    std::vector<Point> m_targets;
+    Point m_mouse=Point(-1, -1);
+};
+
 const std::vector<SceneInfo> &scenes()
 {
     static const std::vector<SceneInfo> list=
@@ -2880,6 +2973,9 @@ const std::vector<SceneInfo> &scenes()
         {"multi-select", "a click, a Shift+click range and Ctrl+click toggles on screen in a multiple-selection VirtualList of N items",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new MultiSelectScene()); }},
+        {"dock-preview", "drag a DockSpace tab across the drop targets of four leaves holding N Labels between them",
+            true, 1000, 3, 20, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new DockPreviewScene()); }},
         {"sequencer-drag", "drag a clip along its gap a step per frame in a Sequencer of N clips over 20 tracks",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new SequencerDragScene()); }},

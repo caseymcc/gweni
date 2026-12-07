@@ -139,6 +139,8 @@ set(GWENI_DEMO_SOURCES
     demo/overlayPanel.h
     demo/splitContainer.cpp
     demo/splitContainer.h
+    demo/dockSpace.cpp
+    demo/dockSpace.h
     demo/fieldValidation.cpp
     demo/fieldValidation.h
     demo/chipBadge.h

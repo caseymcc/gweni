@@ -126,6 +126,10 @@ set(EXCLUDED
     # query's allocations follow N while the rows it binds and the slots it
     # writes do not
     tree-filter:allocs_input
+    # the same draw lists rebuilt as dock-preview's translucent preview moves
+    # over other Labels, the runs behind it leaving the text pass for the
+    # sorted one and coming back
+    dock-preview:allocs_flush
 )
 
 # Counters checked in the named scenes only, "<scene>:<counter>", each failing on

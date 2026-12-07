@@ -300,15 +300,16 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # animated moves, the split container's drags, Escape, folds, keys and
     # resizes, multiple selection's gestures, sorts, edits and scrolls, the
     # overlay panels' placements, fades and folds, the drawers' toggles
-    # and slides, the thumbnail grid's scrolls, deliveries and keys, and
-    # the tree table's drops and filter keystrokes
+    # and slides, the thumbnail grid's scrolls, deliveries and keys, the
+    # tree table's drops and filter keystrokes, and the dock's drags,
+    # floats, folds, restores and workspace switches
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch collapsible-panel spinner navigation-rail board field-validation segmented
             tree-table tree-table-live tree-table-dnd tree-table-filter multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
             gradient-editor curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer
-            thumbnail-grid property-slider)
+            thumbnail-grid property-slider dock)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
@@ -316,7 +317,8 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
             OR verify_scenario STREQUAL "property-slider")
             list(APPEND verify_flags --require-one-pass)
         endif()
-        if(verify_scenario STREQUAL "markdown" OR verify_scenario STREQUAL "markdown-images")
+        if(verify_scenario STREQUAL "markdown" OR verify_scenario STREQUAL "markdown-images"
+            OR verify_scenario STREQUAL "dock")
             list(APPEND verify_flags --size 865x545)
         endif()
         if(verify_scenario STREQUAL "toolbar")
@@ -999,6 +1001,24 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     gweni_whole_app_test(controltest_split_container 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario split-container --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/split_container@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # DockSpaceDemo at 865x545, the clock frozen: a tab dragged over a leaf's
+    # compass, each frame that changes the target writing the drag overlay's
+    # ids alone and one that keeps it nothing, and Escape with the mouse back
+    # at the press giving the frame before it; a tab docked into a leaf, a
+    # group splitting a leaf and one at the space's edge, each one
+    # onLayoutChanged; a tab dropped on nothing floating, its window's title
+    # drag a pure move kept inside the canvas and its drop on a compass
+    # docking it again; hide and show and a collapse giving the frame back; the
+    # closable Console closed by its title's x; the Inspector's split bar
+    # dragged both ways, each frame inside the split, holding it to 160..320;
+    # settled frames writing nothing and the demo giving its ids back; a
+    # workspace switch and back, a layout restored on a fresh canvas and a
+    # restore's factory asked once for a missing id and once for an unknown one
+    gweni_whole_app_test(controltest_dock 60
+        COMMAND $<TARGET_FILE:ControlTest> --headless --size 865x545 --scenario dock --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/dock@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # OverlayPanelDemo, the clock stepping: its Notifications panel placed at

@@ -648,7 +648,7 @@ to the order a pass runs in.
 * **Children the generic arrange places are handed their inputs, not their
   bounds.** The docks, margins, padding and visibility a control derives for its
   children are set at the start of its `calculateSize(X)`, before anything has
-  measured them (TabStrip, TabButton, GroupBox, DockedTabControl, TreeNode).
+  measured them (TabStrip, TabButton, GroupBox, TreeNode).
   These are not bounds, so they are written under a `PlacementScope`, which is
   what it is still for: the invalidations they raise are placement, not a
   re-dirty. An input no preferred size reads may wait for the control's
@@ -896,7 +896,9 @@ panes and its bar itself (Placement::Owner) in `layout()`, from its own size alo
 * **The split is state, not pixels.** `SplitState::geometry(extent)` gives the bar's
   position from a fraction of the bar's room (`setSplitFraction`) or a fixed pane's
   size (`setFixedSize`), kept to the minimums (`setMinimumSize`) while both fit and the
-  room shared in their proportion when they do not. What the layout clamps is never
+  room shared in their proportion when they do not, and to the maximums
+  (`setMaximumSize`, 0 for none) while the other pane can take the rest (a minimum
+  over a maximum wins). What the layout clamps is never
   written back, so a resize down and up again gives the same split, and a fixed pane
   keeps its size through any resize that leaves room for it.
 * **One pass, its subtree.** A drag, a key or a setter invalidates the container
@@ -914,3 +916,45 @@ panes and its bar itself (Placement::Owner) in `layout()`, from its own size alo
 * `tests/unit/splitContainer.cpp`, `tests/unit/splitContainerInput.cpp` and
   `ControlTest --scenario split-container` pin it (`docs/architecture.md` -> "The split
   container: two panes and a bar").
+
+## DockSpace
+
+`controls::DockSpace` (`include/gweni/controls/dockSpace.h`) builds its controls from a
+headless `DockLayout` (`include/gweni/controls/dockLayout.h`), a binary tree of splits
+over tab groups, and lays them out with nothing of its own: a split is a
+`SplitContainer` (`internal::DockSplit`), a group a `TabControl`
+(`internal::DockGroup`), the root control docked Center in the space.
+
+* **The tree is data, the controls follow it.** Every operation (`dock`, `hide`,
+  `collapse`, `close`, a drop, a restore) changes the layout and then `sync()`s: each
+  node keeps its control by its node id (never reused), a node gone hides its control
+  and `delayedDelete()`s it, and a panel moves between groups as a page (`setParent`),
+  so its content is not rebuilt. A split's fraction or fixed size is the node's,
+  written back only by a drag of its bar, so a resize down and up gives the split
+  back.
+* **One pass for a sync.** A sync changes parents, pages and the splits' state outside
+  the layout pass; the next pass lays out the groups and splits that changed and their
+  way up, and a pane's content at its new size is linear in that content by design.
+* **What a pane shows.** A group showing one panel shows its title bar
+  (`internal::DockTitleBar`, in its frame), two or more its tab strip; a panel that is
+  not framed (`DockPanel::setFramed(false)`, a document area) alone in its group gets
+  no header, padding or frame, so it is the whole pane. A group whose panels are all
+  hidden takes no room and its split no bar (the other pane fills it); a folded group
+  (`collapse`) keeps its header, its split giving it that height once its preferred
+  height is measured (`DockSplit::arrange`).
+* **Limits.** A panel's `setMinimumSize`/`setMaximumSize` become the pane limits of
+  the splits above it (`DockSpace::limitsOf`): in a group the largest minimum and the
+  smallest maximum of its shown panels; along a split its two children's add up, with
+  the bar (a maximum only when both have one), and across it the larger minimum and
+  the smaller maximum hold. A folded or hidden subtree has none.
+* **A drag lays nothing out.** A tab, title or strip dragged past `DragThreshold` takes
+  the canvas's input: each move only places the overlay's targets and preview
+  (`internal::DockDragOverlay`, one canvas overlay of ten slots, marked only when a
+  slot changes); a floating window's title drag is a pure move of the window, kept
+  inside the canvas.
+* **Floating windows.** Each floating tree is a `DockFloatWindow` on the canvas holding
+  its own root control; its rect is the layout's, written back by a drag or a resize
+  of the window.
+* `tests/unit/dockLayout.cpp`, `dockSpace.cpp`, `dockSpaceDrag.cpp`,
+  `dockSpaceFloat.cpp` and `dockSpaceLayout.cpp`, and `ControlTest --scenario dock` pin
+  it (`docs/architecture.md` -> "The dock space").
