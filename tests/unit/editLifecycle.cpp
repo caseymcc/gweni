@@ -70,6 +70,14 @@
  *  and the keys step it by one, ten with Shift, each a pick, none at a
  *  limit; its value as text is the whole number, and no other text sets it.
  *
+ *  The TextBox family's own: a plain box passes Escape on and its edit goes
+ *  on; with setEscapeCancelsEdit(true) Escape puts back the text the edit
+ *  began from (one onTextChanged, the focus kept) and cancels it, and with no
+ *  edit passes it on; a keystroke over a selection is one Update; Return's
+ *  press goes on up to the parents and its release commits; a multiline
+ *  box's Return is one more change, a lost focus its commit; a
+ *  NumericUpDown's clamp at Return is one more Update before the Commit.
+ *
  *  An editor not wired to the lifecycle yet has its case marked
  *  doctest::should_fail(): its rows fail (no ValueEditor), and the mark goes
  *  when the step that wires it lands.
@@ -1924,6 +1932,83 @@ TEST_CASE("Edit lifecycle of NumericUpDown: the buttons and the keys step by one
     CHECK(phasesText(recorder.phases) == "(none)");
 }
 
+TEST_CASE("Edit lifecycle of TextBox: Escape puts the text back only when asked, a keystroke over a selection is one Update")
+{
+    Scene scene;
+    controls::TextBox *box=scene.canvas->newChild<controls::TextBox>();
+    Recorder recorder;
+    Counter changes;
+
+    box->setBounds(20, 20, 200, 20);
+    box->setText("abc");
+    box->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    box->onTextChangedCaller.add(&changes, &Counter::changed);
+    scene.frame();
+
+    // a plain box: Escape is passed on, the edit goes on
+    typeOver(scene, box, "x");
+    CHECK_FALSE(box->getEscapeCancelsEdit());
+    CHECK_FALSE(box->onKeyEscape(true));
+    CHECK(box->asValueEditor()->isEditing());
+    CHECK(box->getText() == "x");
+    box->unfocus();
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+
+    // asked: Escape puts back the text the edit began from, the focus kept
+    recorder.phases.clear();
+    box->setEscapeCancelsEdit(true);
+    typeOver(scene, box, "yz");
+    REQUIRE(box->getText() == "yz");
+    changes.count=0;
+    scene.key(keys::Escape);
+    CHECK(box->getText() == "x");
+    CHECK(changes.count == 1);
+    CHECK(box->isFocussed());
+    CHECK(phasesText(recorder.phases) == "Begin Update Update Cancel");
+    // with no edit in progress it is passed on
+    CHECK_FALSE(box->onKeyEscape(true));
+    box->unfocus();
+    CHECK(phasesText(recorder.phases) == "Begin Update Update Cancel");
+
+    // the Return press goes on up to the parents, its release commits
+    recorder.phases.clear();
+    typeOver(scene, box, "q");
+    CHECK_FALSE(box->onKeyReturn(true));
+    CHECK(phasesText(recorder.phases) == "Begin Update");
+    CHECK(box->onKeyReturn(false));
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Edit lifecycle of TextBox: a multiline box's Return is a change, a NumericUpDown's clamp one more Update")
+{
+    Scene scene;
+    controls::TextBoxMultiline *lines=scene.canvas->newChild<controls::TextBoxMultiline>();
+    controls::NumericUpDown *number=scene.canvas->newChild<controls::NumericUpDown>();
+    Recorder lineEdits, numberEdits;
+
+    lines->setBounds(20, 20, 200, 80);
+    number->setBounds(20, 120, 80, 20);
+    number->setMax(100);
+    lines->asValueEditor()->onEdit.add(&lineEdits, &Recorder::edited);
+    number->asValueEditor()->onEdit.add(&numberEdits, &Recorder::edited);
+    scene.frame();
+
+    lines->focus();
+    scene.frame();
+    scene.type("a");
+    scene.key(keys::Return);
+    CHECK(lines->getText() == "a\n");
+    CHECK(phasesText(lineEdits.phases) == "Begin Update Update");
+    scene.blur();
+    CHECK(phasesText(lineEdits.phases) == "Begin Update Update Commit");
+
+    typeOver(scene, number, "142");
+    scene.key(keys::Return);
+    CHECK(number->getIntValue() == 100);
+    CHECK(number->getText() == "100");
+    CHECK(phasesText(numberEdits.phases) == "Begin Update Update Update Update Commit");
+}
+
 // One case per editor; should_fail() marks an editor not wired yet, and goes
 // with the step that wires it.
 TEST_CASE("Edit lifecycle: DragNumber") { runRow(dragNumberRow()); }
@@ -1932,12 +2017,11 @@ TEST_CASE("Edit lifecycle: VerticalSlider") { runRow(sliderRow<controls::Vertica
 TEST_CASE("Edit lifecycle: RangeSlider") { runRow(rangeSliderRow()); }
 TEST_CASE("Edit lifecycle: Knob") { runRow(knobRow()); }
 TEST_CASE("Edit lifecycle: VectorField") { runRow(vectorFieldRow()); }
-// its typed text is the TextBox family's lifecycle (step 6 of #991)
-TEST_CASE("Edit lifecycle: NumericUpDown" * doctest::should_fail()) { runRow(numericUpDownRow()); }
-TEST_CASE("Edit lifecycle: TextBox" * doctest::should_fail()) { runRow(textBoxRow<controls::TextBox>(false, "ab")); }
-TEST_CASE("Edit lifecycle: TextBoxMultiline" * doctest::should_fail()) { runRow(textBoxRow<controls::TextBoxMultiline>(true, "ab")); }
-TEST_CASE("Edit lifecycle: TextBoxNumeric" * doctest::should_fail()) { runRow(textBoxRow<controls::TextBoxNumeric>(false, "42")); }
-TEST_CASE("Edit lifecycle: PasswordTextBox" * doctest::should_fail()) { runRow(textBoxRow<controls::PasswordTextBox>(false, "ab")); }
+TEST_CASE("Edit lifecycle: NumericUpDown") { runRow(numericUpDownRow()); }
+TEST_CASE("Edit lifecycle: TextBox") { runRow(textBoxRow<controls::TextBox>(false, "ab")); }
+TEST_CASE("Edit lifecycle: TextBoxMultiline") { runRow(textBoxRow<controls::TextBoxMultiline>(true, "ab")); }
+TEST_CASE("Edit lifecycle: TextBoxNumeric") { runRow(textBoxRow<controls::TextBoxNumeric>(false, "42")); }
+TEST_CASE("Edit lifecycle: PasswordTextBox") { runRow(textBoxRow<controls::PasswordTextBox>(false, "ab")); }
 TEST_CASE("Edit lifecycle: Switch" * doctest::should_fail()) { runRow(switchRow()); }
 TEST_CASE("Edit lifecycle: CheckBox" * doctest::should_fail()) { runRow(checkBoxRow()); }
 TEST_CASE("Edit lifecycle: CheckBoxWithLabel" * doctest::should_fail()) { runRow(checkBoxWithLabelRow()); }

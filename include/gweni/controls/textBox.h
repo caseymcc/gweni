@@ -244,6 +244,10 @@ public:
     bool onKeyPress(int key, bool press=true) override;
 
     bool onKeyReturn(bool down) override;
+    //! With setEscapeCancelsEdit(true) and an edit in progress, reverts the
+    //! text to the one the edit began from and cancels it; passed on
+    //! otherwise, so a dialog or a popup around the box still takes it.
+    bool onKeyEscape(bool down) override;
     bool onKeyBackspace(bool down) override;
     bool onKeyDelete(bool down) override;
     bool onKeyRight(bool down) override;
@@ -284,6 +288,12 @@ public:
     //! what was composed first.
     virtual void setEditable(bool b);
     bool isEditable() const { return m_editable; }
+
+    //! Whether Escape, during an edit, puts back the text the edit began from
+    //! (and cancels it, asValueEditor()'s Cancel). Off by default: a plain
+    //! box takes no Escape, so a dialog's Escape still closes the dialog.
+    void setEscapeCancelsEdit(bool cancels) { m_escapeCancelsEdit=cancels; }
+    bool getEscapeCancelsEdit() const { return m_escapeCancelsEdit; }
 
     //! Makes this box ask for its string's width instead of its request,
     //! however it is flagged (see sizedByRequest): for a box whose parent
@@ -331,8 +341,12 @@ public:
     virtual void moveCaretToend();
     virtual void moveCaretToStart();
 
-    //! The user's edits (docs/architecture.md -> "The edit lifecycle"); its
-    //! value as text is getText(), set back through setText().
+    //! The user's edits (docs/architecture.md -> "The edit lifecycle"):
+    //! typing, a delete, a paste, a cut, an undo or a redo begins an edit
+    //! (an Update per change of the text), Return in a single-line box or a
+    //! lost focus commits it, and Escape cancels it with
+    //! setEscapeCancelsEdit(true). Its value as text is getText(), set back
+    //! through setText().
     ValueEditor *asValueEditor() override { return &m_edits; }
 
     event::Caller onTextChangedCaller;
@@ -471,6 +485,9 @@ protected:
     //! text was set again inside it (an onTextChanged handler): the edit is
     //! then not recorded.
     bool setEditedText(const String &str);
+    //! insertText's work: the erase of a selection and the insert, which
+    //! insertText reports as one Update.
+    void insertTextReplacing(const String &str);
     //! Called by setText() for a text that changes: an edit's own set keeps
     //! the history, any other clears it.
     void textSetting();
@@ -504,6 +521,16 @@ protected:
     unsigned int m_textSets=0;
 
 protected:
+    //! The text the edit in progress began from, for Escape to put back.
+    String m_editStartText;
+    bool m_escapeCancelsEdit=false;
+    //! Set while Return's release moves the focus on: the lost focus leaves
+    //! the commit to onEnter(), after a subclass's own Return work.
+    bool m_returning=false;
+    //! Inside an insert (insertText): its erase and its insert are one change
+    //! of the text, one Update, reported as it ends.
+    int m_editBatch=0;
+
     ValueEditor m_edits{this, [this]() { return getText(); }, [this](const String &text) {
         setText(text);
         return true;

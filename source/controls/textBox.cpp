@@ -148,11 +148,24 @@ bool TextBox::onChar(gweni::UnicodeChar c)
     return true;
 }
 
+// A keystroke over a selection erases it and inserts: one change, one Update.
 void TextBox::insertText(const gweni::String &strArg)
 {
     if(!m_editable)
         return;
 
+    const String before=getText();
+
+    ++m_editBatch;
+    insertTextReplacing(strArg);
+    --m_editBatch;
+
+    if(m_editBatch == 0 && m_edits.isEditing() && getText() != before)
+        m_edits.update();
+}
+
+void TextBox::insertTextReplacing(const gweni::String &strArg)
+{
     // the argument may be getText() or getComposition(), which the commit
     // frees
     const String held=m_composition?strArg:String();
@@ -216,10 +229,22 @@ text::Selection TextBox::currentSelection() const
 bool TextBox::setEditedText(const String &str)
 {
     const unsigned int sets=m_textSets;
+    const String before=getText();
+
+    // the user's change of the text begins an edit, which the commit (Return,
+    // a lost focus) or Escape ends
+    if(!m_edits.isEditing() && str != before)
+    {
+        m_editStartText=before;
+        m_edits.begin();
+    }
 
     m_applyingEdit=true;
     setText(str);
     m_applyingEdit=false;
+
+    if(m_editBatch == 0 && m_edits.isEditing() && getText() != before)
+        m_edits.update();
 
     if(m_textSets-sets <= 1)
         return true;
@@ -737,6 +762,10 @@ void TextBox::onLostKeyboardFocus()
     if(hasValidator() && (m_message->validateOn & ValidateOn::FocusLoss))
         validate();
 
+    // Return's own commit comes in onEnter(), after its work
+    if(!m_returning)
+        m_edits.commit();
+
     onLostFocusCaller.call(this);
 }
 
@@ -875,6 +904,8 @@ bool TextBox::onKeyReturn(bool down)
     if(down)
         return false;
 
+    m_returning=true;
+
     // Try to move to the next control, as if tab had been pressed
     onKeyTab(true);
 
@@ -882,9 +913,25 @@ bool TextBox::onKeyReturn(bool down)
     if(isFocussed())
         unfocus();
 
+    m_returning=false;
+
     // This is called AFTER the unfocusring so you can
     // refocus in your onReturnPressed hook.
     onEnter();
+    return true;
+}
+
+bool TextBox::onKeyEscape(bool down)
+{
+    if(!m_escapeCancelsEdit || !m_edits.isEditing())
+        return false;
+
+    if(down)
+    {
+        setText(m_editStartText);
+        moveCaretToend();
+        m_edits.cancel();
+    }
     return true;
 }
 
@@ -1512,6 +1559,9 @@ void TextBox::onTextChanged()
 void TextBox::onEnter()
 {
     validate();
+    // Return commits the edit, after a subclass's own work on the text (a
+    // NumericUpDown's clamp)
+    m_edits.commit();
     onReturnPressedCaller.call(this);
 }
 

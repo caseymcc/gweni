@@ -119,7 +119,12 @@ void NumericUpDown::onChange()
 
 void NumericUpDown::onEnter()
 {
+    const String before=getText();
+
     setIntValue(getIntValueUnclamped());
+    // the typed value clamped: one more change of the edit Return commits
+    if(m_edits.isEditing() && getText() != before)
+        m_edits.update();
     ParentClass::onEnter();
 }
 
