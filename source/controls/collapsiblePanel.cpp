@@ -6,6 +6,7 @@
 
 
 #include <gweni/controls/collapsiblePanel.h>
+#include <gweni/controls/accordion.h>
 #include <gweni/anim.h>
 #include <gweni/gweni.h>
 #include <gweni/platforms/platform.h>
@@ -320,6 +321,12 @@ void CollapsiblePanel::setExpanded(bool expanded)
 
     m_expanded=expanded;
     moveReveal();
+    // an Accordion with single expand collapses the others
+    if(m_expanded)
+    {
+        if(Accordion *accordion=gweni_cast<Accordion>(getParent()))
+            accordion->panelExpanding(this, m_togglingByUser);
+    }
     m_header->redraw();
     if(!m_stateKey.empty())
         platform::storageSet(m_stateKey, m_expanded?StoredExpanded:StoredCollapsed);
@@ -473,7 +480,11 @@ void CollapsiblePanel::arrange(skin::Base *skin, Dim dim)
 
 void CollapsiblePanel::toggleByUser()
 {
+    const bool outer=m_togglingByUser;
+
+    m_togglingByUser=true;
     setExpanded(!m_expanded);
+    m_togglingByUser=outer;
     onExpandedChanged.call(this);
 }
 

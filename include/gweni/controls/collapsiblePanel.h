@@ -262,6 +262,9 @@ private:
     bool m_expanded=true;
     bool m_animated=false;
     bool m_laidOut=false;
+    //! inside toggleByUser(): an Accordion's collapse of the others fires
+    //! their onExpandedChanged
+    bool m_togglingByUser=false;
     float m_reveal=1.0f;
     float m_moveFrom=0.0f;
     double m_moveStart=0.0;

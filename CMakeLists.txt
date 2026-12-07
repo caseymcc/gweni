@@ -271,6 +271,8 @@ set(GWENI_CONTROL_SOURCES
     source/controls/chart.cpp
     include/gweni/controls/chartAxis.h
     source/controls/chartAxis.cpp
+    include/gweni/controls/accordion.h
+    source/controls/accordion.cpp
     include/gweni/controls/badge.h
     source/controls/badge.cpp
     include/gweni/controls/checkBox.h

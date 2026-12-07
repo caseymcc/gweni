@@ -48,10 +48,18 @@
  *    only while it moves, and once arrived a frame runs none and writes
  *    nothing; a change mid-move turns round from where it is; a panel not
  *    visible(), not laid out yet or no longer animated jumps to its end, and
- *    one hidden mid-move ends in the next update.
+ *    one hidden mid-move ends in the next update;
+ *  - Accordion: addPanel() stacks titled panels docked Top, Gap apart, and
+ *    without single expand they open and close on their own; with it, a
+ *    user's open collapses the other expanded panels, each firing
+ *    onExpandedChanged once before the opened one's, an app's
+ *    setExpanded(true) collapses them firing nothing, turning it on keeps the
+ *    first expanded panel alone, a panel added while one is expanded starts
+ *    collapsed; setAnimated() reaches every panel, those added later too.
  */
 #include "headlessFixture.h"
 
+#include <gweni/controls/accordion.h>
 #include <gweni/controls/collapsiblePanel.h>
 #include <gweni/inputHandler.h>
 #include <gweni/platforms/platform.h>
@@ -900,4 +908,151 @@ TEST_CASE("CollapsiblePanel: an animated panel not visible, not laid out or no l
     fresh->setExpanded(false);
     CHECK_FALSE(fresh->isMoving());
     CHECK(fresh->getContent()->hidden());
+}
+
+namespace
+{
+
+//! Records which panel fired onExpandedChanged, in order.
+class OrderRecorder: public event::Handler
+{
+public:
+    void record(event::Info info)
+    {
+        order.push_back(static_cast<controls::Base *>(info.control));
+    }
+
+    void listen(controls::CollapsiblePanel *panel)
+    {
+        panel->onExpandedChanged.add(this, &OrderRecorder::record);
+    }
+
+    std::vector<controls::Base *> order;
+};
+
+} //namespace
+
+TEST_CASE("Accordion: addPanel stacks titled panels, which open and close on their own")
+{
+    Scene scene;
+    controls::Accordion *accordion=scene.canvas->newChild<controls::Accordion>();
+    controls::CollapsiblePanel *a=accordion->addPanel("A");
+    controls::CollapsiblePanel *b=accordion->addPanel("B");
+
+    a->newChild<Probe>();
+    b->newChild<Probe>();
+    scene.frame();
+
+    CHECK((accordion->getDock() == DockPosition::Top));
+    REQUIRE(accordion->getPanels().size() == 2);
+    CHECK(accordion->getPanels()[0] == a);
+    CHECK(accordion->getPanels()[1] == b);
+    CHECK(a->getTitle() == "A");
+    CHECK(b->getY() == a->getY()+a->getHeight()+controls::Accordion::Gap);
+    CHECK(accordion->getHeight() == b->getY()+b->getHeight());
+
+    CHECK_FALSE(accordion->isSingleExpand());
+    CHECK(a->isExpanded());
+    CHECK(b->isExpanded());
+    scene.click(a->getHeader());
+    CHECK_FALSE(a->isExpanded());
+    CHECK(b->isExpanded());
+    scene.click(a->getHeader());
+    CHECK(a->isExpanded());
+    CHECK(b->isExpanded());
+}
+
+TEST_CASE("Accordion: with single expand a user's open collapses the others, one onExpandedChanged each")
+{
+    Scene scene;
+    controls::Accordion *accordion=scene.canvas->newChild<controls::Accordion>();
+
+    accordion->setSingleExpand(true);
+
+    controls::CollapsiblePanel *a=accordion->addPanel("A");
+    controls::CollapsiblePanel *b=accordion->addPanel("B");
+    controls::CollapsiblePanel *c=accordion->addPanel("C");
+    OrderRecorder events;
+
+    events.listen(a);
+    events.listen(b);
+    events.listen(c);
+    scene.frame();
+    // added while A was expanded
+    CHECK(a->isExpanded());
+    CHECK_FALSE(b->isExpanded());
+    CHECK_FALSE(c->isExpanded());
+
+    scene.click(b->getHeader());
+    CHECK_FALSE(a->isExpanded());
+    CHECK(b->isExpanded());
+    CHECK_FALSE(c->isExpanded());
+    REQUIRE(events.order.size() == 2);
+    CHECK(events.order[0] == a);
+    CHECK(events.order[1] == b);
+
+    // closing the open one opens nothing
+    events.order.clear();
+    scene.click(b->getHeader());
+    CHECK_FALSE(a->isExpanded());
+    CHECK_FALSE(b->isExpanded());
+    CHECK_FALSE(c->isExpanded());
+    REQUIRE(events.order.size() == 1);
+    CHECK(events.order[0] == b);
+
+    // Space on a focused header, from all collapsed
+    events.order.clear();
+    c->getHeader()->focus();
+    scene.key(keys::Space);
+    CHECK(c->isExpanded());
+    REQUIRE(events.order.size() == 1);
+    CHECK(events.order[0] == c);
+
+    // an app's open collapses the others and fires nothing
+    events.order.clear();
+    a->setExpanded(true);
+    CHECK(a->isExpanded());
+    CHECK_FALSE(c->isExpanded());
+    CHECK(events.order.empty());
+}
+
+TEST_CASE("Accordion: turning single expand on keeps the first expanded panel alone")
+{
+    Scene scene;
+    controls::Accordion *accordion=scene.canvas->newChild<controls::Accordion>();
+    controls::CollapsiblePanel *a=accordion->addPanel("A");
+    controls::CollapsiblePanel *b=accordion->addPanel("B");
+    controls::CollapsiblePanel *c=accordion->addPanel("C");
+    OrderRecorder events;
+
+    events.listen(a);
+    events.listen(b);
+    events.listen(c);
+    a->setExpanded(false);
+    accordion->setSingleExpand(true);
+    CHECK_FALSE(a->isExpanded());
+    CHECK(b->isExpanded());
+    CHECK_FALSE(c->isExpanded());
+    CHECK(events.order.empty());
+
+    // none expanded: a new panel opens
+    b->setExpanded(false);
+    controls::CollapsiblePanel *d=accordion->addPanel("D");
+    CHECK(d->isExpanded());
+    controls::CollapsiblePanel *e=accordion->addPanel("E");
+    CHECK_FALSE(e->isExpanded());
+}
+
+TEST_CASE("Accordion: setAnimated reaches every panel, those added later too")
+{
+    Scene scene;
+    controls::Accordion *accordion=scene.canvas->newChild<controls::Accordion>();
+    controls::CollapsiblePanel *a=accordion->addPanel("A");
+
+    CHECK_FALSE(a->isAnimated());
+    accordion->setAnimated(true);
+    CHECK(a->isAnimated());
+    CHECK(accordion->addPanel("B")->isAnimated());
+    accordion->setAnimated(false);
+    CHECK_FALSE(a->isAnimated());
 }
