@@ -113,8 +113,10 @@ private:
     Label *m_label=nullptr;
     Badge *m_badge=nullptr;
     ImageHandle::Watch m_watch;
-    //! The handle serial the image was last given bytes at.
-    uint64_t m_shownSerial=0;
+    //! The handle serial the image was last given bytes at; NoSerial once
+    //! the handle changes (a serial counts one handle's changes).
+    static constexpr uint64_t NoSerial=~uint64_t(0);
+    uint64_t m_shownSerial=NoSerial;
     bool m_shownBytes=false;
     int m_imageMaxSize=256;
 };

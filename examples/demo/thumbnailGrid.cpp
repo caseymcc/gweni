@@ -287,7 +287,12 @@ void ThumbnailGridDemo::updateStatus()
     if(selected == 0)
         text+="Click, Ctrl+click or Shift+click to select.";
     else if(selected == 1)
-        text+="Selected: Asset "+std::to_string(m_grid->getSelectedItem()+1)+".";
+    {
+        // the one key in the set (the focus and the anchor may be elsewhere)
+        const size_t item=m_grid->itemForKey(*m_grid->getSelectedKeys().begin());
+
+        text+="Selected: Asset "+std::to_string(item+1)+".";
+    }
     else
         text+="Selected: "+std::to_string(selected)+" assets.";
     if(!m_activated.empty())

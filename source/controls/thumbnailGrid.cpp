@@ -97,6 +97,8 @@ void ThumbnailCell::setImageHandle(std::shared_ptr<ImageHandle> handle)
     if(handle == m_watch.handle())
         return;
 
+    // another handle's bytes are given to the image whatever its serial
+    m_shownSerial=NoSerial;
     if(handle)
         m_watch.reset(std::move(handle), [this](ImageHandle &) { applyHandle(); });
     else
@@ -688,13 +690,11 @@ bool ThumbnailGrid::selectionKey(int key, bool down)
             if(target <= last)
                 return static_cast<size_t>(target);
 
-            size_t lastRow=(last/columns)*columns+at%columns;
+            const size_t lastRow=(last/columns)*columns+at%columns;
 
-            if(lastRow > last)
-                lastRow-=columns;
-            if(lastRow <= at)
-                return (last/columns > at/columns)?last:at;
-            return lastRow;
+            // the last row short of the focus's column: its last item (the
+            // focus on that row has its column, so this is never above it)
+            return std::min(lastRow, last);
         };
     auto above=[&](size_t rows)
         {

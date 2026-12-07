@@ -10,7 +10,8 @@
  *  user change firing onSelectionChange once, and every shown cell is drawn
  *  selected exactly when its item is in the set. The keys move in 2D: Left
  *  and Right an item, Up and Down a row in the same column, Down from above
- *  a short last row onto its last item, PageUp and PageDown the rows the
+ *  a short last row onto its last item (and PageDown from rows above it, in
+ *  a column that row lacks), PageUp and PageDown the rows the
  *  viewport shows whole, Home and End the ends, Shift extending, the focus
  *  scrolled into view. Ctrl+A selects every item in Multiple. Return on the
  *  focused grid and a double-click on a cell fire onItemActivated with the
@@ -304,6 +305,31 @@ TEST_CASE("ThumbnailGrid selection: Down above a short last row goes to its last
     s.key(GLFW_KEY_DOWN);
     CHECK(s.grid->getFocusedItem() == 9);
     s.click(4);
+    s.key(GLFW_KEY_PAGE_DOWN);
+    CHECK(s.grid->getFocusedItem() == 8);
+}
+
+TEST_CASE("ThumbnailGrid selection: PageDown into a short last row from a column it lacks")
+{
+    Scene s(10);
+    const size_t c=s.grid->getColumnCount();
+    const size_t pageRows=static_cast<size_t>(s.grid->getViewportHeight()/s.grid->getRowPitch());
+
+    REQUIRE(c == 4);
+    REQUIRE(pageRows >= 2);
+    // items 0..9: the last row holds 8 and 9; from the top row's columns 2
+    // and 3, two or more rows above it, PageDown lands on its last item
+    s.click(2);
+    s.key(GLFW_KEY_PAGE_DOWN);
+    CHECK(s.grid->getFocusedItem() == 9);
+    s.click(3);
+    s.key(GLFW_KEY_PAGE_DOWN);
+    CHECK(s.grid->getFocusedItem() == 9);
+    // a column the last row has: that column of the last row
+    s.click(1);
+    s.key(GLFW_KEY_PAGE_DOWN);
+    CHECK(s.grid->getFocusedItem() == 9);
+    s.click(0);
     s.key(GLFW_KEY_PAGE_DOWN);
     CHECK(s.grid->getFocusedItem() == 8);
 }

@@ -13,7 +13,9 @@
  *  loaded textures are at most the cells in view, through a long scroll and
  *  at 1 000 and 100 000 items alike; a far scroll frees the textures and
  *  handles of the items left behind, and deleting the grid frees every
- *  texture and watch.
+ *  texture and watch. A cell given another item's handle that already has
+ *  bytes (a scroll over a resolver that fills at once, and back over the
+ *  cached handles) shows that item's image, not the one it showed before.
  */
 #include "headlessFixture.h"
 
@@ -24,6 +26,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <vector>
@@ -225,6 +228,42 @@ TEST_CASE("ThumbnailGrid images: a placeholder shows until the bytes arrive")
     CHECK(cell->getPlaceholder()->isShown());
     CHECK(cell->getImagePanel()->isEmpty());
     CHECK(s.renderer.loadedTextureCount() == textures);
+}
+
+TEST_CASE("ThumbnailGrid images: a cell given another item's filled handle shows that item's image")
+{
+    Scene s(1000, true);
+    // the bytes of every loaded texture, and those of the items the shown
+    // cells show: only shown cells hold one, and each item's bytes differ
+    auto loaded=[&s]()
+        {
+            std::vector<std::vector<uint8_t>> bytes;
+
+            for(const auto &texture : s.renderer.textureBytes)
+                bytes.push_back(texture.second);
+            std::sort(bytes.begin(), bytes.end());
+            return bytes;
+        };
+    auto expected=[&s]()
+        {
+            std::vector<std::vector<uint8_t>> bytes;
+
+            for(controls::ThumbnailCell *cell : s.shownCells())
+                bytes.push_back(pngHeader(10+s.grid->itemForCell(cell)%1000, 10));
+            std::sort(bytes.begin(), bytes.end());
+            return bytes;
+        };
+
+    REQUIRE(!s.shownCells().empty());
+    CHECK(loaded() == expected());
+    // the row that left goes to the bottom with new, filled handles
+    s.grid->scrollByRows(1);
+    s.frame();
+    CHECK(loaded() == expected());
+    // back up: the cells take the cached handles of the items they left
+    s.grid->scrollByRows(-1);
+    s.frame();
+    CHECK(loaded() == expected());
 }
 
 TEST_CASE("ThumbnailGrid images: the textures and handles stay bounded at any item count")

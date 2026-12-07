@@ -9757,8 +9757,10 @@ holds a bounded number of handles at any count, and a scroll back within the cac
 rows asks nothing again (`refresh()`, `refreshItem()` and a new resolver drop
 handles). A `ThumbnailCell` watches its handle (`ImageHandle::Watch`): with bytes it
 gives the `ImagePanel` them (`setImageData`, kept at `setImageMaxSize`, 256 image px)
-once per change of the handle's serial; without (nothing known, a size, failed) the
-image is cleared and the placeholder shows. The placeholder is a look of its renderer
+when it is given the handle and again on each change of its serial (a serial counts one
+handle's changes, so another item's filled handle is always loaded); without (nothing
+known, a size, failed) the image is cleared and the placeholder shows. The placeholder
+is a look of its renderer
 (`setShown`: its one slot, the `ThumbnailPlaceholder` surface, drawn or hidden), not
 its hidden flag, so an image arriving writes slots and lays nothing out. A hidden spare
 cell holds no handle, so the loaded textures are exactly the cells on screen with
@@ -9771,11 +9773,11 @@ before the binder runs). A press selects and focuses the grid, Ctrl toggles, Shi
 selects the range from the anchor (Ctrl+Shift adds it); `onSelectionChange` fires
 once per user change, `setSelectedKeys` and `deselectKey` fire nothing. The grid
 holds the keyboard focus and one Tab stop (its cells neither): Left and Right move an
-item, Up and Down a row in the column, Down from the row above a short last row onto
-its last item, PageUp and PageDown the rows the viewport shows whole, Home and End the
-ends, Shift extending, the focus scrolled into view; Ctrl+A selects every item in
-Multiple (`AccelOnlyFocus`). Return on the focused grid and a cell's double-click fire
-`onItemActivated`.
+item, Up and Down a row in the column, PageUp and PageDown the rows the viewport shows
+whole (a move down past the end lands in the focus's column of the last row, or on its
+last item when that row is short of it), Home and End the ends, Shift extending, the
+focus scrolled into view; Ctrl+A selects every item in Multiple (`AccelOnlyFocus`).
+Return on the focused grid and a cell's double-click fire `onItemActivated`.
 
 **The demo and its proof.** ThumbnailGridDemo (the shell's "Thumbnail grid", the README
 gallery) holds 10 000 assets in multiple selection, each image a 64x48 PNG drawn from

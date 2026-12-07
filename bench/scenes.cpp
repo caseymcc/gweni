@@ -2363,11 +2363,12 @@ private:
 
 //-----------------------------------------------------------------------------
 // thumb-scroll: an 800x600 ThumbnailGrid of N 112x104 cells, every item's
-// image a handle the resolver fills at once with the same 32x24 PNG and every
-// seventh a badge, scrolled one row a frame (scrollByRows(1)): the cells on
-// screen move, one row comes into view, is bound and its images asked for
-// and loaded (a texture each), and the row that left gives its textures back;
-// the same at any N.
+// image a handle the resolver fills at once with one of ImageKinds 32x24 PNGs
+// (item % ImageKinds, a prime, so a cell bound to another item gets other
+// bytes) and every seventh a badge, scrolled one row a frame
+// (scrollByRows(1)): the cells on screen move, one row comes into view, is
+// bound and its images asked for and loaded (a texture each), and the cells
+// that left give their textures back; the same at any N.
 //-----------------------------------------------------------------------------
 
 namespace
@@ -2402,9 +2403,9 @@ void putPngChunk(std::vector<uint8_t> &png, const char *type, const std::vector<
     putBigEndian(png, pngCrc(body));
 }
 
-//! A width x height RGB gradient as a PNG with a stored (uncompressed) zlib
-//! stream: what the decoder needs, in a few lines.
-std::vector<uint8_t> gradientPng(int width, int height)
+//! A width x height RGB gradient, blue throughout, as a PNG with a stored
+//! (uncompressed) zlib stream: what the decoder needs, in a few lines.
+std::vector<uint8_t> gradientPng(int width, int height, uint8_t blue)
 {
     std::vector<uint8_t> raw;
 
@@ -2415,7 +2416,7 @@ std::vector<uint8_t> gradientPng(int width, int height)
         {
             raw.push_back(static_cast<uint8_t>(x*255/width));
             raw.push_back(static_cast<uint8_t>(y*255/height));
-            raw.push_back(160);
+            raw.push_back(blue);
         }
     }
 
@@ -2449,9 +2450,12 @@ std::vector<uint8_t> gradientPng(int width, int height)
 class ThumbScrollScene: public Scene
 {
 public:
+    static constexpr int ImageKinds=11;
+
     void build(SceneContext &ctx) override
     {
-        m_png=gradientPng(32, 24);
+        for(int kind=0; kind<ImageKinds; ++kind)
+            m_pngs.push_back(gradientPng(32, 24, static_cast<uint8_t>(100+kind*12)));
 
         m_grid=ctx.canvas->newChild<controls::ThumbnailGrid>();
         place(m_grid, 10, 10, 800, 600);
@@ -2464,11 +2468,11 @@ public:
                 thumbnail->setText(format("Asset %d", static_cast<int>(index%1000)));
                 thumbnail->setBadgeCount(index%7 == 0?static_cast<int>(index%9)+1:0);
             });
-        m_grid->setImageResolver([this](size_t)
+        m_grid->setImageResolver([this](size_t index)
             {
                 std::shared_ptr<ImageHandle> handle=ImageHandle::create();
 
-                handle->setBytes(m_png);
+                handle->setBytes(m_pngs[index%m_pngs.size()]);
                 return handle;
             });
         m_grid->setItemCount(static_cast<size_t>(ctx.n));
@@ -2481,7 +2485,7 @@ public:
 
 private:
     controls::ThumbnailGrid *m_grid=nullptr;
-    std::vector<uint8_t> m_png;
+    std::vector<std::vector<uint8_t>> m_pngs;
 };
 
 const std::vector<SceneInfo> &scenes()
