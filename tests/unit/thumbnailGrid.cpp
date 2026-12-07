@@ -14,7 +14,8 @@
  *  that row's cells; a scroll back binds them again; the wheel moves a row a
  *  notch. A resize that changes the column count keeps the top row's first
  *  item in the top row, binds only the cells whose item changed and lays
- *  out in one pass; scrollToItem puts the item's row in view; a shrinking
+ *  out in one pass; scrollToItem puts the item's row in view, and for an
+ *  item already in view lays nothing out; a shrinking
  *  count keeps the view valid; deleting the grid gives every id back. Every
  *  frame lays out in one pass with no request.
  */
@@ -352,6 +353,23 @@ TEST_CASE("ThumbnailGrid: a resize that changes the column count keeps the top i
     REQUIRE(s.grid->getColumnCount() == columns);
     checkView(s);
     s.checkOnePass();
+}
+
+TEST_CASE("ThumbnailGrid: scrollToItem of an item in view lays nothing out")
+{
+    Scene s(1000);
+    const int offset=s.grid->getVerticalScrollOffset();
+
+    s.grid->scrollToItem(1);
+    CHECK(!s.grid->layoutDirty());
+    s.frame();
+    CHECK(s.canvas->getLayoutStats().passes == 0);
+    CHECK(s.grid->getVerticalScrollOffset() == offset);
+
+    // one out of view still scrolls
+    s.grid->scrollToItem(500);
+    s.frame();
+    CHECK(s.grid->cellForItem(500) != nullptr);
 }
 
 TEST_CASE("ThumbnailGrid: scrollToItem, a shrinking count and an empty grid")

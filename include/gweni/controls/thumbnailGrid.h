@@ -32,11 +32,20 @@ namespace internal
 {
 
 //! What stands in for a ThumbnailCell's image until its bytes arrive: the
-//! ThumbnailPlaceholder surface in the image's place.
+//! ThumbnailPlaceholder surface in the image's place while shown. Shown and
+//! not is a look of its renderer (its one slot drawn or hidden), not the
+//! control's hidden flag, so an image arriving lays nothing out.
 class GWENI_EXPORT ThumbnailPlaceholder: public Base
 {
 public:
     GWENI_CONTROL(ThumbnailPlaceholder, Base);
+
+public:
+    void setShown(bool shown);
+    bool isShown() const { return m_shown; }
+
+private:
+    bool m_shown=false;
 };
 
 }//namespace internal
@@ -236,7 +245,8 @@ public:
     //! Scrolls as little as puts the item's row and the gaps above and below
     //! it fully in view (so the first row scrolls to 0 and the last to the
     //! end), resolved by the next layout with the columns and viewport that
-    //! layout gives.
+    //! layout gives. An item already so in view as the last layout left the
+    //! grid, with no layout pending, asks for nothing.
     void scrollToItem(size_t index);
     //! Scrolls by whole rows (getRowPitch()), down for a positive count.
     void scrollByRows(int rows);

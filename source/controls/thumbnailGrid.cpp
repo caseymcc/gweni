@@ -35,6 +35,15 @@ GWENI_CONTROL_CONSTRUCTOR(ThumbnailPlaceholder)
     setMouseInputEnabled(false);
 }
 
+void ThumbnailPlaceholder::setShown(bool shown)
+{
+    if(m_shown == shown)
+        return;
+
+    m_shown=shown;
+    addStateChange(StateChange_Background);
+}
+
 }//namespace internal
 
 ///////////////////////////////////////////////////////////////////////////
@@ -53,7 +62,6 @@ GWENI_CONTROL_CONSTRUCTOR(ThumbnailCell)
 
     m_placeholder=newChild<internal::ThumbnailPlaceholder>();
     m_placeholder->setPlacement(Placement::Owner);
-    m_placeholder->hide();
 
     m_thumb=newChild<ImagePanel>();
     m_thumb->setPlacement(Placement::Owner);
@@ -112,7 +120,7 @@ void ThumbnailCell::applyHandle()
     else if(m_shownBytes)
         m_thumb->clearImage();
     m_shownBytes=bytes;
-    m_placeholder->setHidden(!handle || bytes);
+    m_placeholder->setShown(handle && !bytes);
 }
 
 void ThumbnailCell::setBadgeCount(int count)
@@ -396,6 +404,20 @@ void ThumbnailGrid::scrollToItem(size_t index)
 {
     if(index >= m_itemCount)
         return;
+
+    // Already in view as the last layout left the grid, with nothing pending
+    // that could move it (a new width, count or scroll waits in a dirty
+    // layout): nothing to do, so a key that keeps the focus on screen lays
+    // nothing out.
+    if(m_pendingItem == NoItem && !layoutDirty() && getViewportHeight() > 0)
+    {
+        const int64_t top=static_cast<int64_t>(index/m_columns)*getRowPitch();
+        const int64_t bottom=top+getRowPitch()+m_gap;
+        const int64_t offset=getVerticalScrollOffset();
+
+        if(top >= offset && bottom <= offset+getViewportHeight())
+            return;
+    }
 
     m_pendingItem=index;
     invalidate();

@@ -269,8 +269,18 @@ void ThumbnailGridDemo::deliverAll()
     m_pending.clear();
 }
 
+void ThumbnailGridDemo::setStatusFollowing(bool following)
+{
+    m_statusFollowing=following;
+    if(following)
+        updateStatus();
+}
+
 void ThumbnailGridDemo::updateStatus()
 {
+    if(!m_statusFollowing)
+        return;
+
     const size_t selected=m_grid->getSelectedKeys().size();
     String text=std::to_string(ItemCount)+" generated assets, each delivered some frames after it is asked for. ";
 

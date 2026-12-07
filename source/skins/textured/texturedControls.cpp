@@ -6,6 +6,7 @@
 #include "gweni/controls/progressBar.h"
 #include "gweni/controls/comboBox.h"
 #include "gweni/controls/searchComboBox.h"
+#include "gweni/controls/thumbnailGrid.h"
 #include "gweni/controls/checkBox.h"
 #include "gweni/controls/codeEditor.h"
 #include "gweni/controls/collapsiblePanel.h"
@@ -528,7 +529,19 @@ void ThumbnailGrid::update(renderer::Base *renderer, controls::Base *baseControl
 
 void ThumbnailPlaceholder::update(renderer::Base *renderer, controls::Base *baseControl)
 {
-    tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::ThumbnailPlaceholder);
+    auto *placeholder=static_cast<controls::internal::ThumbnailPlaceholder *>(baseControl);
+
+    if(m_primitives.empty())
+        return;
+    if(placeholder->visible() && placeholder->isShown())
+    {
+        const tokyonight::Surface &s=tokyonight::ThumbnailPlaceholder;
+
+        renderer->drawRoundedRect(m_primitives[0], placeholder->getRenderBounds(), s.radius, s.borderWidth,
+            s.top, s.bottom, s.border, placeholder->getZIndex());
+    }
+    else
+        renderer->hidePrimitive(m_primitives[0]);
 }
 
 ///////////////////////////////////////////////////////////////////////////

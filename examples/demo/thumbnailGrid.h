@@ -60,6 +60,10 @@ public:
     void setDeliveryPaused(bool paused);
     //! Fills every waiting handle still held, now.
     void deliverAll();
+    //! Whether the label follows the selection and activation (on by
+    //! default): off, a scenario's key frames are the grid's alone. Turned on
+    //! it says what it holds now.
+    void setStatusFollowing(bool following);
     //! Whether a delivery timer is pending.
     bool isDelivering() const { return m_timer.valid(); }
 
@@ -85,6 +89,7 @@ private:
     controls::Label *m_status=nullptr;
     std::deque<Request> m_pending;
     bool m_paused=false;
+    bool m_statusFollowing=true;
     controls::TimerHandle m_timer;
     double m_timerDue=0.0;
     String m_activated;

@@ -299,14 +299,15 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # output, holds, scroll and resizes, the collapsible panels' toggles and
     # animated moves, the split container's drags, Escape, folds, keys and
     # resizes, multiple selection's gestures, sorts, edits and scrolls, the
-    # overlay panels' placements, fades and folds, and the drawers' toggles
-    # and slides
+    # overlay panels' placements, fades and folds, the drawers' toggles
+    # and slides, and the thumbnail grid's scrolls, deliveries and keys
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch collapsible-panel spinner navigation-rail board field-validation segmented
             tree-table tree-table-live multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
-            gradient-editor curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer)
+            gradient-editor curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer
+            thumbnail-grid)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
@@ -1049,6 +1050,16 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     gweni_whole_app_test(controltest_image_grid 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario image-grid --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/image_grid@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # ThumbnailGridDemo at 1 000 and 100 000 items: the pool, the ids, the
+    # loaded textures and a one-row scroll's, its delivery's and Right's
+    # frames the same at both; the textures the shown cells' and the handle
+    # cache within its rows after every step; the 2D keys and Return;
+    # settled frames writing nothing; the ids and textures given back
+    gweni_whole_app_test(controltest_thumbnail_grid 120
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario thumbnail-grid --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/thumbnail_grid@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # SegmentedButtonsDemo: every inner joint of a row is one border column,

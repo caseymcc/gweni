@@ -192,7 +192,7 @@ TEST_CASE("ThumbnailGrid images: a placeholder shows until the bytes arrive")
     controls::ThumbnailCell *cell=static_cast<controls::ThumbnailCell *>(s.grid->cellForItem(2));
 
     REQUIRE(cell != nullptr);
-    CHECK(!cell->getPlaceholder()->hidden());
+    CHECK(cell->getPlaceholder()->isShown());
     CHECK(cell->getImagePanel()->isEmpty());
     CHECK(textures == 0);
     // the placeholder takes the image's place
@@ -203,13 +203,13 @@ TEST_CASE("ThumbnailGrid images: a placeholder shows until the bytes arrive")
     // a size alone is still the placeholder
     s.handles[2].lock()->setSize(64, 48);
     s.frame();
-    CHECK(!cell->getPlaceholder()->hidden());
+    CHECK(cell->getPlaceholder()->isShown());
     CHECK(cell->getImagePanel()->isEmpty());
 
     // the bytes, between frames
     s.handles[2].lock()->setBytes(pngHeader(64, 48));
     s.frame();
-    CHECK(cell->getPlaceholder()->hidden());
+    CHECK(!cell->getPlaceholder()->isShown());
     CHECK(!cell->getImagePanel()->isEmpty());
     CHECK(s.renderer.loadedTextureCount() == textures+1);
 
@@ -217,12 +217,12 @@ TEST_CASE("ThumbnailGrid images: a placeholder shows until the bytes arrive")
     controls::ThumbnailCell *other=static_cast<controls::ThumbnailCell *>(s.grid->cellForItem(3));
 
     REQUIRE(other != nullptr);
-    CHECK(!other->getPlaceholder()->hidden());
+    CHECK(other->getPlaceholder()->isShown());
 
     // a failed handle is the placeholder again, its texture freed
     s.handles[2].lock()->setFailed();
     s.frame();
-    CHECK(!cell->getPlaceholder()->hidden());
+    CHECK(cell->getPlaceholder()->isShown());
     CHECK(cell->getImagePanel()->isEmpty());
     CHECK(s.renderer.loadedTextureCount() == textures);
 }

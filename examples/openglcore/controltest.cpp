@@ -203,7 +203,8 @@
  *                       stats-overlay | depth-view | zoom-panel |
  *                       node-graph | code-editor | log-view | terminal |
  *                       chip-badge | navigation-rail | flow | board |
- *                       switch | collapsible-panel | spinner | image-grid | segmented |
+ *                       switch | collapsible-panel | spinner | image-grid |
+ *                       thumbnail-grid | segmented |
  *                       split-button | breadcrumb | toolbar |
  *                       range-slider | stepper |
  *                       code-view | rich-text | markdown | markdown-images |
@@ -1456,6 +1457,36 @@
  *                 pixels back, settled frames write nothing, and the demo
  *                 gives its ids and images back. Exits non-zero if any check
  *                 is no.
+ *    thumbnail-grid
+ *                 ThumbnailGridDemo's grid at 1 000 and then 100 000 items,
+ *                 the clock frozen and the demo's delivery paused, delivered
+ *                 by hand (thumbnail-grid-1000.png, -100000.png): a settled
+ *                 frame, a one-row scroll and the frame its images arrive
+ *                 in, a jump to the middle and back to the top, each
+ *                 delivered and followed by settled frames, then a click on
+ *                 the first cell, Right, Down, PageDown, End and Home (the
+ *                 demo's label not following them) and Return. One line per
+ *                 count
+ *                   thumbnail-grid items=N columns=N cells=N subtree=N
+ *                          ids=N textures=N ... ids_left=0 textures_left=0
+ *                 gives the counters, and one line
+ *                   thumbnail-grid same_cost=yes|no settled=yes|no
+ *                          rows_only=yes|no textures_bounded=yes|no
+ *                          keys=yes|no ids_back=yes|no
+ *                 the checks: the pool, the subtree, the ids, the loaded
+ *                 textures and the scroll's, the delivery's and Right's
+ *                 frames are the same at both counts (a thumb that moved at
+ *                 one only taken out); settled frames write and change
+ *                 nothing; the scroll binds and resolves one row's cells,
+ *                 writes no more than the shown cells' slots and glyphs and
+ *                 lays out in one pass (renumbering z inside the grid only,
+ *                 for a Badge a cell makes on first use), the delivery lays
+ *                 nothing out; Right lays nothing out; after
+ *                 every step the loaded textures are the shown cells' and the
+ *                 handle cache within its rows; the keys move the focus in
+ *                 2D (End and Home scrolling the ends into view) and Return
+ *                 opens the first item; the demo gives its ids and textures
+ *                 back. Exits non-zero if any check is no.
  *    segmented    SegmentedButtonsDemo, the clock frozen (segmented.png): the
  *                 view row's joints measured on the settled frame, then with
  *                 the demo's selection label not updating: the mouse onto
@@ -2146,6 +2177,7 @@
 #include <gweni/controls/codeEditor.h>
 #include <gweni/text/cells.h>
 #include <gweni/controls/codeView.h>
+#include <gweni/controls/thumbnailGrid.h>
 #include <gweni/controls/virtualList.h>
 #include <gweni/controls/dataTable.h>
 #include <gweni/controls/treeTable.h>
@@ -2491,7 +2523,7 @@ static void printUsage(std::ostream &out)
          "                     | stats-overlay | depth-view | zoom-panel\n"
          "                     | node-graph | code-editor | log-view | terminal | chip-badge\n"
          "                     | navigation-rail | flow | board | switch | collapsible-panel | spinner\n"
-         "                     | image-grid | segmented | split-button | breadcrumb\n"
+         "                     | image-grid | thumbnail-grid | segmented | split-button | breadcrumb\n"
          "                     | toolbar | range-slider | stepper | code-view\n"
          "                     | rich-text\n"
          "                     | search-combo | command-palette | reorder | calendar | date-time\n"
@@ -3473,7 +3505,7 @@ static bool runSteps(Session &s, const std::vector<Step> &steps, const std::stri
 enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typing, Clip, TextSize, Scale,
     ToolTip, ContextMenu, Popup, Dialog, Toast, VirtualList, VirtualListVariable, DataTableVirtual, TreeTable, TreeTableLive, MultiSelect, HideShow, DemoLabels, DemoCycle, PlotHistogram,
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
-    ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, Segmented, SplitButton, ToolBar,
+    ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, ThumbnailGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
     OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer };
 
@@ -3539,6 +3571,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "spinner") scenario=Scenario::Spinner;
     else if(name == "field-validation") scenario=Scenario::FieldValidation;
     else if(name == "image-grid") scenario=Scenario::ImageGrid;
+    else if(name == "thumbnail-grid") scenario=Scenario::ThumbnailGrid;
     else if(name == "segmented") scenario=Scenario::Segmented;
     else if(name == "split-button") scenario=Scenario::SplitButton;
     else if(name == "breadcrumb") scenario=Scenario::Breadcrumb;
@@ -24421,6 +24454,339 @@ static bool runImageGridScenario(Session &s, const std::string &shotDir, bool &p
     return ok;
 }
 
+//-----------------------------------------------------------------------------
+// --scenario thumbnail-grid: ThumbnailGridDemo at 1 000 and 100 000 items
+//
+// The grid holds a cell for each one on screen plus a row, whatever its
+// count, and only a shown cell holds a texture, so what a frame does and what
+// the grid holds are the same at both counts: its cells, ids and textures, a
+// settled frame (nothing), a one-row scroll (that row bound and resolved, the
+// cells on screen moved), the frame its images arrive in and the keys. The
+// demo's delivery is paused and delivered by hand (deliverAll), so the
+// frames are the scenario's own.
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+struct ThumbnailStep
+{
+    size_t primSlots=0;
+    size_t textSlots=0;
+    size_t visited=0;
+    size_t zVisited=0;
+    size_t changed=0;
+    int passes=0;
+    int requests=0;
+    uint64_t binds=0;
+    uint64_t resolves=0;
+    // what the cells on screen hold after the step: their primitive slots and
+    // their strings' glyphs (captions and badges)
+    size_t cellPrims=0;
+    size_t cellGlyphs=0;
+    // the step drew the bar's thumb again (one slot, one control more)
+    bool thumbMoved=false;
+
+    // the thumb a step moved at one count only taken out
+    bool operator==(const ThumbnailStep &o) const
+    {
+        const size_t t=thumbMoved?1:0;
+        const size_t ot=o.thumbMoved?1:0;
+
+        return primSlots-t == o.primSlots-ot && textSlots == o.textSlots && visited-t == o.visited-ot
+            && zVisited == o.zVisited && changed-t == o.changed-ot && passes == o.passes
+            && requests == o.requests && binds == o.binds && resolves == o.resolves
+            && cellPrims == o.cellPrims && cellGlyphs == o.cellGlyphs;
+    }
+};
+
+struct ThumbnailRun
+{
+    size_t items=0;
+    size_t columns=0;
+    size_t cells=0;         // the pool
+    size_t subtree=0;       // controls under the grid, the grid included
+    size_t ids=0;           // live primitive and text ids the demo holds
+    size_t textures=0;      // textures loaded once the first images came
+    size_t shown=0;         // cells on screen
+    bool texturesAtShown=true;  // every frame's textures the shown cells'
+    size_t mostCached=0;
+    size_t cacheBound=0;
+    size_t idleSlots=0;
+    size_t idleChanged=0;
+    ThumbnailStep row, load, right;
+    bool keys=false;
+    bool activated=false;
+    size_t idsLeft=0;
+    size_t texturesLeft=0;
+};
+
+void addCellCost(gweni::controls::Base *control, ThumbnailStep &step)
+{
+    if(const gweni::skin::Control *skin=control->getSkinControl())
+        step.cellPrims+=skin->getPrimitives().size();
+    if(auto *text=gweni::gweni_cast<gweni::controls::internal::Text>(control))
+        step.cellGlyphs+=text->getText().size();
+    if(auto *badge=gweni::gweni_cast<gweni::controls::Badge>(control))
+        step.cellGlyphs+=badge->getText().size();
+
+    for(gweni::controls::Base *child : control->getActualChildren())
+        addCellCost(child, step);
+}
+
+size_t shownCells(gweni::controls::ThumbnailGrid *grid)
+{
+    size_t shown=0;
+
+    for(gweni::controls::Base *cell : grid->getCells())
+    {
+        if(!cell->hidden())
+            ++shown;
+    }
+    return shown;
+}
+
+}//namespace
+
+static ThumbnailStep thumbnailFrame(Session &s, gweni::controls::ThumbnailGrid *grid)
+{
+    const uint64_t binds=grid->getCellBindCount();
+    const uint64_t resolves=grid->getImageResolveCount();
+    gweni::controls::Base *bar=findControl(grid, "VerticalScrollBar");
+    gweni::controls::Base *thumb=bar?findControl(bar, "ScrollBarBar"):nullptr;
+
+    renderFrames(s, 1);
+
+    ThumbnailStep step;
+    const gweni::renderer::SlotRenderer::FrameStats &gpu=s.renderer->getFrameStats();
+    const gweni::controls::ChangeStats &changes=gweni::controls::getChangeStats();
+
+    step.primSlots=gpu.primitiveSlotsWritten;
+    step.textSlots=gpu.textSlotsWritten;
+    step.visited=changes.visited;
+    step.changed=changes.controls;
+    step.zVisited=s.canvas->getUpdateStats().zVisited;
+    step.passes=s.canvas->getLayoutStats().passes;
+    step.requests=s.canvas->getLayoutStats().requests;
+    step.binds=grid->getCellBindCount()-binds;
+    step.resolves=grid->getImageResolveCount()-resolves;
+    // the thumb's slot is drawn again when the scroll moves it by any part of
+    // a device pixel, which its bounds need not show
+    if(thumb && thumb->getSkinControl())
+    {
+        for(size_t id : thumb->getSkinControl()->getPrimitives())
+        {
+            for(size_t written : s.renderer->writtenPrimitiveIds())
+                step.thumbMoved=step.thumbMoved || written == id;
+        }
+    }
+    for(gweni::controls::Base *cell : grid->getCells())
+    {
+        if(!cell->hidden())
+            addCellCost(cell, step);
+    }
+    return step;
+}
+
+static void printThumbnailStep(const char *name, const ThumbnailStep &step)
+{
+    std::cout<<" "<<name<<"_prim_slots="<<step.primSlots<<" "<<name<<"_text_slots="<<step.textSlots
+             <<" "<<name<<"_visited="<<step.visited<<" "<<name<<"_z_visited="<<step.zVisited
+             <<" "<<name<<"_changed="<<step.changed<<" "<<name<<"_passes="<<step.passes
+             <<" "<<name<<"_binds="<<step.binds<<" "<<name<<"_resolves="<<step.resolves
+             <<" "<<name<<"_cell_prims="<<step.cellPrims<<" "<<name<<"_cell_glyphs="<<step.cellGlyphs
+             <<" "<<name<<"_thumb_moved="<<(step.thumbMoved?1:0);
+}
+
+// The frames after a step: nothing to do, so nothing written or changed, and
+// the textures still the shown cells'.
+static void settleThumbnails(Session &s, gweni::controls::ThumbnailGrid *grid, size_t texturesBefore,
+    ThumbnailRun &run)
+{
+    for(int i=0; i<2; ++i)
+    {
+        const ThumbnailStep idle=thumbnailFrame(s, grid);
+
+        run.idleSlots+=idle.primSlots+idle.textSlots;
+        run.idleChanged+=idle.changed;
+    }
+
+    const size_t textures=s.renderer->loadedTextureCount()-texturesBefore;
+
+    run.texturesAtShown=run.texturesAtShown && textures == shownCells(grid);
+    run.mostCached=std::max(run.mostCached, grid->getImageCacheSize());
+}
+
+static bool runThumbnailGrid(Session &s, const std::string &shotDir, size_t items, ThumbnailRun &run)
+{
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    const size_t texturesBefore=s.renderer->loadedTextureCount();
+    gweni::controls::Base *control=addControl(s, "ThumbnailGridDemo");
+    auto *demo=gweni::gweni_cast<gweni::ThumbnailGridDemo>(control);
+
+    if(!demo || !demo->grid())
+    {
+        std::cerr<<"ControlTest: thumbnail-grid: ThumbnailGridDemo has no grid\n";
+        return false;
+    }
+
+    gweni::controls::ThumbnailGrid *grid=demo->grid();
+
+    // the last click's time and point are global: the first click of the
+    // second count must not be the first's second
+    gweni::input::resetPointerState();
+    s.label="ThumbnailGridDemo-"+std::to_string(items);
+    demo->setDeliveryPaused(true);
+    grid->setItemCount(items);
+    renderFrames(s, s.frames);
+    demo->deliverAll();
+    renderFrames(s, 1);
+
+    run.items=items;
+    run.columns=grid->getColumnCount();
+    run.cells=grid->getCells().size();
+    run.subtree=subtreeControls(grid);
+    run.ids=livePrimitiveIds()+liveTextIds()-idsBefore;
+    run.textures=s.renderer->loadedTextureCount()-texturesBefore;
+    run.shown=shownCells(grid);
+    run.cacheBound=(run.cells/run.columns+2*static_cast<size_t>(grid->getImageCacheRows()))*run.columns;
+    settleThumbnails(s, grid, texturesBefore, run);
+
+    // a row down: its cells bound and their images asked for, then delivered
+    grid->scrollByRows(1);
+    run.row=thumbnailFrame(s, grid);
+    demo->deliverAll();
+    run.load=thumbnailFrame(s, grid);
+    settleThumbnails(s, grid, texturesBefore, run);
+
+    // far down, where every image is new: the ones left behind are freed
+    grid->scrollToItem(items/2);
+    renderFrames(s, 1);
+    demo->deliverAll();
+    renderFrames(s, 1);
+    settleThumbnails(s, grid, texturesBefore, run);
+
+    // the keys, from a click on the top-left cell of the top whole row
+    grid->scrollToItem(0);
+    renderFrames(s, 1);
+    demo->deliverAll();
+    renderFrames(s, 1);
+    settleThumbnails(s, grid, texturesBefore, run);
+
+    const size_t c=run.columns;
+    const size_t pageRows=static_cast<size_t>(std::max(1, grid->getViewportHeight()/grid->getRowPitch()));
+    bool keys=true;
+
+    // the demo's label, the app's work, not following the keys
+    demo->setStatusFollowing(false);
+    clickCentre(s, grid->cellForItem(0));
+    renderFrames(s, 1);
+    keys=keys && grid->getFocusedItem() == 0 && gweni::KeyboardFocus == grid;
+    forgetMouse(s);
+    renderFrames(s, 1);
+    sendKey(s, "right");
+    run.right=thumbnailFrame(s, grid);
+    keys=keys && grid->getFocusedItem() == 1;
+    sendKey(s, "down");
+    renderFrames(s, 1);
+    keys=keys && grid->getFocusedItem() == 1+c;
+    sendKey(s, "pagedown");
+    renderFrames(s, 1);
+    keys=keys && grid->getFocusedItem() == 1+c+pageRows*c;
+    sendKey(s, "end");
+    renderFrames(s, 1);
+    keys=keys && grid->getFocusedItem() == items-1 && grid->cellForItem(items-1) != nullptr;
+    sendKey(s, "home");
+    renderFrames(s, 1);
+    keys=keys && grid->getFocusedItem() == 0 && grid->getVerticalScrollOffset() == 0;
+    run.keys=keys && grid->getSelectedKeys().size() == 1 && grid->isItemSelected(0);
+    demo->deliverAll();
+    renderFrames(s, 1);
+    settleThumbnails(s, grid, texturesBefore, run);
+
+    demo->setStatusFollowing(true);
+    sendKey(s, "return");
+    renderFrames(s, 1);
+    run.activated=demo->status()->getText().find("Opened: Asset 1.") != gweni::String::npos;
+    settleThumbnails(s, grid, texturesBefore, run);
+
+    const bool shot=shoot(s, shotDir+"/thumbnail-grid-"+std::to_string(items)+".png");
+
+    dropControl(s, control);
+    renderFrames(s, 1);
+    run.idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+    run.texturesLeft=s.renderer->loadedTextureCount()-texturesBefore;
+    return shot;
+}
+
+static bool runThumbnailGridScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    s.freezeClock=true;
+
+    ThumbnailRun small, large;
+    bool ok=runThumbnailGrid(s, shotDir, 1000, small);
+
+    ok=runThumbnailGrid(s, shotDir, 100000, large) && ok;
+
+    // a row scrolled in: that row's cells bound and their images asked for,
+    // inside the grid's subtree and the shown cells' slots, in one pass (a z
+    // renumber inside the grid, for a Badge made the first time a cell shows
+    // an item with one); the delivery: those images loaded, no layout
+    auto rowOnly=[](const ThumbnailRun &run)
+    {
+        const size_t t=run.row.thumbMoved?1:0;
+
+        return run.row.binds == run.columns && run.row.resolves == run.columns
+            && run.row.passes == 1 && run.row.zVisited <= run.subtree && run.row.requests == 0
+            && run.row.visited <= run.subtree+2 && run.row.changed <= run.subtree
+            && run.row.primSlots-t <= run.row.cellPrims && run.row.textSlots <= run.row.cellGlyphs
+            && run.load.binds == 0 && run.load.resolves == 0 && run.load.passes == 0
+            && run.load.primSlots > 0 && run.load.primSlots <= run.load.cellPrims;
+    };
+    const bool sameCost=small.cells == large.cells && small.subtree == large.subtree
+        && small.ids == large.ids && small.textures == large.textures
+        && small.row == large.row && small.load == large.load && small.right == large.right;
+    const bool settled=small.idleSlots == 0 && small.idleChanged == 0
+        && large.idleSlots == 0 && large.idleChanged == 0;
+    const bool rowsOnly=rowOnly(small) && rowOnly(large);
+    const bool bounded=small.texturesAtShown && large.texturesAtShown
+        && small.textures == small.shown && large.textures == large.shown
+        && small.mostCached <= small.cacheBound && large.mostCached <= large.cacheBound;
+    const bool keys=small.keys && large.keys && small.activated && large.activated
+        && small.right.passes == 0 && small.right.primSlots > 0
+        && small.right.primSlots <= small.right.cellPrims;
+    const bool idsBack=small.idsLeft == 0 && large.idsLeft == 0
+        && small.texturesLeft == 0 && large.texturesLeft == 0;
+
+    for(const ThumbnailRun *run : {&small, &large})
+    {
+        std::cout<<"thumbnail-grid items="<<run->items<<" columns="<<run->columns<<" cells="<<run->cells
+                 <<" subtree="<<run->subtree<<" ids="<<run->ids<<" textures="<<run->textures
+                 <<" shown="<<run->shown<<" most_cached="<<run->mostCached<<" cache_bound="<<run->cacheBound
+                 <<" idle_slots="<<run->idleSlots<<" idle_changed="<<run->idleChanged;
+        printThumbnailStep("row", run->row);
+        printThumbnailStep("load", run->load);
+        printThumbnailStep("right", run->right);
+        std::cout<<" ids_left="<<run->idsLeft<<" textures_left="<<run->texturesLeft<<"\n";
+    }
+
+    passed=sameCost && settled && rowsOnly && bounded && keys && idsBack;
+
+    std::cout<<"thumbnail-grid same_cost="<<(sameCost?"yes":"no")<<" settled="<<(settled?"yes":"no")
+             <<" rows_only="<<(rowsOnly?"yes":"no")<<" textures_bounded="<<(bounded?"yes":"no")
+             <<" keys="<<(keys?"yes":"no")<<" ids_back="<<(idsBack?"yes":"no")<<"\n";
+    if(!passed)
+        std::cerr<<"ControlTest: thumbnail-grid: "
+                 <<(!sameCost ? "a frame or what the grid holds at 100 000 items is not what it is at 1 000"
+                     : !settled ? "a settled frame wrote slots or changed controls"
+                     : !rowsOnly ? "a row scrolled in bound or asked for more than its cells, wrote more than"
+                         " the shown cells' slots or took more than one layout pass"
+                     : !bounded ? "the loaded textures were not the shown cells' or the cache outgrew its rows"
+                     : !keys ? "a key did not move the focus where it should, or Return did not activate"
+                     : "the demo did not give its ids and textures back")<<"\n";
+    return ok;
+}
+
 static bool runFlowScenario(Session &s, const std::string &shotDir, bool &passed)
 {
     s.freezeClock=true;
@@ -32582,6 +32948,15 @@ int main(int argc, char *argv[])
             ok=runBoardScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a wheel reached the wrong ScrollControl, or an edit moved an offset
+            break;
+        }
+
+        case Scenario::ThumbnailGrid:
+        {
+            bool passed=false;
+            ok=runThumbnailGridScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a frame cost followed the item count, or a texture was kept
             break;
         }
 
