@@ -56,6 +56,14 @@ GWENI_CONTROL_CONSTRUCTOR(Knob)
     setCursor(cursor::SizeNS);
     setShowValue(true);
     m_edits.addClipboardAccelerators();
+    // mixed, the value text is ValueEditor::MixedText and the renderer draws
+    // no value arc or indicator
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state != ValueEditor::State::Mixed)
+            return;
+        updateText();
+        addStateChange(StateChange_Background);
+    });
 }
 
 double Knob::constrain(double value) const
@@ -326,7 +334,7 @@ String Knob::getCaption() const
 void Knob::updateText()
 {
     if(m_valueText)
-        m_valueText->setText(formatNumber(m_value));
+        m_valueText->setText(m_edits.isMixed()?String(ValueEditor::MixedText):formatNumber(m_value));
 }
 
 String Knob::getValue()
@@ -475,6 +483,7 @@ void Knob::onMouseClickLeft(int x, int y, bool down)
         }
 
         m_depressed=true;
+        m_pressMixed=m_edits.isMixed();
         m_dragBase=m_value;
         m_dragUnits=0.0;
         m_lastMouseY=y;
@@ -521,6 +530,8 @@ bool Knob::onKeyEscape(bool down)
 
         endDrag();
         setNumber(base);
+        if(m_pressMixed)
+            m_edits.setMixed(true);
         m_edits.cancel();
     }
     return true;
@@ -538,9 +549,11 @@ double Knob::modifierFactor()
 void Knob::keyChange(double value)
 {
     const double before=m_value;
+    const bool unmixed=m_edits.isMixed();
 
     setNumber(value);
-    if(m_value == before)
+    m_edits.setMixed(false);
+    if(m_value == before && !unmixed)
         return;
     if(m_edits.isEditing())
         m_edits.update();
@@ -611,8 +624,13 @@ void Knob::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
     if(perUnit == 0.0)
         return;
 
-    // the drag's first motion begins the edit, a change or not
+    // the drag's first motion begins the edit, a change or not, and gives a
+    // mixed knob the value beneath
     m_edits.begin();
+
+    const bool unmixed=m_edits.isMixed();
+
+    m_edits.setMixed(false);
     m_dragUnits+=units*factor;
 
     double raw=m_dragBase+m_dragUnits*perUnit;
@@ -631,7 +649,7 @@ void Knob::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
     const double before=m_value;
 
     setNumber(raw);
-    if(m_edits.isEditing() && m_value != before)
+    if(m_edits.isEditing() && (m_value != before || unmixed))
         m_edits.update();
 }
 
@@ -729,7 +747,8 @@ void Knob::beginEdit()
     }
 
     m_editing=true;
-    m_editStartText=getValue();
+    // a mixed knob's entry starts empty
+    m_editStartText=m_edits.isMixed()?String():getValue();
     m_editBox->setText(m_editStartText, false);
     // a setText of the text it has keeps the history; each edit starts with none
     m_editBox->getUndoStack().clear();
@@ -787,10 +806,14 @@ void Knob::endEdit(bool commit, EditFocus after)
     }
 
     const double before=m_value;
+    const bool unmixed=apply && m_edits.isMixed();
 
     if(apply)
+    {
         setNumber(typed);
-    if(m_value != before)
+        m_edits.setMixed(false);
+    }
+    if(m_value != before || unmixed)
         m_edits.update();
     m_edits.commit();
 }

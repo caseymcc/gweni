@@ -8306,8 +8306,8 @@ splice drawing as before, the splice's ends differing).
 `controls::CurveEditor` (`include/gweni/controls/curveEditor.h`) edits one or more curves
 the app owns (`addCurve(curve, surface)`, drawn in `CurveCurve<i%4>` by default, x, y and
 z of a position). **Composition:** an Owner-placed `internal::CurvePlot` over a footer
-row of two `DragNumber`s, the selected key's time and value (blank, `DragNumber::setBlank`,
-and disabled unless one key is selected). The plot holds no child: its keys are not
+row of two `DragNumber`s, the selected key's time and value (mixed, `ValueEditor::setMixed`,
+showing "—", and disabled unless one key is selected). The plot holds no child: its keys are not
 controls, so N keys cost no tree, no layout and no z. **The view** is an x range and a y
 range mapped onto the plot on the CPU (`curveToLocal`, `localToCurve`; x0 at the left,
 y1 at the top), the axes zoomed apart (0..10 s against 0..1) with markers and strokes the
@@ -9661,6 +9661,34 @@ EditLifecycleDemo (ControlTest's `--list`, not the shell) logs each editor's pha
 and `interaction` (DragNumber, VectorField) scenarios each end with an Escape round trip that
 gives back the frame from before the press byte for byte (a pick's press let go off it after
 Escape is no edit), and `tests/unit/editLifecycle.cpp` is the table of every editor.
+
+## Editor states
+
+`ValueEditor` holds three states an app sets on any editor (#998): `setMixed` (a property
+inspector over objects whose values differ), `setReadOnly` (a locked value) and `setInherited`
+(a value from a parent or a prefab), each read back with `isMixed()`, `isReadOnly()`,
+`isInherited()`. The setters fire no `onEdit` and no change event, and the same state again does
+nothing; each change calls the editor's state handler (`ValueEditor::setStateHandler`), which maps
+it onto the editor's own look.
+
+**Mixed** shows `ValueEditor::MixedText` (an em dash) or an indeterminate look, and no value:
+`valueText()` is empty and `copyValue()` copies nothing. The app's sets meanwhile keep it and set
+the value beneath (its change event fires as ever). A user's edit gives it a value and clears it in
+that edit's own lifecycle, with an Update even when the value beneath stays (the shown value
+changed): a drag or a key step starts at the value beneath (the editor's value, which starts in its
+range), typed entry opens empty (committed untouched, it stays mixed), and a paste clears it after
+the parser's set. Escape cancelling a drag puts the mixed state back with the value. So far:
+
+- `DragNumber` (its old `setBlank` folded in; a CurveEditor's footer fields are mixed with no one
+  key selected) and `Knob` show the dash, the Knob drawing no value arc or indicator.
+- `Slider` hides its thumb's slot (the thumb still takes the mouse) and shows the dash as its value
+  text.
+- `VectorField` is mixed as a whole when every component is: the row's `setMixed` sets every
+  component (and one added later), `setComponentMixed(i, on)` one, a component's edit clears that
+  one alone, and a paste into the row gives every component its value.
+
+**Read-only** takes no paste (`pasteValue`); the editors' own input follows. Inherited is a theme
+variant per editor family.
 
 ## The raw key path
 

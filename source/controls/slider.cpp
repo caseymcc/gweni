@@ -85,6 +85,14 @@ GWENI_CONTROL_CONSTRUCTOR(Slider)
         return true;
     });
     m_edits.addClipboardAccelerators();
+    // mixed, the thumb is not drawn and the value text is
+    // ValueEditor::MixedText
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state != ValueEditor::State::Mixed)
+            return;
+        updateValueText();
+        m_sliderBar->addStateChange(StateChange_Background);
+    });
 }
 
 void Slider::setDisabled(bool active)
@@ -127,13 +135,19 @@ void Slider::onMoved(event::Info)
 {
     const float before=m_number;
     const bool user=m_sliderBar->isDepressed();
+    bool unmixed=false;
 
     // the Begin comes before the change, so a composite forwarding it
-    // (ValueEditor::forward()) keeps the value from before it
+    // (ValueEditor::forward()) keeps the value from before it; the user's
+    // move gives a mixed slider a value
     if(user)
+    {
         m_edits.begin();
+        unmixed=m_edits.isMixed();
+        m_edits.setMixed(false);
+    }
     setValueInternal(calculateValue());
-    if(user && m_edits.isEditing() && m_number != before)
+    if(user && m_edits.isEditing() && (m_number != before || unmixed))
         m_edits.update();
 }
 
@@ -149,7 +163,10 @@ void Slider::onVisibleChanged()
 void Slider::thumbPressed(bool down)
 {
     if(down)
+    {
         m_pressValue=getFloatValue();
+        m_pressMixed=m_edits.isMixed();
+    }
     else
         m_edits.commit();
 }
@@ -164,6 +181,8 @@ bool Slider::onKeyEscape(bool down)
         m_sliderBar->cancelDrag();
         const float restored=m_mapping.clampHard(m_pressValue);
         setMappedValue(restored, positionForValue(restored));
+        if(m_pressMixed)
+            m_edits.setMixed(true);
         redraw();
         m_edits.cancel();
     }
@@ -197,6 +216,7 @@ void Slider::keyStep(float direction)
         factor=float(DragNumber::AltFactor);
 
     const float before=m_number;
+    const bool unmixed=m_edits.isMixed();
 
     // Linear retains its value-unit stepping; Log steps the same positions
     // the mouse and notches use. Both stay inside the soft track.
@@ -207,7 +227,8 @@ void Slider::keyStep(float direction)
         const float step=1.0f/float(m_clampToNotches && m_numNotches > 0?m_numNotches:100);
         setValueInternal(m_value+direction*step*factor);
     }
-    if(m_number == before)
+    m_edits.setMixed(false);
+    if(m_number == before && !unmixed)
         return;
     if(m_edits.isEditing())
         m_edits.update();
@@ -558,7 +579,8 @@ void Slider::updateValueText()
     if(!m_valueText)
         return;
 
-    m_valueText->setText(formatValue(m_valueFormat, getFloatValue()));
+    m_valueText->setText(m_edits.isMixed()?String(ValueEditor::MixedText)
+        :formatValue(m_valueFormat, getFloatValue()));
 }
 
 float Slider::calculateValue()

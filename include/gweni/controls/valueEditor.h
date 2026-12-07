@@ -77,7 +77,7 @@ public:
     //! part edited (or the editor) in info.control.
     event::Caller onEdit;
 
-    //! The value as text (empty without a formatter).
+    //! The value as text (empty without a formatter, or while mixed).
     String valueText() const;
     //! Sets the value from text, through the parser; fires no onEdit. False,
     //! changing nothing, for text that is no value or without a parser.
@@ -149,15 +149,18 @@ public:
     //! Copy and paste of the value as text (Ctrl+C and Ctrl+V on a focused
     //! editor, addClipboardAccelerators()).
     //!
-    //! valueText() to the clipboard (platform::setClipboardText()).
+    //! valueText() to the clipboard (platform::setClipboardText()); nothing
+    //! while mixed.
     void copyValue() const;
     //! The clipboard's text, when it comes (platform::requestClipboardText(),
     //! the editor looked up again by its id, so an answer for one deleted
     //! meanwhile does nothing), set through the parser: a change of the value
     //! is a discrete edit, Begin, Update and Commit after the editor's change
     //! event (an Update of an edit in progress); text that is no value, or the
-    //! value already shown, changes nothing and fires nothing. A disabled
-    //! editor (or \p part) takes no paste.
+    //! value already shown, changes nothing and fires nothing. A disabled or
+    //! read-only editor (or a disabled \p part) takes no paste. A paste into
+    //! a mixed editor clears the mixed state (after the parser's set), so its
+    //! value shows: a change even when it is the value beneath.
     //!
     //! The paste is the user's change, so it fires what a user's change of
     //! the value fires: a parser whose setter fires nothing (a newer
@@ -166,6 +169,40 @@ public:
     //! Whether the parser is running for a paste (pasteValue()), not for
     //! setValueText().
     bool isPasting() const { return m_pasting; }
+    //! The editor's states (docs/architecture.md -> "Editor states"): set by
+    //! the app (a property inspector over several objects, a locked or an
+    //! inherited value), each mapped by the editor onto its own look through
+    //! its state handler. No setter fires onEdit or a change event, and the
+    //! same state set again does nothing.
+    //!
+    //! Mixed: the values the editor stands for differ, so it shows MixedText
+    //! (or an indeterminate look) and no value: valueText() is empty and
+    //! copyValue() copies nothing. The value the app sets meanwhile is kept
+    //! beneath it, unshown. A user's edit gives it a value and clears it, in
+    //! that edit's own lifecycle (one Begin, Update and Commit): a drag or a
+    //! key step from the value beneath (the editor's value, which starts in
+    //! its range), typed entry from an empty box, a paste from the pasted
+    //! value; an edit cancelled puts the mixed state back with the value.
+    void setMixed(bool mixed);
+    bool isMixed() const { return m_mixed; }
+    //! Read-only: the editor shows its value and takes the focus, a selection
+    //! and Ctrl+C, but no edit (pasteValue() takes nothing).
+    void setReadOnly(bool readOnly);
+    bool isReadOnly() const { return m_readOnly; }
+    //! Inherited: the value comes from elsewhere (a parent, a prefab), drawn
+    //! in its family's Inherited look; it edits as ever.
+    void setInherited(bool inherited);
+    bool isInherited() const { return m_inherited; }
+
+    //! What the state setters say changed.
+    enum class State { Mixed, ReadOnly, Inherited };
+    //! The editor's: called after a state's flag changed, to show it.
+    using StateHandler=std::function<void(State)>;
+    void setStateHandler(StateHandler handler) { m_stateHandler=std::move(handler); }
+
+    //! The text a mixed editor shows: an em dash.
+    static const char *const MixedText;
+
     //! Ctrl+C and Ctrl+V on \p on (the owner when null) calling copyValue()
     //! and pasteValue(). \p on must take them only while it has the focus
     //! (AccelOnlyFocus() true): the accelerator walk reaches every control.
@@ -174,6 +211,7 @@ public:
 
 private:
     void fire(EditPhase phase);
+    void setState(State state, bool &flag, bool on);
 
     Base *m_owner;
     Formatter m_format;
@@ -185,6 +223,10 @@ private:
     bool m_editing=false;
     bool m_discrete=false;
     bool m_pasting=false;
+    bool m_mixed=false;
+    bool m_readOnly=false;
+    bool m_inherited=false;
+    StateHandler m_stateHandler;
 };
 
 }//namespace controls

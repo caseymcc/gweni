@@ -58,9 +58,18 @@ GWENI_CONTROL_CONSTRUCTOR(VectorField)
         {
             if(i)
                 text+=", ";
-            text+=ValueEditor::numberText(m_fields[i]->getNumber());
+            // a mixed component's is empty
+            text+=m_fields[i]->asValueEditor()->valueText();
         }
         return text;
+    });
+    // the whole row mixed is every component mixed; a component's own is
+    // setComponentMixed()'s
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state != ValueEditor::State::Mixed || m_syncingMixed)
+            return;
+        for(int i=0; i < m_count; ++i)
+            m_fields[i]->asValueEditor()->setMixed(m_edits.isMixed());
     });
     m_edits.setParser([this](const String &text) {
         std::array<double, 4> values={0.0, 0.0, 0.0, 0.0};
@@ -79,6 +88,13 @@ GWENI_CONTROL_CONSTRUCTOR(VectorField)
             start=comma+1;
         }
         setValues(values);
+        // a paste's values show in every component
+        if(m_edits.isPasting())
+        {
+            for(int i=0; i < m_count; ++i)
+                m_fields[i]->asValueEditor()->setMixed(false);
+            syncMixed();
+        }
         return true;
     });
 }
@@ -127,6 +143,7 @@ void VectorField::addComponent()
     if(m_hasRange)
         field->setRange(m_min, m_max);
     field->setDisabled(isDisabled());
+    field->asValueEditor()->setMixed(m_edits.isMixed());
     field->onValueChanged.add(this, &VectorField::onFieldChanged);
     field->asValueEditor()->onEdit.add(this, &VectorField::onFieldEdit);
     m_fields[index]=field;
@@ -155,7 +172,37 @@ void VectorField::setComponentCount(int count)
         addComponent();
     while(m_count > count)
         removeComponent();
+    syncMixed();
     invalidate();
+}
+
+void VectorField::setComponentMixed(int index, bool mixed)
+{
+    DragNumber *field=getField(index);
+
+    if(!field)
+        return;
+    field->asValueEditor()->setMixed(mixed);
+    syncMixed();
+}
+
+bool VectorField::isComponentMixed(int index) const
+{
+    const DragNumber *field=getField(index);
+
+    return field && const_cast<DragNumber *>(field)->asValueEditor()->isMixed();
+}
+
+void VectorField::syncMixed()
+{
+    bool all=(m_count > 0);
+
+    for(int i=0; i < m_count; ++i)
+        all=all && m_fields[i]->asValueEditor()->isMixed();
+
+    m_syncingMixed=true;
+    m_edits.setMixed(all);
+    m_syncingMixed=false;
 }
 
 void VectorField::setValue(int index, double value, bool doEvents)
@@ -319,12 +366,17 @@ void VectorField::onFieldEdit(event::Info info)
         m_edits.begin(field);
         break;
     case EditPhase::Update:
+        // the edit may have given a mixed component its value
+        syncMixed();
         m_edits.update(field);
         break;
     case EditPhase::Commit:
+        syncMixed();
         m_edits.commit();
         break;
     case EditPhase::Cancel:
+        // a cancelled drag puts the component's mixed state back
+        syncMixed();
         m_edits.cancel();
         break;
     }

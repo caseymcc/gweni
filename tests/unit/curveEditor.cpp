@@ -41,7 +41,7 @@
  *    items setting the selection's mode, Broken its broken flag, Delete
  *    removing it; a right-click on empty space opening none;
  *  - the arrows nudging the selection a plot unit's worth (Shift ten);
- *  - the footer: blank and disabled unless one key is selected, showing its
+ *  - the footer: mixed (the dash) and disabled unless one key is selected, showing its
  *    time and value, a field's new number moving it;
  *  - a hover logging the look of the key it left and the one it took;
  *  - an editor made under a hidden parent (told it is not visible before its
@@ -934,8 +934,8 @@ TEST_CASE("CurveEditor: a marquee restore drops keys the app removed and keeps v
     CHECK(!editor->marqueeActive());
     CHECK(editor->getSelection() == expected);
     CHECK(editor->selectionSize() == (otherCurve?1:0));
-    CHECK(editor->getTimeField()->isBlank() == !otherCurve);
-    CHECK(editor->getValueField()->isBlank() == !otherCurve);
+    CHECK(editor->getTimeField()->asValueEditor()->isMixed() == !otherCurve);
+    CHECK(editor->getValueField()->asValueEditor()->isMixed() == !otherCurve);
     CHECK(editor->getTimeField()->isDisabled() == !otherCurve);
     CHECK(editor->getValueField()->isDisabled() == !otherCurve);
     if(otherCurve)
@@ -1251,20 +1251,20 @@ TEST_CASE("CurveEditor: the arrows nudge the selection a plot unit, Shift ten")
     CHECK(scene.events.changes == 4);
 }
 
-TEST_CASE("CurveEditor: the fields show the one selected key, blank and disabled otherwise")
+TEST_CASE("CurveEditor: the fields show the one selected key, mixed and disabled otherwise")
 {
     Scene scene;
     controls::CurveEditor *editor=scene.editor;
     controls::DragNumber *time=editor->getTimeField();
     controls::DragNumber *value=editor->getValueField();
 
-    CHECK(time->isBlank());
+    CHECK(time->asValueEditor()->isMixed());
     CHECK(time->isDisabled());
-    CHECK(value->isBlank());
-    CHECK(time->getText().empty());
+    CHECK(value->asValueEditor()->isMixed());
+    CHECK(time->getText() == controls::ValueEditor::MixedText);
 
     scene.click(scene.at(100, 50));
-    CHECK(!time->isBlank());
+    CHECK(!time->asValueEditor()->isMixed());
     CHECK(!time->isDisabled());
     CHECK(time->getNumber() == doctest::Approx(1.0));
     CHECK(value->getNumber() == doctest::Approx(1.5));
@@ -1281,7 +1281,7 @@ TEST_CASE("CurveEditor: the fields show the one selected key, blank and disabled
     scene.key(keys::Shift, true);
     scene.click(scene.at(350, 20));
     scene.key(keys::Shift, false);
-    CHECK(time->isBlank());
+    CHECK(time->asValueEditor()->isMixed());
     CHECK(time->isDisabled());
 }
 

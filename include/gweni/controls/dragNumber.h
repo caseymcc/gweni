@@ -105,6 +105,12 @@ private:
 //! cancelling it; a key step is Begin, Update and Commit at once. Its value
 //! as text is ValueEditor::numberText() of it, parsed back by parseNumber()
 //! through setNumber().
+//!
+//! Mixed (asValueEditor()->setMixed(), a CurveEditor's field with no one key
+//! to show) it shows ValueEditor::MixedText; its value, range and events are
+//! as they were. A drag or a key step from it starts at the value beneath,
+//! typed entry from an empty box, and the edit clears it (an Update even when
+//! the value stays); Escape cancelling a drag puts it back.
 class GWENI_EXPORT DragNumber: public Label, public internal::TypedEntryOwner
 {
 public:
@@ -167,12 +173,6 @@ public:
     //! on) and has its own default speed and format.
     void setInteger(bool integer);
     bool isInteger() const { return m_integer; }
-
-    //! A blank field shows no text (a CurveEditor's field with no one key to
-    //! show); its value, range and events are as they were, and it shows the
-    //! value again once it is not blank.
-    void setBlank(bool blank);
-    bool isBlank() const { return m_blank; }
 
     //! \p value as the field shows it (getFormat()).
     String formatNumber(double value) const;
@@ -257,7 +257,8 @@ protected:
     double m_speed=0.0;
     String m_format;
     bool m_integer=false;
-    bool m_blank=false;
+    //! Whether it was mixed at the press: a drag Escape cancels puts it back.
+    bool m_pressMixed=false;
 
     bool m_depressed=false;
     //! The value at the press, and the motion since then times the modifiers'

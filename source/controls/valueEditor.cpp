@@ -25,9 +25,38 @@ ValueEditor::ValueEditor(Base *owner, Formatter format, Parser parse):
     m_parse(std::move(parse))
 {}
 
+const char *const ValueEditor::MixedText="\xE2\x80\x94";
+
 String ValueEditor::valueText() const
 {
-    return m_format?m_format():String();
+    if(m_mixed || !m_format)
+        return String();
+    return m_format();
+}
+
+void ValueEditor::setState(State state, bool &flag, bool on)
+{
+    if(flag == on)
+        return;
+
+    flag=on;
+    if(m_stateHandler)
+        m_stateHandler(state);
+}
+
+void ValueEditor::setMixed(bool mixed)
+{
+    setState(State::Mixed, m_mixed, mixed);
+}
+
+void ValueEditor::setReadOnly(bool readOnly)
+{
+    setState(State::ReadOnly, m_readOnly, readOnly);
+}
+
+void ValueEditor::setInherited(bool inherited)
+{
+    setState(State::Inherited, m_inherited, inherited);
 }
 
 bool ValueEditor::setValueText(const String &text)
@@ -204,14 +233,18 @@ void ValueEditor::changed(Base *part)
 
 void ValueEditor::copyValue() const
 {
+    if(m_mixed)
+        return;
     platform::setClipboardText(valueText());
 }
 
-// Disabled, the editor takes no paste: asked as the key comes and again as
-// the text does, which may be later.
+// Disabled or read-only, the editor takes no paste: asked as the key comes
+// and again as the text does, which may be later.
 static bool takesPaste(Base *owner, Base *part)
 {
-    return !owner->isDisabled() && !(part && part->isDisabled());
+    ValueEditor *edits=owner->asValueEditor();
+
+    return !owner->isDisabled() && !(part && part->isDisabled()) && !(edits && edits->isReadOnly());
 }
 
 void ValueEditor::pasteValue(Base *part)
@@ -237,7 +270,11 @@ void ValueEditor::pasteValue(Base *part)
         const bool parsed=edits->setValueText(text);
         edits->m_pasting=false;
 
-        if(!parsed || edits->valueText() == before)
+        if(!parsed)
+            return;
+        // the value set beneath the mixed state shows now
+        edits->setMixed(false);
+        if(edits->valueText() == before)
             return;
 
         if(edits->isEditing())

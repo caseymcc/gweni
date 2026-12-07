@@ -3931,6 +3931,16 @@ void Knob::hideArc(renderer::Base *renderer, size_t index, bool all)
     drawn.shown=false;
 }
 
+void Knob::hideLine(renderer::Base *renderer, size_t index, bool all)
+{
+    LineSlot &drawn=m_lines[index];
+
+    if(all || !drawn.valid || drawn.shown)
+        renderer->hidePrimitive(m_primitives[3+index]);
+    drawn.valid=true;
+    drawn.shown=false;
+}
+
 void Knob::drawArc(renderer::Base *renderer, size_t index, bool all, const Rect &rect, float startTurns,
     float sweepTurns, float thickness, const Color &color, int z)
 {
@@ -4069,13 +4079,19 @@ void Knob::update(renderer::Base *renderer, controls::Base *baseControl)
     const double origin=knob->sweepShare(knob->getArcOrigin());
     const double value=knob->sweepShare(knob->getNumber());
     const Color &valueColor=(disabled?tokyonight::KnobValueDisabled:tokyonight::KnobValue).top;
+    // mixed, the dial shows no value: neither arc nor indicator
+    const controls::ValueEditor *edits=knob->asValueEditor();
+    const bool mixed=edits->isMixed();
 
-    if(value == origin)
+    if(value == origin || mixed)
         hideArc(renderer, 1, all);
     else
         arcBetween(1, origin, value, valueColor, z+2);
 
     // the indicator, across the body at the value's angle
+    if(mixed)
+        hideLine(renderer, indicator, all);
+    else
     {
         const double angle=knob->angleForValue(knob->getNumber());
         const Color &color=(disabled?tokyonight::KnobValueDisabled:tokyonight::KnobIndicator).top;
@@ -7272,6 +7288,16 @@ void Pin::update(renderer::Base *renderer, controls::Base *baseControl)
 void SliderBar::update(renderer::Base *renderer, controls::Base *baseControl)
 {
     controls::internal::SliderBar *bar=static_cast<controls::internal::SliderBar *>(baseControl);
+
+    // a mixed slider shows no value: no thumb
+    if(controls::Slider *slider=gweni_cast<controls::Slider>(bar->getParent()))
+    {
+        if(slider->asValueEditor()->isMixed())
+        {
+            renderer->hidePrimitive(m_primitives[0]);
+            return;
+        }
+    }
 
     tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, thumbSurface(bar),
         thumbRect(baseControl->getRenderBounds(), bar->isHorizontal()));

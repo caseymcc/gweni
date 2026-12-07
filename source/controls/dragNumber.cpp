@@ -65,6 +65,10 @@ GWENI_CONTROL_CONSTRUCTOR(DragNumber)
     updateColors();
     updateText();
     m_edits.addClipboardAccelerators();
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::Mixed)
+            updateText();
+    });
 }
 
 double DragNumber::getMin() const
@@ -297,16 +301,7 @@ bool DragNumber::parseNumber(const String &text, double &value)
 // Label::setText marks the Text, and lays it out again, only for a new string.
 void DragNumber::updateText()
 {
-    setText(m_blank?String():formatNumber(m_value), false);
-}
-
-void DragNumber::setBlank(bool blank)
-{
-    if(blank == m_blank)
-        return;
-
-    m_blank=blank;
-    updateText();
+    setText(m_edits.isMixed()?String(ValueEditor::MixedText):formatNumber(m_value), false);
 }
 
 String DragNumber::getValue()
@@ -371,6 +366,7 @@ void DragNumber::onMouseClickLeft(int x, int /*y*/, bool down)
         }
 
         m_depressed=true;
+        m_pressMixed=m_edits.isMixed();
         m_dragBase=m_value;
         m_dragUnits=0.0;
         m_lastMouseX=x;
@@ -416,6 +412,8 @@ bool DragNumber::onKeyEscape(bool down)
 
         endDrag();
         setNumber(base);
+        if(m_pressMixed)
+            m_edits.setMixed(true);
         m_edits.cancel();
     }
     return true;
@@ -446,8 +444,13 @@ void DragNumber::onMouseMoved(int x, int /*y*/, int /*deltaX*/, int /*deltaY*/)
     const double speed=getSpeed();
     const double before=m_value;
 
-    // the drag's first motion begins the edit, a change or not
+    // the drag's first motion begins the edit, a change or not, and gives a
+    // mixed field the value beneath
     m_edits.begin();
+
+    const bool unmixed=m_edits.isMixed();
+
+    m_edits.setMixed(false);
     m_dragUnits+=dx*modifierFactor();
 
     const bool log=getScale() == Scale::Log;
@@ -468,7 +471,7 @@ void DragNumber::onMouseMoved(int x, int /*y*/, int /*deltaX*/, int /*deltaY*/)
     }
 
     setNumber(constrain(log?m_mapping.valueForPosition(raw):raw, true));
-    if(m_edits.isEditing() && m_value != before)
+    if(m_edits.isEditing() && (m_value != before || unmixed))
         m_edits.update();
 }
 
@@ -480,12 +483,14 @@ void DragNumber::step(double direction)
         delta=std::max(1.0, std::round(delta));
 
     const double before=m_value;
+    const bool unmixed=m_edits.isMixed();
 
     if(getScale() == Scale::Log)
         setNumber(constrain(m_mapping.valueForPosition(m_mapping.positionForValue(m_value)+direction*delta), true));
     else
         setNumber(constrain(m_value+direction*delta, true));
-    if(m_value == before)
+    m_edits.setMixed(false);
+    if(m_value == before && !unmixed)
         return;
     // within a drag, one more change of it; else an edit of its own
     if(m_edits.isEditing())
@@ -549,7 +554,8 @@ void DragNumber::beginEdit()
     }
 
     m_editing=true;
-    m_editStartText=editText();
+    // a mixed field's entry starts empty
+    m_editStartText=m_edits.isMixed()?String():editText();
     m_editBox->setText(m_editStartText, false);
     // a setText of the text it has keeps the history; each edit starts with none
     m_editBox->getUndoStack().clear();
@@ -609,10 +615,14 @@ void DragNumber::endEdit(bool commit, EditFocus after)
     }
 
     const double before=m_value;
+    const bool unmixed=apply && m_edits.isMixed();
 
     if(apply)
+    {
         setNumber(typed);
-    if(m_value != before)
+        m_edits.setMixed(false);
+    }
+    if(m_value != before || unmixed)
         m_edits.update();
     m_edits.commit();
 }

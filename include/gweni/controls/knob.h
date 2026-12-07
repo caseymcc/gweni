@@ -60,6 +60,11 @@ namespace controls
 //! or a lost focus (the text it opened with, untouched, keeping the value),
 //! Escape cancelling it; a key step, PageUp/PageDown, Home and End are each a
 //! discrete edit. Its value as text is ValueEditor::numberText() of it.
+//!
+//! Mixed (asValueEditor()->setMixed()) it draws no value arc or indicator and
+//! its value text is ValueEditor::MixedText; a user's edit gives it a value
+//! as a DragNumber's does (a drag or a key from the value beneath, typed
+//! entry from an empty box).
 class GWENI_EXPORT Knob: public Base, public internal::TypedEntryOwner
 {
 public:
@@ -303,6 +308,8 @@ protected:
     int m_valueColumn=0;
 
     bool m_depressed=false;
+    //! Whether it was mixed at the press: a drag Escape cancels puts it back.
+    bool m_pressMixed=false;
     //! The value at the press, and the motion since then (units of vertical
     //! motion, or degrees turned) times the modifiers' factor, held at the range's
     //! ends: the drag's value is m_dragBase plus m_dragUnits times the

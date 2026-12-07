@@ -1633,8 +1633,8 @@ void CurveEditor::syncFields()
         m_timeField->setNumber(key.time, false);
         m_valueField->setNumber(key.value, false);
     }
-    m_timeField->setBlank(!one);
-    m_valueField->setBlank(!one);
+    m_timeField->asValueEditor()->setMixed(!one);
+    m_valueField->asValueEditor()->setMixed(!one);
     m_timeField->setDisabled(!one || isDisabled());
     m_valueField->setDisabled(!one || isDisabled());
     m_syncing=false;

@@ -76,8 +76,8 @@ private:
 //! docs/architecture.md -> "The edit lifecycle"): each component's own
 //! lifecycle (a drag, a key step, typed entry) passed on with that
 //! component's DragNumber in info.control. Its value as text is the
-//! components' ValueEditor::numberText()s joined by ", ", parsed back (as
-//! many numbers as components) through setValues().
+//! components' ValueEditor::numberText()s (empty for a mixed one) joined by
+//! ", ", parsed back (as many numbers as components) through setValues().
 class GWENI_EXPORT VectorField: public Base
 {
 public:
@@ -146,6 +146,13 @@ public:
     void setAxisTags(bool tags);
     bool hasAxisTags() const { return m_tags; }
 
+    //! Component \p index alone mixed (ValueEditor::setMixed() on its field),
+    //! the row mixed when every component is; asValueEditor()->setMixed() sets
+    //! or clears every component's. A user's edit of a mixed component gives
+    //! it its value alone (a paste into the row gives every component one).
+    void setComponentMixed(int index, bool mixed);
+    bool isComponentMixed(int index) const;
+
     //! Component \p index's DragNumber, null out of range.
     DragNumber *getField(int index) const;
     //! Component \p index's tag, null out of range or without tags.
@@ -172,6 +179,8 @@ protected:
     void onFieldChanged(event::Info info);
     //! A component's onEdit, passed on as the row's with the field as its part.
     void onFieldEdit(event::Info info);
+    //! The row's mixed flag from its components'.
+    void syncMixed();
 
     int m_count=0;
     DragNumber *m_fields[MaxComponents]={nullptr, nullptr, nullptr, nullptr};
@@ -184,6 +193,7 @@ protected:
     double m_speed=0.0;
     String m_format;
     bool m_integer=false;
+    bool m_syncingMixed=false;
 
     ValueEditor m_edits{this};
 };

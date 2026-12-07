@@ -993,6 +993,7 @@ private:
     void drawArc(renderer::Base *renderer, size_t index, bool all, const Rect &rect, float startTurns,
         float sweepTurns, float thickness, const Color &color, int z);
     void hideArc(renderer::Base *renderer, size_t index, bool all);
+    void hideLine(renderer::Base *renderer, size_t index, bool all);
 
     DrawnOpacity m_drawnOpacity;
     struct Body

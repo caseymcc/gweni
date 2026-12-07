@@ -280,6 +280,11 @@ public:
     //! cancels it (the value from the press back); a key step is a discrete
     //! edit. Its value as text is ValueEditor::numberText(getFloatValue()), parsed back
     //! through setFloatValue().
+    //!
+    //! Mixed (asValueEditor()->setMixed()) the thumb is not drawn (it still
+    //! takes the mouse) and the value text is ValueEditor::MixedText; a drag or
+    //! a key step from it starts at the value beneath and clears it, a press on
+    //! the track clears it at once.
     ValueEditor *asValueEditor() override { return &m_edits; }
     //! Ctrl+C and Ctrl+V copy and paste its value (ValueEditor), only while
     //! it has the focus.
@@ -328,6 +333,8 @@ protected:
 
     //! The real value at the thumb's press, including out-of-soft values.
     float m_pressValue=0.0f;
+    //! Whether it was mixed at the press: a drag Escape cancels puts it back.
+    bool m_pressMixed=false;
     ValueEditor m_edits{this};
 
     //! A key step of \p direction (1 or -1), the modifiers' factor applied.
