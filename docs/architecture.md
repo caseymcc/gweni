@@ -8047,11 +8047,11 @@ the shipped theme with `"strict": true` added):
 
 ```
 theme strict: 287 of 291 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
-theme strict: 104 of 106 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
+theme strict: 143 of 145 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
 (`theme strict: all 291 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 291 surfaces and 106 text colors set` when there are none at all). A
+`theme strict: all 291 surfaces and 145 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The
