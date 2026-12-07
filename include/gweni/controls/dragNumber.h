@@ -10,6 +10,7 @@
 
 #include <gweni/controls/label.h>
 #include <gweni/controls/textBox.h>
+#include <gweni/controls/valueEditor.h>
 
 namespace gweni
 {
@@ -90,6 +91,16 @@ private:
 //! StateChange_Text raised, only when the formatted string changes, so a drag
 //! frame that keeps it marks nothing; hover, press, focus and the edit box
 //! repaint the field alone (redraw()).
+//!
+//! The user's edits are reported through asValueEditor()'s onEdit
+//! (docs/architecture.md -> "The edit lifecycle"): a drag begins at its first
+//! motion, updates once per real change and commits on its release, and
+//! Escape while it lasts puts the value from the press back and cancels it (its
+//! release then does nothing); typed entry begins as the box opens and commits
+//! on Return or a lost focus (an Update first if the value changed: the text
+//! it opened with, untouched, keeps the value as it was, unrounded), Escape
+//! cancelling it; a key step is Begin, Update and Commit at once. Its value
+//! as text is editText(), parsed back by parseNumber() through setNumber().
 class GWENI_EXPORT DragNumber: public Label, public internal::TypedEntryOwner
 {
 public:
@@ -188,6 +199,11 @@ public:
     bool onKeyRight(bool down) override;
     bool onKeyLeft(bool down) override;
     bool onKeyReturn(bool down) override;
+    //! Cancels a drag in progress (the value from the press back); passed on
+    //! otherwise, so a dialog or a popup around the field still takes it.
+    bool onKeyEscape(bool down) override;
+
+    ValueEditor *asValueEditor() override { return &m_edits; }
 
     void updateColors() override;
     //! While the edit box is open the field's own Text is hidden, and it is
@@ -210,6 +226,8 @@ protected:
     enum class EditFocus { Field, Drop, Leave };
     void endEdit(bool commit, EditFocus after);
     void onEditLostFocus(event::Info info);
+    //! Ends a drag: the mouse let go and the field's look back at rest.
+    void endDrag();
 
     double m_value=0.0;
     double m_min=0.0;
@@ -229,6 +247,18 @@ protected:
 
     bool m_editing=false;
     internal::DragNumberTextBox *m_editBox=nullptr;
+    //! The text the edit box opened with: committed untouched, it changes
+    //! nothing (the value is kept at its own precision, not the text's).
+    String m_editStartText;
+
+    ValueEditor m_edits{this, [this]() { return editText(); }, [this](const String &text) {
+        double number;
+
+        if(!parseNumber(text, number))
+            return false;
+        setNumber(number);
+        return true;
+    }};
 };
 
 }//namespace controls

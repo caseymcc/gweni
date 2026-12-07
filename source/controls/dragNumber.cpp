@@ -290,11 +290,11 @@ void DragNumber::setDisabled(bool active)
     if(active)
     {
         cancelEdit(false);
+        // a drag the disable stops keeps the value it reached
         if(m_depressed)
         {
-            m_depressed=false;
-            if(gweni::MouseFocus == this)
-                gweni::MouseFocus=nullptr;
+            endDrag();
+            m_edits.commit();
         }
     }
     ParentClass::setDisabled(active);
@@ -339,14 +339,37 @@ void DragNumber::onMouseClickLeft(int x, int /*y*/, bool down)
         return;
     }
 
-    // the release of a double-click's second press, or one the press never saw
+    // the release of a double-click's second press, one the press never saw,
+    // or one after Escape cancelled the drag
     if(!m_depressed)
         return;
 
+    endDrag();
+    m_edits.commit();
+}
+
+void DragNumber::endDrag()
+{
     m_depressed=false;
     if(gweni::MouseFocus == this)
         gweni::MouseFocus=nullptr;
     redraw();
+}
+
+bool DragNumber::onKeyEscape(bool down)
+{
+    if(!m_depressed)
+        return false;
+
+    if(down)
+    {
+        const double base=m_dragBase;
+
+        endDrag();
+        setNumber(base);
+        m_edits.cancel();
+    }
+    return true;
 }
 
 void DragNumber::onMouseDoubleClickLeft(int /*x*/, int /*y*/)
@@ -372,7 +395,10 @@ void DragNumber::onMouseMoved(int x, int /*y*/, int /*deltaX*/, int /*deltaY*/)
         return;
 
     const double speed=getSpeed();
+    const double before=m_value;
 
+    // the drag's first motion begins the edit, a change or not
+    m_edits.begin();
     m_dragUnits+=dx*modifierFactor();
 
     double raw=m_dragBase+m_dragUnits*speed;
@@ -389,6 +415,8 @@ void DragNumber::onMouseMoved(int x, int /*y*/, int /*deltaX*/, int /*deltaY*/)
     }
 
     setNumber(raw);
+    if(m_value != before)
+        m_edits.update();
 }
 
 void DragNumber::step(double direction)
@@ -397,7 +425,17 @@ void DragNumber::step(double direction)
 
     if(m_integer)
         delta=std::max(1.0, std::round(delta));
+
+    const double before=m_value;
+
     setNumber(m_value+direction*delta);
+    if(m_value == before)
+        return;
+    // within a drag, one more change of it; else an edit of its own
+    if(m_edits.isEditing())
+        m_edits.update();
+    else
+        m_edits.discrete();
 }
 
 bool DragNumber::onKeyUp(bool down)
@@ -436,11 +474,11 @@ void DragNumber::beginEdit()
     if(m_editing || isDisabled())
         return;
 
+    // a drag in progress keeps what it reached, its edit committed
     if(m_depressed)
     {
-        m_depressed=false;
-        if(gweni::MouseFocus == this)
-            gweni::MouseFocus=nullptr;
+        endDrag();
+        m_edits.commit();
     }
 
     if(!m_editBox)
@@ -455,7 +493,8 @@ void DragNumber::beginEdit()
     }
 
     m_editing=true;
-    m_editBox->setText(editText(), false);
+    m_editStartText=editText();
+    m_editBox->setText(m_editStartText, false);
     // a setText of the text it has keeps the history; each edit starts with none
     m_editBox->getUndoStack().clear();
     m_text->setHidden(true);
@@ -466,6 +505,7 @@ void DragNumber::beginEdit()
     if(Canvas *canvas=getCanvas())
         canvas->hoverMayHaveMoved();
     redraw();
+    m_edits.begin();
 }
 
 void DragNumber::commitEdit(bool refocus)
@@ -488,7 +528,9 @@ void DragNumber::endEdit(bool commit, EditFocus after)
     m_editing=false;
 
     double typed;
-    const bool apply=commit && parseNumber(m_editBox->getText(), typed);
+    // the text it opened with, untouched, keeps the value unrounded (#721)
+    const bool apply=commit && (m_editBox->getText() != m_editStartText)
+        && parseNumber(m_editBox->getText(), typed);
 
     m_editBox->setHidden(true);
     m_text->setHidden(false);
@@ -504,8 +546,19 @@ void DragNumber::endEdit(bool commit, EditFocus after)
         canvas->hoverMayHaveMoved();
     redraw();
 
+    if(!commit)
+    {
+        m_edits.cancel();
+        return;
+    }
+
+    const double before=m_value;
+
     if(apply)
         setNumber(typed);
+    if(m_value != before)
+        m_edits.update();
+    m_edits.commit();
 }
 
 // The focus is on its way to another control: it is left to go there.

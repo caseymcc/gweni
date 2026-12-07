@@ -34,6 +34,18 @@
  *  setValueText, ...) must fire no onEdit and the editor's change event as
  *  many times as they always have.
  *
+ *  A row's pastes (Ctrl+V on the focused editor: one discrete edit, text
+ *  that is no value changing nothing) are cases of their own.
+ *
+ *  A DragNumber's own cases: Escape during a drag inside a Popup cancels the
+ *  drag (the value from the press back, a Cancel, the release and the mouse
+ *  doing nothing more) and leaves the popup open, and with no drag the field
+ *  passes Escape on, so the canvas closes the popup; typed entry committed
+ *  with the text it opened with, by Return or a lost focus, keeps the value
+ *  as it was, unrounded (Begin, Commit; #721), while another text of the same
+ *  number is applied; a disable mid-drag and typed entry opened mid-drag
+ *  commit the drag's edit, and a key step during a drag is one more Update.
+ *
  *  An editor not wired to the lifecycle yet has its case marked
  *  doctest::should_fail(): its rows fail (no ValueEditor), and the mark goes
  *  when the step that wires it lands.
@@ -55,6 +67,7 @@
 #include <gweni/controls/knob.h>
 #include <gweni/controls/menuItem.h>
 #include <gweni/controls/numericUpDown.h>
+#include <gweni/controls/popup.h>
 #include <gweni/controls/property/checkBox.h>
 #include <gweni/controls/rangeSlider.h>
 #include <gweni/controls/searchComboBox.h>
@@ -345,6 +358,8 @@ struct Row
     //! The editor's change event (onValueChanged, onToggled, ...).
     std::function<event::Caller &(Base *)> changed;
     std::vector<Script> scripts;
+    //! Ctrl+V on the focused editor, which a row's paste case runs.
+    std::vector<Script> pastes;
     std::vector<Setter> setters;
 };
 
@@ -442,6 +457,13 @@ void runRow(const Row &row)
     for(const Script &script : row.scripts)
         runScript(row, script);
     runSetters(row);
+}
+
+void runPastes(const Row &row)
+{
+    REQUIRE_FALSE(row.pastes.empty());
+    for(const Script &script : row.pastes)
+        runScript(row, script);
 }
 
 template<typename T>
@@ -581,6 +603,9 @@ Row dragNumberRow()
                 s.doubleClick(Scene::centreOf(e));
                 s.key(keys::Return);
             }, {EditPhase::Begin, EditPhase::Commit}, Outcome::Unchanged},
+    };
+    // Ctrl+V (step 7 of #991 wires it): its own cases below
+    row.pastes={
         {"a paste", [](Scene &s, Base *e) {
                 e->focus();
                 s.paste("3.5");
@@ -635,6 +660,9 @@ Row sliderRow(bool horizontal)
             false, nullptr, [=](Base *e) { CHECK(value(e) > 50.0f); }},
         {"a key step", [](Scene &s, Base *e) { focusAndKey(s, e, keys::Right); }, Discrete, Outcome::Changed,
             false, nullptr, [=](Base *e) { CHECK(value(e) == 51.0f); }},
+    };
+    // Ctrl+V (step 7 of #991 wires it): its own cases below
+    row.pastes={
         {"a paste", [](Scene &s, Base *e) {
                 e->focus();
                 s.paste("25");
@@ -738,6 +766,9 @@ Row knobRow()
                 s.key(keys::Escape);
             }, {EditPhase::Begin, EditPhase::Cancel}, Outcome::Unchanged, false, nullptr,
             [=](Base *e) { CHECK(number(e) == 0.5); }},
+    };
+    // Ctrl+V (step 7 of #991 wires it): its own cases below
+    row.pastes={
         {"a paste", [](Scene &s, Base *e) {
                 e->focus();
                 s.paste("0.75");
@@ -894,6 +925,9 @@ Row switchRow()
             nullptr, [=](Base *e) { CHECK(on(e)); }},
         {"Space", [](Scene &s, Base *e) { focusAndKey(s, e, keys::Space); }, Discrete, Outcome::Changed, false,
             nullptr, [=](Base *e) { CHECK(on(e)); }},
+    };
+    // Ctrl+V (step 7 of #991 wires it): its own cases below
+    row.pastes={
         {"a paste", [](Scene &s, Base *e) {
                 e->focus();
                 s.paste("1");
@@ -1081,6 +1115,9 @@ Row colorEditRow()
                 s.key(keys::Return);
             }, {EditPhase::Begin, EditPhase::Update, EditPhase::Update, EditPhase::Commit}, Outcome::Changed, false,
             field0, [](Base *e) { CHECK(as<ColorEdit>(e)->getColor().r == 90); }},
+    };
+    // Ctrl+V (step 7 of #991 wires it): its own cases below
+    row.pastes={
         {"a paste on the swatch", [](Scene &s, Base *e) {
                 as<ColorEdit>(e)->getSwatch()->focus();
                 s.paste("#102030FF");
@@ -1430,9 +1467,142 @@ TEST_CASE("property::CheckBox::setPropertyValue honours fireChangeEvents")
     CHECK(changed.count == 1);
 }
 
+TEST_CASE("Edit lifecycle of DragNumber: Escape cancels a drag inside a Popup, which stays open, and is passed on otherwise")
+{
+    Scene scene;
+    controls::Base *anchor=scene.canvas->newChild<controls::Base>();
+    controls::Popup *popup=scene.canvas->newChild<controls::Popup>();
+    DragNumber *field=popup->newChild<DragNumber>();
+    Recorder recorder;
+
+    anchor->setBounds(10, 10, 60, 20);
+    field->setBounds(0, 0, 80, 20);
+    field->setNumber(3, false);
+    field->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+    popup->open(anchor);
+    scene.frame();
+    scene.frame();
+    REQUIRE(popup->isOpen());
+
+    const Point at=Scene::centreOf(field);
+
+    scene.press(at);
+    scene.frame();
+    scene.move(Point(at.x+20, at.y));
+    scene.frame();
+    REQUIRE(field->getNumber() == doctest::Approx(5.0));
+    scene.key(keys::Escape);
+    CHECK(field->getNumber() == 3.0);
+    CHECK_FALSE(field->isDepressed());
+    CHECK(popup->isOpen());
+    CHECK(phasesText(recorder.phases) == "Begin Update Cancel");
+    // the release does nothing more, and the mouse moves nothing
+    scene.move(Point(at.x+40, at.y));
+    scene.release();
+    CHECK(field->getNumber() == 3.0);
+    CHECK(phasesText(recorder.phases) == "Begin Update Cancel");
+
+    // no drag: the field passes it on, and the canvas closes the popup
+    REQUIRE(KeyboardFocus == field);
+    CHECK_FALSE(field->onKeyEscape(true));
+    scene.key(keys::Escape);
+    CHECK_FALSE(popup->isOpen());
+    CHECK(phasesText(recorder.phases) == "Begin Update Cancel");
+}
+
+TEST_CASE("Edit lifecycle of DragNumber: typed entry committed with the text it opened with keeps the value unrounded (#721)")
+{
+    Scene scene;
+    DragNumber *field=scene.canvas->newChild<DragNumber>();
+    Counter changes;
+    Recorder recorder;
+
+    field->setPos(20, 20);
+    field->setNumber(0.123456, false);
+    field->onValueChanged.add(&changes, &Counter::changed);
+    field->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+    REQUIRE(field->getFormat() == "%.3f");
+
+    field->beginEdit();
+    scene.frame();
+    REQUIRE(field->getEditBox()->getText() == "0.123");
+    scene.key(keys::Return);
+    CHECK(field->getNumber() == 0.123456);
+    CHECK(changes.count == 0);
+    CHECK(phasesText(recorder.phases) == "Begin Commit");
+
+    // and a lost focus likewise
+    recorder.phases.clear();
+    field->beginEdit();
+    scene.frame();
+    scene.blur();
+    CHECK(field->getNumber() == 0.123456);
+    CHECK(phasesText(recorder.phases) == "Begin Commit");
+
+    // the same number typed in another way is a new text: it is applied
+    recorder.phases.clear();
+    field->beginEdit();
+    scene.frame();
+    scene.type("0.1230");
+    scene.key(keys::Return);
+    CHECK(field->getNumber() == 0.123);
+    CHECK(changes.count == 1);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Edit lifecycle of DragNumber: a drag stopped by a disable or by typed entry is committed, a key step inside it is an Update")
+{
+    Scene scene;
+    DragNumber *field=scene.canvas->newChild<DragNumber>();
+    Recorder recorder;
+
+    field->setPos(20, 20);
+    field->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    const Point at=Scene::centreOf(field);
+
+    // a key step while the drag lasts is one more change of it
+    scene.press(at);
+    scene.frame();
+    scene.move(Point(at.x+10, at.y));
+    scene.frame();
+    scene.key(keys::Up);
+    CHECK(field->getNumber() == doctest::Approx(1.1));
+    CHECK(phasesText(recorder.phases) == "Begin Update Update");
+    CHECK(field->asValueEditor()->isEditing());
+
+    // a disable keeps what it reached
+    field->setDisabled(true);
+    CHECK_FALSE(field->isDepressed());
+    CHECK(field->getNumber() == doctest::Approx(1.1));
+    CHECK(phasesText(recorder.phases) == "Begin Update Update Commit");
+    scene.release();
+    field->setDisabled(false);
+    scene.frame();
+
+    // typed entry opened mid-drag (Ctrl+click is a press, Return a key) ends
+    // the drag's edit first
+    recorder.phases.clear();
+    scene.press(at);
+    scene.frame();
+    scene.move(Point(at.x+10, at.y));
+    scene.frame();
+    field->beginEdit();
+    CHECK(field->isEditing());
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit Begin");
+    scene.release();
+    scene.key(keys::Escape);
+    CHECK_FALSE(field->isEditing());
+    CHECK(field->getNumber() == doctest::Approx(2.1));
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit Begin Cancel");
+}
+
 // One case per editor; should_fail() marks an editor not wired yet, and goes
 // with the step that wires it.
-TEST_CASE("Edit lifecycle: DragNumber" * doctest::should_fail()) { runRow(dragNumberRow()); }
+TEST_CASE("Edit lifecycle: DragNumber") { runRow(dragNumberRow()); }
 TEST_CASE("Edit lifecycle: HorizontalSlider" * doctest::should_fail()) { runRow(sliderRow<controls::HorizontalSlider>(true)); }
 TEST_CASE("Edit lifecycle: VerticalSlider" * doctest::should_fail()) { runRow(sliderRow<controls::VerticalSlider>(false)); }
 TEST_CASE("Edit lifecycle: RangeSlider" * doctest::should_fail()) { runRow(rangeSliderRow()); }
@@ -1456,3 +1626,11 @@ TEST_CASE("Edit lifecycle: GradientEditor" * doctest::should_fail()) { runRow(gr
 TEST_CASE("Edit lifecycle: CurveEditor" * doctest::should_fail()) { runRow(curveEditorRow()); }
 TEST_CASE("Edit lifecycle: DateEdit" * doctest::should_fail()) { runRow(dateEditRow()); }
 TEST_CASE("Edit lifecycle: TimeEdit" * doctest::should_fail()) { runRow(timeEditRow()); }
+
+// Ctrl+V: a paste is one discrete edit, text that is no value changes nothing.
+TEST_CASE("Edit lifecycle paste: DragNumber" * doctest::should_fail()) { runPastes(dragNumberRow()); }
+TEST_CASE("Edit lifecycle paste: HorizontalSlider" * doctest::should_fail()) { runPastes(sliderRow<controls::HorizontalSlider>(true)); }
+TEST_CASE("Edit lifecycle paste: VerticalSlider" * doctest::should_fail()) { runPastes(sliderRow<controls::VerticalSlider>(false)); }
+TEST_CASE("Edit lifecycle paste: Knob" * doctest::should_fail()) { runPastes(knobRow()); }
+TEST_CASE("Edit lifecycle paste: Switch" * doctest::should_fail()) { runPastes(switchRow()); }
+TEST_CASE("Edit lifecycle paste: ColorEdit" * doctest::should_fail()) { runPastes(colorEditRow()); }
