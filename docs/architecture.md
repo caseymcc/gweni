@@ -4844,6 +4844,45 @@ two programs and the draws. What follows describes both together:
   tree-table-insert` (a leaf inserted under and removed from an expanded node near the
   top, among about N shown roots) is `scaling=local`: every per-frame counter is the same
   at 1 000 and 10 000 nodes.
+
+  **The filter** (#1005). `setFilter(query)` keeps the nodes whose text
+  (`setFilterText(id → String)`, the app's) holds the query as a substring, ASCII
+  letters folded (`FilteredList::lowerAscii`, SearchComboBox's), and
+  `setFilter(predicate)` those the app's test takes; an empty query, a null predicate
+  or `clearFilter()` clears it. The shown rows are the kept nodes and their
+  ancestors. The state lives beside the store only while a filter is set
+  (`FilterState`: per node its match, whether it is kept and how many of its children
+  are, and the expansion every node had when the filter was set), so an unfiltered
+  table carries nothing for it. `applyFilter` is the one pass over the data, by
+  design: the nodes in reverse preorder, so a node's kept count is complete when it
+  is reached, each ancestor of a kept node expanded and every other node collapsed
+  in the filtered view; then `rebuildProjection()` builds the visible preorder again
+  (`appendVisible` skips a node that is not kept) and splices in only the middle
+  where it differs from the shown one (their common start and end kept), so a
+  keystroke binds only the pooled rows that show another node, and the first shown
+  node stays at the top when it is still shown. setFilter fires no
+  `onExpanded`/`onCollapsed`. A kept folder with no kept descendant shows nothing
+  when expanded (the shown nodes are the matches and their ancestors). Only loaded
+  nodes are searched: a lazy node's children are the app's to supply and are
+  filtered as they come. Clearing writes back the saved expansion (a node added
+  meanwhile keeps its own), so expansions and collapses made while filtered are
+  forgotten; the selection, Single or Multiple, stays on its nodes throughout,
+  shown or not, as across a collapse.
+
+  **Live edits while filtered.** The step-by-step splices of an edit assume every
+  child of a shown, expanded node is shown, which a filter breaks, so each public
+  edit (`insertNodes`, `removeNode`, `moveNode`, `nodeChanged`, `resetChildren`)
+  holds a `FilterEditScope`: while one is open and a filter is set `spliceVisible`
+  does nothing, and the outermost scope's end calls `rebuildProjection()` once. The
+  keep state follows the edit by counts up the ancestors (`filterRecheck`: a node's
+  keep is its match or a kept child; a change moves its parent's count and goes on
+  up, stopping at the first node whose keep stays): an insert adds its node's match
+  (`filterAdd`), a removal or a move takes the subtree's keep from the old parent's
+  count (`filterDetach`) and a move gives it to the new one's (`filterAttach`),
+  `nodeChanged` reads the node's match again, and a parent whose count goes from 0 to
+  1 expands, so a new match shows with its path open; an ancestor left with nothing
+  kept goes. The rebuild visits the shown nodes and the children of every expanded
+  node, so an edit costs the filtered view, not N.
 - **The plot histogram: one slot per bar, redrawn where a bar changed.**
   `controls::PlotHistogram` (`include/gweni/controls/plotHistogram.h`, imgui's
   PlotHistogram) draws a series (`setValues`, `setValue(i, v)`) as bars from the bottom of
@@ -7757,12 +7796,63 @@ for 10 units). `gweni_bench`'s `reorder-drag` (a drag across the gaps of an
 N-item VirtualList, then 10 frames of auto-scroll) is `scaling=local`: every work
 counter is the same at N=1000 and N=10000, and `bench_scaling` holds it there.
 
+**Trees: `TreeTableReorder`** (#1005). `TreeTable::setNodesReorderable(true)` gives a
+TreeTable's body a `TreeTableReorder` (`include/gweni/controls/treeTable.h`), a
+`VirtualListReorder` keyed by `NodeId` (`nodeForItem`, and `itemForNode` at a press, a
+drag's start, a drop and a list change). A tree has more than one drop place at a gap:
+`Reorderable` takes an adapter's refinement of the gap, its **variant**
+(`variantAt(gap, point)`, kept across the list's edits by `variantAfterEdit`), and a
+new variant is a new place as a new gap is (the rule asked again, the indicator placed
+again). Four hooks make the rest the adapter's: `allowsDrop` (by default the
+`setCanDrop` rule with `targetIndexFor`), `indicatorRect` (by default the bar across
+the panel), `indicatorFramesItem` (the indicator drawn in the `DropIndicatorInto`
+surface over a whole item instead of the bar: `DropIndicator::setFramesItem`, one
+slot either way) and `reportDrop` (by default the `ItemDrop`; an override calls
+`endDrag(source)` before the app hears of it).
+
+Over a node's row the top quarter is the gap before it, the bottom quarter the gap
+after it and the rest a drop into it (`IntoVariant`; a lazy node's placeholder row
+takes none, the half-height rule). At a gap the variant is the depth: the cursor's x,
+a level per `TreeTable::Indent` from where the tree cell's indent starts, held
+between the row below's depth (0 at the end) and the row above's, one more when the
+row above shows its children (then only that one). Depth d after the row above drops
+after its ancestor at depth d, or as its first child at its depth plus one; a
+placeholder stands for its loading node's absent children. The indicator is the
+gap's bar indented to d's level, or the row framed. A drop is a
+`TreeTableReorder::NodeDrop`: the dragged keys, the new parent (`TreeTable::Root` for
+a root) and the index in the parent's children in the app's order once the dragged
+nodes have left them, what `moveNode` takes (in a sorted tree the index of the shown
+sibling after the gap; the app's move then puts it in its sorted place). A drop into
+a dragged node or under it is refused, `setCanDrop(source, keys, parent, index)` is
+asked once per change of the place, and a drop where the node already is reports
+nothing.
+
+With multi-selection a drag of a selected node drags the selection: the selected
+nodes no other selected one holds, in the tree's order, taken as the drag starts
+(`draggedKeys()`); the veil is over the pressed node's row. A drag selects nothing (a
+row selects on its release, which the drop takes). A collapsed node with children, or
+advertised ones, held as the place for `ExpandDelay` (0.7 s of the canvas clock)
+expands: a canvas timer owned by the tree, set as the place becomes it and cancelled
+as it changes (the adapter's destructor leaves a pending one to fire as nothing); a
+lazy node asks `onChildrenRequested`, its placeholder shows, the answer replaces it
+and the place stays into it. Auto-scroll is Reorderable's. TreeTableDemo applies its
+drops with `moveNode` (nothing into a file) under a filter bar recipe: a ToolBar of a
+search TextBox (`setFilter` by name), Folders and Files Chips (a predicate leaving a
+kind out) and a Sort DropDownButton. `gweni_bench --scene tree-drag` is
+`scaling=local` (a place change writes the indicator alone, a kept place nothing; its
+table is widened so the rows end on a 64-unit boundary, the overlap index's cells, so
+the translucent drop-into frame shares no cell with the thumb, whose length follows
+N), and `tree-filter`'s allocations follow N by design (bench_scaling's EXCLUDED).
+
 Tests: `tests/unit/dragAndDrop.cpp` (the core, the tabs' and docks' drags),
 `reorderable.cpp` (the rules, the indexes, re-resolution, the looks),
-`cardReorder.cpp`, `virtualListReorder.cpp`, `dataTableReorder.cpp`, and
+`cardReorder.cpp`, `virtualListReorder.cpp`, `dataTableReorder.cpp`,
+`treeTableReorder.cpp` and `treeTableFilter.cpp`, and
 `ControlTest --scenario reorder --require-one-pass` on ReorderDemo
 (`controltest_reorder`, `_vulkan`, `controltest_verify_layout_reorder`), whose
-comment lists its checks.
+comment lists its checks, with `--scenario tree-table-dnd` and `tree-table-filter` on
+TreeTableDemo (`controltest_tree_table_dnd`, `_filter`, their `_vulkan` and
+`controltest_verify_layout_` twins).
 
 ## The zoom panel
 
@@ -8453,12 +8543,12 @@ set by its bare name and one with some of them as `Name.field` per missing field
 the shipped theme with `"strict": true` added):
 
 ```
-theme strict: 299 of 303 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
+theme strict: 300 of 304 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
 theme strict: 131 of 133 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
-(`theme strict: all 303 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 303 surfaces and 133 text colors set` when there are none at all). A
+(`theme strict: all 304 surfaces set` for a kind with no gaps, and a single
+`theme strict: all 304 surfaces and 133 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The
