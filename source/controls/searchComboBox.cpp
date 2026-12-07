@@ -418,6 +418,7 @@ void SearchComboBox::makeList()
             if(auto *row=gweni_cast<internal::SearchComboBoxRow>(control))
                 row->setHighlighted(highlighted);
         });
+    m_filter.setSkip([this](size_t key) { return limitRefuses(key); });
     m_rows->onItemPressed.add(this, &SearchComboBox::rowPressed);
     m_list->onVisibilityChanged.add(this, &SearchComboBox::listVisibilityChanged);
 }
@@ -1192,6 +1193,22 @@ bool SearchComboBox::commitCustom(const String &text, bool &added)
 
     added=false;
 
+    // a new free-text pick past the limit: refused before the app is asked
+    if(m_multi && atSelectionLimit())
+    {
+        bool picked=false;
+
+        for(const Pick &pick : m_picks)
+            picked=picked || (pick.custom && (pick.value.label == text));
+
+        if(!picked)
+        {
+            setRefused(true);
+            firePickRefused(NoOption);
+            return false;
+        }
+    }
+
     info.string=text;
     m_refusing=false;
     callEvent(onCustomValue, info);
@@ -1371,7 +1388,8 @@ void SearchComboBox::bindRow(Base *control, size_t item)
     row->setText((key == AddRowKey)?addRowText(m_filter.query()):m_options[key].label);
     row->setHeader(false);
     row->setIcon((key == AddRowKey)?String():m_options[key].icon, hasIcons());
-    row->setDisabled(false);
+    // at the limit only the picks can be taken away
+    row->setDisabled(limitRefuses(key));
     row->setHighlighted(item == m_filter.highlightPosition());
     row->setChecked((key != AddRowKey) && isPicked(static_cast<int>(key)));
 }
@@ -1387,6 +1405,14 @@ void SearchComboBox::pickPosition(size_t position)
     const size_t key=m_filter.rowKey(position);
     // a handler of onCustomValue or onSelectionChange may have moved it
     const Base *const focused=KeyboardFocus;
+
+    if(limitRefuses(key))
+    {
+        if(key == AddRowKey)
+            setRefused(true);
+        firePickRefused((key == AddRowKey)?NoOption:static_cast<int>(key));
+        return;
+    }
 
     if(key == AddRowKey)
     {
@@ -1547,6 +1573,9 @@ bool SearchComboBox::onKeyReturn(bool down)
 
     if(down && (m_filter.highlightPosition() != VirtualList::NoItem))
         pickPosition(m_filter.highlightPosition());
+    // the Add row the limit takes no highlight on: its refusal said
+    else if(down && m_addRow && limitRefuses(AddRowKey))
+        pickPosition(m_filter.shownKeys().size());
     return true;
 }
 
@@ -1645,6 +1674,9 @@ void SearchComboBox::setSelectedIndices(const std::vector<int> &indices)
 
     for(int index : indices)
     {
+        if((m_maxSelected > 0) && (m_picks.size() >= m_maxSelected))
+            break;
+
         if((index >= 0) && (static_cast<size_t>(index) < m_options.size()) && !isPicked(index))
         {
             addPick(index, String());
@@ -1713,6 +1745,7 @@ void SearchComboBox::addPick(int index, const String &text)
         m_picked[index]=1;
 
     invalidate();
+    limitChanged();
 }
 
 // Hidden at once and deleted after the frame: this can run from the chip's own
@@ -1735,6 +1768,7 @@ void SearchComboBox::removePick(size_t at, bool doEvents)
     pick.chip->delayedDelete();
     invalidate();
     refreshCheck(pick.option);
+    limitChanged();
 
     if(doEvents)
         fireSelectionChange(pick.option);
@@ -1780,6 +1814,62 @@ void SearchComboBox::fireSelectionChange(int index)
 
     info.integer=static_cast<size_t>(index);
     callEvent(onSelectionChange, info);
+}
+
+void SearchComboBox::firePickRefused(int index)
+{
+    event::Info info(this);
+
+    info.integer=static_cast<size_t>(index);
+    callEvent(onPickRefused, info);
+}
+
+void SearchComboBox::setMaxSelected(size_t count)
+{
+    if(m_maxSelected == count)
+        return;
+
+    m_maxSelected=count;
+    limitChanged();
+}
+
+bool SearchComboBox::atSelectionLimit() const
+{
+    return m_multi && (m_maxSelected > 0) && (m_picks.size() >= m_maxSelected);
+}
+
+bool SearchComboBox::limitRefuses(size_t key) const
+{
+    if(!atSelectionLimit())
+        return false;
+
+    if(key == AddRowKey)
+        return true;
+
+    return (key < m_options.size()) && !isPicked(static_cast<int>(key));
+}
+
+// Only when the limit is reached or left: the pooled rows bound again (a
+// handful, whatever the options), a highlight on a row the limit now refuses
+// taken away.
+void SearchComboBox::limitChanged()
+{
+    const bool atLimit=atSelectionLimit();
+
+    if(atLimit == m_limitShown)
+        return;
+
+    m_limitShown=atLimit;
+
+    if(!m_rows || !isListOpen())
+        return;
+
+    m_rows->refresh();
+
+    const size_t position=m_filter.highlightPosition();
+
+    if((position != VirtualList::NoItem) && !m_filter.isHighlightable(position))
+        m_filter.highlight(VirtualList::NoItem, false);
 }
 
 void SearchComboBox::refreshCheck(int index)

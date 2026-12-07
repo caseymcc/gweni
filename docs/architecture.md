@@ -6376,6 +6376,11 @@ two programs and the draws. What follows describes both together:
   changes nothing (a row shown another icon loads it); a single-select box keeps a
   column before its text with the selection's icon, a multi-select pick's chip its
   option's icon at the same size (`Button::getImagePanel()`).
+  The multi-select limit (`setMaxSelected(n)`, 0 none) is the search combo box's too,
+  through `FilteredList::setSkip(key)`: at it an unpicked option's row and the Add row
+  take no highlight (the keys and the mouse pass over them as over a header) and are
+  bound disabled, a pick reaching one anyway or a free text past it is refused with
+  `onPickRefused`, and only reaching or leaving the limit binds the pooled rows again.
 
   *The scorer.* `text::fuzzyMatch(query, text, score)` and `text::fuzzyRank`
   (`include/gweni/text/fuzzyMatch.h`, after fzf's and VS Code's, kept small) read both

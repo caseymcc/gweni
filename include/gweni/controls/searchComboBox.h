@@ -287,6 +287,11 @@ private:
 //! one before its text showing the selection's icon, and a multi-select pick's
 //! chip shows its option's icon before its label.
 //!
+//! A selection limit (setMaxSelected(), multi-select): at it the unpicked
+//! rows and the Add row show disabled and take no highlight or pick (the keys
+//! pass over them, onPickRefused fires for one picked anyway), and taking a
+//! pick away lifts it; reaching or leaving it binds the pooled rows again.
+//!
 //! The value is data, not an index: an app may replace the options at any
 //! time (setOptions(), clearOptions() and addOption(), an async search's
 //! results from onTextChangedCaller). The selection, and each multi-select
@@ -449,6 +454,20 @@ public:
     //! Fired once per change of the picks (the info's integer the option
     //! picked or taken away, NoOption for a free-text or held one).
     gweni::event::Caller onSelectionChange;
+
+    //! The most picks a user may make, 0 (the default) for no limit. At it
+    //! the unpicked rows (and the Add row) are drawn disabled, take no
+    //! highlight and pick nothing, a free text is refused (the field in the
+    //! refused colour), and each refused pick fires onPickRefused; a pick
+    //! taken away (its chip's x, Backspace) lifts it. setSelectedIndices()
+    //! keeps the first this many; a limit lowered below the picks keeps them.
+    void setMaxSelected(size_t count);
+    size_t getMaxSelected() const { return m_maxSelected; }
+    //! Multi-select with a limit and that many picks.
+    bool atSelectionLimit() const;
+    //! Fired for a pick the limit refused (the info's integer the option,
+    //! NoOption for a free text).
+    gweni::event::Caller onPickRefused;
 
     //! Units between two chips on a row, and between two rows.
     static constexpr int ChipGap=4;
@@ -656,6 +675,12 @@ protected:
     //! list showing every option again, the highlight on \p position's option.
     //! The focus back to the input unless an event moved it from \p focused.
     void afterMultiPick(int option, const Base *focused);
+    //! Whether the limit refuses the row showing \p key now: at it, an
+    //! unpicked option's row and the Add row.
+    bool limitRefuses(size_t key) const;
+    //! The limit reached or left: the shown rows bound again.
+    void limitChanged();
+    void firePickRefused(int index);
     //! The row showing option \p index checked or not.
     void refreshCheck(int index);
     //! onSelectionChange for option \p index (NoOption: a free-text pick).
@@ -737,6 +762,9 @@ protected:
     //! The height flag setMultiSelect(true) replaced, given back by false.
     SizeFlag m_singleHeightFlag=SizeFlag::Fixed;
     std::vector<Pick> m_picks;
+    //! setMaxSelected(); whether the rows were last bound at the limit.
+    size_t m_maxSelected=0;
+    bool m_limitShown=false;
     std::vector<char> m_picked;
 
     internal::SearchComboBoxList *m_list=nullptr;

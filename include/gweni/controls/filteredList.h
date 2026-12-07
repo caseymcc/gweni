@@ -70,6 +70,10 @@ public:
     using Matcher=std::function<void(const FilteredList &list, std::vector<size_t> &matches)>;
     //! Shows \p row highlighted or not (a change redraws it).
     using RowHighlighter=std::function<void(Base *row, bool highlighted)>;
+    //! Whether the row showing \p key (an option's index or the trailing
+    //! row's key) takes no highlight now (a SearchComboBox's unpicked rows
+    //! at its selection limit).
+    using Skip=std::function<bool(size_t key)>;
 
     FilteredList();
 
@@ -82,6 +86,10 @@ public:
     static Matcher substringMatcher();
 
     void setMatcher(Matcher matcher);
+    //! The rows besides the headers that take no highlight: the keys and the
+    //! mouse pass over them as over a header (none by default; the owner
+    //! sets the highlight again when its answer changes).
+    void setSkip(Skip skip);
 
     //! The options' texts, lower-cased as they are added, each in
     //! \p category (below MaxCategories) or NoCategory.
@@ -183,6 +191,7 @@ private:
     void group();
 
     Matcher m_matcher;
+    Skip m_skip;
     std::vector<String> m_lowerTexts;
     String m_query;
     String m_lowerQuery;

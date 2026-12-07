@@ -196,12 +196,18 @@ bool FilteredList::isHighlightable(size_t position) const
     const std::vector<size_t> &keys=shownKeys();
 
     if(position < keys.size())
-        return !isHeaderKey(keys[position]);
+        return !isHeaderKey(keys[position]) && !(m_skip && m_skip(keys[position]));
 
-    return (position == keys.size()) && isTrailingHighlightable();
+    return (position == keys.size()) && isTrailingHighlightable() && !(m_skip && m_skip(m_trailingKey));
 }
 
-// A header is always followed by a match, so this looks at two rows at most.
+void FilteredList::setSkip(Skip skip)
+{
+    m_skip=std::move(skip);
+}
+
+// A header is always followed by a match, so with no skip this looks at two
+// rows at most; skipped rows are passed one by one.
 size_t FilteredList::firstHighlightable(size_t position) const
 {
     for(const size_t count=shownRowCount(); position < count; ++position)
@@ -313,12 +319,19 @@ void FilteredList::step(int step)
     else
         position=static_cast<int64_t>(m_highlightPos);
 
-    while(steps > 0)
+    // every row skipped: nothing to move to
+    for(int64_t tried=0; steps > 0; ++tried)
     {
+        if(tried > count)
+            return;
+
         position=((position+direction)%count+count)%count;
 
         if(isHighlightable(static_cast<size_t>(position)))
+        {
             --steps;
+            tried=0;
+        }
     }
     highlight(static_cast<size_t>(position), true);
 }
