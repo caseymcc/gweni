@@ -201,6 +201,8 @@ set(GWENI_DEMO_SOURCES
     demo/unicodeText.h
     demo/virtualList.cpp
     demo/virtualList.h
+    demo/virtualListSelect.cpp
+    demo/virtualListSelect.h
     demo/virtualListVariable.cpp
     demo/virtualListVariable.h
     demo/window.cpp

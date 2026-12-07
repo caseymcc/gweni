@@ -9,6 +9,7 @@
 #include "demo/treeTable.h"
 #include "gweni/controls/button.h"
 #include "gweni/controls/canvas.h"
+#include "gweni/controls/checkBox.h"
 #include "gweni/controls/label.h"
 #include "gweni/controls/treeTable.h"
 
@@ -113,6 +114,10 @@ GWENI_CONTROL_CONSTRUCTOR(TreeTableDemo)
     m_rename->setBounds(192, 446, 80, 24);
     m_rename->setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
     m_rename->onPressCaller.add(this, &TreeTableDemo::onRenamePressed);
+    m_multiBox=newChild<controls::CheckBoxWithLabel>();
+    m_multiBox->setPos(286, 448);
+    m_multiBox->label()->setText("Multiple selection");
+    m_multiBox->checkBox()->onCheckChanged.add(this, &TreeTableDemo::onMultiChanged);
 
     build();
 }
@@ -191,7 +196,26 @@ void TreeTableDemo::build()
     m_table->setExpanded(0, true);
     m_table->setExpanded(first, true);
     m_table->setSelectedNode(RootCount+first*Fanout);
+    if(m_multi)
+        m_table->setSelectionMode(controls::SelectionMode::Multiple);
     onSelectionChange(event::Info(m_table));
+}
+
+void TreeTableDemo::setMultiSelect(bool multi)
+{
+    if(multi == m_multi)
+        return;
+
+    m_multi=multi;
+    m_table->setSelectionMode(multi?controls::SelectionMode::Multiple:controls::SelectionMode::Single);
+    if(m_multiBox->checkBox()->isChecked() != multi)
+        m_multiBox->checkBox()->setChecked(multi);
+    showSelection();
+}
+
+void TreeTableDemo::onMultiChanged(event::Info)
+{
+    setMultiSelect(m_multiBox->checkBox()->isChecked());
 }
 
 void TreeTableDemo::bind(controls::DataTableRow *row, size_t id)
@@ -256,6 +280,16 @@ void TreeTableDemo::showSelection()
 
     const size_t id=m_table->getSelectedNode();
 
+    if(m_multi)
+    {
+        const size_t count=m_table->getSelection().size();
+        String text="Selected: "+std::to_string(count)+(count == 1?" node":" nodes");
+
+        if(m_table->getNode(id))
+            text+=", "+displayName(id);
+        m_selected->setText(text);
+        return;
+    }
     if(!m_table->getNode(id))
     {
         m_selected->setText("Selected: none");

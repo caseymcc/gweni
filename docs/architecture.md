@@ -7422,6 +7422,20 @@ each user change (`syncSelectionLooks`), and a binder may read `isItemSelected()
 the subclasses' own `getSelection`/`setSelection` (CodeEditor, LogView, Terminal)
 and fire nothing (`tests/unit/virtualListMultiSelect.cpp`).
 
+**What a gesture costs.** A gesture changes the set, then sets each pooled row's
+look from it, so it writes the slots of the rows on screen whose look changed (and
+the hover's), whatever the item count; Ctrl+A writes the rows on screen alone,
+though the set then holds every key. A key that moves the focus asks for it in
+view, which the next layout resolves (one pass, the same as in Single).
+`--scenario multi-select` holds VirtualListSelectDemo (a list keyed by its items'
+ids, with inserts and removals at its top, ControlTest's `--list`),
+DataTableVirtualDemo and TreeTableDemo (each with a "Multiple selection" check box,
+`setMultiSelect`; the table keyed by record) to that at 1 000 and 100 000 items,
+checking every shown row's look against the app's id for its item, and carries a
+set across a sort, edits above the viewport and a scroll; the bench's
+`multi-select` scene is its cycle of a click, a Shift range and two Ctrl toggles
+(`scaling=local`).
+
 ## Reordering by drag and drop
 
 A list's items are reordered, within it or between lists, by dragging them

@@ -194,7 +194,8 @@
  *                       context-menu | popup | dialog | toast |
  *                       virtual-list | hex-view |
  *                       virtual-list-variable |
- *                       data-table-virtual | hide-show | demo-labels |
+ *                       data-table-virtual | multi-select | hide-show |
+ *                       demo-labels |
  *                       demo-cycle |
  *                       plot-histogram | plot-lines | knob | sequencer |
  *                       chart | timeline |
@@ -1932,6 +1933,37 @@
  *                 expansion kept; the buttons rename, add and remove in
  *                 sorted order; settled frames write nothing; the demo gives
  *                 its ids back. Exits non-zero if any check is no.
+ *    multi-select VirtualListSelectDemo, DataTableVirtualDemo and
+ *                 TreeTableDemo in multiple selection, each at 1 000 and then
+ *                 100 000 items, the clock frozen and their labels not
+ *                 following: a click, Ctrl+click on and off, Shift+click,
+ *                 Ctrl+Shift+click, Shift+Down, Shift+PageDown, Down, Ctrl+A
+ *                 and a click after it, each followed by settled frames; then
+ *                 three items selected and carried across the table's and the
+ *                 tree's sort (a header click), the list's insert of three
+ *                 items and removal of two above the viewport, a wheel notch
+ *                 and a scroll to the end and back
+ *                 (multi-select-<demo>-<count>.png). One line per demo and
+ *                 count
+ *                   multi-select demo=<demo> items=N rows=N subtree=N
+ *                          prim_ids=N idle_slots=0 ... click_prim_slots=N
+ *                          ... click_look_rows=N ... ids_left=0
+ *                 gives the counters, and one line per demo
+ *                   multi-select demo=<demo> same_cost=yes|no rows_only=yes|no
+ *                          looks=yes|no all=yes|no kept=yes|no edits=yes|no
+ *                          settled=yes|no ids_back=yes|no
+ *                 the checks: every gesture's counters are the same at both
+ *                 counts (less the bar's thumb where a key scrolled); each
+ *                 writes no more than the shown rows whose look changed and
+ *                 those the hover left and entered (every shown row when it
+ *                 scrolled), with no layout pass (a key's scroll into view
+ *                 one) and no z renumber; every shown row is drawn selected
+ *                 exactly when its item is; Ctrl+A selects every item; the
+ *                 set and the rows' looks are kept across the sort, the edits
+ *                 and the scroll; the list's edits write nothing but the
+ *                 thumb; settled frames write and change nothing; the demo
+ *                 gives every primitive id back. Exits non-zero if any check
+ *                 is no.
  *    hide-show    one control (default ButtonDemo) built into a host page, a
  *                 plain Base docked to fill the canvas as PageControl::addPage
  *                 makes the shell's pages, the clock frozen. On a new canvas
@@ -2236,6 +2268,7 @@
 #include <demo/themeEditor.h>
 #include <demo/unicodeText.h>
 #include <demo/virtualList.h>
+#include <demo/virtualListSelect.h>
 #include <demo/virtualListVariable.h>
 #include <demo/logView.h>
 #include <demo/terminal.h>
@@ -2294,7 +2327,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(ShowcaseDisplayDemo) X(ShowcaseWindowsDemo) X(ShowcaseGraphsDemo) \
     X(ButtonDemo) X(LabelDemo) X(LabelMultilineDemo) X(ProgressBarDemo) \
     X(GroupBoxDemo) X(ImagePanelDemo) X(StatusBarDemo) X(SeparatorDemo) X(PlotHistogramDemo) X(PlotLinesDemo) X(ChartTimeBarsDemo) X(ChartLinesDemo) X(ChartAreasDemo) X(TimelineDemo) X(ComboBoxDemo) X(SearchComboDemo) X(CommandPaletteDemo) \
-    X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListVariableDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
+    X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListSelectDemo) X(VirtualListVariableDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
     X(CheckBoxDemo) X(SwitchDemo) X(SplitContainerDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
     X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(TerminalDemo) \
     X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
@@ -2395,6 +2428,7 @@ static void printUsage(std::ostream &out)
          "                     | virtual-list | hex-view\n"
          "                     | virtual-list-variable\n"
          "                     | data-table-virtual | tree-table | tree-table-live\n"
+         "                     | multi-select\n"
          "                     | hide-show\n"
          "                     | opacity-round-trip | opacity\n"
          "                     | demo-labels | demo-cycle\n"
@@ -2430,6 +2464,9 @@ static void printUsage(std::ostream &out)
          "                     tree-table-live that for its live edits, lazy\n"
          "                     folder and sort (and edits off the viewport\n"
          "                     changing no pixel but the thumb's),\n"
+         "                     multi-select that for multiple selection's\n"
+         "                     gestures (each writing only the rows it changes)\n"
+         "                     and the set kept across a sort, edits and a scroll,\n"
          "                     hide-show whether a demo hidden and shown again, and\n"
          "                     one built hidden and shown, are the one built shown,\n"
          "                     opacity-round-trip whether a demo set to 0.5 is one\n"
@@ -3380,7 +3417,7 @@ static bool runSteps(Session &s, const std::vector<Step> &steps, const std::stri
 // Scenarios
 //-----------------------------------------------------------------------------
 enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typing, Clip, TextSize, Scale,
-    ToolTip, ContextMenu, Popup, Dialog, Toast, VirtualList, VirtualListVariable, DataTableVirtual, TreeTable, TreeTableLive, HideShow, DemoLabels, DemoCycle, PlotHistogram,
+    ToolTip, ContextMenu, Popup, Dialog, Toast, VirtualList, VirtualListVariable, DataTableVirtual, TreeTable, TreeTableLive, MultiSelect, HideShow, DemoLabels, DemoCycle, PlotHistogram,
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, Spinner, FieldValidation, ImageGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
@@ -3408,6 +3445,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "data-table-virtual") scenario=Scenario::DataTableVirtual;
     else if(name == "tree-table") scenario=Scenario::TreeTable;
     else if(name == "tree-table-live") scenario=Scenario::TreeTableLive;
+    else if(name == "multi-select") scenario=Scenario::MultiSelect;
     else if(name == "hide-show") scenario=Scenario::HideShow;
     else if(name == "opacity-round-trip") scenario=Scenario::OpacityRoundTrip;
     else if(name == "opacity") scenario=Scenario::Opacity;
@@ -27749,6 +27787,550 @@ static bool runTreeTableLiveScenario(Session &s, const std::string &shotDir, boo
 }
 
 //-----------------------------------------------------------------------------
+// --scenario multi-select: multiple selection at 1 000 and 100 000 items
+//
+// VirtualListSelectDemo's list, DataTableVirtualDemo's table and
+// TreeTableDemo's tree in SelectionMode::Multiple, each at 1 000 and then
+// 100 000 items, the clock frozen and their labels not following: a click,
+// Ctrl+click on and off, Shift+click, Ctrl+Shift+click, Shift+Down,
+// Shift+PageDown, Down, Ctrl+A and a click after it, each one frame whose
+// slots are held to the shown rows whose selected look changed and the
+// rows the hover left and entered, with no layout pass and no z renumber,
+// and after which every shown row is drawn as the set says. Then the set
+// is carried across what moves its items: the table's and the tree's sort
+// (a header click), the list's insert and removal above the viewport (rows
+// on screen keeping their items, nothing written but the thumb), and a
+// scroll away and back. Every step costs the same at both counts, settled
+// frames write nothing, and each demo gives its ids back.
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+enum class MultiSelectDemo { List, Table, Tree };
+
+const char *multiSelectDemoName(MultiSelectDemo demo)
+{
+    return demo == MultiSelectDemo::List?"VirtualListSelectDemo"
+        :demo == MultiSelectDemo::Table?"DataTableVirtualDemo":"TreeTableDemo";
+}
+
+struct MultiSelectStep
+{
+    VirtualListStep cost;
+    size_t lookRows=0;      // shown rows whose selected look changed
+    size_t boundPrims=0;    // their and the hover's rows' primitive slots
+    size_t boundGlyphs=0;   // and glyphs
+    size_t boundControls=0; // and controls
+    size_t selected=0;      // the set's size after the step
+    bool rowsOnly=false;    // the frame wrote no more than those rows, laid nothing out
+    bool looks=false;       // every shown row drawn as the set says
+
+    bool operator==(const MultiSelectStep &o) const
+    {
+        return cost == o.cost && lookRows == o.lookRows && boundPrims == o.boundPrims
+            && boundGlyphs == o.boundGlyphs && boundControls == o.boundControls && rowsOnly == o.rowsOnly && looks == o.looks;
+    }
+};
+
+struct MultiSelectRun
+{
+    size_t items=0;
+    size_t rows=0;          // the pool
+    size_t subtree=0;       // controls under the list or table, it included
+    size_t primIds=0;       // live primitive ids the demo holds
+    size_t idleSlots=0;     // slots the settled frames wrote
+    size_t idleChanged=0;   // and controls they changed
+    size_t idsLeft=0;       // live primitive ids left once the demo is gone
+    std::vector<std::pair<std::string, MultiSelectStep>> steps;
+    bool all=false;         // Ctrl+A selected every item
+    bool kept=true;         // the set survived the sort, the edits and the scroll
+    std::string notKept;    // the first that lost it
+    // the list's edits above the viewport: what they wrote, less the thumb
+    VirtualListStep insert, remove;
+};
+
+}//namespace
+
+using MultiSelectedFn=std::function<bool(size_t)>;
+using MultiCountFn=std::function<size_t()>;
+
+// The pooled row of the list the mouse is over, or null.
+static gweni::controls::Base *multiSelectHoveredRow(gweni::controls::VirtualList *list)
+{
+    for(gweni::controls::Base *control=gweni::HoveredControl; control; control=control->getParent())
+    {
+        if(list->itemForRow(control) != gweni::controls::VirtualList::NoItem)
+            return control;
+    }
+    return nullptr;
+}
+
+// Every shown row is a Selectable drawn selected exactly when its item is.
+static bool multiSelectLooks(gweni::controls::VirtualList *list, const MultiSelectedFn &selected)
+{
+    for(gweni::controls::Base *control : list->getRows())
+    {
+        if(control->hidden())
+            continue;
+
+        const size_t item=list->itemForRow(control);
+        auto *row=gweni::gweni_cast<gweni::controls::Selectable>(control);
+
+        if(!row || item == gweni::controls::VirtualList::NoItem || row->isSelected() != selected(item))
+            return false;
+    }
+    return true;
+}
+
+static void settleMultiSelect(Session &s, gweni::controls::VirtualList *list, MultiSelectRun &run)
+{
+    for(int i=0; i<2; ++i)
+    {
+        const VirtualListStep idle=virtualListFrame(s, list);
+
+        run.idleSlots+=idle.primSlots+idle.textSlots;
+        run.idleChanged+=idle.changed;
+    }
+}
+
+// Ctrl, then Shift, held down around an input; let go in the reverse order.
+static void withMultiSelectMods(Session &s, int mods, const std::function<void()> &input)
+{
+    const bool ctrl=(mods & GLFW_MOD_CONTROL) != 0;
+    const bool shift=(mods & GLFW_MOD_SHIFT) != 0;
+
+    if(ctrl)
+        glfwKey(s, GLFW_KEY_LEFT_CONTROL, GLFW_PRESS, GLFW_MOD_CONTROL);
+    if(shift)
+        glfwKey(s, GLFW_KEY_LEFT_SHIFT, GLFW_PRESS, mods);
+    input();
+    if(shift)
+        glfwKey(s, GLFW_KEY_LEFT_SHIFT, GLFW_RELEASE, ctrl?GLFW_MOD_CONTROL:0);
+    if(ctrl)
+        glfwKey(s, GLFW_KEY_LEFT_CONTROL, GLFW_RELEASE, 0);
+}
+
+// A click on the middle of the row showing item, with modifiers. False if no
+// row shows it inside the viewport.
+static bool clickMultiSelectItem(Session &s, gweni::controls::VirtualList *list, size_t item, int mods=0)
+{
+    gweni::controls::Base *row=list->rowForItem(item);
+
+    if(!row || row->hidden())
+        return false;
+
+    const gweni::Point at=centreOf(row);
+
+    if(at.y >= list->localPosToCanvas().y+list->getViewportHeight())
+        return false;
+    withMultiSelectMods(s, mods, [&]() { clickMouse(s, at.x, at.y); });
+    return true;
+}
+
+// One gesture's frame: its cost (the slots it wrote and the controls it
+// changed), held to the shown rows whose look changed (an item whose
+// selection changed, or one the frame brought into view) and those the hover
+// left and entered (every shown row, if it scrolled), then
+// the settled frames after it. A key asks for its focus in view, which the
+// next layout resolves: one pass; and when it scrolls, the bar's thumb, which
+// may move at one count and not the other, is taken out of the counts.
+static MultiSelectStep multiSelectStep(Session &s, gweni::controls::VirtualList *list,
+    const MultiSelectedFn &selected, const MultiCountFn &count, MultiSelectRun &run,
+    bool scrolls, const std::function<void()> &input)
+{
+    std::map<size_t, bool> before;
+
+    for(gweni::controls::Base *control : list->getRows())
+    {
+        auto *row=gweni::gweni_cast<gweni::controls::Selectable>(control);
+
+        if(row && !control->hidden())
+            before[list->itemForRow(control)]=row->isSelected();
+    }
+
+    gweni::controls::Base *hoverBefore=multiSelectHoveredRow(list);
+    gweni::controls::Base *bar=findControl(list, "VerticalScrollBar");
+    gweni::controls::Base *thumb=bar?findControl(bar, "ScrollBarBar"):nullptr;
+    const gweni::Rect thumbBefore=thumb?thumb->getBounds():gweni::Rect();
+    const int offsetBefore=list->getVerticalScrollOffset();
+
+    input();
+
+    MultiSelectStep step;
+
+    step.cost=virtualListFrame(s, list);
+    step.cost.thumbMoved=thumb && !(thumb->getBounds() == thumbBefore);
+    if(step.cost.thumbMoved)
+    {
+        // its one slot, and the thumb itself rendered and changed
+        step.cost.primSlots-=std::min<size_t>(step.cost.primSlots, 1);
+        step.cost.visited-=std::min<size_t>(step.cost.visited, 1);
+        step.cost.changed-=std::min<size_t>(step.cost.changed, 1);
+    }
+
+    gweni::controls::Base *hoverAfter=multiSelectHoveredRow(list);
+    // a scroll moves every row on screen
+    const bool scrolled=list->getVerticalScrollOffset() != offsetBefore;
+    VirtualListStep bound;
+
+    for(gweni::controls::Base *control : list->getRows())
+    {
+        auto *row=gweni::gweni_cast<gweni::controls::Selectable>(control);
+
+        if(!row || control->hidden())
+            continue;
+
+        const auto was=before.find(list->itemForRow(control));
+        const bool changed=was == before.end() || was->second != row->isSelected();
+
+        if(changed)
+            ++step.lookRows;
+        if(changed || scrolled || control == hoverBefore || control == hoverAfter)
+        {
+            addRowCost(control, bound);
+            step.boundControls+=subtreeControls(control);
+        }
+    }
+    step.boundPrims=bound.rowPrims;
+    step.boundGlyphs=bound.rowGlyphs;
+    step.selected=count();
+    step.rowsOnly=step.cost.passes <= (scrolls?1:0) && step.cost.zVisited == 0 && step.cost.requests == 0
+        && step.cost.primSlots <= step.boundPrims && step.cost.textSlots <= step.boundGlyphs
+        // and the list or table, which the first click focuses
+        && step.cost.changed <= step.boundControls+1;
+    step.looks=multiSelectLooks(list, selected);
+    settleMultiSelect(s, list, run);
+    return step;
+}
+
+static bool runMultiSelect(Session &s, const std::string &shotDir, MultiSelectDemo kind, size_t items,
+    MultiSelectRun &run)
+{
+    const char *name=multiSelectDemoName(kind);
+    const size_t idsBefore=livePrimitiveIds();
+    gweni::controls::Base *control=addControl(s, name);
+    gweni::controls::VirtualList *list=nullptr;
+    gweni::controls::Base *owner=nullptr;
+    gweni::controls::DataTable *table=nullptr;
+    // the app's id of an item (the demo's, not the control's), which the
+    // looks are checked against
+    std::function<uint64_t(size_t)> keyOf;
+    MultiSelectedFn selected;
+    MultiCountFn count;
+    std::function<std::set<uint64_t>()> keys;
+
+    s.label=std::string(name)+"-"+std::to_string(items);
+    if(kind == MultiSelectDemo::List)
+    {
+        auto *demo=gweni::gweni_cast<gweni::VirtualListSelectDemo>(control);
+
+        if(!demo)
+            return false;
+        demo->setShowSelection(false);
+        demo->setItemCount(items);
+        list=demo->m_list;
+        owner=list;
+        keyOf=[demo](size_t item) { return demo->idAt(item); };
+        count=[list]() { return list->getSelectedKeys().size(); };
+        keys=[list]()
+            {
+                const auto &set=list->getSelectedKeys();
+
+                return std::set<uint64_t>(set.begin(), set.end());
+            };
+    }
+    else if(kind == MultiSelectDemo::Table)
+    {
+        auto *demo=gweni::gweni_cast<gweni::DataTableVirtualDemo>(control);
+
+        if(!demo)
+            return false;
+        demo->setShowSelection(false);
+        demo->setRecordCount(items);
+        demo->setMultiSelect(true);
+        table=demo->m_table;
+        keyOf=[demo](size_t item) { return uint64_t(demo->recordAt(item)); };
+    }
+    else
+    {
+        auto *demo=gweni::gweni_cast<gweni::TreeTableDemo>(control);
+
+        if(!demo)
+            return false;
+        demo->setShowSelection(false);
+        demo->setNodeCount(items);
+        demo->setMultiSelect(true);
+        gweni::controls::TreeTable *tree=demo->m_table;
+
+        table=tree;
+        keyOf=[tree](size_t item) { return uint64_t(tree->nodeForItem(item)); };
+    }
+    if(table)
+    {
+        list=table->getVirtualBody();
+        owner=table;
+        count=[table]() { return table->getSelection().size(); };
+        keys=[table]()
+            {
+                const gweni::controls::ItemSelection::Keys set=table->getSelection();
+
+                return std::set<uint64_t>(set.begin(), set.end());
+            };
+    }
+    if(!list)
+    {
+        std::cerr<<"ControlTest: multi-select: "<<name<<" has no list\n";
+        return false;
+    }
+    {
+        const gweni::controls::ItemSelection &model=table?table->getItemSelection():list->getItemSelection();
+
+        selected=[&model, keyOf](size_t item) { return model.contains(keyOf(item)); };
+    }
+    renderFrames(s, s.frames);
+
+    run.items=list->getItemCount();
+    run.rows=list->getRows().size();
+    run.subtree=subtreeControls(owner);
+    run.primIds=livePrimitiveIds()-idsBefore;
+    settleMultiSelect(s, list, run);
+
+    bool clicked=true;
+    auto click=[&](const char *step, size_t item, int mods)
+    {
+        run.steps.push_back({step, multiSelectStep(s, list, selected, count, run, false,
+            [&]() { clicked=clickMultiSelectItem(s, list, item, mods) && clicked; })});
+    };
+    auto key=[&](const char *step, const char *chord)
+    {
+        run.steps.push_back({step, multiSelectStep(s, list, selected, count, run, true,
+            [&]() { sendKey(s, chord); })});
+    };
+
+    click("click", 3, 0);
+    click("ctrl_click", 6, GLFW_MOD_CONTROL);
+    click("ctrl_click_off", 3, GLFW_MOD_CONTROL);
+    click("shift_click", 10, GLFW_MOD_SHIFT);
+    click("ctrl_shift_click", 1, GLFW_MOD_CONTROL|GLFW_MOD_SHIFT);
+    key("shift_down", "shift+down");
+    key("shift_pagedown", "shift+pagedown");
+    key("down", "down");
+    key("ctrl_a", "ctrl+a");
+    run.all=run.steps.back().second.selected == list->getItemCount();
+    // the keys scrolled the list: a row a little below its top
+    click("click_after_all", list->firstVisibleItem()+2, 0);
+
+    bool ok=clicked;
+
+    if(!clicked)
+        std::cerr<<"ControlTest: multi-select: "<<name<<" showed no row for a clicked item\n";
+
+    forgetMouse(s);
+    renderFrames(s, 1);
+    // a set to carry: three items on screen
+    const size_t first=list->firstVisibleItem();
+
+    clickMultiSelectItem(s, list, first+4, GLFW_MOD_CONTROL);
+    renderFrames(s, 1);
+    clickMultiSelectItem(s, list, first+7, GLFW_MOD_CONTROL);
+    forgetMouse(s);
+    renderFrames(s, 1);
+    settleMultiSelect(s, list, run);
+
+    const std::set<uint64_t> carried=keys();
+    auto check=[&](const char *what)
+    {
+        if(keys() != carried || !multiSelectLooks(list, selected))
+        {
+            if(run.kept)
+                run.notKept=what;
+            run.kept=false;
+        }
+    };
+
+    if(carried.size() != 3)
+    {
+        run.kept=false;
+        run.notKept="the three clicks (no set of three)";
+    }
+
+    gweni::controls::Base *bar=findControl(list, "VerticalScrollBar");
+    gweni::controls::Base *thumb=bar?findControl(bar, "ScrollBarBar"):nullptr;
+
+    if(table)
+    {
+        // a click on the second header: the demo sorts by it (the table
+        // rebinds, the tree sorts its groups), the set kept by key
+        gweni::controls::internal::DataTableHeaderCell *header=table->getHeader()->getCells().at(1);
+        const gweni::Point at=header->localPosToCanvas();
+
+        clickMouse(s, at.x+header->getWidth()/3, at.y+header->getHeight()/2);
+        forgetMouse(s);
+        renderFrames(s, 1);
+        settleMultiSelect(s, list, run);
+        if(table->getSortColumn() != 1)
+            check("the sort (no sort)");
+        check("the sort");
+    }
+    else
+    {
+        auto *demo=gweni::gweni_cast<gweni::VirtualListSelectDemo>(control);
+
+        // scrolled 50 rows down, three items inserted at the top and two
+        // removed: the rows on screen keep their items
+        list->setVerticalScrollOffset(50*list->getRowHeight());
+        renderFrames(s, 1);
+        settleMultiSelect(s, list, run);
+
+        const uint64_t top=demo->idAt(list->firstVisibleItem());
+        auto topKept=[&](const char *what)
+        {
+            if(demo->idAt(list->firstVisibleItem()) == top)
+                return;
+            if(run.kept)
+                run.notKept=what;
+            run.kept=false;
+        };
+        gweni::Rect thumbBefore=thumb?thumb->getBounds():gweni::Rect();
+
+        demo->insertAtTop(3);
+        run.insert=virtualListFrame(s, list);
+        run.insert.thumbMoved=thumb && !(thumb->getBounds() == thumbBefore);
+        settleMultiSelect(s, list, run);
+        check("an insert above the viewport");
+        topKept("an insert above the viewport (the top row moved)");
+
+        thumbBefore=thumb?thumb->getBounds():gweni::Rect();
+        demo->removeTop(2);
+        run.remove=virtualListFrame(s, list);
+        run.remove.thumbMoved=thumb && !(thumb->getBounds() == thumbBefore);
+        settleMultiSelect(s, list, run);
+        check("a removal above the viewport");
+        topKept("a removal above the viewport (the top row moved)");
+    }
+
+    // scrolled away (a wheel notch, then the far end) and back to the top:
+    // the rows showing the carried items are drawn selected again
+    const gweni::Point origin=list->localPosToCanvas();
+
+    moveMouse(s, origin.x+list->getWidth()/2, origin.y+list->getHeight()/2);
+    scrollWheel(s, -60);
+    renderFrames(s, 1);
+    check("a wheel notch");
+    list->scrollToItem(list->getItemCount()-1);
+    renderFrames(s, 1);
+    check("a scroll to the end");
+    list->scrollToItem(0);
+    renderFrames(s, 1);
+    check("a scroll back");
+    forgetMouse(s);
+    renderFrames(s, s.frames);
+    settleMultiSelect(s, list, run);
+
+    const bool shot=shoot(s, shotDir+"/multi-select-"+name+"-"+std::to_string(items)+".png");
+
+    dropControl(s, control);
+    renderFrames(s, 1);
+    run.idsLeft=livePrimitiveIds()-idsBefore;
+    return shot && ok;
+}
+
+static bool runMultiSelectScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    s.freezeClock=true;
+    passed=true;
+
+    bool ok=true;
+
+    for(MultiSelectDemo kind : {MultiSelectDemo::List, MultiSelectDemo::Table, MultiSelectDemo::Tree})
+    {
+        const char *name=multiSelectDemoName(kind);
+        MultiSelectRun small, large;
+
+        ok=runMultiSelect(s, shotDir, kind, 1000, small) && ok;
+        ok=runMultiSelect(s, shotDir, kind, 100000, large) && ok;
+
+        bool sameCost=small.rows == large.rows && small.subtree == large.subtree
+            && small.primIds == large.primIds && small.steps.size() == large.steps.size();
+        bool rowsOnly=true;
+        bool looks=true;
+
+        for(size_t i=0; sameCost && i < small.steps.size(); ++i)
+        {
+            const MultiSelectStep &a=small.steps[i].second;
+            const MultiSelectStep &b=large.steps[i].second;
+
+            // Ctrl+A's set is every item: only there do the sizes differ
+            sameCost=a == b && (small.steps[i].first == "ctrl_a" || a.selected == b.selected);
+            rowsOnly=rowsOnly && a.rowsOnly && b.rowsOnly;
+            looks=looks && a.looks && b.looks;
+        }
+        // the list's edits above the viewport: nothing on screen but the
+        // thumb, which may move at one count and not the other
+        auto editOnly=[](const VirtualListStep &step)
+        {
+            return step.textSlots == 0 && step.primSlots <= (step.thumbMoved?1u:0u);
+        };
+        bool edits=true;
+
+        if(kind == MultiSelectDemo::List)
+            edits=editOnly(small.insert) && editOnly(large.insert)
+                && editOnly(small.remove) && editOnly(large.remove);
+
+        const bool all=small.all && large.all;
+        const bool kept=small.kept && large.kept;
+        const bool settled=small.idleSlots == 0 && small.idleChanged == 0
+            && large.idleSlots == 0 && large.idleChanged == 0;
+        const bool idsBack=small.idsLeft == 0 && large.idsLeft == 0;
+
+        for(const MultiSelectRun *run : {&small, &large})
+        {
+            std::cout<<"multi-select demo="<<name<<" items="<<run->items<<" rows="<<run->rows
+                     <<" subtree="<<run->subtree<<" prim_ids="<<run->primIds
+                     <<" idle_slots="<<run->idleSlots<<" idle_changed="<<run->idleChanged;
+            for(const auto &step : run->steps)
+            {
+                printVirtualListStep(step.first.c_str(), step.second.cost);
+                std::cout<<" "<<step.first<<"_look_rows="<<step.second.lookRows
+                         <<" "<<step.first<<"_bound_prims="<<step.second.boundPrims
+                         <<" "<<step.first<<"_bound_glyphs="<<step.second.boundGlyphs
+                         <<" "<<step.first<<"_bound_controls="<<step.second.boundControls
+                         <<" "<<step.first<<"_selected="<<step.second.selected
+                         <<" "<<step.first<<"_rows_only="<<(step.second.rowsOnly?1:0);
+            }
+            if(kind == MultiSelectDemo::List)
+            {
+                printVirtualListStep("insert", run->insert);
+                printVirtualListStep("remove", run->remove);
+            }
+            std::cout<<" ids_left="<<run->idsLeft<<"\n";
+        }
+
+        const bool demoPassed=sameCost && rowsOnly && looks && all && kept && edits && settled && idsBack;
+
+        std::cout<<"multi-select demo="<<name<<" same_cost="<<(sameCost?"yes":"no")
+                 <<" rows_only="<<(rowsOnly?"yes":"no")<<" looks="<<(looks?"yes":"no")
+                 <<" all="<<(all?"yes":"no")<<" kept="<<(kept?"yes":"no")
+                 <<" edits="<<(edits?"yes":"no")<<" settled="<<(settled?"yes":"no")
+                 <<" ids_back="<<(idsBack?"yes":"no")<<"\n";
+        if(!demoPassed)
+            std::cerr<<"ControlTest: multi-select: "<<name<<": "
+                     <<(!sameCost ? "a gesture did not cost at 100 000 items what it did at 1 000"
+                         : !rowsOnly ? "a gesture wrote more than the rows whose look changed and the hover's,"
+                             " or laid out or renumbered z"
+                         : !looks ? "a shown row was not drawn as the selection says"
+                         : !all ? "Ctrl+A did not select every item"
+                         : !kept ? "the selection was not kept across "+(small.kept?large.notKept:small.notKept)
+                         : !edits ? "an insert or a removal above the viewport wrote more than the thumb"
+                         : !settled ? "a settled frame wrote slots or changed controls"
+                         : std::string("the demo did not give its primitive ids back"))<<"\n";
+        passed=passed && demoPassed;
+    }
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
 // --scenario typing: the keyboard, through the GLFW translator
 //
 // Every keystroke is a synthesised GLFW event fed to gweni::input::GLFW3, the
@@ -31386,6 +31968,15 @@ int main(int argc, char *argv[])
             ok=runDataTableVirtualScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a frame cost more at 100 000 records, or a sort or drag took two passes
+            break;
+        }
+
+        case Scenario::MultiSelect:
+        {
+            bool passed=false;
+            ok=runMultiSelectScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a gesture cost more at 100 000 items, wrote outside its rows or lost the set
             break;
         }
 

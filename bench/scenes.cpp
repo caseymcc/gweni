@@ -2138,6 +2138,56 @@ private:
 };
 
 //-----------------------------------------------------------------------------
+// multi-select: a 300x400 VirtualList of N items in multiple selection (its
+// index keys), 20 units a row, so items 0..19 are on screen at any N. Each
+// measured frame is one gesture of a cycle of four on those rows: a click on
+// item 2, a Shift+click on item 12 (the range 2..12), a Ctrl+click on item 7
+// (off again) and a Ctrl+click on item 15 (added). Each one marks the rows
+// whose selected look changed and the hover's, the same at any N; the next
+// cycle's click clears what the last one left.
+//-----------------------------------------------------------------------------
+class MultiSelectScene: public Scene
+{
+public:
+    void build(SceneContext &ctx) override
+    {
+        m_list=ctx.canvas->newChild<controls::VirtualList>();
+        place(m_list, 10, 10, 300, 400);
+        m_list->setRowHeight(20);
+        m_list->setRowBinder([](controls::Base *row, size_t index)
+            {
+                if(controls::Label *label=gweni_cast<controls::Label>(row))
+                    label->setText(format("Item %06d", static_cast<int>(index%1000000)));
+            });
+        m_list->setItemCount(static_cast<size_t>(ctx.n));
+        m_list->setSelectionMode(controls::SelectionMode::Multiple);
+    }
+
+    void step(SceneContext &ctx, int frame) override
+    {
+        if(frame < 0)
+            return;
+
+        static const int items[]={2, 12, 7, 15};
+        const int phase=frame%4;
+        const Point at=m_list->localPosToCanvas(Point(150, 20*items[phase]+10));
+        const int modifier=phase == 1?keys::Shift:keys::Control;
+
+        moveMouse(ctx, m_mouse, at);
+        if(phase != 0)
+            ctx.canvas->inputModifierKey(modifier, true);
+        ctx.canvas->inputMouseButton(0, true);
+        ctx.canvas->inputMouseButton(0, false);
+        if(phase != 0)
+            ctx.canvas->inputModifierKey(modifier, false);
+    }
+
+private:
+    controls::VirtualList *m_list=nullptr;
+    Point m_mouse=Point(-1, -1);
+};
+
+//-----------------------------------------------------------------------------
 // sequencer-drag: a Sequencer filling the canvas, 20 tracks of N clips between
 // them at 10 frames a second, the view fixed to the first 20 seconds, so the
 // clips on screen are the same at any N. Track 0's first two clips are at 0..1
@@ -2342,6 +2392,9 @@ const std::vector<SceneInfo> &scenes()
         {"curve-key-drag", "drag and snap a key of a CurveEditor's curve of N Smooth keys, between its neighbours",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new CurveKeyDragScene()); }},
+        {"multi-select", "a click, a Shift+click range and Ctrl+click toggles on screen in a multiple-selection VirtualList of N items",
+            true, 1000, 3, 20, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new MultiSelectScene()); }},
         {"sequencer-drag", "drag a clip along its gap a step per frame in a Sequencer of N clips over 20 tracks",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new SequencerDragScene()); }},

@@ -24,6 +24,7 @@ class TreeTable;
 class DataTableRow;
 class Label;
 class Button;
+class CheckBoxWithLabel;
 }
 
 //! A generated file-system-like tree in a TreeTable: RootCount top-level
@@ -35,7 +36,8 @@ class Button;
 //! (answerPending()) they arrive in place of its "Loading…" row. The Name,
 //! Size and Modified columns sort with folders first, and three buttons add a
 //! file to the selected folder (or beside the selected file), remove the
-//! selection and rename it.
+//! selection and rename it (the focused node in multiple selection, which
+//! its check box or setMultiSelect turns on).
 class TreeTableDemo: public controls::Base
 {
 public:
@@ -62,6 +64,12 @@ public:
     //! turns it off to count a selection's own work.
     void setShowSelection(bool show) { m_showSelection=show; }
 
+    //! Multiple selection (off by default), keyed by node: a click, Ctrl,
+    //! Shift, the keys and Ctrl+A over the shown nodes, kept across a sort
+    //! and the live edits. Kept by setNodeCount.
+    void setMultiSelect(bool multi);
+    bool isMultiSelect() const { return m_multi; }
+
     //! The lazy folder's answer, if it was asked for and has not come: its
     //! children inserted at once. False when nothing is pending.
     bool answerPending();
@@ -85,6 +93,7 @@ public:
     controls::Button *m_add=nullptr;
     controls::Button *m_remove=nullptr;
     controls::Button *m_rename=nullptr;
+    controls::CheckBoxWithLabel *m_multiBox=nullptr;
 
 private:
     void build();
@@ -95,10 +104,12 @@ private:
     void onAddPressed(event::Info info);
     void onRemovePressed(event::Info info);
     void onRenamePressed(event::Info info);
+    void onMultiChanged(event::Info info);
     void showSelection();
 
     size_t m_count=NodeCount;
     bool m_showSelection=true;
+    bool m_multi=false;
     //! Names the app gave (added and renamed nodes), the rest generated.
     std::unordered_map<size_t, std::string> m_names;
     size_t m_nextAdded=FirstAdded;

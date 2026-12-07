@@ -1,4 +1,5 @@
 #include "demo/dataTableVirtual.h"
+#include "gweni/controls/checkBox.h"
 #include "gweni/controls/dataTable.h"
 #include "gweni/controls/label.h"
 
@@ -30,6 +31,7 @@ const char *const syllables[]={"ba", "da", "fe", "go", "ki", "lu", "mo", "na", "
 constexpr uint32_t SyllableCount=12;
 const char *const groups[]={"Alpha", "Beta", "Delta", "Gamma"};
 const char *const captions[]={"Id", "Name", "Score", "Group"};
+constexpr uint32_t NoRecordItem=0xffffffffu;
 
 uint32_t nameKey(uint32_t record)
 {
@@ -64,7 +66,8 @@ uint32_t group(uint32_t record)
 // the rows on screen exist: the binder makes each row's text from its record
 // when the row comes into view. A header click sorts the records by that
 // column (the table only shows the new order: rebind()), and the selection
-// stays on its record.
+// stays on its record. "Multiple selection" selects with Ctrl, Shift, the
+// keys and Ctrl+A, the set kept by record across a sort.
 GWENI_CONTROL_CONSTRUCTOR(DataTableVirtualDemo)
 {
     setDock(DockPosition::Center);
@@ -89,6 +92,10 @@ GWENI_CONTROL_CONSTRUCTOR(DataTableVirtualDemo)
     m_sorted->setPos(444, 34);
     m_selected=newChild<controls::Label>();
     m_selected->setPos(444, 58);
+    m_multiBox=newChild<controls::CheckBoxWithLabel>();
+    m_multiBox->setPos(444, 82);
+    m_multiBox->label()->setText("Multiple selection");
+    m_multiBox->checkBox()->onCheckChanged.add(this, &DataTableVirtualDemo::onMultiChanged);
 
     m_table->onSortChanged.add(this, &DataTableVirtualDemo::onSortChanged);
     m_table->onSelectionChange.add(this, &DataTableVirtualDemo::onSelectionChange);
@@ -103,6 +110,7 @@ void DataTableVirtualDemo::setRecordCount(size_t count)
     count=std::min(count, RecordCount);
     m_order.resize(count);
     std::iota(m_order.begin(), m_order.end(), 0u);
+    m_itemOf.assign(RecordCount, NoRecordItem);
     m_table->setItemCount(count);
     sortRecords();
 }
@@ -145,7 +153,16 @@ void DataTableVirtualDemo::sortRecords()
                 return descending?key(b) < key(a):key(a) < key(b);
             });
 
+    for(size_t item=0; item < m_order.size(); ++item)
+        m_itemOf[m_order[item]]=static_cast<uint32_t>(item);
     m_table->rebind();
+
+    // the set is kept by record: the rows on screen are drawn from it
+    if(m_multi)
+    {
+        onSelectionChange(event::Info(m_table));
+        return;
+    }
 
     auto it=std::find(m_order.begin(), m_order.end(), static_cast<uint32_t>(m_selectedRecord));
     const size_t item=(m_selectedRecord >= 0 && it != m_order.end())?
@@ -171,9 +188,54 @@ void DataTableVirtualDemo::onSortChanged(event::Info)
         (m_table->getSortDirection() == controls::SortDirection::Descending?", descending":", ascending"));
 }
 
+size_t DataTableVirtualDemo::itemOf(uint32_t record) const
+{
+    if(record >= m_itemOf.size() || m_itemOf[record] == NoRecordItem)
+        return controls::DataTable::NoItem;
+    return m_itemOf[record];
+}
+
+void DataTableVirtualDemo::setMultiSelect(bool multi)
+{
+    if(multi == m_multi)
+        return;
+
+    m_multi=multi;
+    if(multi)
+        m_table->setItemKeys([this](size_t item) { return uint64_t(m_order[item]); },
+            [this](uint64_t key) { return key < RecordCount?itemOf(static_cast<uint32_t>(key)):controls::DataTable::NoItem; });
+    m_table->setSelectionMode(multi?controls::SelectionMode::Multiple:controls::SelectionMode::Single);
+    if(!multi)
+        m_table->setItemKeys(nullptr, nullptr);
+    if(m_multiBox->checkBox()->isChecked() != multi)
+        m_multiBox->checkBox()->setChecked(multi);
+    onSelectionChange(event::Info(m_table));
+}
+
+void DataTableVirtualDemo::onMultiChanged(event::Info)
+{
+    setMultiSelect(m_multiBox->checkBox()->isChecked());
+}
+
 void DataTableVirtualDemo::onSelectionChange(event::Info)
 {
     const size_t item=m_table->getSelectedItem();
+
+    // the focused record is the one a sort keeps selected in Single
+    if(item != controls::DataTable::NoItem)
+        m_selectedRecord=m_order[item];
+    if(!m_showSelection)
+        return;
+    if(m_multi)
+    {
+        const size_t count=m_table->getSelection().size();
+        String text="Selected: "+std::to_string(count)+(count == 1?" record":" records");
+
+        if(item != controls::DataTable::NoItem)
+            text+=", "+name(m_order[item]);
+        m_selected->setText(text);
+        return;
+    }
 
     // none: the selected record is not among those shown (a row is never
     // deselected by a click), and is selected again if it comes back
@@ -183,7 +245,6 @@ void DataTableVirtualDemo::onSelectionChange(event::Info)
         return;
     }
 
-    m_selectedRecord=m_order[item];
     m_selected->setText("Selected: "+name(m_order[item])+" (Id "+std::to_string(m_order[item])+")");
 }
 

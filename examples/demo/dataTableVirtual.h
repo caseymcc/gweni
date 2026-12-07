@@ -10,6 +10,7 @@ namespace gweni
 {
 namespace controls
 {
+class CheckBoxWithLabel;
 class DataTable;
 class DataTableRow;
 class Label;
@@ -35,17 +36,34 @@ public:
     void onSortChanged(event::Info info);
     void onSelectionChange(event::Info info);
 
+    //! Multiple selection (off by default), keyed by record: a click, Ctrl,
+    //! Shift, the keys and Ctrl+A, the set kept across a sort. Its check box
+    //! sets it too.
+    void setMultiSelect(bool multi);
+    bool isMultiSelect() const { return m_multi; }
+    //! Whether the label follows the selection (on by default): a scenario
+    //! turns it off to count a selection's own work.
+    void setShowSelection(bool show) { m_showSelection=show; }
+    //! The item showing a record, or DataTable::NoItem.
+    size_t itemOf(uint32_t record) const;
+
     controls::DataTable *m_table=nullptr;
     controls::Label *m_sorted=nullptr;
     controls::Label *m_selected=nullptr;
+    controls::CheckBoxWithLabel *m_multiBox=nullptr;
 
 private:
     void bind(controls::DataTableRow *row, size_t item);
     //! Puts m_order in the table's sort order and the selection on its record.
     void sortRecords();
+    void onMultiChanged(event::Info info);
 
     //! The record each item shows: item i is record m_order[i].
     std::vector<uint32_t> m_order;
+    //! The item each record shows in: m_itemOf[m_order[i]] == i.
+    std::vector<uint32_t> m_itemOf;
+    bool m_multi=false;
+    bool m_showSelection=true;
     //! The selected record, or -1.
     int64_t m_selectedRecord=-1;
 };

@@ -295,11 +295,11 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # compositions, lazy pages built, kept and released, the terminal's
     # output, holds, scroll and resizes, the collapsible panels' toggles and
     # animated moves, and the split container's drags, Escape, folds, keys
-    # and resizes
+    # and resizes, and multiple selection's gestures, sorts, edits and scrolls
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch collapsible-panel spinner navigation-rail board field-validation segmented
-            tree-table tree-table-live split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
+            tree-table tree-table-live multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
             gradient-editor curve-editor sequencer touch ime lazy-pages terminal split-container)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
@@ -524,6 +524,19 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     gweni_whole_app_test(controltest_tree_table_live 120
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario tree-table-live --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/tree-table-live@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # Multiple selection in VirtualListSelectDemo, DataTableVirtualDemo and
+    # TreeTableDemo at 1 000 and 100 000 items: a click, Ctrl and Shift clicks,
+    # Shift with the keys, Down, Ctrl+A and a click after it, each writing no
+    # more than the rows whose look changed and the hover's (every shown row
+    # for a scroll), laying nothing out (a key one pass) and costing the same
+    # at both counts; the set kept across a sort, an insert and a removal
+    # above the viewport and a scroll; settled frames writing nothing and the
+    # ids back; exits non-zero on any failed check
+    gweni_whole_app_test(controltest_multi_select 180
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario multi-select --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/multi-select@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # keys handled in one frame, after an edit and before the layout that
