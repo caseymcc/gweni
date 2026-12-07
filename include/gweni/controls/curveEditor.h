@@ -436,6 +436,8 @@ protected:
     //! and Commit when it changed a key (fired onChanged).
     void userEdit(const std::function<void()> &change);
     String keysText() const;
+    //! keysText()'s form back, a line a curve; blank text (an empty
+    //! clipboard) is refused, never every key deleted.
     bool setKeysText(const String &text);
     void onValueFieldChanged(event::Info info);
     void onMenuMode(event::Info info);

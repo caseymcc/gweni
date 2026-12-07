@@ -105,7 +105,7 @@
  *  on a handle, and a press on the strip adding a stop, are picks (the
  *  handle, the editor), its ColorEdit's typing is its part's edit, a paste on
  *  a handle sets the stops and fires onChanged once, and its setters fire no
- *  onEdit. A CurveEditor's Free key's tangent drag is an edit on the plot,
+ *  onEdit (a paste of the stops it has fires nothing). A CurveEditor's Free key's tangent drag is an edit on the plot,
  *  Escape putting the tangent back; the plot's arrows are picks of a plot
  *  unit, a tenth with Alt; the time field's step is its part's pick; a
  *  marquee is no edit; its value as text is every key, set back with
@@ -121,7 +121,9 @@
  *  both directions; self/ancestor hides and change callbacks ending drags
  *  (including a range track pick and a replaced gradient) cannot leave an
  *  edit open; NumericUpDown reports a step after typing even when it reaches
- *  the last value its setter remembered.
+ *  the last value its setter remembered; every row's discrete script whose
+ *  change a change handler turns back reports no edit; a CurveEditor refuses
+ *  a blank paste (an empty clipboard) and keeps its keys.
  */
 #include "headlessFixture.h"
 
@@ -2553,6 +2555,13 @@ TEST_CASE("Edit lifecycle of GradientEditor: a nudge or a delete or an add is a 
     CHECK((gradient.stop(1).color == Color(4, 5, 6, 255)));
     CHECK(phasesText(recorder.phases) == "Begin Update Commit");
     CHECK(changes.count == 1);
+    // the stops it has again change and fire nothing
+    recorder=Recorder();
+    changes.count=0;
+    scene.paste(editor->asValueEditor()->valueText().c_str());
+    CHECK(gradient.stopCount() == 2);
+    CHECK(changes.count == 0);
+    CHECK(phasesText(recorder.phases) == "(none)");
     // text that is no gradient changes nothing
     CHECK_FALSE(editor->asValueEditor()->setValueText("0 #010203FF, 2 #040506FF"));
     CHECK_FALSE(editor->asValueEditor()->setValueText(""));
@@ -3161,5 +3170,93 @@ TEST_CASE("Edit lifecycle review R7: a disabled editor or part takes no paste")
         CHECK(picker->asValueEditor()->valueText() == before);
         CHECK(recorder.phases.empty());
     }
+}
+
+TEST_CASE("Edit lifecycle review R9: a step or pick its own change handler turns back is no edit or an empty one")
+{
+    struct Named { const char *name; Row row; };
+    // not ColorPicker: a setColor() from its onColorChanged during a slider
+    // drag recurses (#1023)
+    const std::vector<Named> rows={
+        {"DragNumber", dragNumberRow()}, {"HorizontalSlider", sliderRow<controls::HorizontalSlider>(true)},
+        {"VerticalSlider", sliderRow<controls::VerticalSlider>(false)}, {"RangeSlider", rangeSliderRow()},
+        {"Knob", knobRow()}, {"VectorField", vectorFieldRow()}, {"NumericUpDown", numericUpDownRow()},
+        {"Switch", switchRow()}, {"CheckBox", checkBoxRow()}, {"CheckBoxWithLabel", checkBoxWithLabelRow()},
+        {"SegmentedButtons", segmentedRow()}, {"ComboBox", comboBoxRow()}, {"SearchComboBox", searchComboRow()},
+        {"ColorEdit", colorEditRow()}, {"HSVColorPicker", hsvPickerRow()},
+        {"GradientEditor", gradientEditorRow()}, {"CurveEditor", curveEditorRow()},
+        {"DateEdit", dateEditRow()}, {"TimeEdit", timeEditRow()},
+    };
+    // puts the value from before the script back from the change event
+    struct TurnBack: public event::Handler
+    {
+        ValueEditor *edits=nullptr;
+        String before;
+        bool busy=false;
+        void changed(event::Info)
+        {
+            if(busy || (edits->valueText() == before))
+                return;
+            busy=true;
+            edits->setValueText(before);
+            busy=false;
+        }
+    };
+    int turnedBack=0;
+
+    for(const auto &named : rows)
+    for(const Script &script : named.row.scripts)
+    {
+        if((script.phases != Discrete) || (script.outcome != Outcome::Changed))
+            continue;
+        const std::string label=std::string(named.name)+" / "+script.name;
+        CAPTURE(label);
+        Scene scene;
+        Base *editor=named.row.make(scene);
+        scene.frame(); scene.frame();
+        ValueEditor *edits=editor->asValueEditor();
+        TurnBack turnBack;
+        turnBack.edits=edits;
+        turnBack.before=edits->valueText();
+        named.row.changed(editor).add(&turnBack, &TurnBack::changed);
+        Recorder recorder;
+        edits->onEdit.add(&recorder, &Recorder::edited);
+        script.run(scene, editor);
+        scene.frame();
+        // a value the handler could not put back (a TextBox's) is no check
+        if(edits->valueText() != turnBack.before)
+            continue;
+        ++turnedBack;
+        // a pick reports nothing, a drag or typed entry Begin and Commit:
+        // never an Update for a value that did not change
+        const String phases=phasesText(recorder.phases);
+
+        CHECK(((phases == "(none)") || (phases == "Begin Commit")));
+    }
+    // the four the review found among them, and most of the rest
+    CHECK(turnedBack >= 30);
+}
+
+TEST_CASE("Edit lifecycle review R11: a CurveEditor refuses a blank paste and keeps its keys")
+{
+    Scene scene;
+    auto *editor=as<controls::CurveEditor>(curveEditorRow().make(scene));
+    scene.frame(); scene.frame();
+    editor->getPlot()->focus();
+    scene.frame();
+    REQUIRE(KeyboardFocus == editor->getPlot());
+    const size_t keys=editor->getCurve(0)->keyCount();
+    REQUIRE(keys > 0);
+    Recorder recorder;
+    editor->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    // an empty clipboard, and blank text
+    scene.paste("");
+    CHECK(editor->getCurve(0)->keyCount() == keys);
+    scene.paste(" \n ");
+    CHECK(editor->getCurve(0)->keyCount() == keys);
+    CHECK(phasesText(recorder.phases) == "(none)");
+    CHECK_FALSE(editor->asValueEditor()->setValueText(""));
+    CHECK_FALSE(editor->asValueEditor()->setValueText("  "));
+    CHECK(editor->getCurve(0)->keyCount() == keys);
 }
 }

@@ -733,6 +733,8 @@ String SearchComboBox::getValue()
 
 bool SearchComboBox::select(int index, bool doEvents)
 {
+    EditBase base(*this);
+
     if((index < 0) || (static_cast<size_t>(index) >= m_options.size()))
         index=NoOption;
 
@@ -773,6 +775,24 @@ SearchComboBox::Busy::~Busy() noexcept(false)
         m_box.m_lostFocusPending=false;
 }
 
+SearchComboBox::EditBase::EditBase(SearchComboBox &box):
+    m_box(box),
+    m_outermost(!box.m_hasEditBase)
+{
+    if(!m_outermost)
+        return;
+    m_box.m_editBase=m_box.m_edits.valueText();
+    m_box.m_hasEditBase=true;
+}
+
+SearchComboBox::EditBase::~EditBase()
+{
+    if(!m_outermost)
+        return;
+    m_box.m_hasEditBase=false;
+    m_box.m_editBase.clear();
+}
+
 // A handler opening a dialog or moving the focus takes the focus from the
 // field: that lost focus closes the list at once, and what it takes or gives
 // back waits until the box's work around the event (a pick, a free-text
@@ -784,7 +804,10 @@ void SearchComboBox::callEvent(event::Caller &caller, event::Info info)
     caller.call(this, info);
     // the user's picks are the only calls of these (a paste's phases are
     // pasteValue()'s, after the parser)
-    if((&caller == &onSelection || &caller == &onSelectionChange) && !m_edits.isPasting())
+    // (and one a handler turned back, to the value from before the pick, is
+    // no edit)
+    if((&caller == &onSelection || &caller == &onSelectionChange) && !m_edits.isPasting()
+        && (!m_hasEditBase || (m_edits.valueText() != m_editBase)))
         m_edits.discrete();
 }
 
@@ -892,6 +915,8 @@ void SearchComboBox::setRefused(bool refused)
 // onSelection last, so a handler's focus move stays.
 void SearchComboBox::pick(int index, bool doEvents)
 {
+    EditBase base(*this);
+
     const bool changed=select(index, false);
 
     // select() showed a changed one
@@ -1187,6 +1212,8 @@ int SearchComboBox::optionWithLabel(const String &text) const
 // else, a free-text value.
 void SearchComboBox::resolveText()
 {
+    EditBase base(*this);
+
     Busy busy(*this);
     const String text=m_field->getText();
 
@@ -1488,6 +1515,7 @@ void SearchComboBox::pickPosition(size_t position)
     if(isDisabled())
         return;
 
+    EditBase base(*this);
     Busy busy(*this);
     const size_t key=m_filter.rowKey(position);
     // a handler of onCustomValue or onSelectionChange may have moved it
@@ -1839,6 +1867,8 @@ void SearchComboBox::addPick(int index, const String &text)
 // remove button's click.
 void SearchComboBox::removePick(size_t at, bool doEvents)
 {
+    EditBase base(*this);
+
     if(at >= m_picks.size())
         return;
 

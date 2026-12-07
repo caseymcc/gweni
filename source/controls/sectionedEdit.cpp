@@ -597,14 +597,17 @@ bool SectionedEdit::userSetValue(const std::optional<Value> &value)
         return false;
     }
 
-    const bool changed=(next != m_value);
+    const std::optional<Value> before=m_value;
 
     m_value=next;
     showValue();
-    if(changed)
+    if(next != before)
     {
         onValueChanged.call(this);
+        // a handler that put the value back leaves no edit to report;
         // inside the typed edit an Update, else a pick of its own
+        if(m_value == before)
+            return true;
         if(m_valueEdits.isEditing())
             m_valueEdits.update();
         else

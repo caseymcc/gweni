@@ -177,7 +177,8 @@ public:
 
     //! Moves `thumb` to `value`, kept within its limits and on the grid, as
     //! a drag or a key does: fires onValueChanged and onLowChanged or
-    //! onHighChanged on a real change. Returns whether it changed.
+    //! onHighChanged on a real change. Returns whether the values differ
+    //! after those handlers ran (one that put them back: false).
     bool moveThumb(int thumb, double value);
 
     //! Thumbs; 0 the low one, 1 the high one.

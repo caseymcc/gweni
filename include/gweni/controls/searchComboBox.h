@@ -609,6 +609,22 @@ protected:
         int m_exceptions;
     };
 
+    //! While one is alive a user's pick or step is under way: the outermost
+    //! one keeps the value text from before it (m_editBase), which
+    //! callEvent() compares with the value after the handlers, so a pick a
+    //! handler turned back reports no edit.
+    struct EditBase
+    {
+        explicit EditBase(SearchComboBox &box);
+        ~EditBase();
+
+        EditBase(const EditBase &)=delete;
+        EditBase &operator=(const EditBase &)=delete;
+
+        SearchComboBox &m_box;
+        bool m_outermost;
+    };
+
     //! \p caller called with \p info as one of the box's events, the box
     //! Busy meanwhile.
     void callEvent(gweni::event::Caller &caller, gweni::event::Info info);
@@ -752,6 +768,9 @@ protected:
     bool m_refusing=false;
     //! How many Busy are alive.
     int m_busy=0;
+    //! The value text before the user's pick an EditBase is alive for.
+    String m_editBase;
+    bool m_hasEditBase=false;
     //! The field lost the focus while the box was Busy.
     bool m_lostFocusPending=false;
     int m_selected=NoOption;

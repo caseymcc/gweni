@@ -444,6 +444,10 @@ bool CurveEditor::setKeysText(const String &text)
     std::vector<std::vector<Curve::Key>> curves;
     size_t start=0;
 
+    // blank text (an empty clipboard) is no value, not every key deleted
+    if(text.find_first_not_of(" \t\r\n") == String::npos)
+        return false;
+
     // a line a curve, as many as the editor has
     while(true)
     {

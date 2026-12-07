@@ -332,13 +332,16 @@ bool RangeSlider::moveThumb(int thumb, double value)
     if(value == m_values[thumb])
         return false;
 
+    const double before[2]={m_values[0], m_values[1]};
+
     m_values[thumb]=value;
     placeThumb(thumb);
     updateValueText();
     // the fill
     redraw();
     fireThumbChanged(thumb);
-    return true;
+    // a handler that put the values back leaves no change to report
+    return (m_values[0] != before[0]) || (m_values[1] != before[1]);
 }
 
 void RangeSlider::fireThumbChanged(int thumb)

@@ -353,7 +353,12 @@ bool GradientEditor::setStopsText(const String &text)
     if(stops.empty())
         return false;
 
+    const Gradient before=*m_gradient;
+
     m_gradient->setStops(stops);
+    // the stops it has: nothing changes, nothing fires (a drag goes on)
+    if(*m_gradient == before)
+        return true;
     gradientChanged();
     fireChanged(m_selected);
     return true;
