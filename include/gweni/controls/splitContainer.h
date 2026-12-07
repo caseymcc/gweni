@@ -39,6 +39,11 @@ struct GWENI_EXPORT SplitState
     //! The least size of each pane, in units, honoured while the extent has
     //! room for both.
     int minimum[2]={0, 0};
+    //! The largest size of each pane, in units, 0 for none: held while the
+    //! other pane can take the rest, and below the minimums (a minimum over a
+    //! maximum wins). When both maximums together are less than the room it
+    //! is shared in their proportion.
+    int maximum[2]={0, 0};
     //! The collapsed pane (0 or 1), or NoPane. A collapsed pane is 0 units and
     //! the bar sits at its edge of the extent; the fraction and the fixed size
     //! are left as they were, so restoring gives the split back.
@@ -63,7 +68,8 @@ struct GWENI_EXPORT SplitState
     //! pane's, or round(room*fraction), each kept to [0, room].
     int wantedPosition(int extent) const;
 
-    //! The bar's position along \p extent with the minimums applied: kept to
+    //! The bar's position along \p extent with the maximums and then the
+    //! minimums applied: kept to
     //! [minimum[0], room-minimum[1]] while that range is not empty; when the
     //! extent is too small for both, the room is shared in the minimums'
     //! proportion (half each when both are 0), so the bar stays inside the
@@ -186,6 +192,10 @@ public:
     //! The least size of pane \p pane, in units (0 by default).
     void setMinimumSize(int pane, int units);
     int getMinimumSize(int pane) const;
+
+    //! The largest size of pane \p pane, in units (0, the default: none).
+    void setMaximumSize(int pane, int units);
+    int getMaximumSize(int pane) const;
 
     //! The bar's thickness along the split, in units (5 by default).
     void setBarSize(int units);

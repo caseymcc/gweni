@@ -262,7 +262,7 @@ public:
 class CheckBox:public textured::ControlRegister<CheckBox>
 {
 public:
-    static void staticInit(TexturedSkin *skin) {}
+    static void staticInit(TexturedSkin * /*skin*/) { m_staticInit=true; }
 
     size_t requiredPrimitives() override { return 2; }
     // the check icon is drawn at getZIndex()+1, over the box
@@ -3229,6 +3229,17 @@ public:
     static BorderedPrimitive ControlPrimitive;
     static BorderedPrimitive HeaderBarPrimitive;
 
+};
+
+//! A DockSpace group's title: the Panel surface, as TabTitleBar's.
+class DockTitleBar:public textured::ControlRegister<DockTitleBar>
+{
+public:
+    static void staticInit(TexturedSkin * /*skin*/) { m_staticInit=true; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="DockTitleBar";
 };
 
 class TabTitleBar:public textured::ControlRegister<TabTitleBar>

@@ -40,11 +40,28 @@ int SplitState::wantedPosition(int extent) const
 namespace
 {
 
-//! \p pos kept to the minimums of \p state along a room \p r: inside
-//! [min0, r-min1] while that is not empty, else the room shared in the
-//! minimums' proportion.
+//! \p pos kept to the maximums of \p state along a room \p r: inside
+//! [r-max1, max0] while that is not empty, else the room shared in the
+//! maximums' proportion.
+int clampToMaximums(const SplitState &state, int pos, int r)
+{
+    const int max0=std::max(0, state.maximum[0]);
+    const int max1=std::max(0, state.maximum[1]);
+    const int lo=(max1 > 0)?std::max(0, r-max1):0;
+    const int hi=(max0 > 0)?std::min(r, max0):r;
+
+    if(lo <= hi)
+        return std::clamp(pos, lo, hi);
+    return std::clamp(static_cast<int>(std::lround(static_cast<double>(r)*max0/(max0+max1))), 0, r);
+}
+
+//! \p pos kept to the maximums and then the minimums of \p state along a
+//! room \p r: inside [min0, r-min1] while that is not empty, else the room
+//! shared in the minimums' proportion.
 int clampToMinimums(const SplitState &state, int pos, int r)
 {
+    pos=clampToMaximums(state, pos, r);
+
     const int lo=std::max(0, state.minimum[0]);
     const int hiRoom=std::max(0, state.minimum[1]);
     const int hi=r-hiRoom;
@@ -105,6 +122,7 @@ bool SplitState::operator==(const SplitState &other) const
     return barSize == other.barSize && fraction == other.fraction &&
         fixedPane == other.fixedPane && fixedSize == other.fixedSize &&
         minimum[0] == other.minimum[0] && minimum[1] == other.minimum[1] &&
+        maximum[0] == other.maximum[0] && maximum[1] == other.maximum[1] &&
         collapsed == other.collapsed;
 }
 
@@ -510,6 +528,25 @@ int SplitContainer::getMinimumSize(int pane) const
 {
     GWENI_ASSERT_MSG(pane == 0 || pane == 1, "SplitContainer::getMinimumSize out of range");
     return m_state.minimum[pane];
+}
+
+void SplitContainer::setMaximumSize(int pane, int units)
+{
+    GWENI_ASSERT_MSG(pane == 0 || pane == 1, "SplitContainer::setMaximumSize out of range");
+
+    units=std::max(0, units);
+
+    if(m_state.maximum[pane] == units)
+        return;
+
+    m_state.maximum[pane]=units;
+    stateChanged();
+}
+
+int SplitContainer::getMaximumSize(int pane) const
+{
+    GWENI_ASSERT_MSG(pane == 0 || pane == 1, "SplitContainer::getMaximumSize out of range");
+    return m_state.maximum[pane];
 }
 
 void SplitContainer::setBarSize(int units)

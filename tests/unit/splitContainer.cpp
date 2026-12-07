@@ -7,7 +7,9 @@
  *  at round(room*fraction) of the room it has (the extent less the bar), or
  *  where a fixed pane's size puts it, kept inside the minimums while both fit
  *  and the room shared in the minimums' proportion when they do not, so the
- *  bar never leaves the extent; a collapsed pane at 0 with the bar at its
+ *  bar never leaves the extent; the maximums held too, below the minimums,
+ *  the room shared in their proportion when both are smaller than it; a
+ *  collapsed pane at 0 with the bar at its
  *  edge, and the split it had given back on restore; a user's move of the bar
  *  (setPosition) going into the fraction or the fixed size. The control
  *  places its two panes and its bar from that in either orientation, keeps a
@@ -169,6 +171,33 @@ TEST_CASE("SplitState: the minimums hold while both fit, the room shared when th
     CHECK(str(t.geometry(3)) == geometry(0, 3, 0));
     CHECK(str(t.geometry(0)) == geometry(0, 0, 0));
     CHECK(str(t.geometry(-4)) == geometry(0, 0, 0));
+}
+
+TEST_CASE("SplitState: the maximums hold, the minimums over them, the room shared when both are less")
+{
+    controls::SplitState s;
+
+    s.maximum[0]=30;
+    CHECK(str(s.geometry(105)) == geometry(30, 5, 70));
+    s.maximum[0]=0;
+    s.maximum[1]=20;
+    CHECK(str(s.geometry(105)) == geometry(80, 5, 20));
+
+    // both maximums less than the room: shared in their proportion
+    s.maximum[0]=20;
+    s.maximum[1]=60;
+    CHECK(str(s.geometry(105)) == geometry(25, 5, 75));
+
+    // a minimum over a maximum wins
+    s.maximum[0]=10;
+    s.maximum[1]=0;
+    s.minimum[0]=40;
+    CHECK(str(s.geometry(105)) == geometry(40, 5, 60));
+
+    // a user's move is held to them as well
+    s.minimum[0]=0;
+    s.setPosition(90, 105);
+    CHECK(str(s.geometry(105)) == geometry(10, 5, 90));
 }
 
 TEST_CASE("SplitState: a collapsed pane is empty and restoring gives the split back")

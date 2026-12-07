@@ -7926,6 +7926,13 @@ void TabControl::update(renderer::Base * /*renderer*/, controls::Base * /*baseCo
 }
 
 ///////////////////////////////////////////////////////////////////////////
+//DockTitleBar
+void DockTitleBar::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::Panel);
+}
+
+///////////////////////////////////////////////////////////////////////////
 //TabTitleBar
 //
 size_t TabTitleBar::HeaderBar;
@@ -8958,6 +8965,7 @@ template class ControlRegister<StatusBar>;
 template class ControlRegister<TabButton>;
 template class ControlRegister<TabControl>;
 template class ControlRegister<TabTitleBar>;
+template class ControlRegister<DockTitleBar>;
 template class ControlRegister<Text>;
 template class ControlRegister<TextBox>;
 template class ControlRegister<ToolTip>;
