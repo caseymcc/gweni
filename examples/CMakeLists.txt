@@ -168,6 +168,8 @@ set(GWENI_DEMO_SOURCES
     demo/flow.h
     demo/lazyPages.cpp
     demo/lazyPages.h
+    demo/editLifecycle.cpp
+    demo/editLifecycle.h
     demo/rawInput.cpp
     demo/rawInput.h
     demo/terminal.cpp

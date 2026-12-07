@@ -9352,6 +9352,88 @@ capture, a test and the bench do not, so what they paste never depends on the ho
   `input::GLFW3::processCharEvent` drops a char that follows a Ctrl+letter press
   (`tests/unit/clipboardBackend.cpp`).
 
+## The edit lifecycle
+
+Every value editor reports the user's edits apart from the app's own sets
+(`include/gweni/controls/valueEditor.h`, #991). It holds a `controls::ValueEditor`, a plain
+object, and returns it from the virtual `Base::asValueEditor()` (null for every other
+control), so code that edits values without knowing their types (copy and paste, and later a
+property grid or a table's cell editing) reaches every editor the same way, with no
+`dynamic_cast` and no second control base. It holds:
+
+- `onEdit`, fired with `EditPhase::Begin`, `Update`, `Commit` or `Cancel` in
+  `event::Info::integer`, the part edited in `info.control` (a composite's field, stop, box
+  or thumb; the editor itself when it has no parts) and the editor in `info.controlCaller`;
+- `valueText()` and `setValueText(text)`: the value through the editor's own format and
+  parse (a parser goes through the editor's own setter, so its change event fires as for
+  any set; text that is no value changes nothing and returns false);
+- `isEditing()` and `editPart()`, whether an edit is in progress and on what.
+
+**The rules.** An edit is a Begin, one Update per real change of the value, then a Commit or a
+Cancel; before a Cancel the editor has put the value from the Begin back, and that restore
+fires its change event as any change does.
+- A **drag** begins on its first motion (a press with no motion is no edit), commits on the
+  release (or whatever else ends it: a disable, a hide, the app's own change of what it
+  drags) and cancels on Escape: a DragNumber's, a Slider's or a RangeSlider's thumb, a
+  Knob's, a GradientEditor's stop, a CurveEditor's key or tangent, the HSV picker's box and
+  hue strip. Escape goes to the keyboard focus, which the press gives (a Slider, the HSV
+  picker's `ColorLerpBox` and `ColorSlider` take it now, with no Tab stop for the last two),
+  and inside a Popup the focus is offered it first, so a drag's Escape cancels the drag and
+  leaves the popup open (#672).
+- **Typed entry** begins as it opens (DragNumber's and Knob's box, typing into a TextBox, a
+  DateEdit or a TimeEdit), commits on Return or a lost focus and cancels on Escape. Typed
+  entry committed with the text it opened with keeps the value unrounded (#721). A
+  TextBox's Escape is **opt-in** (`TextBox::setEscapeCancelsEdit(true)`): a plain box still
+  passes Escape on (a prompt dialog's cancel), and its Return press still goes on up to the
+  parents (a dialog's default button), its release committing. `onLostFocusCaller` fires
+  before the lost focus's commit, so a handler's work on the value (a ColorEdit's clamp) is
+  inside the edit. A DateEdit's and a TimeEdit's edits are the value's, not the text's
+  (`SectionedEdit`): typing that leaves the text unlike the value begins one, the text read
+  on Return, a lost focus or a step commits it (an Update when the value changed) or, when
+  it is no value, cancels it.
+- A **key step**, a **paste** and a **discrete pick** (a Switch, a check, a segment, a combo
+  option, a calendar day, an A/P, a GradientEditor's nudge, delete or added stop, a
+  CurveEditor's arrows, Delete, double-click add or key-menu entry) are Begin, Update and
+  Commit in one call (`ValueEditor::discrete()`), after the change; a pick that changes
+  nothing (one turned back by its own change handler, a step at a limit) is no edit.
+- A **composite** reports one lifecycle on the outer editor, the part in `info.control`:
+  VectorField's components, CheckBoxWithLabel's box, ColorEdit's fields and picker, the HSV
+  picker's box, strip and number fields, ColorPicker's sliders and fields, GradientEditor's
+  handles, ColorEdit and position field, CurveEditor's plot and fields.
+  `ValueEditor::forward(info, part)` passes a part's edit on, an Update only when the
+  composite's `valueText()` moved (a hue dragged over a grey changes no colour and reports
+  nothing); a part's discrete edit fires its Begin after its change (`inDiscrete()`), and
+  forward reports its Update all the same; `changed(part)` is the composite's own change
+  inside an edit (ColorEdit's clamp of "300" to 255 as its field loses the focus).
+- **No setter fires `onEdit`**, `setValueText()` included. The change events stay as they
+  were (Qt's `valueChanged` beside `editingFinished`): `CheckBox::setChecked` and
+  `Switch::setOn` take a `doEvents` (default true, as they always fired), and
+  `property::CheckBox::setPropertyValue(v, false)` now honours its flag. So an app tells its
+  own changes from the user's by listening to `onEdit`.
+
+**Modifiers.** Shift is coarse (ten times) and Alt fine (a tenth), on drags and key steps, on
+every editor: DragNumber, Slider (a key step a hundredth of the range or a notch), RangeSlider,
+NumericUpDown (Shift ten), the Knob (whose Shift was fine before this) and the CurveEditor's
+arrows (a plot unit).
+
+**Copy and paste.** On a focused editor Ctrl+C copies `valueText()` and Ctrl+V pastes it
+(`ValueEditor::addClipboardAccelerators`, with the control's `AccelOnlyFocus()` true, since
+the accelerator walk reaches every control): a numeric editor's text at full precision
+(`ValueEditor::numberText`), a check's or a switch's "1" or "0" (`boolText`, `parseBool`), a
+colour's "#RRGGBBAA", a gradient's stops, a curve editor's keys a line a curve, a date's ISO
+form. A paste is one discrete edit; text that does not parse, or the value already shown,
+changes nothing and fires nothing; an answer that comes after its editor was deleted does
+nothing (the editor looked up again by its id). The parts take them where the focus is: a
+RangeSlider's thumbs, a VectorField's fields (each its own component), a ColorEdit's swatch
+(which a press now focuses), a GradientEditor's handles, a CurveEditor's plot. A TextBox's
+Ctrl+C and Ctrl+V stay its text's.
+
+EditLifecycleDemo (ControlTest's `--list`, not the shell) logs each editor's phases; the
+`knob`, `range-slider`, `gradient-editor`, `curve-editor`, `date-time`, `segmented`, `switch`
+and `interaction` (DragNumber, VectorField) scenarios each end with an Escape round trip that
+gives back the frame from before the press byte for byte (a pick's press let go off it after
+Escape is no edit), and `tests/unit/editLifecycle.cpp` is the table of every editor.
+
 ## The raw key path
 
 A terminal (#945) needs every key as a keyboard names it: F1..F12, Insert, the

@@ -783,6 +783,19 @@
  *                   zoom-panel right_pan layout_passes=0 invalidations=0 ...
  *                 Exits non-zero if any check fails, naming it on stderr.
  *
+ *    (the Escape round trip) The knob, range-slider, gradient-editor,
+ *                 curve-editor, date-time, segmented and switch scenarios,
+ *                 and interaction's DragNumber and VectorField checks, each
+ *                 end with one (checkEscapeRoundTrip, docs/architecture.md ->
+ *                 "The edit lifecycle"): with the focus the input gives
+ *                 already given, a drag Escape cancels (a digit typed and
+ *                 Escape in date-time; a press let go off the control after
+ *                 Escape in segmented and switch, no edit at all) must give
+ *                 back the frame from before it byte for byte, its editor's
+ *                 onEdit Begin ... Cancel and its value as text the one from
+ *                 before. One line each:
+ *                   escape_round_trip moved=yes phases=5 cancelled=yes same=yes
+ *
  *    knob         KnobDemo, the clock frozen: hover, press and focus write
  *                 the body alone; every vertical, fine and angular drag
  *                 writes only the indicator, the value arc and the new
@@ -2181,6 +2194,7 @@
 #include <gweni/platforms/input/glfw3.h>
 #include <gweni/platforms/input/glfwLoop.h>
 #include <gweni/controls/canvas.h>
+#include <gweni/controls/valueEditor.h>
 #include <gweni/controls/label.h>
 #include <gweni/controls/scrollControl.h>
 #include <gweni/controls/windowControl.h>
@@ -2358,6 +2372,7 @@
 #include <gweni/controls/horizontalSlider.h>
 #include <demo/flow.h>
 #include <demo/lazyPages.h>
+#include <demo/editLifecycle.h>
 #include <demo/rawInput.h>
 #include <demo/terminal.h>
 #include <demo/board.h>
@@ -2448,7 +2463,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(GroupBoxDemo) X(ImagePanelDemo) X(StatusBarDemo) X(SeparatorDemo) X(PlotHistogramDemo) X(PlotLinesDemo) X(ChartTimeBarsDemo) X(ChartLinesDemo) X(ChartAreasDemo) X(TimelineDemo) X(ComboBoxDemo) X(SearchComboDemo) X(CommandPaletteDemo) \
     X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListSelectDemo) X(VirtualListVariableDemo) X(ThumbnailGridDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
     X(CheckBoxDemo) X(SwitchDemo) X(SplitContainerDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
-    X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(TerminalDemo) \
+    X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(EditLifecycleDemo) X(TerminalDemo) \
     X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(OverlayPanelDemo) X(DrawerDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
     X(UnicodeTextDemo) X(TextSizesDemo) X(TextDemo) X(LayoutDemo) X(InspectorDemo) X(ThemeEditorDemo) \
     X(StatsOverlayDemo) X(ZoomPanelDemo) X(TranslucencyDemo) X(OpacityDemo) X(NodeGraphDemo) X(FlowDemo) X(BoardDemo) X(ImageGridDemo) X(RichTextDemo) X(MarkdownDemo) X(ReorderDemo)
@@ -9825,6 +9840,122 @@ static void checkDataTable(Session &s, const std::string &shotDir, InteractionCh
         +std::to_string(sortLayout.passes)+")");
 }
 
+// The user-edit lifecycle's Escape (docs/architecture.md -> "The edit
+// lifecycle"): with \p prepare done (the focus and the selection the input
+// gives, so they are in the frame before it) and the mouse resting on \p
+// rest, \p act (a press and a drag, or typing, then Escape and the release)
+// and the mouse back on \p rest must give back the frame from before it,
+// byte for byte, with \p editor's value as text the one from before. \p act
+// returns the value as text just before its Escape. What \p editor's onEdit
+// must have fired:
+enum class EscapeExpect
+{
+    //! the value moved, then Begin ... Cancel put it back (a drag)
+    Moved,
+    //! Begin then Cancel, the value never moved (typed text not yet read)
+    Typed,
+    //! nothing: no edit (a pick's press let go off it)
+    NoEdit
+};
+
+struct EditPhaseLog: public gweni::event::Handler
+{
+    std::vector<size_t> phases;
+    void edited(gweni::event::Info info) { phases.push_back(info.integer); }
+};
+
+static void checkEscapeRoundTrip(Session &s, InteractionChecks &checks, const std::string &name,
+    gweni::controls::Base *editor, gweni::Point rest, const std::function<void()> &prepare,
+    const std::function<gweni::String()> &act, EscapeExpect expect)
+{
+    gweni::controls::ValueEditor *edits=editor?editor->asValueEditor():nullptr;
+
+    if(!edits)
+    {
+        checks.check(name, false, "no value editor");
+        return;
+    }
+
+    EditPhaseLog log;
+
+    edits->onEdit.add(&log, &EditPhaseLog::edited);
+    if(prepare)
+        prepare();
+    moveMouse(s, rest.x, rest.y);
+    renderFrames(s, s.frames);
+
+    const auto before=framePixels(s);
+    const gweni::String text=edits->valueText();
+    const gweni::String reached=act();
+
+    moveMouse(s, rest.x, rest.y);
+    renderFrames(s, s.frames);
+
+    const size_t begin=size_t(gweni::controls::EditPhase::Begin);
+    const size_t cancel=size_t(gweni::controls::EditPhase::Cancel);
+    const bool cancelled=(log.phases.size() >= 2) && (log.phases.front() == begin) && (log.phases.back() == cancel);
+    bool phasesOk=false;
+
+    switch(expect)
+    {
+    case EscapeExpect::Moved: phasesOk=cancelled && (reached != text); break;
+    case EscapeExpect::Typed: phasesOk=(log.phases == std::vector<size_t>{begin, cancel}); break;
+    case EscapeExpect::NoEdit: phasesOk=log.phases.empty(); break;
+    }
+
+    const bool same=framePixels(s) == before;
+
+    edits->onEdit.removeHandler(&log);
+    std::cout<<name<<" moved="<<(reached != text?"yes":"no")<<" phases="<<log.phases.size()
+        <<" cancelled="<<(cancelled?"yes":"no")<<" same="<<(same?"yes":"no")<<"\n";
+    checks.check(name, phasesOk && (edits->valueText() == text) && same,
+        "expected "+std::string(expect == EscapeExpect::NoEdit?"no edit":"Begin ... Cancel")
+        +(expect == EscapeExpect::Moved?" with the value moved":"")+", the value \""+text
+        +"\" back and the frame from before, got \""+edits->valueText()+"\" (\""+reached+"\" before Escape), "
+        +std::to_string(log.phases.size())+" phases, the frame "+(same?"the same":"different"));
+}
+
+// A press on \p at, \p steps moves of \p step, Escape and the release: the
+// value as text of \p editor just before the Escape.
+static gweni::String escapedDrag(Session &s, gweni::controls::Base *editor, gweni::Point at,
+    gweni::Point step, int steps)
+{
+    mouseDown(s, at.x, at.y, true);
+    renderFrames(s, 1);
+    for(int i=1; i <= steps; ++i)
+    {
+        moveMouse(s, at.x+step.x*i, at.y+step.y*i);
+        renderFrames(s, 1);
+    }
+
+    const gweni::String reached=editor->asValueEditor()->valueText();
+
+    sendKey(s, "escape");
+    renderFrames(s, 1);
+    mouseUp(s, s.mouse.x, s.mouse.y);
+    renderFrames(s, 1);
+    return reached;
+}
+
+// A press on \p at moved off \p editor to the canvas's far corner, Escape and
+// the release there: a pick's press abandoned, the value as text of \p
+// editor just before the Escape.
+static gweni::String escapedPressOff(Session &s, gweni::controls::Base *editor, gweni::Point at)
+{
+    mouseDown(s, at.x, at.y, true);
+    renderFrames(s, 1);
+    moveMouse(s, s.size.x-1, s.size.y-1);
+    renderFrames(s, 1);
+
+    const gweni::String reached=editor->asValueEditor()->valueText();
+
+    sendKey(s, "escape");
+    renderFrames(s, 1);
+    mouseUp(s, s.mouse.x, s.mouse.y);
+    renderFrames(s, 1);
+    return reached;
+}
+
 // DragNumberDemo: the integer field pressed and dragged, a horizontal step at a
 // time (each changes its shown value), a vertical one (keeps it) and, with Alt
 // held, a tenth-unit one (changes the value's fraction only, the shown whole
@@ -9922,6 +10053,10 @@ static void checkDragNumber(Session &s, const std::string &shotDir, InteractionC
     renderFrames(s, s.frames);
     const bool typed=!field->isEditing() && field->getNumber() == 7.0 && field->getText() == "7";
     checkSteady(s, checks, "drag_number_steady_after_edit");
+
+    // a drag Escape cancels gives back the frame from before its press
+    checkEscapeRoundTrip(s, checks, "drag_number_escape", field, grab, [&]() { field->focus(); },
+        [&]() { return escapedDrag(s, field, grab, gweni::Point(6, 0), 3); }, EscapeExpect::Moved);
 
     forgetMouse(s);
     dropControl(s, control);
@@ -10181,6 +10316,13 @@ static void checkVectorField(Session &s, const std::string &shotDir, Interaction
     gweni::KeyboardFocus=nullptr;
 
     vector->onChanged.removeHandler(&changes);
+
+    // a drag of the Y component Escape cancels: the frame from before its press
+    const gweni::Point escapeGrab=centreOf(field);
+    checkEscapeRoundTrip(s, checks, "vector_field_escape", vector, escapeGrab, [&]() { field->focus(); },
+        [&]() { return escapedDrag(s, vector, escapeGrab, gweni::Point(6, 0), 3); }, EscapeExpect::Moved);
+    gweni::KeyboardFocus=nullptr;
+
     forgetMouse(s);
     dropControl(s, control);
 
@@ -10556,6 +10698,15 @@ static bool runGradientEditorScenario(Session &s, const std::string &shotDir, bo
 
     const bool pickerClosed=!editor->getColorEdit()->isPickerOpen();
 
+    // a stop's drag Escape cancels gives back the frame from before its press
+    InteractionChecks escapeChecks;
+    escapeChecks.scenario="gradient-editor";
+    gweni::controls::internal::GradientStopHandle *stopHandle=editor->getHandle(1);
+    const gweni::Point escapeAt=centreOf(stopHandle);
+    checkEscapeRoundTrip(s, escapeChecks, "escape_round_trip", editor, escapeAt,
+        [&]() { editor->setSelectedStop(1); stopHandle->focus(); },
+        [&]() { return escapedDrag(s, editor, escapeAt, gweni::Point(4, 0), 3); }, EscapeExpect::Moved);
+
     gweni::KeyboardFocus=nullptr;
     forgetMouse(s);
     renderFrames(s, s.frames);
@@ -10574,7 +10725,8 @@ static bool runGradientEditorScenario(Session &s, const std::string &shotDir, bo
     const bool idsBack=idsLeft == 0;
     const bool bordersOk=borders.empty();
 
-    passed=bordersOk && dragOk && escapeOk && typeOk && addOk && pickerOk && settled && idsBack;
+    passed=bordersOk && dragOk && escapeOk && typeOk && addOk && pickerOk && settled && idsBack
+        && escapeChecks.allPassed();
 
     std::cout<<"gradient-editor drag_within="<<(dragWithin?"yes":"no")<<" drag_moved="<<(dragMoved?"yes":"no")
              <<" reordered="<<(reordered?"yes":"no")<<" drag_outside_pixels="<<dragDiff.outside
@@ -10601,6 +10753,7 @@ static bool runGradientEditorScenario(Session &s, const std::string &shotDir, bo
                      : !addOk ? "an added and deleted stop did not give the live ids back"
                      : !pickerOk ? "the picker did not open and close, or a settled frame with it open wrote slots"
                      : !settled ? "a settled frame wrote slots"
+                     : !escapeChecks.allPassed() ? "a stop's drag Escape cancelled did not give the frame back"
                      : "the demo did not give its primitive ids back")<<"\n";
     return shot;
 }
@@ -11010,6 +11163,14 @@ static bool runCurveEditorScenario(Session &s, const std::string &shotDir, bool 
     const bool deleted=(x.keyCount() == keysBefore);
     const size_t idsDeleted=livePrimitiveIds();
 
+    // a key's drag Escape cancels gives back the frame from before its press
+    InteractionChecks escapeChecks;
+    escapeChecks.scenario="curve-editor";
+    const gweni::Point keyAt=canvasAt(x.key(2).time, x.key(2).value);
+    checkEscapeRoundTrip(s, escapeChecks, "escape_round_trip", editor, keyAt,
+        [&]() { editor->setSelection({gweni::controls::CurveKeyRef{0, 2}}); plotControl->focus(); },
+        [&]() { return escapedDrag(s, editor, keyAt, gweni::Point(4, 0), 3); }, EscapeExpect::Moved);
+
     forgetMouse(s);
     renderFrames(s, s.frames);
     settle();
@@ -11026,7 +11187,7 @@ static bool runCurveEditorScenario(Session &s, const std::string &shotDir, bool 
     const bool settled=idleWritten == 0;
     const bool idsBack=idsLeft == 0;
 
-    passed=snapOk && dragOk && tangentOk && viewOk && addOk && settled && idsBack;
+    passed=snapOk && dragOk && tangentOk && viewOk && addOk && settled && idsBack && escapeChecks.allPassed();
 
     std::cout<<"curve-editor drag_within="<<(dragWithin?"yes":"no")<<" drag_moved="<<(dragMoved?"yes":"no")
              <<" drag_outside_pixels="<<dragDiff.outside<<" drag_moves="<<moves<<" drag_changes="<<dragChanges
@@ -11051,6 +11212,7 @@ static bool runCurveEditorScenario(Session &s, const std::string &shotDir, bool 
                      : !viewOk ? "a zoom or pan laid out, wrote outside the plot, or did not move the view"
                      : !addOk ? "an added and deleted key did not give the live ids back"
                      : !settled ? "a settled frame wrote slots"
+                     : !escapeChecks.allPassed() ? "a key's drag Escape cancelled did not give the frame back"
                      : "the demo did not give its primitive ids back")<<"\n";
     return shot && snapShot;
 }
@@ -12003,6 +12165,12 @@ static bool runKnobScenario(Session &s, const std::string &shotDir, bool &passed
     }
     checks.check("arc_cover", arcMisses == 0,
         "value arc pixels not in its colour (knob@share=misses):"+coverage.str());
+
+    // a drag Escape cancels gives back the frame from before its press
+    checkEscapeRoundTrip(s, checks, "escape_round_trip", knob, grab, [&]() { knob->focus(); },
+        [&]() { return escapedDrag(s, knob, grab, gweni::Point(0, -3), 4); }, EscapeExpect::Moved);
+    knob->unfocus();
+    renderFrames(s, 1);
 
     const bool shot=shoot(s, shotDir+"/knob.png");
     forgetMouse(s);
@@ -17056,6 +17224,11 @@ static bool runSwitchScenario(Session &s, const std::string &shotDir, bool &pass
     control->setHidden(false);
     renderFrames(s, 1);
 
+    // a press let go off it after Escape: no edit, the frame from before it
+    const gweni::Point switchAt=centreOf(target);
+    checkEscapeRoundTrip(s, checks, "escape_round_trip", target, switchAt, [&]() { target->focus(); },
+        [&]() { return escapedPressOff(s, target, switchAt); }, EscapeExpect::NoEdit);
+
     forgetMouse(s);
     renderFrames(s, 1);
     std::vector<uint8_t> last;
@@ -19484,6 +19657,15 @@ static bool runRangeSliderScenario(Session &s, const std::string &shotDir, bool 
         std::string(tabbed?"":"Tab did not focus the high thumb, in front; ")+"Home put the high value at "
         +std::to_string(price->getHigh()));
 
+    // the high thumb's drag Escape cancels: the frame from before its press
+    {
+        const gweni::Rect thumb=price->getThumbRect(1);
+        const gweni::Point at=price->localPosToCanvas()+gweni::Point(thumb.x+thumb.w/2, thumb.y+thumb.h/2);
+
+        checkEscapeRoundTrip(s, checks, "escape_round_trip", price, at, [&]() { price->getThumb(1)->focus(); },
+            [&]() { return escapedDrag(s, price, at, gweni::Point(6, 0), 3); }, EscapeExpect::Moved);
+    }
+
     // (4) settled, and the ids back
     price->getThumb(1)->unfocus();
     renderFrames(s, 1);
@@ -19854,6 +20036,16 @@ static bool runSegmentedScenario(Session &s, const std::string &shotDir, bool &p
 
     checks.check("label", label.find("View: Day") != std::string::npos,
         "the selection label says \""+label+"\"");
+
+    // Week pressed, let go off it after Escape: no edit, the frame from before
+    {
+        gweni::controls::Base *week=row->getSegment(1);
+        const gweni::Rect bounds=week->getCanvasBounds();
+        const gweni::Point at(bounds.x+bounds.w/2, bounds.y+bounds.h/2);
+
+        checkEscapeRoundTrip(s, checks, "escape_round_trip", row, at, [&]() { week->focus(); },
+            [&]() { return escapedPressOff(s, row, at); }, EscapeExpect::NoEdit);
+    }
 
     forgetMouse(s);
     if(gweni::KeyboardFocus)
@@ -21972,6 +22164,21 @@ static bool runDateTimeScenario(Session &s, const std::string &shotDir, bool &pa
 
     checks.check("label", label.find("Times: 14:31") != std::string::npos,
         "the values label says \""+label+"\"");
+    // a digit typed after the ISO date, then Escape: Begin and Cancel, the
+    // frame from before it
+    checkEscapeRoundTrip(s, checks, "escape_round_trip", iso, gweni::Point(s.size.x-1, s.size.y-1),
+        [&]() { caretAt(iso, int(iso->getText().size())); },
+        [&]() {
+            typeText(s, "9");
+            renderFrames(s, 1);
+
+            const gweni::String reached=iso->asValueEditor()->valueText();
+
+            sendKey(s, "escape");
+            renderFrames(s, 1);
+            return reached;
+        }, EscapeExpect::Typed);
+
     dropFocus();
     idleWork+=settleCodeEditor(s, pixels);
     checks.check("settled", idleWork == 0, "settled frames wrote or changed "+std::to_string(idleWork));
