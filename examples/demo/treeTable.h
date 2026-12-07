@@ -4,12 +4,14 @@
  *  MIT License, see LICENSE
  *
  *  TreeTableDemo: a generated file-system-like tree of 100 000 nodes, a
- *  folder whose children load lazily, sortable columns and live edits.
+ *  folder whose children load lazily, sortable columns, live edits, drag and
+ *  drop and a filter bar.
  */
 #ifndef _gweni_treeTable_example_h_
 #define _gweni_treeTable_example_h_
 
 #include <gweni/controls/base.h>
+#include <gweni/controls/treeTable.h>
 
 #include <cstddef>
 #include <string>
@@ -25,6 +27,10 @@ class DataTableRow;
 class Label;
 class Button;
 class CheckBoxWithLabel;
+class Chip;
+class DropDownButton;
+class TextBox;
+class ToolBar;
 }
 
 //! A generated file-system-like tree in a TreeTable: RootCount top-level
@@ -38,6 +44,15 @@ class CheckBoxWithLabel;
 //! file to the selected folder (or beside the selected file), remove the
 //! selection and rename it (the focused node in multiple selection, which
 //! its check box or setMultiSelect turns on).
+//!
+//! Nodes drag (TreeTable::setNodesReorderable): before, after or into a
+//! folder (never into a file), the selection with them in multiple selection,
+//! a collapsed folder opening when held, and the demo applies each drop with
+//! moveNode. Above the table is the filter bar recipe, a ToolBar holding a
+//! search TextBox (its text filters by name, TreeTable::setFilter), a Folders
+//! and a Files Chip (each on by default; one turned off leaves out that kind
+//! of node, through a predicate filter) and a Sort DropDownButton (by Name,
+//! Size or Modified, or unsorted).
 class TreeTableDemo: public controls::Base
 {
 public:
@@ -88,12 +103,30 @@ public:
     void removeSelected();
     void renameSelected();
 
+    //! The filter bar's state: the query (the search box's text, set into it)
+    //! and whether folders and files are shown; the filter applied from them
+    void setFilterQuery(const String &query);
+    void setShowKinds(bool folders, bool files);
+    bool showsFolders() const { return m_showFolders; }
+    bool showsFiles() const { return m_showFiles; }
+    //! The drops the demo applied, and the last one
+    size_t getDropCount() const { return m_dropCount; }
+    const controls::TreeTableReorder::NodeDrop &getLastDrop() const { return m_lastDrop; }
+    //! Whether a drop applies (on by default): a scenario turns it off to
+    //! read the reports alone, the tree as it was
+    void setApplyDrops(bool apply) { m_applyDrops=apply; }
+
     controls::TreeTable *m_table=nullptr;
     controls::Label *m_selected=nullptr;
     controls::Button *m_add=nullptr;
     controls::Button *m_remove=nullptr;
     controls::Button *m_rename=nullptr;
     controls::CheckBoxWithLabel *m_multiBox=nullptr;
+    controls::ToolBar *m_filterBar=nullptr;
+    controls::TextBox *m_search=nullptr;
+    controls::Chip *m_folderChip=nullptr;
+    controls::Chip *m_fileChip=nullptr;
+    controls::DropDownButton *m_sort=nullptr;
 
 private:
     void build();
@@ -106,6 +139,13 @@ private:
     void onRenamePressed(event::Info info);
     void onMultiChanged(event::Info info);
     void showSelection();
+    void applyFilter();
+    void showKinds();
+    void onSearchChanged(event::Info info);
+    void onFolderChip(event::Info info);
+    void onFileChip(event::Info info);
+    void onSortChosen(event::Info info);
+    void onNodesDropped(const controls::TreeTableReorder::NodeDrop &drop);
 
     size_t m_count=NodeCount;
     bool m_showSelection=true;
@@ -117,6 +157,12 @@ private:
     //! Folders Remove emptied.
     std::unordered_set<size_t> m_emptiedFolders;
     bool m_lazyPending=false;
+    bool m_showFolders=true;
+    bool m_showFiles=true;
+    String m_query;
+    bool m_applyDrops=true;
+    size_t m_dropCount=0;
+    controls::TreeTableReorder::NodeDrop m_lastDrop;
 };
 
 }//namespace gweni

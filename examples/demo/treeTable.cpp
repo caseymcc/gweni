@@ -10,7 +10,13 @@
 #include "gweni/controls/button.h"
 #include "gweni/controls/canvas.h"
 #include "gweni/controls/checkBox.h"
+#include "gweni/controls/chip.h"
+#include "gweni/controls/dropDownButton.h"
+#include "gweni/controls/filteredList.h"
 #include "gweni/controls/label.h"
+#include "gweni/controls/menu.h"
+#include "gweni/controls/textBox.h"
+#include "gweni/controls/toolBar.h"
 #include "gweni/controls/treeTable.h"
 
 #include <algorithm>
@@ -42,6 +48,7 @@ const char *const stems[]={"main", "readme", "index", "photo", "report", "notes"
     "theme"};
 const char *const extensions[]={".cpp", ".md", ".png", ".json", ".txt", ".yaml", ".log", ".h"};
 const char *const captions[]={"Name", "Size", "Modified"};
+const char *const sortItems[]={"Name", "Size", "Modified", "Unsorted"};
 
 std::string nodeName(size_t id, bool folder)
 {
@@ -91,10 +98,30 @@ GWENI_CONTROL_CONSTRUCTOR(TreeTableDemo)
 {
     setDock(DockPosition::Center);
 
-    controls::Label *title=newChild<controls::Label>();
-
-    title->setText(std::to_string(NodeCount)+" files and folders, a row for each one on screen");
-    title->setPos(10, 10);
+    // The filter bar recipe: a search box, a chip per kind of node and a sort
+    // menu, in a ToolBar above the table
+    m_filterBar=newChild<controls::ToolBar>();
+    m_filterBar->setBounds(10, 2, 600, 30);
+    m_search=newChild<controls::TextBox>();
+    m_search->setWidth(220);
+    m_search->setPlaceholder("Filter "+std::to_string(NodeCount)+" files and folders");
+    m_search->onTextChangedCaller.add(this, &TreeTableDemo::onSearchChanged);
+    m_filterBar->addControl(m_search);
+    m_folderChip=newChild<controls::Chip>();
+    m_folderChip->setText("Folders");
+    m_folderChip->setClickable(true);
+    m_folderChip->onPressCaller.add(this, &TreeTableDemo::onFolderChip);
+    m_filterBar->addControl(m_folderChip);
+    m_fileChip=newChild<controls::Chip>();
+    m_fileChip->setText("Files");
+    m_fileChip->setClickable(true);
+    m_fileChip->onPressCaller.add(this, &TreeTableDemo::onFileChip);
+    m_filterBar->addControl(m_fileChip);
+    m_filterBar->addSeparator();
+    m_sort=m_filterBar->addDropDown("Sort");
+    for(const char *item : sortItems)
+        m_sort->getMenu()->addItem(item)->onMenuItemSelected.add(this, &TreeTableDemo::onSortChosen);
+    showKinds();
 
     m_selected=newChild<controls::Label>();
     m_selected->setPos(10, 420);
@@ -190,6 +217,16 @@ void TreeTableDemo::build()
         m_table->setSortComparator(column, [this, column](size_t a, size_t b) { return less(column, a, b); });
     m_table->setFoldersFirst(true);
 
+    // drag and drop, applied with moveNode; nothing goes into a file
+    controls::TreeTableReorder *reorder=m_table->setNodesReorderable(true);
+
+    reorder->setCanDrop([this](controls::Reorderable *, const std::vector<uint64_t> &, size_t parent, size_t)
+        {
+            return parent == controls::TreeTable::Root || showsAsFolder(parent);
+        });
+    reorder->setOnNodesDropped([this](const controls::TreeTableReorder::NodeDrop &drop) { onNodesDropped(drop); });
+    m_table->setFilterText([this](size_t id) { return displayName(id); });
+
     // the first root and its first folder open, its first child selected
     const size_t first=RootCount;
 
@@ -198,7 +235,145 @@ void TreeTableDemo::build()
     m_table->setSelectedNode(RootCount+first*Fanout);
     if(m_multi)
         m_table->setSelectionMode(controls::SelectionMode::Multiple);
+    applyFilter();
     onSelectionChange(event::Info(m_table));
+}
+
+// The query alone filters by name (setFilterText's texts); a kind left out
+// makes it the demo's own test
+void TreeTableDemo::applyFilter()
+{
+    if(!m_table)
+        return;
+
+    if(m_showFolders && m_showFiles)
+    {
+        m_table->setFilter(m_query);
+        return;
+    }
+
+    const String query=controls::FilteredList::lowerAscii(m_query);
+
+    m_table->setFilter([this, query](size_t id)
+        {
+            if(!(showsAsFolder(id) ? m_showFolders : m_showFiles))
+                return false;
+            return query.empty()
+                || controls::FilteredList::lowerAscii(displayName(id)).find(query) != String::npos;
+        });
+}
+
+void TreeTableDemo::setFilterQuery(const String &query)
+{
+    if(m_search->getText() != query)
+        m_search->setText(query);
+    if(query == m_query)
+        return;
+    m_query=query;
+    applyFilter();
+}
+
+void TreeTableDemo::setShowKinds(bool folders, bool files)
+{
+    if(folders == m_showFolders && files == m_showFiles)
+        return;
+    m_showFolders=folders;
+    m_showFiles=files;
+    showKinds();
+    applyFilter();
+}
+
+// a chip on is accented, off neutral
+void TreeTableDemo::showKinds()
+{
+    m_folderChip->setTone(m_showFolders ? controls::ChipTone::Accent : controls::ChipTone::Neutral);
+    m_fileChip->setTone(m_showFiles ? controls::ChipTone::Accent : controls::ChipTone::Neutral);
+}
+
+void TreeTableDemo::onSearchChanged(event::Info)
+{
+    setFilterQuery(m_search->getText());
+}
+
+void TreeTableDemo::onFolderChip(event::Info)
+{
+    setShowKinds(!m_showFolders, m_showFiles);
+}
+
+void TreeTableDemo::onFileChip(event::Info)
+{
+    setShowKinds(m_showFolders, !m_showFiles);
+}
+
+void TreeTableDemo::onSortChosen(event::Info info)
+{
+    const auto *item=gweni::gweni_cast<controls::MenuItem>(info.controlCaller);
+
+    if(!item)
+        return;
+    for(int column=0; column < 3; ++column)
+    {
+        if(item->getText() == sortItems[column])
+        {
+            m_table->setSortColumn(column, controls::SortDirection::Ascending);
+            return;
+        }
+    }
+    m_table->setSortColumn(-1, controls::SortDirection::None);
+}
+
+// The dropped nodes, in order, before the sibling the drop's index names
+// among the parent's children once they have left (none: the end)
+void TreeTableDemo::onNodesDropped(const controls::TreeTableReorder::NodeDrop &drop)
+{
+    ++m_dropCount;
+    m_lastDrop=drop;
+    if(!m_applyDrops)
+        return;
+
+    const auto childrenOf=[this](size_t parent) -> const std::vector<size_t> &
+        {
+            static const std::vector<size_t> none;
+            const controls::TreeTable::Node *node=m_table->getNode(parent);
+
+            if(parent == controls::TreeTable::Root)
+                return m_table->getRoots();
+            return node ? node->children : none;
+        };
+    const auto dragged=[&drop](size_t id)
+        {
+            return std::find(drop.keys.begin(), drop.keys.end(), static_cast<uint64_t>(id)) != drop.keys.end();
+        };
+    size_t before=controls::TreeTable::NoNode;
+    size_t left=0;
+
+    for(size_t child : childrenOf(drop.parent))
+    {
+        if(dragged(child))
+            continue;
+        if(left++ == drop.index)
+        {
+            before=child;
+            break;
+        }
+    }
+
+    for(uint64_t key : drop.keys)
+    {
+        const std::vector<size_t> &children=childrenOf(drop.parent);
+        size_t at=static_cast<size_t>(std::find(children.begin(), children.end(), before)-children.begin());
+        const auto own=std::find(children.begin(), children.end(), static_cast<size_t>(key));
+
+        // moveNode's index is the one after the node has left
+        if(own != children.end() && static_cast<size_t>(own-children.begin()) < at)
+            --at;
+        m_table->moveNode(static_cast<size_t>(key), drop.parent, at);
+    }
+    if(m_showSelection)
+    {
+        m_selected->setText("Moved "+std::to_string(drop.keys.size())+(drop.keys.size() == 1 ? " node" : " nodes")
+            +" to "+(drop.parent == controls::TreeTable::Root ? String("the top") : displayName(drop.parent)));
+    }
 }
 
 void TreeTableDemo::setMultiSelect(bool multi)

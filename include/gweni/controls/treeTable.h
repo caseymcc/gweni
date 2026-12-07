@@ -231,6 +231,8 @@ public:
     //! lasts until the next model edit or sort change.
     const std::vector<NodeId> &getShownChildren(NodeId parent);
     size_t getNodeCount() const { return m_nodes.size(); }
+    //! The roots in the app's order (Node::children for a node's children).
+    const std::vector<NodeId> &getRoots() const { return m_roots; }
     //! Null for an unknown id. The pointer lasts until the next model edit.
     const Node *getNode(NodeId id) const;
 
