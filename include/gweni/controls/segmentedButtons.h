@@ -147,6 +147,14 @@ protected:
 //! left of the previous one's right edge, so neighbours share their border
 //! column. The row's preferred size is theirs and its padding.
 //!
+//! setOrientation(Vertical) makes it a column: the segments one above the
+//! other in the order they were added, each its preferred height and the
+//! widest segment's width (setEqualWidths changes nothing there), each one
+//! after the first starting Joint units above the previous one's bottom
+//! edge, so neighbours share their border row; the column's ends are
+//! rounded, its joints square, and the focused segment's joints are drawn in
+//! SegmentFocus's border, as a row's are. The keys are the row's.
+//!
 //! The keyboard: the row is one Tab stop, getTabStop(), the segment holding
 //! the focus while one does, else the exclusive selection, else the first
 //! enabled segment. Left and Up move to the previous enabled segment, Right
@@ -179,6 +187,17 @@ public:
         Exclusive,
         Multi
     };
+
+    //! A row (the default) or a column of segments.
+    enum class Orientation
+    {
+        Horizontal,
+        Vertical
+    };
+
+    void setOrientation(Orientation orientation);
+    Orientation getOrientation() const { return m_orientation; }
+    bool isVertical() const { return m_orientation == Orientation::Vertical; }
 
     //! A new segment at the end of the row, named \p name. In an exclusive
     //! row that has no selection and does not allow none, it is selected.
@@ -265,7 +284,7 @@ public:
     //! Where each segment of the widths \p widths starts, x from the row's
     //! content edge (the arrange's rule: each one Joint units left of the
     //! previous one's right edge), into \p x; the row's content width is
-    //! returned.
+    //! returned. A column's y from its heights is the same rule.
     static int segmentPositions(const std::vector<int> &widths, std::vector<int> &x);
 
     void calculateSize(skin::Base *skin, Dim dim) override;
@@ -314,6 +333,9 @@ protected:
     static bool canFocus(SegmentedButton *segment);
     //! Each segment's width, as placed.
     void segmentWidths(std::vector<int> &widths) const;
+    //! A column's: each segment's preferred height, and the widest width.
+    void segmentHeights(std::vector<int> &heights) const;
+    int widestSegment() const;
 
     //! The user's change of the selection from \p before (getSelectedIndices()),
     //! on \p part: a discrete edit.
@@ -323,6 +345,7 @@ protected:
     SelectableGroup m_group;
     ValueEditor m_edits{this};
     Mode m_mode=Mode::Exclusive;
+    Orientation m_orientation=Orientation::Horizontal;
     bool m_allowNone=false;
     bool m_equalWidths=false;
     bool m_showCheck=false;

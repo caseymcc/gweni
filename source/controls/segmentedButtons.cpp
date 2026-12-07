@@ -450,6 +450,17 @@ void SegmentedButtons::setMode(Mode mode)
     ensureSelection();
 }
 
+void SegmentedButtons::setOrientation(Orientation orientation)
+{
+    if(orientation == m_orientation)
+        return;
+
+    m_orientation=orientation;
+    // every segment but a lone one gets new bounds, which draws its joints
+    // and rounded ends again
+    invalidate();
+}
+
 void SegmentedButtons::setAllowNone(bool allow)
 {
     if(allow == m_allowNone)
@@ -773,12 +784,43 @@ void SegmentedButtons::segmentWidths(std::vector<int> &widths) const
         std::fill(widths.begin(), widths.end(), widest);
 }
 
+void SegmentedButtons::segmentHeights(std::vector<int> &heights) const
+{
+    heights.resize(m_segments.size());
+    for(size_t i=0; i < m_segments.size(); ++i)
+        heights[i]=m_segments[i]->getPreferredSize().height;
+}
+
+int SegmentedButtons::widestSegment() const
+{
+    int widest=0;
+
+    for(const SegmentedButton *segment : m_segments)
+        widest=std::max(widest, segment->getPreferredSize().width);
+    return widest;
+}
+
 void SegmentedButtons::calculateSize(skin::Base *skin, Dim dim)
 {
     // the segments are measured for their own subtrees; none counts
     ParentClass::calculateSize(skin, dim);
 
     const Padding &padding=getPadding();
+
+    if(isVertical())
+    {
+        if(dim == Dim::X)
+            m_preferredSize.width=preferredFromContent(widestSegment()+padding.left+padding.right, Dim::X);
+        else
+        {
+            std::vector<int> heights, y;
+
+            segmentHeights(heights);
+            m_preferredSize.height=preferredFromContent(segmentPositions(heights, y)+padding.top+padding.bottom,
+                Dim::Y);
+        }
+        return;
+    }
 
     if(dim == Dim::X)
     {
@@ -805,7 +847,32 @@ void SegmentedButtons::arrange(skin::Base *skin, Dim dim)
 {
     const Padding &padding=getPadding();
 
-    if(dim == Dim::X)
+    if(isVertical())
+    {
+        // a column: every segment the widest one's width at the left
+        // padding, one below the other, each its preferred height
+        if(dim == Dim::X)
+        {
+            const int widest=widestSegment();
+
+            for(SegmentedButton *segment : m_segments)
+                placeChild(segment, padding.left, segment->getY(), widest, segment->getHeight());
+        }
+        else
+        {
+            std::vector<int> heights, y;
+
+            segmentHeights(heights);
+            segmentPositions(heights, y);
+            for(size_t i=0; i < m_segments.size(); ++i)
+            {
+                SegmentedButton *segment=m_segments[i];
+
+                placeChild(segment, segment->getX(), padding.top+y[i], segment->getWidth(), heights[i]);
+            }
+        }
+    }
+    else if(dim == Dim::X)
     {
         std::vector<int> widths, x;
 

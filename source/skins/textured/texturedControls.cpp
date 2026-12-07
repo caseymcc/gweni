@@ -1921,15 +1921,29 @@ void SegmentedButton::update(renderer::Base *renderer, controls::Base *baseContr
         look.border=tokyonight::SegmentFocus.border;
 
     // the left neighbour draws the shared column; the segment starts a Joint
-    // past it, with no border on its left side
+    // past it, with no border on its left side (in a column the neighbour
+    // above draws the shared row, the segment a Joint below it with no top
+    // border)
+    const bool column=row && row->isVertical();
+
     if(index > 0)
     {
-        edges|=renderer::SquareTopLeft|renderer::SquareBottomLeft|renderer::NoBorderLeft;
-        rect.x+=controls::SegmentedButtons::Joint;
-        rect.w-=controls::SegmentedButtons::Joint;
+        if(column)
+        {
+            edges|=renderer::SquareTopLeft|renderer::SquareTopRight|renderer::NoBorderTop;
+            rect.y+=controls::SegmentedButtons::Joint;
+            rect.h-=controls::SegmentedButtons::Joint;
+        }
+        else
+        {
+            edges|=renderer::SquareTopLeft|renderer::SquareBottomLeft|renderer::NoBorderLeft;
+            rect.x+=controls::SegmentedButtons::Joint;
+            rect.w-=controls::SegmentedButtons::Joint;
+        }
     }
     if(index < last)
-        edges|=renderer::SquareTopRight|renderer::SquareBottomRight;
+        edges|=column?(renderer::SquareBottomLeft|renderer::SquareBottomRight):
+            (renderer::SquareTopRight|renderer::SquareBottomRight);
 
     tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, look, rect, edges);
 
@@ -1938,12 +1952,16 @@ void SegmentedButton::update(renderer::Base *renderer, controls::Base *baseContr
     // right edge reaching over it by the border's width, so it covers exactly
     // the device pixels the neighbour's border has, at any scale (a 1-unit
     // joint is 1 or 2 px at 1.5, by where it lands, and the border always 2).
+    // In a column it is the top side: a rect of no height reaching up.
     if(baseControl->visible() && focused && (index > 0))
     {
-        renderer->drawRoundedRect(m_primitives[2], gweni::Rect(rect.x, rect.y, 0, rect.h), 0.0f, 0.0f,
+        const uint8_t square=renderer::SquareTopLeft|renderer::SquareTopRight|renderer::SquareBottomLeft|
+            renderer::SquareBottomRight;
+
+        renderer->drawRoundedRect(m_primitives[2],
+            column?gweni::Rect(rect.x, rect.y, rect.w, 0):gweni::Rect(rect.x, rect.y, 0, rect.h), 0.0f, 0.0f,
             look.border, look.border, look.border, baseControl->getZIndex(),
-            renderer::SquareTopLeft|renderer::SquareTopRight|renderer::SquareBottomLeft|
-            renderer::SquareBottomRight|renderer::NoBorderLeft, look.borderWidth);
+            square|(column?renderer::NoBorderTop:renderer::NoBorderLeft), look.borderWidth);
         renderer->showPrimitive(4, m_primitives[2]);
     }
     else
