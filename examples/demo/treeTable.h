@@ -115,6 +115,8 @@ public:
     //! Whether a drop applies (on by default): a scenario turns it off to
     //! read the reports alone, the tree as it was
     void setApplyDrops(bool apply) { m_applyDrops=apply; }
+    //! The Sort menu's choice (its items are filled as it first opens)
+    void onSortChosen(event::Info info);
 
     controls::TreeTable *m_table=nullptr;
     controls::Label *m_selected=nullptr;
@@ -144,7 +146,6 @@ private:
     void onSearchChanged(event::Info info);
     void onFolderChip(event::Info info);
     void onFileChip(event::Info info);
-    void onSortChosen(event::Info info);
     void onNodesDropped(const controls::TreeTableReorder::NodeDrop &drop);
 
     size_t m_count=NodeCount;

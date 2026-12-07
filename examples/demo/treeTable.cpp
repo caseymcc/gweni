@@ -91,6 +91,31 @@ std::string modified(size_t id)
     return text;
 }
 
+// The filter bar's Sort button: its menu made and filled the first time it
+// opens, so a demo never sorted holds no menu (a hidden canvas child built
+// while the demo is hidden would wait, unrendered, outside it)
+class TreeSortDropDown: public controls::DropDownButton
+{
+public:
+    GWENI_CONTROL_INLINE(TreeSortDropDown, controls::DropDownButton)
+    {
+    }
+
+    TreeTableDemo *m_demo=nullptr;
+
+protected:
+    bool m_filled=false;
+
+    void aboutToOpenMenu(controls::Menu *menu) override
+    {
+        if(m_filled || !m_demo)
+            return;
+        m_filled=true;
+        for(const char *item : sortItems)
+            menu->addItem(item)->onMenuItemSelected.add(m_demo, &TreeTableDemo::onSortChosen);
+    }
+};
+
 }//namespace
 
 // The table and its label; the tree is built by setNodeCount.
@@ -118,9 +143,14 @@ GWENI_CONTROL_CONSTRUCTOR(TreeTableDemo)
     m_fileChip->onPressCaller.add(this, &TreeTableDemo::onFileChip);
     m_filterBar->addControl(m_fileChip);
     m_filterBar->addSeparator();
-    m_sort=m_filterBar->addDropDown("Sort");
-    for(const char *item : sortItems)
-        m_sort->getMenu()->addItem(item)->onMenuItemSelected.add(this, &TreeTableDemo::onSortChosen);
+    auto *sort=newChild<TreeSortDropDown>();
+
+    sort->m_demo=this;
+    sort->setText("Sort");
+    sort->setTextPadding(gweni::Padding(controls::ToolButton::SidePadding, 0,
+        controls::ToolButton::SidePadding+controls::DropDownButton::ChevronRoom, 0));
+    m_sort=sort;
+    m_filterBar->addControl(sort, "Sort");
     showKinds();
 
     m_selected=newChild<controls::Label>();
