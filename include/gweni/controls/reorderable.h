@@ -30,7 +30,9 @@ namespace internal
 
 //! A reorder drag's bar in the gap the item would land in: a child of the
 //! target list's panel, owner-placed by its Reorderable, numbered last, one
-//! slot (the textured skin's DropIndicator surface). Takes no mouse input.
+//! slot (the textured skin's DropIndicator surface, or DropIndicatorInto over
+//! a whole item for a drop into it, Reorderable::indicatorFramesItem). Takes
+//! no mouse input.
 class GWENI_EXPORT DropIndicator: public controls::Base
 {
 public:
@@ -39,6 +41,10 @@ public:
 public:
     //! Its bounds in its panel, as its Reorderable places it
     void place(const Rect &bounds) { placeChild(this, bounds); }
+    //! Whether it frames an item (a drop into it) rather than a gap: a new
+    //! value marks its one slot
+    void setFramesItem(bool frames);
+    bool framesItem() const { return m_framesItem; }
     static bool layingOut() { return inLayoutPass(); }
     //! Moved on whenever a drag takes it into use, so a hide posted before
     //! that (by a cancel in a layout pass) leaves it alone
@@ -47,6 +53,7 @@ public:
 
 private:
     unsigned m_useSerial=0;
+    bool m_framesItem=false;
 };
 
 //! The veil over a reorder drag's item where it is in the source list (the
@@ -284,6 +291,9 @@ public:
     //! While this is the drop target: the gap the cursor is nearer, NoItem
     //! when it is not the target; and whether canDrop took it
     size_t gap() const { return (dropTarget() == this) ? m_gap : NoItem; }
+    //! The adapter's refinement of the gap (variantAt: a tree's depth, or a
+    //! drop into the item after the gap), 0 for a plain list
+    uint32_t gapVariant() const { return m_gapVariant; }
     bool gapAllowed() const { return (dropTarget() == this) && m_gapAllowed; }
     //! A gap is shown: the target, a gap, taken
     bool showsGap() const { return gapAllowed() && (m_gap != NoItem); }
@@ -343,6 +353,43 @@ protected:
     //! The item under \p local, a point in the panel, NoItem over none: the
     //! one a press starts dragging
     virtual size_t itemAt(Point local) const=0;
+    //! The refinement of \p gap at \p local, for an adapter whose drop places
+    //! differ at one gap (a tree: the depth the cursor's x gives, or into the
+    //! item after the gap). A new variant is a new drop place, as a new gap
+    //! is: the rule is asked again and the indicator placed again. 0 for a
+    //! plain list.
+    virtual uint32_t variantAt(size_t /*gap*/, Point /*local*/) const { return 0; }
+    //! The variant kept across an edit of the items (itemsInserted,
+    //! itemsRemoved) that moved the gap to \p gap: an adapter clamps it to
+    //! what \p gap allows now
+    virtual uint32_t variantAfterEdit(size_t /*gap*/, uint32_t variant) const { return variant; }
+    //! Whether the item being dragged from \p source may land in \p gap
+    //! (with \p variant), asked when the place changes: by default
+    //! setCanDrop's function with targetIndexFor()'s index
+    virtual bool allowsDrop(Reorderable *source, size_t gap, uint32_t variant);
+    //! The indicator's rect in the panel for a shown place: by default an
+    //! IndicatorThickness bar across the panel at gapPosition(gap)
+    virtual Rect indicatorRect(size_t gap, uint32_t variant) const;
+    //! Whether the indicator frames an item (DropIndicatorInto) for the place
+    virtual bool indicatorFramesItem(size_t /*gap*/, uint32_t /*variant*/) const { return false; }
+    //! A drop of \p source's item, at \p sourceIndex now, in \p gap (with
+    //! \p variant) of this list, which takes it and showed it allowed: by
+    //! default the ItemDrop to setOnItemDropped's handler, nothing for a drop
+    //! where the item was. Returns whether it was a drop. An override calls
+    //! endDrag(source) before it tells the app (whose edit then is a plain
+    //! one, not the dragged item going away) and touches nothing of this
+    //! object after the app's handler.
+    virtual bool reportDrop(Reorderable *source, size_t sourceIndex, size_t gap, uint32_t variant);
+    //! Ends \p source's drag as a drop is reported
+    static void endDrag(Reorderable *source) { source->endAsSource(); }
+    //! The place last found (gap(), gapVariant()), kept after the cursor
+    //! left the list for the drop the core reports after the leave
+    size_t lastGap() const { return m_gap; }
+    //! The function setCanDrop gave, or none
+    const CanDrop &canDropFunction() const { return m_canDrop; }
+    //! The handler setOnItemDropped gave, or none
+    const DropHandler &dropHandler() const { return m_onItemDropped; }
+
     //! Whether keyAt() and indexOf() are the list's own and cheap (a card's key
     //! is its control id): then the gap is held as the item after it, so an
     //! edit the list cannot describe (itemsChanged) keeps it before that item;
@@ -366,8 +413,8 @@ private:
     draganddrop::Package *beginDragKey(size_t index, uint64_t key);
 
     // the gap at the cursor's last point, checked against canDrop
-    void updateGap(size_t gap, bool force);
-    void setGapState(size_t gap, bool allowed);
+    void updateGap(size_t gap, uint32_t variant, bool force);
+    void setGapState(size_t gap, uint32_t variant, bool allowed);
     void endAsSource();
     // the gap at the cursor, from the canvas point it was last at
     void hoverAt(Point canvasPoint);
@@ -409,6 +456,7 @@ private:
 
     // as the target
     size_t m_gap=NoItem;
+    uint32_t m_gapVariant=0;
     bool m_gapAllowed=false;
     Point m_lastPoint;
     Point m_lastCanvasPoint;
@@ -524,13 +572,13 @@ protected:
     Rect itemRect(size_t index) const override;
     size_t itemAt(Point local) const override;
 
-private:
-    // where the item's top is in the panel (the viewport), and its height
+    //! Where the item's top is in the panel (the viewport), and its height
     int64_t viewTop(size_t index) const;
     int itemHeight(size_t index) const;
-    // the item whose span holds the panel's y (itemCount() past the last)
+    //! The item whose span holds the panel's y (itemCount() past the last)
     size_t itemAtY(int y) const;
 
+private:
     VirtualList *m_virtualList;
     KeyOf m_keyOf;
     IndexOf m_indexOf;

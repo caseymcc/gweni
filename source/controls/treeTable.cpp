@@ -6,6 +6,7 @@
 
 #include <gweni/controls/treeTable.h>
 #include <gweni/controls/canvas.h>
+#include <gweni/controls/reorderable.h>
 
 #include <algorithm>
 #include <climits>
@@ -1790,6 +1791,422 @@ void TreeTable::expandAll()
 void TreeTable::collapseAll()
 {
     setAllExpanded(false);
+}
+
+TreeTableReorder *TreeTable::setNodesReorderable(bool reorderable)
+{
+    VirtualList *body=getVirtualBody();
+
+    if(!reorderable)
+    {
+        if(getNodeReorderable())
+            body->setReorderable(nullptr);
+        return nullptr;
+    }
+
+    if(TreeTableReorder *reorder=getNodeReorderable())
+        return reorder;
+
+    auto reorder=std::make_unique<TreeTableReorder>(this);
+    TreeTableReorder *result=reorder.get();
+
+    body->setReorderable(std::move(reorder));
+    return result;
+}
+
+TreeTableReorder *TreeTable::getNodeReorderable() const
+{
+    return dynamic_cast<TreeTableReorder *>(getVirtualBody()->getReorderable());
+}
+
+///////////////////////////////////////////////////////////////////////////
+//TreeTableReorder
+
+TreeTableReorder::TreeTableReorder(TreeTable *tree):
+    VirtualListReorder(tree->getVirtualBody(),
+        [tree](size_t item) { return static_cast<uint64_t>(tree->nodeForItem(item)); },
+        [tree](uint64_t key) { return tree->itemForNode(static_cast<NodeId>(key)); }),
+    m_tree(tree)
+{}
+
+// A placeholder row is no node: it is never dragged, and no drop goes into it
+uint64_t TreeTableReorder::keyAt(size_t index) const
+{
+    return static_cast<uint64_t>(m_tree->nodeForItem(index));
+}
+
+// The quarter of a row at its top and its bottom that is a gap, the rest a
+// drop into its node
+static int gapBand(int height)
+{
+    return std::max(1, height/4);
+}
+
+size_t TreeTableReorder::gapAt(Point local) const
+{
+    const size_t count=itemCount();
+    const size_t item=itemAtY(local.y);
+
+    if(item >= count)
+        return count;
+
+    const int64_t top=viewTop(item);
+    const int height=itemHeight(item);
+
+    // a placeholder takes nothing into it: the half-height rule
+    if(m_tree->nodeForItem(item) == TreeTable::NoNode)
+        return (local.y < top+height/2) ? item : item+1;
+
+    if(local.y < top+gapBand(height))
+        return item;
+    if(local.y >= top+height-gapBand(height))
+        return item+1;
+    return item;
+}
+
+size_t TreeTableReorder::itemAt(Point local) const
+{
+    const size_t item=VirtualListReorder::itemAt(local);
+
+    if(item == NoItem || m_tree->nodeForItem(item) == TreeTable::NoNode)
+        return NoItem;
+    return item;
+}
+
+int TreeTableReorder::indentOrigin() const
+{
+    VirtualList *body=m_tree->getVirtualBody();
+    const int padding=DataTableRow::CellPaddingX;
+
+    // the tree cell of a row on screen (each row places its cells alike)
+    if(auto *row=gweni_cast<DataTableRow>(body->rowForItem(body->firstVisibleItem())))
+    {
+        if(Label *cell=row->getCell(m_tree->getTreeColumn()))
+            return row->getX()+cell->getX()+padding;
+    }
+    return padding;
+}
+
+void TreeTableReorder::depthRange(size_t gap, size_t &minDepth, size_t &maxDepth) const
+{
+    const std::vector<TreeTable::VisibleNode> &visible=m_tree->m_visible;
+    const size_t count=visible.size();
+
+    minDepth=(gap < count) ? visible[gap].depth : 0;
+    maxDepth=0;
+
+    if(gap > 0 && gap <= count)
+    {
+        const size_t above=visible[gap-1].depth;
+
+        // the row above shows its children (or its placeholder): the gap is
+        // before its first one
+        maxDepth=(gap < count && visible[gap].depth == above+1) ? above+1 : above;
+    }
+    minDepth=std::min(minDepth, maxDepth);
+}
+
+uint32_t TreeTableReorder::variantAt(size_t gap, Point local) const
+{
+    const size_t count=itemCount();
+
+    if(gap == NoItem)
+        return 0;
+
+    // the middle of a node's row: into it (gapAt gave the row's own index)
+    if(gap < count && m_tree->nodeForItem(gap) != TreeTable::NoNode)
+    {
+        const size_t item=itemAtY(local.y);
+
+        if(item == gap)
+        {
+            const int64_t top=viewTop(item);
+            const int height=itemHeight(item);
+
+            if(local.y >= top+gapBand(height) && local.y < top+height-gapBand(height))
+                return IntoVariant;
+        }
+    }
+
+    size_t minDepth=0, maxDepth=0;
+
+    depthRange(gap, minDepth, maxDepth);
+
+    const int offset=local.x-indentOrigin();
+    const size_t depth=(offset <= 0) ? 0 : static_cast<size_t>(offset/TreeTable::Indent);
+
+    return static_cast<uint32_t>(std::clamp(depth, minDepth, maxDepth));
+}
+
+uint32_t TreeTableReorder::variantAfterEdit(size_t gap, uint32_t variant) const
+{
+    const size_t count=itemCount();
+
+    if(variant == IntoVariant && gap < count && m_tree->nodeForItem(gap) != TreeTable::NoNode)
+        return variant;
+
+    size_t minDepth=0, maxDepth=0;
+
+    depthRange(gap, minDepth, maxDepth);
+    if(variant == IntoVariant)
+        return static_cast<uint32_t>(maxDepth);
+    return static_cast<uint32_t>(std::clamp<size_t>(variant, minDepth, maxDepth));
+}
+
+std::vector<uint64_t> TreeTableReorder::draggedKeys() const
+{
+    if(dragSource() != this)
+        return {};
+    return {dragKey()};
+}
+
+std::vector<uint64_t> TreeTableReorder::keysOf(Reorderable *source)
+{
+    if(!source)
+        return {};
+    if(auto *tree=dynamic_cast<TreeTableReorder *>(source))
+        return tree->draggedKeys();
+    if(dragSource() != source)
+        return {};
+    return {source->dragKey()};
+}
+
+TreeTableReorder::Place TreeTableReorder::resolve(Reorderable *source, size_t gap, uint32_t variant) const
+{
+    const std::vector<TreeTable::VisibleNode> &visible=m_tree->m_visible;
+    const size_t count=visible.size();
+    Place place;
+
+    if(gap == NoItem || gap > count)
+        return place;
+
+    // the shown sibling the drop goes before, none for the end of the parent
+    NodeId before=TreeTable::NoNode;
+
+    if(variant == IntoVariant)
+    {
+        if(gap >= count || visible[gap].id == TreeTable::NoNode)
+            return place;
+
+        const TreeTable::Node *node=m_tree->getNode(visible[gap].id);
+
+        place.parent=node->id;
+        place.depth=node->depth+1;
+    }
+    else
+    {
+        size_t minDepth=0, maxDepth=0;
+
+        depthRange(gap, minDepth, maxDepth);
+
+        const size_t depth=std::clamp<size_t>(variant, minDepth, maxDepth);
+        const TreeTable::VisibleNode *below=(gap < count) ? &visible[gap] : nullptr;
+
+        place.depth=depth;
+
+        if(gap == 0)
+        {
+            place.parent=TreeTable::Root;
+            before=below ? below->id : TreeTable::NoNode;
+        }
+        else
+        {
+            const TreeTable::VisibleNode &above=visible[gap-1];
+
+            if(depth == above.depth+1)
+            {
+                // the first child of the row above (which shows its children)
+                place.parent=above.id;
+                if(below && below->depth == depth)
+                    before=below->id;
+            }
+            else
+            {
+                // after the row above's ancestor at that depth; a placeholder
+                // stands for its loading node's (absent) children
+                NodeId node=above.id;
+                size_t nodeDepth=above.depth;
+                bool found=false;
+
+                if(node == TreeTable::NoNode)
+                {
+                    const TreeTable::VisibleNode &owner=visible[gap-2];
+
+                    if(depth == above.depth)
+                    {
+                        place.parent=owner.id;
+                        found=true;
+                    }
+                    node=owner.id;
+                    nodeDepth=owner.depth;
+                }
+
+                if(!found)
+                {
+                    while(nodeDepth > depth)
+                    {
+                        node=m_tree->getNode(node)->parent;
+                        --nodeDepth;
+                    }
+                    place.parent=m_tree->getNode(node)->parent;
+                    if(below && below->depth == depth)
+                        before=below->id;
+                }
+            }
+        }
+    }
+
+    // the index in the app's order, once the dragged nodes have left it
+    const std::vector<NodeId> &children=(place.parent == TreeTable::Root) ? m_tree->m_roots
+        : m_tree->getNode(place.parent)->children;
+    size_t index=children.size();
+
+    if(before != TreeTable::NoNode)
+        index=static_cast<size_t>(std::find(children.begin(), children.end(), before)-children.begin());
+
+    if(source == this)
+    {
+        size_t leaving=0;
+
+        for(uint64_t key : keysOf(source))
+        {
+            const TreeTable::Node *node=m_tree->getNode(static_cast<NodeId>(key));
+
+            if(!node || node->parent != place.parent)
+                continue;
+
+            const auto at=std::find(children.begin(), children.end(), node->id);
+
+            if(static_cast<size_t>(at-children.begin()) < index)
+                ++leaving;
+        }
+        index-=leaving;
+    }
+
+    place.index=index;
+    place.valid=true;
+    return place;
+}
+
+bool TreeTableReorder::intoOwnSubtree(Reorderable *source, const std::vector<uint64_t> &keys,
+    NodeId parent) const
+{
+    if(source != this || parent == TreeTable::Root)
+        return false;
+
+    for(uint64_t key : keys)
+    {
+        if(m_tree->isInSubtree(parent, static_cast<NodeId>(key)))
+            return true;
+    }
+    return false;
+}
+
+bool TreeTableReorder::allowsDrop(Reorderable *source, size_t gap, uint32_t variant)
+{
+    const Place place=resolve(source, gap, variant);
+
+    if(!place.valid)
+        return false;
+
+    const std::vector<uint64_t> keys=keysOf(source);
+
+    if(keys.empty() || intoOwnSubtree(source, keys, place.parent))
+        return false;
+
+    return !m_canDropNodes || m_canDropNodes(source, keys, place.parent, place.index);
+}
+
+Rect TreeTableReorder::indicatorRect(size_t gap, uint32_t variant) const
+{
+    if(variant == IntoVariant)
+        return itemRect(gap);
+
+    const Place place=resolve(dragSource(), gap, variant);
+    const int width=getPanel()->getWidth();
+    const int x=std::clamp(indentOrigin()+static_cast<int>(place.depth)*TreeTable::Indent, 0,
+        std::max(0, width-TreeTable::Indent));
+
+    return Rect(x, gapPosition(gap)-IndicatorThickness/2, width-x, IndicatorThickness);
+}
+
+bool TreeTableReorder::indicatorFramesItem(size_t /*gap*/, uint32_t variant) const
+{
+    return variant == IntoVariant;
+}
+
+TreeTable::NodeId TreeTableReorder::dropParent() const
+{
+    if(!showsGap())
+        return TreeTable::NoNode;
+    return resolve(dragSource(), gap(), gapVariant()).parent;
+}
+
+size_t TreeTableReorder::dropIndex() const
+{
+    if(!showsGap())
+        return NoItem;
+    return resolve(dragSource(), gap(), gapVariant()).index;
+}
+
+bool TreeTableReorder::dropsInto() const
+{
+    return showsGap() && gapVariant() == IntoVariant;
+}
+
+size_t TreeTableReorder::dropDepth() const
+{
+    if(!showsGap())
+        return NoItem;
+    return resolve(dragSource(), gap(), gapVariant()).depth;
+}
+
+bool TreeTableReorder::reportDrop(Reorderable *source, size_t /*sourceIndex*/, size_t gap, uint32_t variant)
+{
+    const Place place=resolve(source, gap, variant);
+    const std::vector<uint64_t> keys=keysOf(source);
+
+    if(!place.valid || keys.empty() || intoOwnSubtree(source, keys, place.parent))
+        return false;
+
+    // a place the rule was not asked about (the rows changed since)
+    if((gap != lastGap() || variant != gapVariant()) && m_canDropNodes
+        && !m_canDropNodes(source, keys, place.parent, place.index))
+        return false;
+
+    // dropped where it is: nothing to report
+    if(source == this && keys.size() == 1)
+    {
+        const TreeTable::Node *node=m_tree->getNode(static_cast<NodeId>(keys.front()));
+
+        if(node && node->parent == place.parent)
+        {
+            const std::vector<NodeId> &children=(place.parent == TreeTable::Root) ? m_tree->m_roots
+                : m_tree->getNode(place.parent)->children;
+            const auto at=std::find(children.begin(), children.end(), node->id);
+
+            if(static_cast<size_t>(at-children.begin()) == place.index)
+                return false;
+        }
+    }
+
+    endDrag(source);
+
+    NodeDrop drop;
+    drop.source=source;
+    drop.keys=keys;
+    drop.target=m_tree;
+    drop.parent=place.parent;
+    drop.index=place.index;
+
+    // called on a copy: the handler may take this adapter away
+    if(m_onNodesDropped)
+    {
+        const NodesDropHandler handler=m_onNodesDropped;
+
+        handler(drop);
+    }
+    return true;
 }
 
 }//namespace controls

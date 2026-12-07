@@ -18,6 +18,7 @@ namespace controls
 
 class TreeTable;
 class TreeTableRow;
+class TreeTableReorder;
 
 namespace internal
 {
@@ -311,6 +312,14 @@ public:
     //! The visible item of id, or NoItem when unknown or hidden. O(visible N).
     size_t itemForNode(NodeId id) const;
 
+    //! Nodes reparented and reordered by drag and drop (TreeTableReorder, a
+    //! VirtualListReorder over the body keyed by NodeId): a drop before,
+    //! after or into a node is reported and the app applies it (moveNode,
+    //! insertNode). Returns the adapter (its rules, group and handler), made
+    //! once and kept; false takes it away (null).
+    TreeTableReorder *setNodesReorderable(bool reorderable);
+    TreeTableReorder *getNodeReorderable() const;
+
 protected:
     DataTableRow *newSourceRow(Base *parent) override;
     void selectedItemChanged(DataTableRow *row, size_t item, bool doEvents) override;
@@ -318,6 +327,7 @@ protected:
 
 private:
     friend class TreeTableRow;
+    friend class TreeTableReorder;
 
     //! The model owns the source count and its item-to-node binder.
     using DataTable::setItemCount;
@@ -463,6 +473,111 @@ private:
     //! The AnchorScopes open and the anchor the outermost one holds.
     int m_anchorDepth=0;
     Anchor m_scopeAnchor;
+};
+
+//! The Reorderable of a TreeTable (TreeTable::setNodesReorderable): its shown
+//! rows, keyed by NodeId, dropped before, after or into a node. Over a row,
+//! its top quarter is the gap before it, its bottom quarter the gap after it
+//! and the rest a drop into its node (not for a lazy node's placeholder row).
+//! At a gap the depth is read from the cursor's x, a level per Indent from
+//! where the tree cell's indent starts, held to what the rows either side
+//! allow: from the depth of the row below (0 at the end) to the depth of the
+//! row above, or one more when the row above shows its children. A gap at
+//! depth d drops after the row above's ancestor at depth d (as the first child
+//! of the row above at its depth plus one); the indicator is the gap's bar,
+//! indented to d's level, and a drop into a node frames its row
+//! (DropIndicatorInto). A drop is the new parent (Root for the roots) and the
+//! index in the parent's children in the app's order (Node::children) once
+//! the dragged nodes have left it, what moveNode takes; within a sorted tree
+//! it is the index of the shown sibling after the gap.
+//!
+//! A drop into a dragged node or under it is refused (no indicator, the No
+//! cursor); a drop where the node is reports nothing. setCanDrop's rule is
+//! asked once per change of the place, with the dragged keys, the parent and
+//! the index. Escape cancels, as for every Reorderable. A press on a row
+//! selects it, as it does without dragging.
+class GWENI_EXPORT TreeTableReorder: public VirtualListReorder
+{
+public:
+    using NodeId=TreeTable::NodeId;
+
+    //! The variant of a drop into the item after the gap; any other variant
+    //! is the depth at the gap
+    static constexpr uint32_t IntoVariant=0xffffffffu;
+
+    //! One drop, as setOnNodesDropped's handler gets it: the dragged keys of
+    //! `source` (its NodeIds when it is a tree, in their shown order), dropped
+    //! on `target` under `parent` (TreeTable::Root for a root) at `index`, the
+    //! index in parent's children once the dragged nodes have left them.
+    struct NodeDrop
+    {
+        Reorderable *source=nullptr;
+        std::vector<uint64_t> keys;
+        TreeTable *target=nullptr;
+        NodeId parent=TreeTable::Root;
+        size_t index=0;
+    };
+
+    using CanDropNodes=std::function<bool(Reorderable *source, const std::vector<uint64_t> &keys,
+        NodeId parent, size_t index)>;
+    using NodesDropHandler=std::function<void(const NodeDrop &)>;
+
+    explicit TreeTableReorder(TreeTable *tree);
+
+    TreeTable *getTree() const { return m_tree; }
+
+    //! Asked once per change of the drop place; none takes every place but a
+    //! dragged node's own subtree
+    void setCanDrop(CanDropNodes canDrop) { m_canDropNodes=std::move(canDrop); }
+    //! Called once per drop on this tree, not for one that leaves the node
+    //! where it is
+    void setOnNodesDropped(NodesDropHandler handler) { m_onNodesDropped=std::move(handler); }
+
+    //! The keys of this tree's drag (empty when none is live from it)
+    std::vector<uint64_t> draggedKeys() const;
+
+    //! While this tree is the drop target and shows a place: the parent and
+    //! index a drop there gives, whether it is into a node, and the depth of
+    //! the dropped nodes there. NoNode / NoItem otherwise.
+    NodeId dropParent() const;
+    size_t dropIndex() const;
+    bool dropsInto() const;
+    size_t dropDepth() const;
+
+protected:
+    uint64_t keyAt(size_t index) const override;
+    size_t gapAt(Point local) const override;
+    size_t itemAt(Point local) const override;
+    uint32_t variantAt(size_t gap, Point local) const override;
+    uint32_t variantAfterEdit(size_t gap, uint32_t variant) const override;
+    bool allowsDrop(Reorderable *source, size_t gap, uint32_t variant) override;
+    Rect indicatorRect(size_t gap, uint32_t variant) const override;
+    bool indicatorFramesItem(size_t gap, uint32_t variant) const override;
+    bool reportDrop(Reorderable *source, size_t sourceIndex, size_t gap, uint32_t variant) override;
+
+private:
+    //! A drop place resolved: the parent, the index in its app-order children
+    //! once the dragged nodes left, and the depth the nodes get
+    struct Place
+    {
+        bool valid=false;
+        NodeId parent=TreeTable::Root;
+        size_t index=0;
+        size_t depth=0;
+    };
+    Place resolve(Reorderable *source, size_t gap, uint32_t variant) const;
+    //! The depths a gap allows, [min, max]
+    void depthRange(size_t gap, size_t &minDepth, size_t &maxDepth) const;
+    //! Where depth 0's indent starts in the panel
+    int indentOrigin() const;
+    //! The dragged keys of \p source
+    static std::vector<uint64_t> keysOf(Reorderable *source);
+    //! Whether the place is under a dragged node of this tree's own drag
+    bool intoOwnSubtree(Reorderable *source, const std::vector<uint64_t> &keys, NodeId parent) const;
+
+    TreeTable *m_tree;
+    CanDropNodes m_canDropNodes;
+    NodesDropHandler m_onNodesDropped;
 };
 
 }//namespace controls

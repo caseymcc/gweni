@@ -31,6 +31,15 @@ GWENI_CONTROL_CONSTRUCTOR(DropIndicator)
     setKeyboardInputEnabled(false);
 }
 
+void DropIndicator::setFramesItem(bool frames)
+{
+    if(frames == m_framesItem)
+        return;
+
+    m_framesItem=frames;
+    addStateChange(StateChange_Background);
+}
+
 GWENI_CONTROL_CONSTRUCTOR(DragSourceVeil)
 {
     setPlacement(Placement::Owner);
@@ -361,10 +370,24 @@ void Reorderable::placeIndicator()
     }
 
     internal::DropIndicator *indicator=look<internal::DropIndicator>(m_indicatorId);
+    const Rect rect=indicatorRect(m_gap, m_gapVariant);
 
-    indicator->place(Rect(0, gapPosition(m_gap)-IndicatorThickness/2, m_panel->getWidth(),
-        IndicatorThickness));
+    // a place with no rect in view (an item framed out of view): parked
+    if((rect.w <= 0) || (rect.h <= 0))
+    {
+        indicator->takeIntoUse();
+        parkLook(indicator);
+        return;
+    }
+
+    indicator->setFramesItem(indicatorFramesItem(m_gap, m_gapVariant));
+    indicator->place(rect);
     takeIntoUse(indicator);
+}
+
+Rect Reorderable::indicatorRect(size_t gap, uint32_t /*variant*/) const
+{
+    return Rect(0, gapPosition(gap)-IndicatorThickness/2, m_panel->getWidth(), IndicatorThickness);
 }
 
 void Reorderable::placeVeil()
@@ -558,6 +581,7 @@ void Reorderable::hoverEnter(draganddrop::Package *package, int x, int y)
 {
     s_target=this;
     m_gap=NoItem;
+    m_gapVariant=0;
     m_gapAllowed=false;
     m_treeSerial=treeSerialOf(m_list);
     if(cheapKeys())
@@ -590,7 +614,9 @@ void Reorderable::hoverAt(Point canvasPoint)
     if(ScrollControl *scroller=scrollerOf(m_list))
         m_hoverScrollOffset=scroller->getVerticalScrollOffset();
 
-    updateGap(gapAt(m_lastPoint), false);
+    const size_t gap=gapAt(m_lastPoint);
+
+    updateGap(gap, variantAt(gap, m_lastPoint), false);
 }
 
 void Reorderable::updateAutoScroll()
@@ -713,9 +739,9 @@ void Reorderable::hoverLeave(draganddrop::Package * /*package*/)
     gapMoved();
 }
 
-void Reorderable::updateGap(size_t gap, bool force)
+void Reorderable::updateGap(size_t gap, uint32_t variant, bool force)
 {
-    if(force || (gap != m_gap))
+    if(force || (gap != m_gap) || (variant != m_gapVariant))
     {
         // asked again here, not only as the drag entered: the app may have
         // sorted a table since, which then takes none of its own items
@@ -725,23 +751,30 @@ void Reorderable::updateGap(size_t gap, bool force)
         if(!accepted)
             stopAutoScroll();
 
-        if(allowed && m_canDrop)
-        {
-            allowed=m_canDrop(s_source, s_source->m_dragKey, this,
-                targetIndexFor(s_source, s_source->m_dragIndex, this, gap));
-        }
-        setGapState(gap, allowed);
+        if(allowed)
+            allowed=allowsDrop(s_source, gap, variant);
+        setGapState(gap, variant, allowed);
     }
 
     draganddrop::setDropRefused(!m_gapAllowed);
 }
 
-void Reorderable::setGapState(size_t gap, bool allowed)
+bool Reorderable::allowsDrop(Reorderable *source, size_t gap, uint32_t /*variant*/)
 {
-    if((gap == m_gap) && (allowed == m_gapAllowed))
+    if(!m_canDrop)
+        return true;
+
+    return m_canDrop(source, source->m_dragKey, this,
+        targetIndexFor(source, source->m_dragIndex, this, gap));
+}
+
+void Reorderable::setGapState(size_t gap, uint32_t variant, bool allowed)
+{
+    if((gap == m_gap) && (variant == m_gapVariant) && (allowed == m_gapAllowed))
         return;
 
     m_gap=gap;
+    m_gapVariant=variant;
     m_gapAllowed=allowed;
 
     // held as the item after it, for an edit the list cannot describe
@@ -767,7 +800,11 @@ void Reorderable::itemsInserted(size_t at, size_t count)
     // the gap stays before the item it was before, and is asked about again:
     // canDrop takes its index, which moved
     if((s_target == this) && (m_gap != NoItem))
-        updateGap((at <= m_gap) ? m_gap+count : m_gap, true);
+    {
+        const size_t gap=(at <= m_gap) ? m_gap+count : m_gap;
+
+        updateGap(gap, variantAfterEdit(gap, m_gapVariant), true);
+    }
 }
 
 void Reorderable::itemsRemoved(size_t at, size_t count)
@@ -797,7 +834,7 @@ void Reorderable::itemsRemoved(size_t at, size_t count)
 
         if(gap > at)
             gap=(gap >= at+count) ? gap-count : at;
-        updateGap(gap, true);
+        updateGap(gap, variantAfterEdit(gap, m_gapVariant), true);
     }
 }
 
@@ -824,12 +861,16 @@ void Reorderable::itemsChanged()
     if(s_target == this)
     {
         size_t gap=NoItem;
+        uint32_t variant=m_gapVariant;
 
         if(cheapKeys() && (m_gap != NoItem))
             gap=m_gapAtEnd ? itemCount() : indexOf(m_gapKey);
         if(gap == NoItem)
+        {
             gap=gapAt(m_lastPoint);
-        updateGap(gap, true);
+            variant=variantAt(gap, m_lastPoint);
+        }
+        updateGap(gap, variant, true);
     }
 }
 
@@ -854,16 +895,25 @@ bool Reorderable::handleDrop(draganddrop::Package *package, int /*x*/, int /*y*/
     // listArranged: the gap is found again before the card it was before, or
     // at the end, and the rule asked again for the index that gives.
     size_t gap=m_gap;
+    uint32_t variant=m_gapVariant;
 
     if(cheapKeys())
     {
         gap=m_gapAtEnd ? itemCount() : indexOf(m_gapKey);
         if(gap == NoItem)
+        {
             gap=gapAt(m_lastPoint);
+            variant=variantAt(gap, m_lastPoint);
+        }
         if(gap == NoItem)
             return false;
     }
 
+    return reportDrop(source, sourceIndex, gap, variant);
+}
+
+bool Reorderable::reportDrop(Reorderable *source, size_t sourceIndex, size_t gap, uint32_t /*variant*/)
+{
     const size_t targetIndex=targetIndexFor(source, sourceIndex, this, gap);
 
     if(((gap != m_gap) || (sourceIndex != source->m_dragIndex)) && m_canDrop

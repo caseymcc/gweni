@@ -2,6 +2,7 @@
 #include "gweni/skins/textured/texturedSkin.h"
 
 #include "gweni/controls/canvas.h"
+#include "gweni/controls/reorderable.h"
 #include "gweni/controls/breadcrumb.h"
 #include "gweni/controls/progressBar.h"
 #include "gweni/controls/comboBox.h"
@@ -2707,7 +2708,10 @@ void DropIndicator::update(renderer::Base *renderer, controls::Base *baseControl
         return;
     }
 
-    tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::DropIndicator);
+    const auto *indicator=static_cast<controls::internal::DropIndicator *>(baseControl);
+
+    tokyonight::paintSurface(renderer, m_primitives.data(), baseControl,
+        indicator->framesItem() ? tokyonight::DropIndicatorInto : tokyonight::DropIndicator);
 }
 
 void DropIndicator::remove(renderer::Base *renderer, controls::Base *baseControl)

@@ -508,6 +508,9 @@ inline Surface StatsOverlay   { Color(0x16,0x16,0x1e,0xe0), Color(0x16,0x16,0x1e
 // would land in, and the veil over the dragged item's own place, a placeholder
 // (the item's text is behind it in depth, so it does not show through).
 inline Surface DropIndicator  { Blue,                    Blue,                    Blue,  1.0f, 0.0f };
+// A drop into an item (a tree's node): the item framed, its text showing
+// through the translucent fill.
+inline Surface DropIndicatorInto { Color(0x7a,0xa2,0xf7,0x40), Color(0x7a,0xa2,0xf7,0x40), Blue, RadiusSm, BorderW };
 inline Surface DragSource     { Color(0x16,0x16,0x1e,0xc0), Color(0x16,0x16,0x1e,0xc0), DarkBlue, RadiusSm, BorderW };
 
 // A DragNumber: a field filled like a button, not inset like a TextBox (it is
@@ -751,7 +754,7 @@ inline std::unordered_map<std::string, Surface*>& surfaceRegistry()
         {"MarkdownCode",&MarkdownCode},{"MarkdownRule",&MarkdownRule},{"MarkdownQuoteBar",&MarkdownQuoteBar},
         {"MarkdownCodeBlock",&MarkdownCodeBlock},{"MarkdownTableHeader",&MarkdownTableHeader},
         {"MarkdownTableBorder",&MarkdownTableBorder},{"MarkdownImagePlaceholder",&MarkdownImagePlaceholder},{"ThumbnailPlaceholder",&ThumbnailPlaceholder},
-        {"ModalScrim",&ModalScrim},{"DropIndicator",&DropIndicator},{"DragSource",&DragSource},
+        {"ModalScrim",&ModalScrim},{"DropIndicator",&DropIndicator},{"DropIndicatorInto",&DropIndicatorInto},{"DragSource",&DragSource},
         {"DragNumber",&DragNumber},{"DragNumberHover",&DragNumberHover},{"DragNumberFocus",&DragNumberFocus},
         {"DragNumberDown",&DragNumberDown},{"DragNumberDisabled",&DragNumberDisabled},
         {"KnobBody",&KnobBody},{"KnobBodyHover",&KnobBodyHover},{"KnobBodyFocus",&KnobBodyFocus},
