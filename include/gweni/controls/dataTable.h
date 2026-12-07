@@ -500,8 +500,9 @@ public:
     //! Source mode: the rows the viewport shows whole, at least 1.
     size_t pageRows() const;
 
-    //! Ctrl+A is the table's only while it has the keyboard focus.
-    bool AccelOnlyFocus() override { return true; }
+    //! In Multiple the table's accelerators (its Ctrl+A) are its only while
+    //! it has the keyboard focus; otherwise an app's fire as on any control.
+    bool AccelOnlyFocus() override { return isMultiSelect(); }
 
 protected:
     //! A model subclass remapped the VirtualList's items: update the selected

@@ -16,7 +16,9 @@
  *  the set, whichever row holds it: across a scroll, and across the app's
  *  sort (its own keys, setItemKeys, and rebind()). setSelection and the mode
  *  switch fire nothing; Single (the default) still selects one item for every
- *  gesture and keeps Ctrl+A off the table.
+ *  gesture and keeps Ctrl+A off the table, and an app's own accelerator on
+ *  the table fires without the table's focus, as before (only Multiple keeps
+ *  the table's accelerators to its focus).
  */
 #include "headlessFixture.h"
 
@@ -562,4 +564,21 @@ TEST_CASE("DataTable single selection: Ctrl, Shift and Ctrl+A select one item as
     CHECK(table->m_accelerators.empty());
     s.frame();
     s.checkLooks();
+}
+
+TEST_CASE("DataTable single selection: an app's accelerator on the table fires without its focus as before")
+{
+    Scene s(1000, false);
+    Counter refresh;
+
+    s.table->addAccelerator("Ctrl + R", &Counter::count, &refresh);
+    s.click(2);
+    KeyboardFocus=nullptr;
+    s.key(GLFW_KEY_R, GLFW_MOD_CONTROL);
+    CHECK(refresh.calls == 1);
+
+    // Multiple keeps the table's accelerators (its Ctrl+A) to its focus
+    s.table->setSelectionMode(controls::SelectionMode::Multiple);
+    s.key(GLFW_KEY_R, GLFW_MOD_CONTROL);
+    CHECK(refresh.calls == 1);
 }
