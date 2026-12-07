@@ -9,6 +9,7 @@
 #define _gweni_controls_switch_h_
 
 #include <gweni/controls/button.h>
+#include <gweni/controls/valueEditor.h>
 
 namespace gweni
 {
@@ -127,6 +128,14 @@ public:
 
     void calculateSize(skin::Base *skin, Dim dim) override;
 
+    //! A click, Space or Return that toggles it is a discrete edit
+    //! (docs/architecture.md -> "The edit lifecycle"), after onToggled; its
+    //! value as text is ValueEditor::boolText(isOn()), set back through
+    //! setOn() (ValueEditor::parseBool). Ctrl+C and Ctrl+V copy and paste it
+    //! while it has the focus.
+    ValueEditor *asValueEditor() override { return &m_edits; }
+    bool AccelOnlyFocus() override { return true; }
+
     //! Fired once per real change of the state, from a click, a key or setOn
     //! (but setOn(on, false)).
     gweni::event::Caller onToggled;
@@ -136,6 +145,15 @@ public:
 private:
     //! The padding that keeps the track beside the label.
     void updatePadding();
+
+    ValueEditor m_edits{this, [this]() { return ValueEditor::boolText(isOn()); }, [this](const String &text) {
+        bool on;
+
+        if(!ValueEditor::parseBool(text, on))
+            return false;
+        setOn(on);
+        return true;
+    }};
     //! The thumb toward the state's end: a slide, or a jump.
     void moveThumb();
     //! The thumb at \p position, the switch marked if its rect changed.

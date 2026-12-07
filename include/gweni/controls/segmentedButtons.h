@@ -10,6 +10,7 @@
 
 #include <gweni/controls/base.h>
 #include <gweni/controls/selectable.h>
+#include <gweni/controls/valueEditor.h>
 
 #include <vector>
 
@@ -83,6 +84,10 @@ public:
     //! Exclusive: Return goes on up to the parents (a dialog's default
     //! button), there being nothing for it to toggle; Multi: it toggles.
     bool onKeyReturn(bool down) override;
+
+    //! A click, Space or Return that changes its row's selection is the
+    //! row's discrete edit, this segment its part.
+    void onPress(event::Info info) override;
 
     //! Disabled by its own setDisabled() or by its row's.
     bool isDisabled() override;
@@ -266,6 +271,14 @@ public:
     //! A segment changed: info.control the segment.
     event::Caller onSelectionChange;
 
+    //! A user's change of the selection (a click, Space or Return on a
+    //! segment, a key moving an Exclusive row's selection) is one discrete
+    //! edit (docs/architecture.md -> "The edit lifecycle"), the segment
+    //! pressed or moved to its part, after onSelectionChange. Its value as
+    //! text is the selected segments' texts joined by ", ", set back (each a
+    //! segment's text; one alone in an Exclusive row) through setSelected().
+    ValueEditor *asValueEditor() override { return &m_edits; }
+
 protected:
 
     void arrange(skin::Base *skin, Dim dim) override;
@@ -300,8 +313,13 @@ protected:
     //! Each segment's width, as placed.
     void segmentWidths(std::vector<int> &widths) const;
 
+    //! The user's change of the selection from \p before (getSelectedIndices()),
+    //! on \p part: a discrete edit.
+    void selectionEdited(const std::vector<int> &before, Base *part);
+
     std::vector<SegmentedButton *> m_segments;
     SelectableGroup m_group;
+    ValueEditor m_edits{this};
     Mode m_mode=Mode::Exclusive;
     bool m_allowNone=false;
     bool m_equalWidths=false;

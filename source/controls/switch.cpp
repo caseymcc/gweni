@@ -48,6 +48,7 @@ GWENI_CONTROL_CONSTRUCTOR(Switch)
     setTabable(true);
     setCursor(cursor::Finger);
     updatePadding();
+    m_edits.addClipboardAccelerators();
 }
 
 void Switch::setOn(bool on, bool doEvents)
@@ -240,8 +241,13 @@ void Switch::onPress(event::Info info)
     if(isDisabled())
         return;
 
+    const bool before=isOn();
+
     // Button's: the toggle and onPressCaller
     ParentClass::onPress(info);
+    // the user's toggle (a handler may have turned it back)
+    if(isOn() != before)
+        m_edits.discrete();
 }
 
 // On the release: a held key repeats its press, which would toggle it on and

@@ -86,6 +86,15 @@
  *  answered later is a pick if its editor is still there and nothing once
  *  it was deleted.
  *
+ *  The pickers': ValueEditor::parseBool takes the words for on and off; a
+ *  Switch whose onToggled turns it back makes no edit; a CheckBoxWithLabel's
+ *  own Space is its box's pick, the box its part; a multi SegmentedButtons'
+ *  segment Space is a pick on that segment, its value as text every
+ *  selected segment's (an unknown one setting nothing), an exclusive row's
+ *  one segment alone; a ComboBox's Down is a pick, none at the end; a
+ *  multi-select SearchComboBox's pick from the open list is one, its
+ *  setSelectedIndices none.
+ *
  *  An editor not wired to the lifecycle yet has its case marked
  *  doctest::should_fail(): its rows fail (no ValueEditor), and the mark goes
  *  when the step that wires it lands.
@@ -998,7 +1007,11 @@ Row checkBoxRow()
     row.scripts={
         {"a click", [](Scene &s, Base *e) { s.click(Scene::centreOf(e)); }, Discrete, Outcome::Changed, false,
             nullptr, [=](Base *e) { CHECK(checked(e)); }},
-        {"Space", [](Scene &s, Base *e) { focusAndKey(s, e, keys::Space); }, Discrete, Outcome::Changed, false,
+        // a plain CheckBox takes no keys; one made to (a property row's) toggles on Space
+        {"Space on a box that takes keys", [](Scene &s, Base *e) {
+                e->setKeyboardInputEnabled(true);
+                focusAndKey(s, e, keys::Space);
+            }, Discrete, Outcome::Changed, false,
             nullptr, [=](Base *e) { CHECK(checked(e)); }},
     };
     row.setters={
@@ -2107,6 +2120,152 @@ TEST_CASE("Edit lifecycle copy and paste: a paste answered after its editor was 
     platform::setClipboardBackend(nullptr, nullptr);
 }
 
+TEST_CASE("ValueEditor::parseBool: the words for on and off, any case, spaces around")
+{
+    bool value=false;
+
+    for(const char *on : {"1", "true", "ON", " yes ", "True"})
+    {
+        CAPTURE(std::string(on));
+        value=false;
+        CHECK(ValueEditor::parseBool(on, value));
+        CHECK(value);
+    }
+    for(const char *off : {"0", "false", "Off", "no "})
+    {
+        CAPTURE(std::string(off));
+        value=true;
+        CHECK(ValueEditor::parseBool(off, value));
+        CHECK_FALSE(value);
+    }
+    value=true;
+    CHECK_FALSE(ValueEditor::parseBool("", value));
+    CHECK_FALSE(ValueEditor::parseBool("2", value));
+    CHECK_FALSE(ValueEditor::parseBool("maybe", value));
+    CHECK(value);
+    CHECK(ValueEditor::boolText(true) == "1");
+    CHECK(ValueEditor::boolText(false) == "0");
+}
+
+TEST_CASE("Edit lifecycle of the pickers: a pick turned back is none, a row's Space is its box's, keys and chips are picks")
+{
+    using controls::SegmentedButtons;
+    Scene scene;
+
+    // a Switch whose onToggled turns it back: no change, no edit
+    controls::Switch *toggle=scene.canvas->newChild<controls::Switch>();
+    Recorder toggleEdits;
+    struct TurnBack: public event::Handler
+    {
+        controls::Switch *control=nullptr;
+        void toggled(event::Info) { if(control->isOn()) control->setOn(false); }
+    } turnBack;
+
+    toggle->setPos(20, 20);
+    turnBack.control=toggle;
+    toggle->onToggled.add(&turnBack, &TurnBack::toggled);
+    toggle->asValueEditor()->onEdit.add(&toggleEdits, &Recorder::edited);
+    scene.frame();
+    scene.click(Scene::centreOf(toggle));
+    CHECK_FALSE(toggle->isOn());
+    CHECK(phasesText(toggleEdits.phases) == "(none)");
+
+    // a CheckBoxWithLabel's own Space (the row focused): the box's pick
+    controls::CheckBoxWithLabel *row=scene.canvas->newChild<controls::CheckBoxWithLabel>();
+    Recorder rowEdits;
+
+    row->label()->setText("Visible");
+    row->setBounds(20, 60, 200, 20);
+    row->checkBox()->setChecked(false, false);
+    row->asValueEditor()->onEdit.add(&rowEdits, &Recorder::edited);
+    scene.frame();
+    CHECK(row->onKeySpace(false));
+    CHECK(row->checkBox()->isChecked());
+    CHECK(phasesText(rowEdits.phases) == "Begin Update Commit");
+    CHECK(rowEdits.parts == std::vector<Base *>(3, row->checkBox()));
+    CHECK(row->asValueEditor()->valueText() == "1");
+
+    // a multi row: a segment's Space toggles it, a pick on it
+    SegmentedButtons *multi=scene.canvas->newChild<SegmentedButtons>();
+    Recorder multiEdits;
+
+    multi->setMode(SegmentedButtons::Mode::Multi);
+    multi->addSegment("B");
+    multi->addSegment("I");
+    multi->addSegment("U");
+    multi->setPos(20, 100);
+    multi->asValueEditor()->onEdit.add(&multiEdits, &Recorder::edited);
+    scene.frame();
+    focusAndKey(scene, multi->getSegment(1), keys::Space);
+    CHECK(multi->isSelected(1));
+    CHECK(phasesText(multiEdits.phases) == "Begin Update Commit");
+    CHECK(multiEdits.parts == std::vector<Base *>(3, multi->getSegment(1)));
+    CHECK(multi->asValueEditor()->valueText() == "I");
+    // its value as text: every selected segment, each a segment's text
+    CHECK(multi->asValueEditor()->setValueText("B, U"));
+    CHECK(multi->getSelectedIndices() == std::vector<int>{0, 2});
+    CHECK_FALSE(multi->asValueEditor()->setValueText("B, X"));
+    CHECK(multi->getSelectedIndices() == std::vector<int>{0, 2});
+
+    // an exclusive row takes one segment alone
+    SegmentedButtons *exclusive=scene.canvas->newChild<SegmentedButtons>();
+
+    exclusive->addSegment("Day");
+    exclusive->addSegment("Week");
+    exclusive->setPos(20, 140);
+    scene.frame();
+    CHECK_FALSE(exclusive->asValueEditor()->setValueText("Day, Week"));
+    CHECK_FALSE(exclusive->asValueEditor()->setValueText(""));
+    CHECK(exclusive->asValueEditor()->setValueText("Week"));
+    CHECK(exclusive->getSelectedIndex() == 1);
+
+    // a ComboBox's Down on the box: a pick
+    controls::ComboBox *combo=scene.canvas->newChild<controls::ComboBox>();
+    Recorder comboEdits;
+
+    combo->setBounds(300, 20, 150, 20);
+    combo->addItem("Linear");
+    combo->addItem("Smooth");
+    combo->asValueEditor()->onEdit.add(&comboEdits, &Recorder::edited);
+    scene.frame();
+    focusAndKey(scene, combo, keys::Down);
+    CHECK(combo->getSelectedItem()->getText() == "Smooth");
+    CHECK(phasesText(comboEdits.phases) == "Begin Update Commit");
+    // at the end: nothing
+    scene.key(keys::Down);
+    CHECK(phasesText(comboEdits.phases) == "Begin Update Commit");
+
+    // a multi-select SearchComboBox: each pick from the open list is one
+    controls::SearchComboBox *search=scene.canvas->newChild<controls::SearchComboBox>();
+    Recorder searchEdits;
+
+    search->setBounds(300, 100, 200, 20);
+    search->setMultiSelect(true);
+    search->addOption("Alpha");
+    search->addOption("Beta");
+    search->asValueEditor()->onEdit.add(&searchEdits, &Recorder::edited);
+    scene.frame();
+    search->setSelectedIndices({0});
+    CHECK(phasesText(searchEdits.phases) == "(none)");
+    CHECK(search->asValueEditor()->valueText() == "Alpha");
+    search->focus();
+    scene.frame();
+    scene.key(keys::Down);
+    REQUIRE(search->isListOpen());
+    // the first Down highlights Alpha, the second Beta
+    scene.key(keys::Down);
+    scene.key(keys::Down);
+    scene.key(keys::Return);
+    CHECK(search->getSelectedIndices() == std::vector<int>{0, 1});
+    CHECK(phasesText(searchEdits.phases) == "Begin Update Commit");
+    CHECK(search->asValueEditor()->setValueText("Alpha, Beta"));
+    CHECK(search->getSelectedIndices() == std::vector<int>{0, 1});
+    CHECK(search->asValueEditor()->valueText() == "Alpha, Beta");
+    CHECK(search->asValueEditor()->setValueText("Beta"));
+    CHECK(search->getSelectedIndices() == std::vector<int>{1});
+    CHECK(phasesText(searchEdits.phases) == "Begin Update Commit");
+}
+
 // One case per editor; should_fail() marks an editor not wired yet, and goes
 // with the step that wires it.
 TEST_CASE("Edit lifecycle: DragNumber") { runRow(dragNumberRow()); }
@@ -2120,12 +2279,12 @@ TEST_CASE("Edit lifecycle: TextBox") { runRow(textBoxRow<controls::TextBox>(fals
 TEST_CASE("Edit lifecycle: TextBoxMultiline") { runRow(textBoxRow<controls::TextBoxMultiline>(true, "ab")); }
 TEST_CASE("Edit lifecycle: TextBoxNumeric") { runRow(textBoxRow<controls::TextBoxNumeric>(false, "42")); }
 TEST_CASE("Edit lifecycle: PasswordTextBox") { runRow(textBoxRow<controls::PasswordTextBox>(false, "ab")); }
-TEST_CASE("Edit lifecycle: Switch" * doctest::should_fail()) { runRow(switchRow()); }
-TEST_CASE("Edit lifecycle: CheckBox" * doctest::should_fail()) { runRow(checkBoxRow()); }
-TEST_CASE("Edit lifecycle: CheckBoxWithLabel" * doctest::should_fail()) { runRow(checkBoxWithLabelRow()); }
-TEST_CASE("Edit lifecycle: SegmentedButtons" * doctest::should_fail()) { runRow(segmentedRow()); }
-TEST_CASE("Edit lifecycle: ComboBox" * doctest::should_fail()) { runRow(comboBoxRow()); }
-TEST_CASE("Edit lifecycle: SearchComboBox" * doctest::should_fail()) { runRow(searchComboRow()); }
+TEST_CASE("Edit lifecycle: Switch") { runRow(switchRow()); }
+TEST_CASE("Edit lifecycle: CheckBox") { runRow(checkBoxRow()); }
+TEST_CASE("Edit lifecycle: CheckBoxWithLabel") { runRow(checkBoxWithLabelRow()); }
+TEST_CASE("Edit lifecycle: SegmentedButtons") { runRow(segmentedRow()); }
+TEST_CASE("Edit lifecycle: ComboBox") { runRow(comboBoxRow()); }
+TEST_CASE("Edit lifecycle: SearchComboBox") { runRow(searchComboRow()); }
 TEST_CASE("Edit lifecycle: ColorEdit" * doctest::should_fail()) { runRow(colorEditRow()); }
 TEST_CASE("Edit lifecycle: HSVColorPicker" * doctest::should_fail()) { runRow(hsvPickerRow()); }
 TEST_CASE("Edit lifecycle: ColorPicker" * doctest::should_fail()) { runRow(colorPickerRow()); }
@@ -2139,5 +2298,5 @@ TEST_CASE("Edit lifecycle paste: DragNumber") { runPastes(dragNumberRow()); }
 TEST_CASE("Edit lifecycle paste: HorizontalSlider") { runPastes(sliderRow<controls::HorizontalSlider>(true)); }
 TEST_CASE("Edit lifecycle paste: VerticalSlider") { runPastes(sliderRow<controls::VerticalSlider>(false)); }
 TEST_CASE("Edit lifecycle paste: Knob") { runPastes(knobRow()); }
-TEST_CASE("Edit lifecycle paste: Switch" * doctest::should_fail()) { runPastes(switchRow()); }
+TEST_CASE("Edit lifecycle paste: Switch") { runPastes(switchRow()); }
 TEST_CASE("Edit lifecycle paste: ColorEdit" * doctest::should_fail()) { runPastes(colorEditRow()); }

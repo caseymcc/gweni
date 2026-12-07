@@ -126,9 +126,19 @@ public:
 
     gweni::event::Caller onSelection;
 
+    //! An item the user picks (from the list, or Up and Down on the box) is
+    //! a discrete edit (docs/architecture.md -> "The edit lifecycle"), after
+    //! onSelection; its value as text is the selected item's text, set back
+    //! through selectItem() (an item of that text).
+    ValueEditor *asValueEditor() override { return &m_edits; }
+
 protected:
 
     friend class internal::ComboBoxList;
+
+    //! The user's pick of \p item: selectItem() and, if it changed the
+    //! selection, the discrete edit.
+    void userSelect(MenuItem *item);
 
     //! \p child left the list (it may be inside its ~Base): the selection is
     //! dropped if it was the selected item, with no onSelection, as
@@ -162,6 +172,7 @@ protected:
 
     controls::Base *m_button;
 
+    ValueEditor m_edits{this};
 };
 
 

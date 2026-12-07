@@ -67,6 +67,32 @@ GWENI_CONTROL_CONSTRUCTOR(ComboBox)
     setPadding(Padding(0, VerticalPadding, ChevronSize+ChevronInset, VerticalPadding));
     setTabable(true);
     setKeyboardInputEnabled(true);
+
+    m_edits.setFormatter([this]() { return m_selectedItem?m_selectedItem->getText():String(); });
+    m_edits.setParser([this](const String &text) {
+        if(!m_menu)
+            return false;
+        for(auto &&control : m_menu->getChildren())
+        {
+            MenuItem *item=gweni_cast<MenuItem>(control);
+
+            if(item && item->getText() == text)
+            {
+                selectItem(item);
+                return true;
+            }
+        }
+        return false;
+    });
+}
+
+void ComboBox::userSelect(MenuItem *item)
+{
+    MenuItem *before=m_selectedItem;
+
+    selectItem(item);
+    if(m_selectedItem != before)
+        m_edits.discrete();
 }
 
 void ComboBox::makeList()
@@ -327,7 +353,7 @@ void ComboBox::onItemSelected(event::Info info)
 
     if(item)
     {
-        selectItem(item);
+        userSelect(item);
     }
 }
 
@@ -403,7 +429,7 @@ bool ComboBox::onKeyUp(bool down)
         if(it != children.rend() && (++it != children.rend()))
         {
             if(MenuItem *upElement=gweni_cast<MenuItem>(*it))
-                selectItem(upElement);
+                userSelect(upElement);
         }
     }
 
@@ -420,7 +446,7 @@ bool ComboBox::onKeyDown(bool down)
         if(it != children.end() && (++it != children.end()))
         {
             if(MenuItem *downElement=gweni_cast<MenuItem>(*it))
-                selectItem(downElement);
+                userSelect(downElement);
         }
     }
 

@@ -57,6 +57,19 @@ void SegmentedButton::setSelected(bool selected, bool doEvents)
     ParentClass::setSelected(selected, doEvents);
 }
 
+void SegmentedButton::onPress(event::Info info)
+{
+    SegmentedButtons *row=m_row;
+
+    if(!row)
+        return ParentClass::onPress(info);
+
+    const std::vector<int> before=row->getSelectedIndices();
+
+    ParentClass::onPress(info);
+    row->selectionEdited(before, this);
+}
+
 bool SegmentedButton::onKeyReturn(bool down)
 {
     if(m_row && (m_row->getMode() == SegmentedButtons::Mode::Exclusive))
@@ -225,6 +238,71 @@ void SegmentedButton::arrangeVertical(skin::Base *skin)
 GWENI_CONTROL_CONSTRUCTOR(SegmentedButtons)
 {
     setSizeFlags({SizeFlag::Elastic, SizeFlag::Elastic});
+
+    m_edits.setFormatter([this]() {
+        String text;
+
+        for(int index : getSelectedIndices())
+        {
+            if(!text.empty())
+                text+=", ";
+            text+=m_segments[static_cast<size_t>(index)]->getText();
+        }
+        return text;
+    });
+    m_edits.setParser([this](const String &text) {
+        std::vector<bool> chosen(m_segments.size(), false);
+        size_t start=0;
+        int count=0;
+
+        while(start <= text.size())
+        {
+            size_t comma=text.find(',', start);
+
+            if(comma == String::npos)
+                comma=text.size();
+
+            const size_t first=text.find_first_not_of(' ', start);
+            const size_t last=text.find_last_not_of(' ', comma == 0?0:comma-1);
+            const String word=(first < comma && last != String::npos && last >= first)
+                ?text.substr(first, last-first+1):String();
+            bool found=false;
+
+            for(size_t i=0; i < m_segments.size() && !word.empty(); ++i)
+            {
+                if(m_segments[i]->getText() == word)
+                {
+                    chosen[i]=true;
+                    found=true;
+                    break;
+                }
+            }
+            if(!word.empty() && !found)
+                return false;
+            count+=found?1:0;
+            start=comma+1;
+        }
+
+        if(m_mode == Mode::Exclusive && (count > 1 || (count == 0 && !m_allowNone)))
+            return false;
+        for(size_t i=0; i < m_segments.size(); ++i)
+        {
+            if(chosen[i])
+                setSelected(static_cast<int>(i), true);
+        }
+        for(size_t i=0; i < m_segments.size(); ++i)
+        {
+            if(!chosen[i])
+                setSelected(static_cast<int>(i), false);
+        }
+        return true;
+    });
+}
+
+void SegmentedButtons::selectionEdited(const std::vector<int> &before, Base *part)
+{
+    if(getSelectedIndices() != before)
+        m_edits.discrete(part);
 }
 
 // The segments are deleted by Base's destructor, after the row's own part is
@@ -587,7 +665,12 @@ bool SegmentedButtons::focusSegment(SegmentedButton *segment)
 
     segment->focus();
     if(m_mode == Mode::Exclusive)
+    {
+        const std::vector<int> before=getSelectedIndices();
+
         segment->setSelected(true);
+        selectionEdited(before, segment);
+    }
     return true;
 }
 

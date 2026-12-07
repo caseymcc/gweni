@@ -93,6 +93,11 @@ public:
     //! The same for a float: the shortest text that reads back as \p value
     //! once narrowed to a float.
     static String numberText(float value);
+    //! An on/off editor's value as text, "1" or "0" (a property row's), and
+    //! its parse: "1", "true", "on" and "yes", or "0", "false", "off" and
+    //! "no", any case, spaces around; false for anything else.
+    static String boolText(bool value) { return value?"1":"0"; }
+    static bool parseBool(const String &text, bool &value);
     void setParser(Parser parse) { m_parse=std::move(parse); }
 
     //! Whether a user's edit has begun and not yet been committed or

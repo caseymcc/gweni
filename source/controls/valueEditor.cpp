@@ -80,6 +80,31 @@ String ValueEditor::numberText(float value)
     return shortestText(value, 9);
 }
 
+bool ValueEditor::parseBool(const String &text, bool &value)
+{
+    const size_t first=text.find_first_not_of(' ');
+    const size_t last=text.find_last_not_of(' ');
+
+    if(first == String::npos)
+        return false;
+
+    String word=text.substr(first, last-first+1);
+
+    for(char &c : word)
+    {
+        if(c >= 'A' && c <= 'Z')
+            c=static_cast<char>(c-'A'+'a');
+    }
+
+    if(word == "1" || word == "true" || word == "on" || word == "yes")
+        value=true;
+    else if(word == "0" || word == "false" || word == "off" || word == "no")
+        value=false;
+    else
+        return false;
+    return true;
+}
+
 void ValueEditor::begin(Base *part)
 {
     if(m_editing)

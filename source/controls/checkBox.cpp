@@ -30,7 +30,11 @@ void CheckBox::onPress(event::Info)
     if(isChecked() && !allowUncheck())
         return;
 
+    const bool before=isChecked();
+
     toggle();
+    if(isChecked() != before)
+        m_edits.discrete();
 }
 
 void CheckBox::onCheckStatusChanged()

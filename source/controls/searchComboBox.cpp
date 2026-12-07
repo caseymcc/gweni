@@ -352,6 +352,66 @@ GWENI_CONTROL_CONSTRUCTOR(SearchComboBox)
     setPadding(Padding(0, VerticalPadding, ChevronSize+ChevronInset, VerticalPadding));
     setTabable(true);
     setKeyboardInputEnabled(true);
+
+    m_edits.setFormatter([this]() {
+        if(!m_multi)
+        {
+            if(m_hasCustom)
+                return m_custom;
+            const Option *option=selectedOption();
+            return option?option->label:String();
+        }
+
+        String text;
+
+        for(int index : getSelectedIndices())
+        {
+            if(!text.empty())
+                text+=", ";
+            text+=m_options[static_cast<size_t>(index)].label;
+        }
+        return text;
+    });
+    m_edits.setParser([this](const String &text) {
+        auto indexOf=[this](const String &label) {
+            for(size_t i=0; i < m_options.size(); ++i)
+            {
+                if(m_options[i].label == label)
+                    return static_cast<int>(i);
+            }
+            return static_cast<int>(NoOption);
+        };
+
+        if(!m_multi)
+        {
+            const int index=indexOf(text);
+
+            if(index == NoOption)
+                return false;
+            setSelectedIndex(index);
+            return true;
+        }
+
+        std::vector<int> indices;
+        size_t start=0;
+
+        while(start < text.size())
+        {
+            size_t comma=text.find(", ", start);
+
+            if(comma == String::npos)
+                comma=text.size();
+
+            const int index=indexOf(text.substr(start, comma-start));
+
+            if(index == NoOption)
+                return false;
+            indices.push_back(index);
+            start=comma+2;
+        }
+        setSelectedIndices(indices);
+        return true;
+    });
 }
 
 SearchComboBox::~SearchComboBox()
@@ -715,6 +775,9 @@ void SearchComboBox::callEvent(event::Caller &caller, event::Info info)
     Busy busy(*this);
 
     caller.call(this, info);
+    // the user's picks are the only calls of these
+    if(&caller == &onSelection || &caller == &onSelectionChange)
+        m_edits.discrete();
 }
 
 // Each pass a fresh lost focus: a handler of an event loseFocus() fires may

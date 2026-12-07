@@ -472,6 +472,15 @@ public:
     //! NoOption for a free text).
     gweni::event::Caller onPickRefused;
 
+    //! Each user's pick (onSelection, or in multi-select a change of the
+    //! picks, onSelectionChange) is a discrete edit (docs/architecture.md ->
+    //! "The edit lifecycle"), after its event. Its value as text is the
+    //! selected option's label (a free-text value's text), in multi-select
+    //! the picked options' labels joined by ", "; set back (options of those
+    //! labels) through setSelectedIndex() or setSelectedIndices(), firing
+    //! nothing.
+    ValueEditor *asValueEditor() override { return &m_edits; }
+
     //! Units between two chips on a row, and between two rows.
     static constexpr int ChipGap=4;
     static constexpr int RowGap=2;
@@ -784,6 +793,8 @@ protected:
     gweni::Font m_widthsFont;
     const renderer::Base *m_widthsRenderer=nullptr;
     unsigned m_widthsSerial=0;
+
+    ValueEditor m_edits{this};
 };
 
 }//namespace controls

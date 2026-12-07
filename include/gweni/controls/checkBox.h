@@ -13,6 +13,7 @@
 #include <gweni/gweni.h>
 #include <gweni/skin.h>
 #include <gweni/controls/labelClickable.h>
+#include <gweni/controls/valueEditor.h>
 
 namespace gweni
 {
@@ -61,7 +62,23 @@ public:
     gweni::event::Caller onUnChecked;
     gweni::event::Caller onCheckChanged;
 
+    //! A click that checks or unchecks it (on the box, on its row's label, a
+    //! focused box's Space) is a discrete edit (docs/architecture.md -> "The
+    //! edit lifecycle"), after onCheckChanged; its value as text is
+    //! ValueEditor::boolText(isChecked()), set back through setChecked().
+    ValueEditor *asValueEditor() override { return &m_edits; }
+
 private:
+
+    ValueEditor m_edits{this, [this]() { return ValueEditor::boolText(isChecked()); }, [this](const String &text) {
+        bool checked;
+
+        if(!ValueEditor::parseBool(text, checked))
+            return false;
+        setChecked(checked);
+        return true;
+    }};
+
 
     // For derived controls
     virtual bool allowUncheck()
@@ -98,6 +115,10 @@ public:
         m_label->onHoverLeave.add(m_checkbox, &CheckBox::onLabelHoverLeave);
         m_label->setTabable(false);
         setTabable(false);
+        // the box's edits are the row's, the box their part
+        m_checkbox->asValueEditor()->onEdit.add(this, &CheckBoxWithLabel::onBoxEdit);
+        m_edits.setFormatter([this]() { return m_checkbox->asValueEditor()->valueText(); });
+        m_edits.setParser([this](const String &text) { return m_checkbox->asValueEditor()->setValueText(text); });
     }
 
 public:
@@ -136,13 +157,38 @@ public:
         if(isDisabled())
             return true;
 
+        // as a click on the box: a user's edit
         if(!down)
-            m_checkbox->setChecked(!m_checkbox->isChecked());
+            m_checkbox->onPress(event::Info(m_checkbox));
 
         return true;
     }
 
+    //! The box's edits, passed on as the row's with the box as their part.
+    ValueEditor *asValueEditor() override { return &m_edits; }
+
 private:
+
+    void onBoxEdit(event::Info info)
+    {
+        switch(static_cast<EditPhase>(info.integer))
+        {
+        case EditPhase::Begin:
+            m_edits.begin(m_checkbox);
+            break;
+        case EditPhase::Update:
+            m_edits.update(m_checkbox);
+            break;
+        case EditPhase::Commit:
+            m_edits.commit();
+            break;
+        case EditPhase::Cancel:
+            m_edits.cancel();
+            break;
+        }
+    }
+
+    ValueEditor m_edits{this};
 
     CheckBox *m_checkbox;
     LabelClickable *m_label;
