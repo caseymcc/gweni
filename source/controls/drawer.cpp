@@ -594,6 +594,9 @@ void Drawer::syncSheet()
         m_sheet->setPlacement(Placement::Owner);
         m_sheet->setParent(canvas);
         canvas->addFloatingPanel(m_sheet);
+        // a drawer made before it has its skin gives it in setSkin()
+        if(m_skin)
+            m_sheet->setSkin(m_skin, true);
     }
     else if(!floating && (m_sheet->getParent() != this))
     {
@@ -626,6 +629,13 @@ void Drawer::setParent(Base *parent)
     m_slide=m_open?1.0f:0.0f;
     ParentClass::setParent(parent);
     syncSheet();
+}
+
+void Drawer::setSkin(skin::Base *skin, bool doChildren)
+{
+    ParentClass::setSkin(skin, doChildren);
+    if(doChildren && skin && m_sheet && m_sheet->isFloating())
+        m_sheet->setSkin(skin, true);
 }
 
 void Drawer::setDisabled(bool disabled)

@@ -16,7 +16,8 @@
  *  laid out), the part not reached passing input through with no hit-test
  *  visit, and settles writing nothing, open and closed. Hiding the host
  *  hides the sheet, a mode switch takes it back, and deleting the drawer
- *  deletes it with its ids.
+ *  deletes it with its ids. A drawer floating its sheet before it has a skin
+ *  (built in its page's constructor) gives the sheet the skin it is given.
  */
 #include "headlessFixture.h"
 
@@ -172,6 +173,21 @@ class Count: public event::Handler
 public:
     void hit(event::Info) { ++calls; }
     int calls=0;
+};
+
+// Built as an app's page builds its drawers: in its constructor, before
+// newChild() gives the page its skin.
+class DrawerPage: public controls::Base
+{
+public:
+    GWENI_CONTROL_INLINE(DrawerPage, controls::Base)
+    {
+        drawer=newChild<Drawer>();
+        drawer->setMode(DrawerMode::Overlay);
+        inside=drawer->getContent()->newChild<controls::Button>();
+    }
+    Drawer *drawer=nullptr;
+    controls::Button *inside=nullptr;
 };
 
 const OverlayEdge Edges[]={OverlayEdge::Left, OverlayEdge::Right, OverlayEdge::Top, OverlayEdge::Bottom};
@@ -441,4 +457,21 @@ TEST_CASE("Drawer: the sheet follows the drawer's visibility, mode and deletion"
     CHECK(controls::liveControlCount() == live);
     CHECK(gweni::primitiveIdCount()-gweni::releasedPrimitiveIdCount() == baseIds);
     scene.settled();
+}
+
+TEST_CASE("Drawer: a floating sheet takes the skin its drawer is given")
+{
+    Scene scene;
+    auto *page=scene.canvas.newChild<DrawerPage>();
+    auto *sheet=page->drawer->getSheet();
+    REQUIRE(sheet->isFloating());
+    CHECK(page->drawer->getSkin() == &scene.skin);
+    CHECK(sheet->getSkin() == &scene.skin);
+    CHECK(page->inside->getSkin() == &scene.skin);
+    page->drawer->setAnimated(false);
+    page->drawer->setOpen(true);
+    scene.frame();
+    CHECK(page->drawer->getContent()->getSkinControl() != nullptr);
+    CHECK(page->inside->getSkinControl() != nullptr);
+    CHECK(scene.renderer.frameStats().primitiveSlotsWritten > 0);
 }

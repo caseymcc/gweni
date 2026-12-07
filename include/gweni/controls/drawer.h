@@ -220,6 +220,8 @@ public:
     void slideStep();
 
     void setParent(Base *parent) override;
+    //! The floating sheet's too: it is not the drawer's child.
+    void setSkin(skin::Base *skin, bool doChildren=true) override;
     void setDisabled(bool disabled) override;
     void setOpacity(float level) { setOpacity(level, level); }
     void setOpacity(float surface, float text) override;

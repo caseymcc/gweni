@@ -225,14 +225,17 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # page from index 1 on, then shown. Both have to be the demo built shown
     # (listing, renderer mirror, pixels), the parts a control hid itself still
     # hidden, and Demo's shell has to show PropertiesDemo and ComboBoxDemo
-    # with every ComboBox's list closed
+    # with every ComboBox's list closed. OverlayPanelDemo is left out too: its
+    # panels are canvas children in the floating band, outside the host by
+    # design, so a hide or show of its page marks them there (the demo hides
+    # them with itself; --scenario overlay-panel checks the panels)
     gweni_whole_app_test(controltest_hide_show_each 600
         COMMAND ${CMAKE_COMMAND}
             -DCONTROLTEST=$<TARGET_FILE:ControlTest>
             -DSOURCE_DIR=${GWENI_SOURCE_DIR}
             -DSCRATCH_DIR=${CMAKE_CURRENT_BINARY_DIR}/hide_show_each@VARIANT@
             -DMODE=hide-show
-            -DSKIP=InspectorDemo,StatsOverlayDemo
+            -DSKIP=InspectorDemo,StatsOverlayDemo,OverlayPanelDemo
             -P ${CMAKE_CURRENT_SOURCE_DIR}/eachControl.cmake
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
@@ -294,14 +297,16 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # finger's taps, drag-scrolls and pans, an input method's
     # compositions, lazy pages built, kept and released, the terminal's
     # output, holds, scroll and resizes, the collapsible panels' toggles and
-    # animated moves, and the split container's drags, Escape, folds, keys
-    # and resizes, and multiple selection's gestures, sorts, edits and scrolls
+    # animated moves, the split container's drags, Escape, folds, keys and
+    # resizes, multiple selection's gestures, sorts, edits and scrolls, the
+    # overlay panels' placements, fades and folds, and the drawers' toggles
+    # and slides
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch collapsible-panel spinner navigation-rail board field-validation segmented
             tree-table tree-table-live multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
-            gradient-editor curve-editor sequencer touch ime lazy-pages terminal split-container)
+            gradient-editor curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
@@ -958,6 +963,37 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     gweni_whole_app_test(controltest_split_container 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario split-container --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/split_container@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # OverlayPanelDemo, the clock stepping: its Notifications panel placed at
+    # each corner and edge centre of the canvas and of the viewport at two
+    # canvas sizes, each in one pass; a click in the pass-through Gizmo
+    # panel's gap reaches the viewport's Button under it, with no hit-test
+    # visit for the gap, and one on its Move button is Move's; View settings
+    # fades out after its delay and back in on hover, each fade frame
+    # writing its own slots alone, laying nothing out and changing no pixel
+    # outside it, until a frame runs no animation; the panels are over the
+    # app and under an open Popup, Menu and Dialog (which takes their input);
+    # Statistics folded by its header keeps its anchor in one pass and
+    # unfolded gives the frame back; settled frames write nothing and the
+    # demo gives its panels' ids and controls back
+    gweni_whole_app_test(controltest_overlay_panel 60
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario overlay-panel --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/overlay_panel@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # DrawerDemo, the clock stepping: the Push timeline and inspector toggled
+    # by their header and strip each lay out in one pass, the viewport laid
+    # out again, and toggled back give the frame back (but the demo's label);
+    # the Overlay asset browser slides out and back, every slide frame a pure
+    # move of its content (the canvas, the sheet and the content laid out,
+    # the content its size) writing no slot outside the drawer and its sheet
+    # and changing no pixel outside them, until a frame runs no animation;
+    # onOpenChanged fires on the user's toggles and not on setOpen; settled
+    # frames write nothing and the demo gives its ids and controls back
+    gweni_whole_app_test(controltest_drawer 60
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario drawer --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/drawer@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # RangeSliderDemo, the clock frozen: a hover writes the thumb's slot alone;

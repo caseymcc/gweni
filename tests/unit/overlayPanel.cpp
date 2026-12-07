@@ -4,7 +4,8 @@
  *  MIT License, see LICENSE
  *
  *  OverlayPanel's owner placement at four corners and four edge centres at
- *  two canvas sizes, offsets and an oversized panel. A control anchor uses
+ *  two canvas sizes, offsets and an oversized panel, and inside a control's
+ *  corners and edge centres as the control moves. A control anchor uses
  *  Popup's placement and follows a pure ancestor move and a ZoomPanel pan in
  *  one pass, with layout verification off and on; a deleted anchor is safe.
  *  The canvas band survives app additions and reordering below popups,
@@ -230,6 +231,49 @@ TEST_CASE("OverlayPanel: control anchoring follows layout moves and zoom without
         scene.frame();
         at(panel, 320, 2);
     }
+}
+
+TEST_CASE("OverlayPanel: a control anchor's corners and edge centres place it inside the control")
+{
+    Scene scene;
+    auto *top=scene.canvas.newChild<controls::Base>();
+    top->setDock(DockPosition::Top);
+    top->setSizeFlags({SizeFlag::Expand, SizeFlag::Fixed});
+    top->setHeight(30);
+    auto *view=scene.canvas.newChild<controls::Base>();
+    view->setDock(DockPosition::Center);
+    OverlayPanel *panel=scene.panel();
+    // the view is 400x270 at (0, 30)
+    const struct { Corner corner; Point pos; } corners[]={
+        {Corner::TopLeft, Point(4, 36)}, {Corner::TopRight, Point(400-80-4, 36)},
+        {Corner::BottomLeft, Point(4, 300-40-6)}, {Corner::BottomRight, Point(400-80-4, 300-40-6)}};
+    for(const auto &entry : corners)
+    {
+        const bool right=entry.corner == Corner::TopRight || entry.corner == Corner::BottomRight;
+        const bool bottom=entry.corner == Corner::BottomLeft || entry.corner == Corner::BottomRight;
+        panel->setAnchor(view, entry.corner, Point(right ? -4 : 4, bottom ? -6 : 6));
+        CHECK(panel->isAnchoredInside());
+        scene.frame();
+        at(panel, entry.pos.x, entry.pos.y);
+    }
+    panel->setAnchor(view, OverlayEdge::Bottom);
+    scene.frame();
+    at(panel, (400-80)/2, 300-40);
+    panel->setAnchor(view, OverlayEdge::Left);
+    scene.frame();
+    at(panel, 0, 30+(270-40)/2);
+    // the view moves down and shrinks: the panel follows in one pass
+    top->setHeight(70);
+    scene.frame();
+    at(panel, 0, 70+(230-40)/2);
+    scene.settled();
+    // a dropped anchor keeps the edge, on the canvas
+    delete view;
+    scene.frame();
+    CHECK(panel->getAnchor() == nullptr);
+    at(panel, 0, (300-40)/2);
+    panel->setAnchor(Corner::TopLeft);
+    CHECK_FALSE(panel->isAnchoredInside());
 }
 
 TEST_CASE("OverlayPanel: canvas band stays above app and below transient UI and modals")

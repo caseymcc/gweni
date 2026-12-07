@@ -81,6 +81,7 @@ void OverlayPanel::setParent(Base *parent)
 void OverlayPanel::setAnchor(Corner corner, const Point &offset)
 {
     m_anchorId.reset();
+    m_inside=false;
     m_atEdge=false;
     m_corner=corner;
     m_offset=offset;
@@ -90,6 +91,7 @@ void OverlayPanel::setAnchor(Corner corner, const Point &offset)
 void OverlayPanel::setAnchor(OverlayEdge edge, const Point &offset)
 {
     m_anchorId.reset();
+    m_inside=false;
     m_atEdge=true;
     m_edge=edge;
     m_offset=offset;
@@ -106,9 +108,30 @@ void OverlayPanel::setAnchor(Base *anchor, PopupPlacement side, const Point &off
             return;
     }
     m_anchorId=anchor ? std::optional<size_t>(anchor->getControlId()) : std::nullopt;
+    m_inside=false;
     m_side=side;
     m_offset=offset;
     invalidate();
+}
+
+void OverlayPanel::setAnchor(Base *anchor, Corner corner, const Point &offset)
+{
+    setAnchor(anchor, PopupPlacement::Below, offset);
+    if(getAnchor() != anchor)
+        return;
+    m_atEdge=false;
+    m_corner=corner;
+    m_inside=true;
+}
+
+void OverlayPanel::setAnchor(Base *anchor, OverlayEdge edge, const Point &offset)
+{
+    setAnchor(anchor, PopupPlacement::Below, offset);
+    if(getAnchor() != anchor)
+        return;
+    m_atEdge=true;
+    m_edge=edge;
+    m_inside=true;
 }
 
 Base *OverlayPanel::getAnchor() const
@@ -155,24 +178,27 @@ void OverlayPanel::followAnchor()
 Point OverlayPanel::position(const Point &size, const Rect &area) const
 {
     Point pos;
-    if(getAnchor())
+    const bool anchored=getAnchor() != nullptr;
+    // a corner or edge of the anchor's rect, or of the canvas
+    const Rect box=(anchored && m_inside) ? anchorRect() : area;
+    if(anchored && !m_inside)
         pos=Popup::placement(anchorRect(), size, area, m_side);
     else if(m_atEdge)
     {
-        pos=Point(area.x+(area.w-size.x)/2, area.y+(area.h-size.y)/2);
+        pos=Point(box.x+(box.w-size.x)/2, box.y+(box.h-size.y)/2);
         switch(m_edge)
         {
-        case OverlayEdge::Left: pos.x=area.x; break;
-        case OverlayEdge::Right: pos.x=area.x+area.w-size.x; break;
-        case OverlayEdge::Top: pos.y=area.y; break;
-        case OverlayEdge::Bottom: pos.y=area.y+area.h-size.y; break;
+        case OverlayEdge::Left: pos.x=box.x; break;
+        case OverlayEdge::Right: pos.x=box.x+box.w-size.x; break;
+        case OverlayEdge::Top: pos.y=box.y; break;
+        case OverlayEdge::Bottom: pos.y=box.y+box.h-size.y; break;
         }
     }
     else
     {
         const bool right=m_corner == Corner::TopRight || m_corner == Corner::BottomRight;
         const bool bottom=m_corner == Corner::BottomLeft || m_corner == Corner::BottomRight;
-        pos=Point(area.x+(right ? area.w-size.x : 0), area.y+(bottom ? area.h-size.y : 0));
+        pos=Point(box.x+(right ? box.w-size.x : 0), box.y+(bottom ? box.h-size.y : 0));
     }
     pos.x+=m_offset.x;
     pos.y+=m_offset.y;

@@ -115,6 +115,12 @@ set(EXCLUDED
     log-append:allocs_input
     log-append-detached:allocs_input
     log-append-capped:allocs_input
+    # issue #671: a font's text draw list rebuilt in the frame (a run culled
+    # or unculled as the drawer's content slides into view, faded to text
+    # level 0 and back) allocates once per glyph index chunk, so its count
+    # steps up once N's Labels fill a second 16383-slot chunk (1 or 2 news)
+    drawer-slide:allocs_flush
+    overlay-fade:allocs_flush
 )
 
 # Counters checked in the named scenes only, "<scene>:<counter>", each failing on

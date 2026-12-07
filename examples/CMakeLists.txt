@@ -131,6 +131,10 @@ set(GWENI_DEMO_SOURCES
     demo/switch.h
     demo/collapsiblePanel.cpp
     demo/collapsiblePanel.h
+    demo/drawer.cpp
+    demo/drawer.h
+    demo/overlayPanel.cpp
+    demo/overlayPanel.h
     demo/splitContainer.cpp
     demo/splitContainer.h
     demo/fieldValidation.cpp

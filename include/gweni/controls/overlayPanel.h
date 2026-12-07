@@ -53,6 +53,15 @@ public:
     //! anchor. A control on another canvas is ignored.
     void setAnchor(Base *anchor, PopupPlacement side=PopupPlacement::Below,
         const Point &offset=Point(0, 0));
+    //! Inside this control's drawn canvas rect, at its corner or edge
+    //! centre (a panel over an app's viewport rather than the canvas's);
+    //! still kept inside the canvas. Null drops the control anchor, keeping
+    //! the corner or edge on the canvas.
+    void setAnchor(Base *anchor, Corner corner, const Point &offset=Point(0, 0));
+    void setAnchor(Base *anchor, OverlayEdge edge, const Point &offset=Point(0, 0));
+    //! Whether the control anchor places it inside the control (a corner or
+    //! an edge) rather than beside it (Popup's placement).
+    bool isAnchoredInside() const { return m_inside; }
     Base *getAnchor() const;
     void setOffset(const Point &offset);
     Point getOffset() const { return m_offset; }
@@ -107,6 +116,7 @@ private:
     Corner m_corner=Corner::TopRight;
     OverlayEdge m_edge=OverlayEdge::Right;
     bool m_atEdge=false;
+    bool m_inside=false;
     bool m_passThrough=false;
     std::optional<size_t> m_anchorId;
     PopupPlacement m_side=PopupPlacement::Below;

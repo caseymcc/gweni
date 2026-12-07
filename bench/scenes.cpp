@@ -15,12 +15,14 @@
 #include <gweni/controls/checkBox.h>
 #include <gweni/controls/codeEditor.h>
 #include <gweni/controls/curveEditor.h>
+#include <gweni/controls/drawer.h>
 #include <gweni/controls/groupBox.h>
 #include <gweni/controls/hexView.h>
 #include <gweni/controls/label.h>
 #include <gweni/controls/listBox.h>
 #include <gweni/controls/logView.h>
 #include <gweni/controls/nodeGraph.h>
+#include <gweni/controls/overlayPanel.h>
 #include <gweni/controls/progressBar.h>
 #include <gweni/controls/reorderable.h>
 #include <gweni/controls/scrollControl.h>
@@ -2265,6 +2267,99 @@ private:
     Point m_mouse=Point(-1, -1);
 };
 
+//-----------------------------------------------------------------------------
+// overlay-fade: N Labels under an auto-hiding OverlayPanel of a fixed 20
+// Buttons in the canvas's top-right corner, and a Button the mouse rests on
+// off the panel. In a 28-frame cycle (the warm-up's frames included) the
+// mouse moves onto the panel, which fades back in, and 14 frames later back
+// onto the Button, after which the panel's 0.05 s delay passes and it fades
+// out: each fade frame draws the panel's 21 controls again at a new level,
+// the same at any N, and lays nothing out.
+//-----------------------------------------------------------------------------
+class OverlayFadeScene: public Scene
+{
+public:
+    void build(SceneContext &ctx) override
+    {
+        labelGrid(ctx.canvas, ctx.n, 10, 10, (ctx.size.x-20)/100, "L");
+
+        m_rest=ctx.canvas->newChild<controls::Button>();
+        m_rest->setText("Rest");
+        place(m_rest, 20, ctx.size.y-60, 120, 30);
+
+        m_panel=ctx.canvas->newChild<controls::OverlayPanel>();
+        m_panel->setTitle("Overlay");
+        m_panel->setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
+        m_panel->setSize(300, 300);
+        m_panel->setAnchor(Corner::TopRight, Point(-10, 10));
+        for(int i=0; i<20; ++i)
+        {
+            controls::Button *button=m_panel->newChild<controls::Button>();
+            button->setText(format("Option %02d", i));
+            button->setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
+            button->setBounds((i%2)*140, (i/2)*24, 130, 20);
+        }
+        m_panel->setAutoHide(0.05);
+    }
+
+    void step(SceneContext &ctx, int frame) override
+    {
+        const int at=(frame+64)%28;
+
+        if(at == 0)
+            moveMouse(ctx, m_mouse, Point(ctx.size.x-150, 100));
+        else if(at == 14)
+            moveMouse(ctx, m_mouse, Point(60, ctx.size.y-45));
+    }
+
+private:
+    controls::OverlayPanel *m_panel=nullptr;
+    controls::Button *m_rest=nullptr;
+    Point m_mouse=Point(-1, -1);
+};
+
+//-----------------------------------------------------------------------------
+// drawer-slide: an Overlay-mode Drawer on the left edge of a host filling the
+// canvas, 20 Buttons in its content, beside a body of N Labels. In a 14-frame
+// cycle (the warm-up's frames included) the drawer is opened or closed by
+// setOpen, and its content slides over the body for 12 frames, each a pure
+// move of the content in the floating band: the same at any N, the body
+// neither laid out nor drawn.
+//-----------------------------------------------------------------------------
+class DrawerSlideScene: public Scene
+{
+public:
+    void build(SceneContext &ctx) override
+    {
+        controls::Base *host=ctx.canvas->newChild<controls::Base>();
+        host->setDock(DockPosition::Center);
+        m_drawer=host->newChild<controls::Drawer>();
+        m_drawer->setMode(controls::DrawerMode::Overlay);
+        m_drawer->setOpenSize(300);
+        for(int i=0; i<20; ++i)
+        {
+            controls::Button *button=m_drawer->getContent()->newChild<controls::Button>();
+            button->setText(format("Asset %02d", i));
+            button->setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
+            button->setBounds(8, 8+i*24, 200, 20);
+        }
+        controls::Base *body=host->newChild<controls::Base>();
+        body->setDock(DockPosition::Center);
+        labelGrid(body, ctx.n, 10, 10, (ctx.size.x-60)/100, "L");
+    }
+
+    void step(SceneContext &, int frame) override
+    {
+        const int at=(frame+70)%14;
+
+        if(at == 0)
+            m_drawer->setOpen(!m_drawer->isOpen());
+    }
+
+private:
+    controls::Drawer *m_drawer=nullptr;
+};
+
 const std::vector<SceneInfo> &scenes()
 {
     static const std::vector<SceneInfo> list=
@@ -2299,6 +2394,12 @@ const std::vector<SceneInfo> &scenes()
         {"opacity-step", "step the opacity of a 40-control panel over N Labels per frame",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new OpacityStepScene()); }},
+        {"overlay-fade", "fade an auto-hiding 20-Button OverlayPanel over N Labels out and back in by the mouse",
+            true, 1000, 3, 28, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new OverlayFadeScene()); }},
+        {"drawer-slide", "slide an Overlay Drawer of 20 Buttons open and closed over a body of N Labels",
+            true, 1000, 3, 28, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new DrawerSlideScene()); }},
         {"tree-toggle", "collapse and expand a 50-leaf node near the top of an N-node TreeControl",
             true, 1000, 3, 20, Scaling::Linear,
             []{ return std::unique_ptr<Scene>(new TreeToggleScene()); }},

@@ -1285,6 +1285,43 @@
  *                 canvas's panel starts collapsed firing nothing; settled
  *                 frames write nothing; the demos give every id back. Exits
  *                 non-zero if any check is no.
+ *    overlay-panel OverlayPanelDemo, the clock stepping (overlay-panel.png,
+ *                 -faded.png, -dialog.png): its Notifications panel anchored
+ *                 at each corner and edge centre of the canvas and of the
+ *                 viewport at two canvas sizes; a click in the pass-through
+ *                 Gizmo panel's gap and one on its Move button; View
+ *                 settings left alone until it fades and hovered back; the
+ *                 demo brought to the front and its Popup, Menu and Dialog
+ *                 opened in turn; Statistics folded and unfolded by its
+ *                 header. One line
+ *                   overlay-panel settled_start=yes|no ... ids_back=yes|no
+ *                 reports the checks: each placement in one pass where
+ *                 wanted; the gap adds no hit-test visit and its click is the
+ *                 Button's under it, Move's is Move's; each fade frame writes
+ *                 the panel's own slots alone, lays nothing out and changes
+ *                 no pixel outside it until a frame runs no animation, the
+ *                 faded settled frames writing nothing; the panels are over
+ *                 the app and under the Popup, Menu and Dialog (which takes
+ *                 their input); the fold keeps the anchor in one pass and the
+ *                 unfold gives the frame back; settled frames write nothing;
+ *                 the demo gives its panels' ids and controls back. Exits
+ *                 non-zero if any check is no.
+ *    drawer       DrawerDemo, the clock stepping (drawer.png,
+ *                 drawer-overlay-open.png): the Push timeline and inspector
+ *                 toggled twice by their header and strip; the Overlay asset
+ *                 browser opened and closed by its strip; setOpen twice. One
+ *                 line
+ *                   drawer settled_start=yes|no ... ids_back=yes|no
+ *                 reports the checks: each Push toggle lays out in one pass,
+ *                 the viewport laid out again, and back gives the frame back
+ *                 (the demo's label aside); every slide frame is a pure move
+ *                 of the content (no more than the canvas, the sheet and the
+ *                 content laid out, the content its size), writes no slot
+ *                 outside the drawer and its sheet and changes no pixel
+ *                 outside them, until a frame runs no animation;
+ *                 onOpenChanged fires on the user's toggles alone; settled
+ *                 frames write nothing; the demo gives its ids and controls
+ *                 back. Exits non-zero if any check is no.
  *    switch       SwitchDemo, the clock stepping (switch.png, switch-on.png),
  *                 the "Label on the right" switch focused throughout and the
  *                 mouse off it between inputs: the mouse onto its track, onto
@@ -2157,6 +2194,10 @@
 #include <demo/splitContainer.h>
 #include <gweni/controls/splitContainer.h>
 #include <demo/collapsiblePanel.h>
+#include <demo/drawer.h>
+#include <demo/overlayPanel.h>
+#include <gweni/controls/drawer.h>
+#include <gweni/controls/overlayPanel.h>
 #include <demo/fieldValidation.h>
 #include <gweni/controls/spinner.h>
 #include <gweni/controls/accordion.h>
@@ -2330,7 +2371,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListSelectDemo) X(VirtualListVariableDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
     X(CheckBoxDemo) X(SwitchDemo) X(SplitContainerDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
     X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(TerminalDemo) \
-    X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
+    X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(OverlayPanelDemo) X(DrawerDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
     X(UnicodeTextDemo) X(TextSizesDemo) X(TextDemo) X(LayoutDemo) X(InspectorDemo) X(ThemeEditorDemo) \
     X(StatsOverlayDemo) X(ZoomPanelDemo) X(TranslucencyDemo) X(OpacityDemo) X(NodeGraphDemo) X(FlowDemo) X(BoardDemo) X(ImageGridDemo) X(RichTextDemo) X(MarkdownDemo) X(ReorderDemo)
 
@@ -3419,7 +3460,7 @@ static bool runSteps(Session &s, const std::vector<Step> &steps, const std::stri
 enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typing, Clip, TextSize, Scale,
     ToolTip, ContextMenu, Popup, Dialog, Toast, VirtualList, VirtualListVariable, DataTableVirtual, TreeTable, TreeTableLive, MultiSelect, HideShow, DemoLabels, DemoCycle, PlotHistogram,
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
-    ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, Spinner, FieldValidation, ImageGrid, Segmented, SplitButton, ToolBar,
+    ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
     OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer };
 
@@ -3479,6 +3520,8 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "switch") scenario=Scenario::Switch;
     else if(name == "split-container") scenario=Scenario::SplitContainer;
     else if(name == "collapsible-panel") scenario=Scenario::CollapsiblePanel;
+    else if(name == "overlay-panel") scenario=Scenario::OverlayPanel;
+    else if(name == "drawer") scenario=Scenario::Drawer;
     else if(name == "lazy-pages") scenario=Scenario::LazyPages;
     else if(name == "spinner") scenario=Scenario::Spinner;
     else if(name == "field-validation") scenario=Scenario::FieldValidation;
@@ -16785,6 +16828,596 @@ static bool runSwitchScenario(Session &s, const std::string &shotDir, bool &pass
         std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
     std::cout<<" hover_prims="<<hover.primitives.size()<<" slide_frames="<<clickOn.frames
              <<" thumb_frames="<<clickOn.thumbFrames<<" hide_frame_anims="<<hideFrameAnims<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
+// --scenario overlay-panel: OverlayPanelDemo, the clock stepping
+//-----------------------------------------------------------------------------
+namespace
+{
+std::set<size_t> panelSubtreeIds(gweni::controls::Base *control)
+{
+    std::set<size_t> prims, texts;
+
+    subtreeIds(control, prims, texts);
+    prims.insert(texts.begin(), texts.end());
+    return prims;
+}
+
+bool framesWithin(const CodeEditorFrame &frame, const std::set<size_t> &prims, const std::set<size_t> &texts)
+{
+    return idsWithin(frame.primitives, prims) && idsWithin(frame.texts, texts);
+}
+
+// Where a panel is expected at a corner or an edge centre of `area`.
+gweni::Point expectedCorner(const gweni::Rect &area, const gweni::Point &size, int which)
+{
+    switch(which)
+    {
+    case 0: return gweni::Point(area.x, area.y);
+    case 1: return gweni::Point(area.x+area.w-size.x, area.y);
+    case 2: return gweni::Point(area.x, area.y+area.h-size.y);
+    case 3: return gweni::Point(area.x+area.w-size.x, area.y+area.h-size.y);
+    case 4: return gweni::Point(area.x, area.y+(area.h-size.y)/2);
+    case 5: return gweni::Point(area.x+area.w-size.x, area.y+(area.h-size.y)/2);
+    case 6: return gweni::Point(area.x+(area.w-size.x)/2, area.y);
+    default: return gweni::Point(area.x+(area.w-size.x)/2, area.y+area.h-size.y);
+    }
+}
+
+void anchorAt(gweni::controls::OverlayPanel *panel, gweni::controls::Base *anchor, int which)
+{
+    static const gweni::Corner corners[]={gweni::Corner::TopLeft, gweni::Corner::TopRight,
+        gweni::Corner::BottomLeft, gweni::Corner::BottomRight};
+    static const gweni::controls::OverlayEdge edges[]={gweni::controls::OverlayEdge::Left,
+        gweni::controls::OverlayEdge::Right, gweni::controls::OverlayEdge::Top,
+        gweni::controls::OverlayEdge::Bottom};
+
+    if(anchor)
+    {
+        if(which < 4)
+            panel->setAnchor(anchor, corners[which]);
+        else
+            panel->setAnchor(anchor, edges[which-4]);
+    }
+    else if(which < 4)
+        panel->setAnchor(corners[which]);
+    else
+        panel->setAnchor(edges[which-4]);
+}
+
+// The mouse moved off and the focus a click gave a header or a strip dropped:
+// the frame the comparisons start from.
+void restAway(Session &s, const gweni::Point &off)
+{
+    moveMouse(s, off.x, off.y);
+    if(gweni::KeyboardFocus)
+        gweni::KeyboardFocus->unfocus();
+    renderFrames(s, 2);
+}
+
+gweni::Point rectCentre(const gweni::Rect &r)
+{
+    return gweni::Point(r.x+r.w/2, r.y+r.h/2);
+}
+}//namespace
+
+static bool runOverlayPanelScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    s.freezeClock=false;
+    s.statsClockSteps=true;
+
+    InteractionChecks checks;
+    checks.scenario="overlay-panel";
+
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    const size_t controlsBefore=gweni::controls::liveControlCount();
+    gweni::controls::Base *control=addControl(s, "OverlayPanelDemo");
+    auto *demo=gweni::gweni_cast<gweni::OverlayPanelDemo>(control);
+
+    if(!demo)
+    {
+        std::cerr<<"ControlTest: overlay-panel: OverlayPanelDemo was not built\n";
+        return false;
+    }
+
+    s.label="overlay-panel";
+    renderFrames(s, s.frames);
+
+    const gweni::Point off(s.size.x/2, s.size.y/2);
+
+    restAway(s, off);
+
+    std::vector<uint8_t> start;
+    size_t idleWork=settleCodeEditor(s, start);
+    bool ok=shoot(s, shotDir+"/overlay-panel.png");
+
+    checks.check("settled_start", idleWork == 0, "the first settled frames wrote or changed "
+        +std::to_string(idleWork));
+
+    // (1) placement: the Notifications panel at each corner and edge centre
+    // of the canvas and of the viewport, at two canvas sizes
+    gweni::controls::OverlayPanel *notes=demo->notesPanel();
+    std::string placeReport;
+    bool placed=true;
+    const gweni::Point first=s.size;
+
+    for(const gweni::Point size : {gweni::Point(first.x, first.y), gweni::Point(640, 420)})
+    {
+        if(!resizeSession(s, size.x, size.y))
+            return false;
+        for(gweni::controls::Base *anchor : {static_cast<gweni::controls::Base *>(nullptr),
+                static_cast<gweni::controls::Base *>(demo->viewport())})
+        {
+            for(int which=0; which < 8; ++which)
+            {
+                anchorAt(notes, anchor, which);
+
+                const CodeEditorFrame frame=codeEditorFrame(s);
+                const gweni::Rect area=anchor ? anchor->getCanvasBounds()
+                    : gweni::Rect(0, 0, size.x, size.y);
+                const gweni::Rect got=notes->getCanvasBounds();
+                const gweni::Point want=expectedCorner(area, gweni::Point(got.w, got.h), which);
+
+                if(got.x != want.x || got.y != want.y || frame.passes > 1)
+                {
+                    placed=false;
+                    placeReport+=std::string(anchor?"viewport":"canvas")+" "+std::to_string(which)
+                        +" at "+std::to_string(size.x)+"x"+std::to_string(size.y)+": "+rectText(got)
+                        +" (wanted "+std::to_string(want.x)+","+std::to_string(want.y)+"); ";
+                }
+            }
+        }
+    }
+    checks.check("placement", placed, placeReport);
+    if(!resizeSession(s, first.x, first.y))
+        return false;
+    notes->setAnchor(demo->viewport(), gweni::controls::OverlayEdge::Bottom, gweni::Point(0, -8));
+    renderFrames(s, 2);
+    idleWork+=settleCodeEditor(s, start);
+
+    // (2) pass-through: the Gizmo panel's gap over the viewport's Button
+    // takes no input; its own Move button takes its click
+    const gweni::Rect gizmoRect=demo->gizmoPanel()->getCanvasBounds();
+    const gweni::Rect underRect=demo->underButton()->getCanvasBounds();
+    const gweni::Point gap=rectCentre(underRect);
+    const bool gapInPanel=gweni::Rect(gap.x, gap.y, 1, 1).x >= gizmoRect.x && gap.y < gizmoRect.y+gizmoRect.h;
+    const size_t visits=gweni::input::hitTestVisits();
+    const gweni::Point gizmoLocal=demo->gizmoPanel()->canvasPosToLocal(gap);
+    const bool noVisit=demo->gizmoPanel()->getControlAt(gizmoLocal.x, gizmoLocal.y) == nullptr
+        && gweni::input::hitTestVisits() == visits;
+
+    clickMouse(s, gap.x, gap.y);
+    renderFrames(s, 1);
+
+    const std::string underText=demo->status()->getText();
+
+    clickMouse(s, rectCentre(demo->gizmoMove()->getCanvasBounds()).x,
+        rectCentre(demo->gizmoMove()->getCanvasBounds()).y);
+    renderFrames(s, 1);
+
+    const std::string moveText=demo->status()->getText();
+
+    checks.check("pass_through", gapInPanel && noVisit && underText == "Pressed: under the panel"
+        && moveText == "Pressed: Move",
+        "the gap point "+std::string(gapInPanel?"is":"is not")+" in the panel, "
+        +(noVisit?"":"the gap took a control or a visit, ")
+        +"a click in the gap said '"+underText+"', one on Move '"+moveText+"'");
+
+    // (3) the auto-hide: View settings fades out once the mouse has been off
+    // it for its delay, each frame writing its own slots alone, and back in
+    // once the mouse is on it
+    gweni::controls::OverlayPanel *view=demo->viewPanel();
+    const gweni::Rect viewRect=view->getCanvasBounds();
+    std::set<size_t> viewPrims, viewTexts;
+
+    subtreeIds(view, viewPrims, viewTexts);
+    moveMouse(s, rectCentre(viewRect).x, rectCentre(viewRect).y);
+    renderFrames(s, 30);
+    restAway(s, off);
+
+    std::vector<uint8_t> unfaded;
+
+    idleWork+=settleCodeEditor(s, unfaded);
+
+    int waited=0;
+
+    while(!view->isFading() && waited < 400)
+    {
+        renderFrames(s, 1);
+        ++waited;
+    }
+
+    auto fadeFrames=[&](int &frames, bool &within, size_t &outside, bool &noLayout)
+    {
+        for(int i=0; i < 60; ++i)
+        {
+            const CodeEditorFrame frame=codeEditorFrame(s);
+
+            if(s.canvas->getUpdateStats().animsRun == 0)
+            {
+                within=within && frame.written == 0;
+                return true;
+            }
+            ++frames;
+            within=within && framesWithin(frame, viewPrims, viewTexts);
+            outside+=differencesOutsideRects(s, unfaded, frame.pixels, {viewRect});
+            noLayout=noLayout && frame.passes == 0;
+        }
+        return false;
+    };
+
+    int outFrames=0, inFrames=0;
+    bool outWithin=true, inWithin=true, outNoLayout=true, inNoLayout=true;
+    size_t outOutside=0, inOutside=0;
+    const bool outEnded=fadeFrames(outFrames, outWithin, outOutside, outNoLayout);
+    std::vector<uint8_t> faded;
+    const size_t fadedWork=settleCodeEditor(s, faded);
+    ok=shoot(s, shotDir+"/overlay-panel-faded.png") && ok;
+
+    moveMouse(s, rectCentre(viewRect).x, rectCentre(viewRect).y);
+
+    const bool inEnded=fadeFrames(inFrames, inWithin, inOutside, inNoLayout);
+    std::vector<uint8_t> restored;
+
+    idleWork+=settleCodeEditor(s, restored);
+    restAway(s, off);
+    checks.check("fade", waited < 400 && outEnded && inEnded && outFrames >= 3 && inFrames >= 3
+        && outWithin && inWithin && outOutside == 0 && inOutside == 0 && outNoLayout && inNoLayout
+        && fadedWork == 0 && faded != unfaded && view->getFade() == 1.0f,
+        "waited "+std::to_string(waited)+" frames for the fade; out "+std::to_string(outFrames)
+        +" frames (ended: "+(outEnded?"yes":"no")+", own slots: "+(outWithin?"yes":"no")+", no layout: "
+        +(outNoLayout?"yes":"no")+", "+std::to_string(outOutside)+" pixels outside); in "
+        +std::to_string(inFrames)+" frames (ended: "+(inEnded?"yes":"no")+", own slots: "
+        +(inWithin?"yes":"no")+", "+std::to_string(inOutside)+" pixels outside); faded, settled frames wrote "
+        +std::to_string(fadedWork));
+
+    // a press steps the clock by a second: the clicks below would outlast
+    // the delay
+    view->setAutoHide(0.0);
+    renderFrames(s, 1);
+
+    // (4) the band: over the app, under an open Popup, Menu and Dialog
+    std::string bandReport;
+    bool band=true;
+    int lowestPanel=1<<30, highestPanel=0;
+
+    // the app brought to the front stays under the band
+    control->bringToFront();
+    renderFrames(s, 1);
+    for(gweni::controls::OverlayPanel *panel : demo->panels())
+    {
+        lowestPanel=std::min(lowestPanel, panel->getZIndex());
+        highestPanel=std::max(highestPanel, panel->getOverlayZIndex());
+    }
+    if(highestZOutside(demo, nullptr) >= lowestPanel)
+    {
+        band=false;
+        bandReport+="the app reaches z "+std::to_string(highestZOutside(demo, nullptr))+" over the panels' "
+            +std::to_string(lowestPanel)+"; ";
+    }
+
+    const gweni::Point popupAt=rectCentre(demo->popupButton()->getCanvasBounds());
+
+    clickMouse(s, popupAt.x, popupAt.y);
+    renderFrames(s, 2);
+    if(!demo->popup()->isOpen() || demo->popup()->getZIndex() <= highestPanel)
+    {
+        band=false;
+        bandReport+="the popup is not over the panels; ";
+    }
+    glfwKey(s, GLFW_KEY_ESCAPE, GLFW_PRESS, 0);
+    glfwKey(s, GLFW_KEY_ESCAPE, GLFW_RELEASE, 0);
+    renderFrames(s, 2);
+
+    const gweni::Point menuAt=rectCentre(demo->menuButton()->getCanvasBounds());
+
+    clickMouse(s, menuAt.x, menuAt.y);
+    renderFrames(s, 2);
+    if(demo->menu()->hidden() || demo->menu()->getZIndex() <= highestPanel)
+    {
+        band=false;
+        bandReport+="the menu is not over the panels; ";
+    }
+    glfwKey(s, GLFW_KEY_ESCAPE, GLFW_PRESS, 0);
+    glfwKey(s, GLFW_KEY_ESCAPE, GLFW_RELEASE, 0);
+    renderFrames(s, 2);
+
+    const gweni::Point dialogAt=rectCentre(demo->dialogButton()->getCanvasBounds());
+
+    clickMouse(s, dialogAt.x, dialogAt.y);
+    renderFrames(s, 2);
+
+    gweni::controls::Base *dialog=s.canvas->topModal();
+    const gweni::Point moveAt=rectCentre(demo->gizmoMove()->getCanvasBounds());
+    gweni::controls::Base *underDialog=s.canvas->getControlAt(moveAt.x, moveAt.y);
+
+    ok=shoot(s, shotDir+"/overlay-panel-dialog.png") && ok;
+    if(!dialog || dialog->getZIndex() <= highestPanel || underDialog == demo->gizmoMove()
+        || s.canvas->modalAllows(demo->gizmoPanel()))
+    {
+        band=false;
+        bandReport+="the dialog is not over the panels or lets their input through; ";
+    }
+    glfwKey(s, GLFW_KEY_ESCAPE, GLFW_PRESS, 0);
+    glfwKey(s, GLFW_KEY_ESCAPE, GLFW_RELEASE, 0);
+    renderFrames(s, 3);
+    if(s.canvas->modalCount() != 0)
+    {
+        band=false;
+        bandReport+="Escape left the dialog open; ";
+    }
+    checks.check("band", band, bandReport);
+    restAway(s, off);
+
+    // (5) collapse and expand Statistics by its header: one pass each, no
+    // pixel outside its expanded rect changed, the frame back
+    gweni::controls::OverlayPanel *stats=demo->statsPanel();
+    const gweni::Rect statsRect=stats->getCanvasBounds();
+    const gweni::Point header=rectCentre(stats->getHeader()->getCanvasBounds());
+    std::vector<uint8_t> expanded;
+
+    idleWork+=settleCodeEditor(s, expanded);
+    clickMouse(s, header.x, header.y);
+
+    const CodeEditorFrame collapse=codeEditorFrame(s);
+    const gweni::Rect folded=stats->getCanvasBounds();
+
+    restAway(s, off);
+
+    std::vector<uint8_t> collapsedLook;
+
+    idleWork+=settleCodeEditor(s, collapsedLook);
+    clickMouse(s, rectCentre(stats->getHeader()->getCanvasBounds()).x,
+        rectCentre(stats->getHeader()->getCanvasBounds()).y);
+
+    const CodeEditorFrame expand=codeEditorFrame(s);
+
+    restAway(s, off);
+
+    std::vector<uint8_t> back;
+
+    idleWork+=settleCodeEditor(s, back);
+    checks.check("collapse", collapse.passes <= 1 && expand.passes <= 1 && stats->isExpanded()
+        && folded.h < statsRect.h && folded.x == statsRect.x
+        && folded.y+folded.h == statsRect.y+statsRect.h
+        && differencesOutsideRects(s, expanded, collapsedLook, {statsRect}) == 0 && back == expanded,
+        "the collapse ran "+std::to_string(collapse.passes)+" passes and the expand "
+        +std::to_string(expand.passes)+"; folded "+rectText(folded)+" from "+rectText(statsRect)
+        +(back == expanded?"":"; the expand did not give the frame back"));
+
+    forgetMouse(s);
+    renderFrames(s, 2);
+
+    std::vector<uint8_t> last;
+
+    idleWork+=settleCodeEditor(s, last);
+    checks.check("settled", idleWork == 0 && s.canvas->getUpdateStats().animsRun == 0,
+        "settled frames wrote or changed "+std::to_string(idleWork));
+
+    dropControl(s, control);
+    renderFrames(s, 2);
+
+    const size_t idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+    const size_t controlsLeft=gweni::controls::liveControlCount()-controlsBefore;
+
+    checks.check("ids_back", idsLeft == 0 && controlsLeft == 0, std::to_string(idsLeft)
+        +" ids and "+std::to_string(controlsLeft)+" controls not given back");
+
+    passed=checks.allPassed();
+    std::cout<<"overlay-panel";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
+    std::cout<<" fade_out_frames="<<outFrames<<" fade_in_frames="<<inFrames<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
+// --scenario drawer: DrawerDemo, the clock stepping
+//-----------------------------------------------------------------------------
+namespace
+{
+gweni::Point stripPoint(gweni::controls::Drawer *drawer)
+{
+    gweni::controls::internal::DrawerStrip *strip=drawer->getStrip();
+    const gweni::Rect chevron=strip->getChevronRect();
+
+    return strip->localPosToCanvas(gweni::Point(chevron.x+chevron.w/2, chevron.y+chevron.h/2));
+}
+}//namespace
+
+static bool runDrawerScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    s.freezeClock=false;
+    s.statsClockSteps=true;
+
+    InteractionChecks checks;
+    checks.scenario="drawer";
+
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    const size_t controlsBefore=gweni::controls::liveControlCount();
+    gweni::controls::Base *control=addControl(s, "DrawerDemo");
+    auto *demo=gweni::gweni_cast<gweni::DrawerDemo>(control);
+
+    if(!demo)
+    {
+        std::cerr<<"ControlTest: drawer: DrawerDemo was not built\n";
+        return false;
+    }
+
+    s.label="drawer";
+    renderFrames(s, s.frames);
+
+    const gweni::Point off(s.size.x/2, s.size.y/3);
+
+    restAway(s, off);
+
+    std::vector<uint8_t> start;
+    size_t idleWork=settleCodeEditor(s, start);
+    bool ok=shoot(s, shotDir+"/drawer.png");
+
+    checks.check("settled_start", idleWork == 0, "the first settled frames wrote or changed "
+        +std::to_string(idleWork));
+
+    const gweni::Rect status=demo->status()->getCanvasBounds();
+    int openCount=0;
+
+    // (1) Push: the timeline opened and closed by its header and the
+    // inspector closed and opened by its strip, each in one layout pass,
+    // the viewport beside it laid out again, the frame back outside the
+    // status label
+    std::string pushReport;
+    bool push=true;
+
+    for(gweni::controls::Drawer *drawer : {demo->timeline(), demo->inspector()})
+    {
+        const bool wasOpen=drawer->isOpen();
+        const gweni::Rect viewBefore=demo->viewport()->getCanvasBounds();
+        const gweni::Point at=stripPoint(drawer);
+
+        clickMouse(s, at.x, at.y);
+
+        const CodeEditorFrame toggle=codeEditorFrame(s);
+        const gweni::Rect viewToggled=demo->viewport()->getCanvasBounds();
+
+        ++openCount;
+        restAway(s, off);
+
+        std::vector<uint8_t> toggled;
+
+        idleWork+=settleCodeEditor(s, toggled);
+        clickMouse(s, stripPoint(drawer).x, stripPoint(drawer).y);
+
+        const CodeEditorFrame again=codeEditorFrame(s);
+
+        ++openCount;
+        restAway(s, off);
+
+        std::vector<uint8_t> back;
+
+        idleWork+=settleCodeEditor(s, back);
+
+        const bool good=toggle.passes == 1 && again.passes == 1 && drawer->isOpen() == wasOpen
+            && (viewToggled.w != viewBefore.w || viewToggled.h != viewBefore.h)
+            && differencesOutsideRects(s, start, back, {status}) == 0 && toggled != back
+            && s.canvas->getUpdateStats().animsRun == 0;
+
+        if(!good)
+        {
+            push=false;
+            pushReport+=std::string(drawer == demo->timeline()?"timeline":"inspector")+": passes "
+                +std::to_string(toggle.passes)+" and "+std::to_string(again.passes)+", viewport "
+                +rectText(viewBefore)+" -> "+rectText(viewToggled)+", "
+                +std::to_string(differencesOutsideRects(s, start, back, {status}))
+                +" pixels outside the status label not given back; ";
+        }
+    }
+    checks.check("push", push, pushReport);
+
+    // (2) Overlay: the asset browser slides out over the viewport, every
+    // frame after the toggle's a pure move of its content: no pixel outside
+    // the drawer's strip and its sheet changed, no slot written outside them,
+    // and only the canvas, the sheet and the content laid out
+    gweni::controls::Drawer *assets=demo->assets();
+    std::set<size_t> prims, texts;
+
+    subtreeIds(assets, prims, texts);
+    subtreeIds(assets->getSheet(), prims, texts);
+
+    auto slide=[&](int &frames, bool &within, size_t &outside, bool &pure, size_t &viewWritten)
+    {
+        // the toggle's own frame (the demo's label, the strip's hover and
+        // focus going) is not a slide frame
+        clickMouse(s, stripPoint(assets).x, stripPoint(assets).y);
+        moveMouse(s, off.x, off.y);
+        if(gweni::KeyboardFocus)
+            gweni::KeyboardFocus->unfocus();
+        renderFrames(s, 1);
+        for(int i=0; i < 60; ++i)
+        {
+            const CodeEditorFrame frame=codeEditorFrame(s);
+
+            if(s.canvas->getUpdateStats().animsRun == 0)
+                return !assets->isSliding();
+            ++frames;
+            within=within && framesWithin(frame, prims, texts);
+            const gweni::Rect sheet=assets->getSheet()->getCanvasBounds();
+            outside+=differencesOutsideRects(s, start, frame.pixels,
+                {sheet, assets->getCanvasBounds(), status});
+            pure=pure && frame.passes <= 1 && frame.visited <= 12
+                && assets->getContent()->getWidth() == assets->getContentSize();
+            viewWritten+=frame.written;
+        }
+        return false;
+    };
+
+    int openFrames=0, closeFrames=0;
+    bool openWithin=true, closeWithin=true, openPure=true, closePure=true;
+    size_t openOutside=0, closeOutside=0, openWritten=0, closeWritten=0;
+    const bool opened=slide(openFrames, openWithin, openOutside, openPure, openWritten) && assets->isOpen();
+    std::vector<uint8_t> openLook;
+
+    idleWork+=settleCodeEditor(s, openLook);
+    ok=shoot(s, shotDir+"/drawer-overlay-open.png") && ok;
+
+    const bool viewportKept=demo->viewport()->getCanvasBounds().x == assets->getCanvasBounds().x
+        +assets->getCanvasBounds().w;
+    const bool closed=slide(closeFrames, closeWithin, closeOutside, closePure, closeWritten) && !assets->isOpen();
+    std::vector<uint8_t> back;
+
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, back);
+    openCount+=2;
+    checks.check("overlay", opened && closed && openFrames >= 3 && closeFrames >= 3 && openWithin
+        && closeWithin && openPure && closePure && openOutside == 0 && closeOutside == 0 && viewportKept
+        && openWritten > 0 && differencesOutsideRects(s, start, back, {status}) == 0,
+        "opened: "+std::string(opened?"yes":"no")+" in "+std::to_string(openFrames)+" frames (own slots: "
+        +(openWithin?"yes":"no")+", pure moves: "+(openPure?"yes":"no")+", "+std::to_string(openOutside)
+        +" pixels outside); closed: "+(closed?"yes":"no")+" in "+std::to_string(closeFrames)
+        +" frames (own slots: "+(closeWithin?"yes":"no")+", pure moves: "+(closePure?"yes":"no")+", "
+        +std::to_string(closeOutside)+" pixels outside, "+std::to_string(openWritten)+" and "
+        +std::to_string(closeWritten)+" slots written); viewport kept: "+(viewportKept?"yes":"no")
+        +"; "+std::to_string(differencesOutsideRects(s, start, back, {status}))
+        +" pixels outside the status label not given back");
+
+    // (3) the user's toggles fired onOpenChanged (the demo's label), setOpen
+    // nothing
+    const std::string said=demo->status()->getText();
+
+    assets->setOpen(true);
+    renderFrames(s, 30);
+
+    const std::string afterSet=demo->status()->getText();
+
+    assets->setOpen(false);
+    renderFrames(s, 30);
+    checks.check("events", said == "Assets closed" && afterSet == said,
+        "after the toggles the label said '"+said+"', after setOpen '"+afterSet+"'");
+
+    forgetMouse(s);
+    renderFrames(s, 2);
+
+    std::vector<uint8_t> last;
+
+    idleWork+=settleCodeEditor(s, last);
+    checks.check("settled", idleWork == 0 && s.canvas->getUpdateStats().animsRun == 0,
+        "settled frames wrote or changed "+std::to_string(idleWork));
+
+    dropControl(s, control);
+    renderFrames(s, 2);
+
+    const size_t idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+    const size_t controlsLeft=gweni::controls::liveControlCount()-controlsBefore;
+
+    checks.check("ids_back", idsLeft == 0 && controlsLeft == 0, std::to_string(idsLeft)
+        +" ids and "+std::to_string(controlsLeft)+" controls not given back");
+
+    passed=checks.allPassed();
+    std::cout<<"drawer";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
+    std::cout<<" slide_open_frames="<<openFrames<<" slide_close_frames="<<closeFrames<<" toggles="<<openCount<<"\n";
     return ok;
 }
 
@@ -31676,6 +32309,24 @@ int main(int argc, char *argv[])
             ok=runTranslucencyScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // something under a translucent slot did not show through it
+            break;
+        }
+
+        case Scenario::OverlayPanel:
+        {
+            bool passed=false;
+            ok=runOverlayPanelScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a placement, a pass-through, a fade or the band was wrong
+            break;
+        }
+
+        case Scenario::Drawer:
+        {
+            bool passed=false;
+            ok=runDrawerScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a toggle laid out or wrote more than its part
             break;
         }
 

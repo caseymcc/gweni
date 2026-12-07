@@ -454,7 +454,9 @@ input just as it blocks the app.
 `setAnchor(Corner, offset)` chooses a canvas corner,
 `setAnchor(OverlayEdge, offset)` an edge centre, and
 `setAnchor(control, PopupPlacement, offset)` follows an app control using
-`Popup::placement()`. Offsets are signed canvas units and the resulting
+`Popup::placement()`, and `setAnchor(control, Corner|OverlayEdge, offset)`
+puts it inside that control's drawn rect at its corner or edge centre (a panel
+over an app's viewport, `isAnchoredInside()`). Offsets are signed canvas units and the resulting
 position is kept inside the canvas. The panel is `Placement::Owner`: its own
 arrange sizes and positions it before arranging its content. Control anchors
 are held by id; deletion or removal from its canvas falls back to the last
@@ -498,6 +500,59 @@ these levels, leaving a descendant's own opacity independent as usual.
 Zero, negative or non-finite auto-hide delays disable the feature and restore
 the app's levels. Hiding or detaching cancels its timer and fade; showing or
 attaching starts a fresh delay. Deleting it cancels the owned timer and animation.
+
+The panel is the canvas's child, not its creator's: a page that makes panels
+(OverlayPanelDemo) hides them while it is not `visible()` and deletes them
+with itself, by id, leaving them to the canvas when the canvas is going.
+`--scenario overlay-panel` holds the placement, pass-through, fade, band and
+fold to their costs; `gweni_bench --scene overlay-fade` holds a fade's frames
+to the panel's 21 controls over any N.
+
+#### The drawer: an edge panel that pushes or slides over
+
+`controls::Drawer` (`controls/drawer.h`) is a panel on one edge of its parent
+(`setEdge(OverlayEdge)`, Left by default), docked to that edge. Closed, it is
+its strip, `internal::DrawerStrip` (a Button, `setCollapsedSize()` thick, 24 by
+default, 0 hiding it): a band with a chevron at its start pointing the way a
+toggle moves the drawer, the title on a Top or Bottom edge and, on a Left or
+Right one, an icon strip of `addStripButton()` buttons, which take their own
+clicks. A click elsewhere on the strip, or Space or Return on their release
+while it is focused, is the user's toggle (`toggleByUser()`, then
+`onOpenChanged`); `setOpen()` fires nothing. The strip draws with the
+CollapsiblePanel header's surfaces. Open, its content (`getContent()`, an
+`internal::DrawerContent` on the Panel surface) shows beside the strip, the
+whole drawer `setOpenSize()` thick.
+
+The content sits in `internal::DrawerSheet`. In **Push** mode (the default)
+the sheet is the drawer's child, docked to fill what the strip leaves, hidden
+while closed, and the drawer's preferred thickness is its open or collapsed
+size: a toggle invalidates the drawer, so one pass lays out the drawer and the
+content beside it. In **Overlay** mode the drawer stays docked at the strip's
+size and the sheet moves to the canvas, in the floating panel band
+(`Canvas::addFloatingPanel()`), owner-placed by its own arrange beside the
+strip's canvas rect (followed like an anchored OverlayPanel: entered before
+each app pass, checked for pure moves), the content's thickness across and the
+strip's length along. The content keeps its size inside the sheet, which clips
+it, and slides out from under the strip over `Drawer::SlideSeconds` (0.2 s,
+eased): each step is `Base::placeChildPos` of the content, a pure move, so the
+pass enters the canvas, the sheet and the content alone (12 entries) and the
+renderer rewrites the content subtree's slots alone. The slide's animation is
+registered only while it moves; it jumps when the drawer is not `visible()`,
+has not been laid out yet, `setAnimated(false)` or `GWENI_ANIMATE` is off. The
+sheet takes input only inside the content's current rect, passing the rest to
+the app with no hit-test visit, and is hidden once a close ends.
+
+Since a floating sheet is not under the drawer, the content is not the
+drawer's inner panel: an app makes its controls with
+`drawer->getContent()->newChild<T>()`. The drawer keeps the sheet in step:
+`setSkin` (a drawer built in its page's constructor floats its sheet before it
+has a skin), `setOpacity`/`clearOpacity`, its visibility (hidden or under a
+hidden ancestor) and its parent go to the sheet, a sheet whose drawer left
+its canvas is taken back, and deleting the drawer `delayedDelete()`s it (left
+to the canvas while the canvas is going). `--scenario drawer` holds a Push
+toggle to one pass, an Overlay slide to pure moves inside the drawer's ids and
+pixels, and the frame and the ids back; `gweni_bench --scene drawer-slide`
+holds a slide's frames to the content over any N.
 
 #### The popup: a panel next to an anchor, one per canvas
 
