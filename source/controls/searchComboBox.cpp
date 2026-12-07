@@ -424,6 +424,13 @@ GWENI_CONTROL_CONSTRUCTOR(SearchComboBox)
     m_edits.setStateHandler([this](ValueEditor::State state) {
         if(state == ValueEditor::State::ReadOnly)
             return readOnlyChanged();
+        // inherited, its text (and its field's) in the inherited colours
+        if(state == ValueEditor::State::Inherited)
+        {
+            if(m_field)
+                m_field->asValueEditor()->setInherited(m_edits.isInherited());
+            return updateColors();
+        }
         if(state != ValueEditor::State::Mixed)
             return;
         for(const Pick &pick : m_picks)
@@ -1024,6 +1031,7 @@ void SearchComboBox::setFilterable(bool filterable)
         m_field->setFont(getFont());
         m_field->setDisabled(isDisabled());
         m_field->setEditable(!m_edits.isReadOnly());
+        m_field->asValueEditor()->setInherited(m_edits.isInherited());
     }
 
     const bool hadFocus=isFocussed() || (m_field && m_field->isFocussed());
@@ -2277,6 +2285,8 @@ void SearchComboBox::updateColors()
         return setTextColor(getSkin()->Colors.Button.Normal);
 
     ParentClass::updateColors();
+    if(m_edits.isInherited() && !isDisabled())
+        setTextColor(getSkin()->Colors.ComboBoxInheritedText);
 }
 
 }//namespace controls

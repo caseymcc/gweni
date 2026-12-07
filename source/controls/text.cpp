@@ -80,6 +80,7 @@ void Text::refreshSkinTextColor()
     case SkinTextColor::SearchComboRefused: return applyTextColor(skin->Colors.SearchComboRefusedText);
     case SkinTextColor::CommandPaletteCategory: return applyTextColor(skin->Colors.CommandPaletteCategoryText);
     case SkinTextColor::CommandPaletteShortcut: return applyTextColor(skin->Colors.CommandPaletteShortcutText);
+    case SkinTextColor::TextBoxInherited: return applyTextColor(skin->Colors.TextBoxInheritedText);
     }
 }
 

@@ -141,6 +141,9 @@ GWENI_CONTROL_CONSTRUCTOR(RangeSlider)
     m_edits.setStateHandler([this](ValueEditor::State state) {
         if(state == ValueEditor::State::ReadOnly && m_edits.isReadOnly() && (m_dragged >= 0))
             thumbPressed(m_dragged, Point(), false);
+        // inherited, its value texts in SliderInheritedText
+        else if(state == ValueEditor::State::Inherited)
+            updateColors();
     });
 
     m_edits.setFormatter([this]() {

@@ -300,6 +300,17 @@ GWENI_CONTROL_CONSTRUCTOR(SegmentedButtons)
         }
         return true;
     });
+    // inherited, a selected segment at rest is SegmentInherited's: only those
+    // segments change their look
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state != ValueEditor::State::Inherited)
+            return;
+        for(SegmentedButton *segment : m_segments)
+        {
+            if(segment->isSelected())
+                segment->addStateChange(StateChange_Background);
+        }
+    });
 }
 
 void SegmentedButtons::selectionEdited(const std::vector<int> &before, Base *part)

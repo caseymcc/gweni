@@ -20,9 +20,10 @@ GWENI_CONTROL_CONSTRUCTOR(CheckBox)
     m_checked=true;
     toggle();
     m_edits.addClipboardAccelerators();
-    // mixed, the box draws a dash in place of its tick
+    // mixed, the box draws a dash in place of its tick; inherited, the tick
+    // or dash in CheckInherited's colour
     m_edits.setStateHandler([this](ValueEditor::State state) {
-        if(state == ValueEditor::State::Mixed)
+        if(state != ValueEditor::State::ReadOnly)
             addStateChange(StateChange_Background);
     });
 }

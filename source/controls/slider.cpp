@@ -105,8 +105,9 @@ GWENI_CONTROL_CONSTRUCTOR(Slider)
             }
             return;
         }
-        if(state != ValueEditor::State::Mixed)
-            return;
+        // inherited, the value text in SliderInheritedText
+        if(state == ValueEditor::State::Inherited)
+            return updateColors();
         updateValueText();
         m_sliderBar->addStateChange(StateChange_Background);
     });
@@ -130,7 +131,7 @@ void Slider::setDisabled(bool active)
 }
 
 // The value text is the skin's label colour, the disabled button colour while
-// disabled; read again here, so a theme changed at run time reaches it.
+// disabled, SliderInheritedText while inherited; read again here, so a theme changed at run time reaches it.
 void Slider::updateColors()
 {
     updateValueTextColor(m_valueText, this);
@@ -142,6 +143,8 @@ void Slider::updateValueTextColor(internal::Text *text, Base *owner)
         return;
     if(owner->isDisabled())
         text->setTextColor(owner->getSkin()->Colors.Button.Disabled);
+    else if(owner->asValueEditor() && owner->asValueEditor()->isInherited())
+        text->setTextColor(owner->getSkin()->Colors.SliderInheritedText);
     else
         text->setSkinTextColor(internal::SkinTextColor::LabelDefault);
 }

@@ -69,6 +69,10 @@ GWENI_CONTROL_CONSTRUCTOR(TextBox)
             mixedChanged();
         else if(state == ValueEditor::State::ReadOnly)
             setEditable(!m_edits.isReadOnly());
+        // inherited, its text in TextBoxInheritedText
+        else
+            setSkinTextColor(m_edits.isInherited()?internal::SkinTextColor::TextBoxInherited:
+                internal::SkinTextColor::LabelDefault);
     });
 }
 

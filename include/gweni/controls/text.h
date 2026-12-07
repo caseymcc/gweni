@@ -37,7 +37,8 @@ enum class SkinTextColor
     CodePlain,      //!< Colors.CodeEditor's Plain token colour, a CodeEditor line's
     SearchComboRefused, //!< Colors.SearchComboRefusedText, a refused free-text value
     CommandPaletteCategory, //!< Colors.CommandPaletteCategoryText, a palette row's category
-    CommandPaletteShortcut  //!< Colors.CommandPaletteShortcutText, a palette row's shortcut
+    CommandPaletteShortcut, //!< Colors.CommandPaletteShortcutText, a palette row's shortcut
+    TextBoxInherited        //!< Colors.TextBoxInheritedText, an inherited TextBox's text
 };
 
 class GWENI_EXPORT Text: public controls::Base

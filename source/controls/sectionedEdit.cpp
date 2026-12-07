@@ -125,6 +125,9 @@ GWENI_CONTROL_CONSTRUCTOR(SectionedEdit)
     m_valueEdits.setStateHandler([this](ValueEditor::State state) {
         if(state == ValueEditor::State::ReadOnly)
             setEditable(!m_valueEdits.isReadOnly());
+        // inherited, the box's inherited look
+        else if(state == ValueEditor::State::Inherited)
+            m_edits.setInherited(m_valueEdits.isInherited());
     });
     m_valueEdits.setFormatter([this]() -> String {
         if(!m_value)

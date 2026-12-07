@@ -132,6 +132,8 @@ public:
             // read-only, the box (and so its label's click) takes no toggle
             else if(state == ValueEditor::State::ReadOnly)
                 m_checkbox->asValueEditor()->setReadOnly(m_edits.isReadOnly());
+            else if(state == ValueEditor::State::Inherited)
+                m_checkbox->asValueEditor()->setInherited(m_edits.isInherited());
         });
     }
 

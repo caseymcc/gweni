@@ -8760,12 +8760,12 @@ set by its bare name and one with some of them as `Name.field` per missing field
 the shipped theme with `"strict": true` added):
 
 ```
-theme strict: 303 of 307 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
-theme strict: 131 of 133 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
+theme strict: 308 of 312 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
+theme strict: 136 of 138 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
-(`theme strict: all 307 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 307 surfaces and 133 text colors set` when there are none at all). A
+(`theme strict: all 312 surfaces set` for a kind with no gaps, and a single
+`theme strict: all 312 surfaces and 138 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The
@@ -9723,7 +9723,7 @@ applied is cancelled, a TextBox's open typing step commits). Each editor guards 
   drag, step or typed entry, a DragNumber's and a Knob's cursor the arrow meanwhile; a `Slider`'s
   thumb and track take no press (the press still focuses it) and its keys step nothing;
   `VectorField`, `HSVColorPicker` and `ColorPicker` set it on their parts
-  (`ValueEditor::setPartsReadOnly`, every editor under the composite), a colour box or hue strip
+  (`ValueEditor::setPartsState`, every editor under the composite), a colour box or hue strip
   moving nothing on a press or a drag.
 - The `TextBox` family's read-only is `setEditable(false)`: either sets the other. `NumericUpDown`'s
   buttons and keys step nothing; a `DateEdit`'s and `TimeEdit`'s value editor (`SectionedEdit`'s
@@ -9740,8 +9740,23 @@ applied is cancelled, a TextBox's open typing step commits). Each editor guards 
   read-only.
 
 `tests/unit/editorStates.cpp` tries every kind of edit on each editor read-only (nothing changes,
-no `onEdit`, Ctrl+C copies its value) and then writable (the same attempts edit it). Inherited is
-a theme variant per editor family.
+no `onEdit`, Ctrl+C copies its value) and then writable (the same attempts edit it).
+
+**Inherited** (a value taken from a parent or a prefab) edits as ever and is drawn in its family's
+inherited look, one theme entry per family, added to the registries as every surface and text
+colour is: a dimmer text colour, `TextBoxInheritedText` (the TextBox family, NumericUpDown,
+DateEdit, TimeEdit, a ColorEdit's and an HSVColorPicker's fields, a SearchComboBox's field),
+`DragNumberInheritedText` (DragNumber, a VectorField's components, a GradientEditor's position
+field and a CurveEditor's footer fields), `KnobInheritedText` (the Knob's value text),
+`SliderInheritedText` (a Slider's and a RangeSlider's value texts) and `ComboBoxInheritedText`
+(ComboBox and SearchComboBox), or a surface for an editor whose value is a look, its value's
+indicator only: `CheckInherited` (a CheckBox's tick or dash, a CheckBoxWithLabel's with its
+box), `SwitchInherited` (a Switch's track while on and at rest) and `SegmentInherited` (a selected
+segment at rest). A composite sets it on its parts (`ValueEditor::setPartsState`, which read-only
+uses too). The text colours are applied in each control's `updateColors()` (so a theme edit reaches
+them), a change rewriting the glyph colours alone and laying nothing out; the surfaces are read by
+the renderer, a change writing the control's slot alone; clearing it gives the earlier look back
+(`tests/unit/editorStates.cpp`).
 
 ## The raw key path
 

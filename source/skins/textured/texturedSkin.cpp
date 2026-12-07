@@ -551,6 +551,11 @@ static std::unordered_map<std::string, gweni::Color*> builtInTextColors(decltype
         {"SearchComboHeaderText",&Colors.SearchComboHeaderText},
         {"CommandPaletteCategoryText",&Colors.CommandPaletteCategoryText},
         {"CommandPaletteShortcutText",&Colors.CommandPaletteShortcutText},
+        {"TextBoxInheritedText",&Colors.TextBoxInheritedText},
+        {"DragNumberInheritedText",&Colors.DragNumberInheritedText},
+        {"KnobInheritedText",&Colors.KnobInheritedText},
+        {"SliderInheritedText",&Colors.SliderInheritedText},
+        {"ComboBoxInheritedText",&Colors.ComboBoxInheritedText},
         {"ChipNeutralText",&Colors.Chip.Neutral},{"ChipAccentText",&Colors.Chip.Accent},
         {"ChipSuccessText",&Colors.Chip.Success},{"ChipWarningText",&Colors.Chip.Warning},
         {"ChipDangerText",&Colors.Chip.Danger},
@@ -1493,6 +1498,14 @@ void TexturedSkin::setThemeColors()
     Colors.SearchComboHeaderText=FgDark;
     Colors.CommandPaletteCategoryText=FgDark;
     Colors.CommandPaletteShortcutText=Muted;
+    // an inherited value (ValueEditor::setInherited): dimmer than its own text
+    const gweni::Color inherited(0x82, 0x8b, 0xb8);
+
+    Colors.TextBoxInheritedText=inherited;
+    Colors.DragNumberInheritedText=inherited;
+    Colors.KnobInheritedText=inherited;
+    Colors.SliderInheritedText=inherited;
+    Colors.ComboBoxInheritedText=inherited;
     // a Chip's text is its tone's or palette entry's full colour (its fill and
     // border are that colour faded into the background)
     Colors.Chip.Neutral=FgDark;

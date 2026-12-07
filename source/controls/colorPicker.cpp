@@ -112,10 +112,10 @@ GWENI_CONTROL_CONSTRUCTOR(ColorPicker)
         return true;
     });
     m_edits.addClipboardAccelerators();
-    // read-only reaches its sliders and fields
+    // read-only and inherited reach its sliders and fields
     m_edits.setStateHandler([this](ValueEditor::State state) {
-        if(state == ValueEditor::State::ReadOnly)
-            ValueEditor::setPartsReadOnly(this, m_edits.isReadOnly());
+        if(state != ValueEditor::State::Mixed)
+            ValueEditor::setPartsState(this, state, m_edits.hasState(state));
     });
 }
 

@@ -49,8 +49,11 @@ GWENI_CONTROL_CONSTRUCTOR(Switch)
     setCursor(cursor::Finger);
     updatePadding();
     m_edits.addClipboardAccelerators();
-    // mixed, the thumb rests at the track's centre on the off track
+    // mixed, the thumb rests at the track's centre on the off track;
+    // inherited, the on track is SwitchInherited's
     m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::Inherited)
+            return addStateChange(StateChange_Background);
         if(state != ValueEditor::State::Mixed)
             return;
         moveThumb();

@@ -407,6 +407,12 @@ GWENI_CONTROL_CONSTRUCTOR(CurveEditor)
     m_edits.setStateHandler([this](ValueEditor::State state) {
         if(state == ValueEditor::State::ReadOnly)
             readOnlyChanged();
+        // inherited, its footer fields show it
+        else if(state == ValueEditor::State::Inherited)
+        {
+            m_timeField->asValueEditor()->setInherited(m_edits.isInherited());
+            m_valueField->asValueEditor()->setInherited(m_edits.isInherited());
+        }
     });
     m_edits.addClipboardAccelerators(m_plot);
 

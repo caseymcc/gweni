@@ -89,6 +89,15 @@ GWENI_CONTROL_CONSTRUCTOR(ColorEdit)
             showMixed();
         else if(state == ValueEditor::State::ReadOnly)
             showReadOnly();
+        // inherited, the fields' text in the TextBox family's inherited colour
+        else
+        {
+            for(TextBox *field : m_fields)
+            {
+                if(field)
+                    field->asValueEditor()->setInherited(m_edits.isInherited());
+            }
+        }
     });
 }
 
@@ -206,6 +215,7 @@ void ColorEdit::buildFields()
         m_fields[i]->setDisabled(isDisabled());
         m_fields[i]->asValueEditor()->setMixed(m_edits.isMixed());
         m_fields[i]->asValueEditor()->setReadOnly(m_edits.isReadOnly());
+        m_fields[i]->asValueEditor()->setInherited(m_edits.isInherited());
         if(m_labels[i])
             m_labels[i]->setDisabled(isDisabled());
     }

@@ -424,6 +424,15 @@ public:
         //! both dimmer than its label.
         gweni::Color CommandPaletteCategoryText{0x80, 0x80, 0x80};
         gweni::Color CommandPaletteShortcutText{0x80, 0x80, 0x80};
+        //! An inherited value's text (ValueEditor::setInherited), one per
+        //! editor family, dimmer than its own: the TextBox family's (and
+        //! ColorEdit's fields), DragNumber's (and VectorField's), Knob's and
+        //! Slider's value text, ComboBox's and SearchComboBox's.
+        gweni::Color TextBoxInheritedText{0x80, 0x80, 0x80};
+        gweni::Color DragNumberInheritedText{0x80, 0x80, 0x80};
+        gweni::Color KnobInheritedText{0x80, 0x80, 0x80};
+        gweni::Color SliderInheritedText{0x80, 0x80, 0x80};
+        gweni::Color ComboBoxInheritedText{0x80, 0x80, 0x80};
 
         //! A RichText's links, at rest and hovered.
         struct RichText_t

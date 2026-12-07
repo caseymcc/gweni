@@ -70,6 +70,8 @@ GWENI_CONTROL_CONSTRUCTOR(DragNumber)
             updateText();
         else if(state == ValueEditor::State::ReadOnly)
             readOnlyChanged();
+        else
+            updateColors();
     });
 }
 
@@ -357,7 +359,10 @@ bool DragNumber::takesEdits()
 
 void DragNumber::updateColors()
 {
-    setTextColor(isDisabled()?getSkin()->Colors.Button.Disabled:getSkin()->Colors.Label.Default);
+    const auto &colors=getSkin()->Colors;
+
+    setTextColor(isDisabled()?colors.Button.Disabled:
+        (m_edits.isInherited()?colors.DragNumberInheritedText:colors.Label.Default));
 }
 
 double DragNumber::modifierFactor()

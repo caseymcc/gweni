@@ -113,10 +113,11 @@ GWENI_CONTROL_CONSTRUCTOR(HSVColorPicker)
     m_edits.addClipboardAccelerators();
     m_edits.addClipboardAccelerators(m_lerpBox, m_lerpBox);
     m_edits.addClipboardAccelerators(m_colorSlider, m_colorSlider);
-    // read-only reaches its parts: the box, the hue strip and the fields
+    // read-only and inherited reach its parts: the box, the hue strip and the
+    // fields
     m_edits.setStateHandler([this](ValueEditor::State state) {
-        if(state == ValueEditor::State::ReadOnly)
-            ValueEditor::setPartsReadOnly(this, m_edits.isReadOnly());
+        if(state != ValueEditor::State::Mixed)
+            ValueEditor::setPartsState(this, state, m_edits.hasState(state));
     });
 }
 

@@ -68,8 +68,9 @@ GWENI_CONTROL_CONSTRUCTOR(Knob)
             setCursor(m_edits.isReadOnly()?cursor::Normal:cursor::SizeNS);
             return;
         }
-        if(state != ValueEditor::State::Mixed)
-            return;
+        // inherited, the value text in KnobInheritedText
+        if(state == ValueEditor::State::Inherited)
+            return updateColors();
         updateText();
         addStateChange(StateChange_Background);
     });
@@ -399,7 +400,8 @@ void Knob::updateColors()
     const Color &disabled=skin->Colors.Button.Disabled;
 
     if(m_valueText)
-        m_valueText->setTextColor(isDisabled()?disabled:skin->Colors.Knob.ValueText);
+        m_valueText->setTextColor(isDisabled()?disabled:
+            (m_edits.isInherited()?skin->Colors.KnobInheritedText:skin->Colors.Knob.ValueText));
     if(m_caption)
         m_caption->setTextColor(isDisabled()?disabled:skin->Colors.Knob.CaptionText);
 }

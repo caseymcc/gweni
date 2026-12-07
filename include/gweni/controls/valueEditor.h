@@ -190,11 +190,14 @@ public:
     //! (pasteValue() takes nothing), so it fires no onEdit; an edit in
     //! progress when it is set ends keeping what it did (typed entry not yet
     //! applied is cancelled). A composite sets it on its parts
-    //! (setPartsReadOnly()); a TextBox's is setEditable(false).
+    //! (setPartsState()); a TextBox's is setEditable(false).
     void setReadOnly(bool readOnly);
     bool isReadOnly() const { return m_readOnly; }
     //! Inherited: the value comes from elsewhere (a parent, a prefab), drawn
-    //! in its family's Inherited look; it edits as ever.
+    //! in its family's Inherited look (docs/architecture.md -> "Editor
+    //! states": a dimmer text colour, `<Family>InheritedText`, or a surface,
+    //! `<Family>Inherited`); it edits as ever. A composite sets it on its
+    //! parts (setPartsState()).
     void setInherited(bool inherited);
     bool isInherited() const { return m_inherited; }
 
@@ -204,9 +207,12 @@ public:
     using StateHandler=std::function<void(State)>;
     void setStateHandler(StateHandler handler) { m_stateHandler=std::move(handler); }
 
-    //! A composite's read-only state onto its parts: every editor under
-    //! \p composite (not under those editors) set read-only or not.
-    static void setPartsReadOnly(Base *composite, bool readOnly);
+    //! A composite's read-only or inherited state onto its parts: \p state
+    //! set on or off on every editor under \p composite (not under those
+    //! editors).
+    static void setPartsState(Base *composite, State state, bool on);
+    //! Whether \p state is set.
+    bool hasState(State state) const;
 
     //! The text a mixed editor shows: an em dash.
     static const char *const MixedText;

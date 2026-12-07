@@ -62,6 +62,17 @@
  *  DateEdit's too; an open ComboBox list or ColorEdit picker closes; a
  *  DragNumber's drag in progress ends keeping its value and its cursor is
  *  the arrow while read-only.
+ *
+ *  Inherited, per editor family: the text of a DragNumber (a VectorField's
+ *  components with it), a Knob's and a Slider's value text, a RangeSlider's
+ *  texts, a ComboBox and a SearchComboBox (its field too), the TextBox family
+ *  (NumericUpDown, DateEdit, TimeEdit, a ColorEdit's fields, a GradientEditor's
+ *  and a CurveEditor's fields through their parts) is its family's
+ *  <Family>InheritedText colour, and cleared it is the colour it had; a
+ *  CheckBox's tick (and a CheckBoxWithLabel's) is CheckInherited's colour, a
+ *  Switch's on track SwitchInherited's and a selected segment at rest
+ *  SegmentInherited's, each its own look again once cleared. Setting or
+ *  clearing it lays nothing out and edits nothing (no onEdit).
  */
 #include "headlessFixture.h"
 
@@ -96,10 +107,13 @@
 #include <gweni/platforms/inputEvent.h>
 #include <gweni/platforms/platform.h>
 #include <gweni/skins/textured/texturedSkin.h>
+#include <gweni/skins/textured/tokyoNight.h>
 
 #include <doctest/doctest.h>
 
 #include <cmath>
+#include <functional>
+#include <map>
 #include <vector>
 
 using namespace gweni;
@@ -111,9 +125,32 @@ using controls::ValueEditor;
 namespace
 {
 
+//! The StubRenderer, recording the fill of each rounded rect and the colour
+//! of each icon by primitive id (the inherited surfaces' checks).
+struct RecordingRenderer: public test::StubRenderer
+{
+    using test::StubRenderer::drawRoundedRect;
+
+    std::map<size_t, Color> fills;
+    std::map<size_t, Color> icons;
+
+    void drawRoundedRect(size_t primitiveId, Rect rect, float radius, float border, Color fillTop,
+        Color fillBottom, Color borderColor, int zIndex) override
+    {
+        fills[primitiveId]=fillTop;
+        test::StubRenderer::drawRoundedRect(primitiveId, rect, radius, border, fillTop, fillBottom,
+            borderColor, zIndex);
+    }
+    void drawIcon(size_t primitiveId, Rect rect, int kind, int direction, Color color, int zIndex) override
+    {
+        icons[primitiveId]=color;
+        test::StubRenderer::drawIcon(primitiveId, rect, kind, direction, color, zIndex);
+    }
+};
+
 struct Scene
 {
-    test::StubRenderer renderer;
+    RecordingRenderer renderer;
     skin::textured::TexturedSkin skin{&renderer};
     controls::Canvas *canvas=nullptr;
     controls::Button *other=nullptr;
@@ -1553,4 +1590,177 @@ TEST_CASE("Editor states: made read-only mid-drag, a Slider, Knob and RangeSlide
         edits->setReadOnly(false);
         edits->onEdit.removeHandler(&recorder);
     }
+}
+
+namespace
+{
+
+// Inherited set, the colour \p read gives is \p inherited and the frame lays
+// nothing out and fires no onEdit; cleared, it is what it was.
+void checkInherited(Scene &scene, Base *editor, const std::function<Color()> &read, Color inherited)
+{
+    ValueEditor *edits=editor->asValueEditor();
+    Recorder recorder;
+
+    INFO(String(editor->getTypeName()));
+    REQUIRE(edits);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    const Color before=read();
+
+    CHECK_FALSE((before == inherited));
+    edits->setInherited(true);
+    scene.frame();
+    CHECK((read() == inherited));
+    CHECK(scene.canvas->getLayoutStats().passes == 0);
+    edits->setInherited(false);
+    scene.frame();
+    CHECK((read() == before));
+    CHECK(scene.canvas->getLayoutStats().passes == 0);
+    CHECK(phasesText(recorder.phases) == "(none)");
+    edits->onEdit.removeHandler(&recorder);
+}
+
+}//namespace
+
+TEST_CASE("Editor states: inherited, a DragNumber, VectorField, Knob, Slider and RangeSlider show their family's text colour")
+{
+    Scene scene;
+    DragNumber *field=scene.canvas->newChild<DragNumber>();
+    controls::VectorField *vector=scene.canvas->newChild<controls::VectorField>();
+    controls::Knob *knob=scene.canvas->newChild<controls::Knob>();
+    controls::HorizontalSlider *slider=scene.canvas->newChild<controls::HorizontalSlider>();
+    controls::RangeSlider *range=scene.canvas->newChild<controls::RangeSlider>();
+
+    field->setBounds(20, 20, 80, 20);
+    vector->setBounds(20, 60, 300, 20);
+    knob->setPos(20, 100);
+    slider->setBounds(20, 200, 200, 24);
+    slider->setValueFormat("%.0f");
+    range->setBounds(20, 260, 240, 30);
+    range->setValueFormat("%.0f");
+    scene.frame();
+
+    const auto &skinColors=scene.skin.Colors;
+
+    checkInherited(scene, field, [field]() { return field->getTextColor(); }, skinColors.DragNumberInheritedText);
+    checkInherited(scene, vector, [vector]() { return vector->getField(1)->getTextColor(); },
+        skinColors.DragNumberInheritedText);
+    REQUIRE(knob->getValueTextControl());
+    checkInherited(scene, knob, [knob]() { return knob->getValueTextControl()->getTextColor(); },
+        skinColors.KnobInheritedText);
+    REQUIRE(slider->getValueTextControl());
+    checkInherited(scene, slider, [slider]() { return slider->getValueTextControl()->getTextColor(); },
+        skinColors.SliderInheritedText);
+    REQUIRE(range->getValueTextControl(0));
+    checkInherited(scene, range, [range]() { return range->getValueTextControl(0)->getTextColor(); },
+        skinColors.SliderInheritedText);
+}
+
+TEST_CASE("Editor states: inherited, the TextBox family, ComboBox and SearchComboBox show their family's text colour")
+{
+    Scene scene;
+    controls::TextBox *box=scene.canvas->newChild<controls::TextBox>();
+    controls::NumericUpDown *number=scene.canvas->newChild<controls::NumericUpDown>();
+    controls::DateEdit *date=scene.canvas->newChild<controls::DateEdit>();
+    controls::ComboBox *combo=scene.canvas->newChild<controls::ComboBox>();
+    controls::SearchComboBox *search=scene.canvas->newChild<controls::SearchComboBox>();
+
+    box->setBounds(20, 20, 160, 24);
+    box->setText("hello");
+    number->setBounds(20, 60, 100, 20);
+    date->setBounds(20, 100, 140, 24);
+    date->setDate(Date(2026, 10, 15));
+    combo->setBounds(20, 140, 140, 20);
+    combo->addItem("Linear");
+    search->setBounds(20, 180, 140, 20);
+    search->addOption("Alpha");
+    search->setSelectedIndex(0);
+    search->setFilterable(true);
+    scene.frame();
+
+    const auto &colors=scene.skin.Colors;
+
+    checkInherited(scene, box, [box]() { return box->getTextColor(); }, colors.TextBoxInheritedText);
+    checkInherited(scene, number, [number]() { return number->getTextColor(); }, colors.TextBoxInheritedText);
+    checkInherited(scene, date, [date]() { return date->getTextColor(); }, colors.TextBoxInheritedText);
+    checkInherited(scene, combo, [combo]() { return combo->getTextColor(); }, colors.ComboBoxInheritedText);
+    REQUIRE(search->getField());
+    checkInherited(scene, search, [search]() { return search->getField()->getTextColor(); },
+        colors.TextBoxInheritedText);
+}
+
+TEST_CASE("Editor states: inherited, a ColorEdit's, GradientEditor's and CurveEditor's fields take the TextBox and DragNumber colours")
+{
+    Scene scene;
+    controls::ColorEdit *edit=scene.canvas->newChild<controls::ColorEdit>();
+    controls::GradientEditor *gradient=scene.canvas->newChild<controls::GradientEditor>();
+    controls::CurveEditor *curves=scene.canvas->newChild<controls::CurveEditor>();
+    controls::HSVColorPicker *hsv=scene.canvas->newChild<controls::HSVColorPicker>();
+    Curve curve;
+
+    curve.addKey(0.0, 0.0);
+    edit->setPos(20, 20);
+    gradient->setBounds(20, 60, 300, 80);
+    curves->setBounds(20, 160, 400, 300);
+    curves->addCurve(&curve);
+    hsv->setBounds(450, 20, 250, 130);
+    // one key selected, so the footer fields are enabled
+    curves->select(0, 0);
+    scene.frame();
+
+    const auto &colors=scene.skin.Colors;
+    controls::TextBox *hsvField=findChild<controls::TextBox>(hsv);
+
+    REQUIRE(hsvField);
+    checkInherited(scene, edit, [edit]() { return edit->getField(0)->getTextColor(); },
+        colors.TextBoxInheritedText);
+    checkInherited(scene, gradient, [gradient]() { return gradient->getPositionField()->getTextColor(); },
+        colors.DragNumberInheritedText);
+    checkInherited(scene, curves, [curves]() { return curves->getTimeField()->getTextColor(); },
+        colors.DragNumberInheritedText);
+    checkInherited(scene, hsv, [hsvField]() { return hsvField->getTextColor(); }, colors.TextBoxInheritedText);
+}
+
+TEST_CASE("Editor states: inherited, a CheckBox's tick, a Switch's on track and a selected segment take their Inherited surfaces")
+{
+    namespace tn=skin::textured::tokyonight;
+    Scene scene;
+    controls::CheckBox *box=scene.canvas->newChild<controls::CheckBox>();
+    controls::CheckBoxWithLabel *row=scene.canvas->newChild<controls::CheckBoxWithLabel>();
+    controls::Switch *toggle=scene.canvas->newChild<controls::Switch>();
+    controls::SegmentedButtons *segments=scene.canvas->newChild<controls::SegmentedButtons>();
+
+    box->setPos(20, 20);
+    box->setChecked(true);
+    row->setBounds(20, 60, 160, 20);
+    row->checkBox()->setChecked(true);
+    toggle->setPos(20, 100);
+    toggle->setOn(true);
+    segments->setPos(20, 140);
+    segments->addSegment("Day");
+    segments->addSegment("Week");
+    segments->setSelected(1, true);
+    scene.frame();
+
+    RecordingRenderer &renderer=scene.renderer;
+    // a control's first primitive slot is its fill, a check box's second its tick
+    auto slot=[](Base *control, size_t i) {
+        std::vector<size_t> primitives, texts;
+
+        control->getSkinControl()->appendIds(primitives, texts);
+        return primitives.at(i);
+    };
+
+    checkInherited(scene, box, [&]() { return renderer.icons[slot(box, 1)]; }, tn::CheckInherited.top);
+    checkInherited(scene, row, [&]() { return renderer.icons[slot(row->checkBox(), 1)]; }, tn::CheckInherited.top);
+    checkInherited(scene, toggle, [&]() { return renderer.fills[slot(toggle, 0)]; }, tn::SwitchInherited.top);
+    checkInherited(scene, segments, [&]() { return renderer.fills[slot(segments->getSegment(1), 0)]; },
+        tn::SegmentInherited.top);
+    // the unselected segment keeps its look
+    segments->asValueEditor()->setInherited(true);
+    scene.frame();
+    CHECK((renderer.fills[slot(segments->getSegment(0), 0)] == tn::Segment.top));
+    segments->asValueEditor()->setInherited(false);
 }

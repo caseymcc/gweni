@@ -353,7 +353,7 @@ String joined(std::vector<String> names)
 
 }//namespace
 
-TEST_CASE("TexturedSkin::textColorRegistry names the theme's 133 text colours in this skin")
+TEST_CASE("TexturedSkin::textColorRegistry names the theme's 138 text colours in this skin")
 {
     test::StubRenderer renderer;
     skin::textured::TexturedSkin skin(&renderer);
@@ -362,11 +362,13 @@ TEST_CASE("TexturedSkin::textColorRegistry names the theme's 133 text colours in
     auto registry=skin.textColorRegistry();
 
     // gweni's own, and any an app (another case) added with addTextColor()
-    CHECK(registry.size() == 133+skin::textured::internal::appTextColors().size());
+    CHECK(registry.size() == 138+skin::textured::internal::appTextColors().size());
     CHECK((registry.at("LabelDefault") == &skin.Colors.Label.Default));
     CHECK((registry.at("SelectableDisabled") == &skin.Colors.Selectable.Disabled));
     CHECK((registry.at("StepperNumber") == &skin.Colors.Stepper.Number));
     CHECK((registry.at("SegmentCheck") == &skin.Colors.SegmentedButton.Check));
+    CHECK((registry.at("TextBoxInheritedText") == &skin.Colors.TextBoxInheritedText));
+    CHECK((registry.at("ComboBoxInheritedText") == &skin.Colors.ComboBoxInheritedText));
     CHECK((registry.at("CodeLineNumber") == &skin.Colors.CodeEditor.LineNumber));
     CHECK((registry.at("CodeLineNumberCurrent") == &skin.Colors.CodeEditor.LineNumberCurrent));
     CHECK((registry.at("ChartAxisText") == &skin.Colors.Chart.AxisText));

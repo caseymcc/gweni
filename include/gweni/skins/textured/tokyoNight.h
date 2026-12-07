@@ -247,6 +247,9 @@ inline Surface CheckDisabled  { Bg,                    Bg,                    Bg
 // a mixed box's dash (ValueEditor::setMixed), the tick's colour; Muted while
 // disabled, as the tick
 inline Surface CheckMixed     { Blue,                  Blue,                  Blue,  1.0f,     0.0f };
+// an inherited box's tick or dash (ValueEditor::setInherited), dimmer than
+// the Blue it has otherwise; only its top is read
+inline Surface CheckInherited { Color(0x82,0x8b,0xb8), Color(0x82,0x8b,0xb8), Color(0x82,0x8b,0xb8), 1.0f, 0.0f };
 
 // A Switch: its pill track, by state (off, on, each hovered, each disabled),
 // and its round thumb (off, on, disabled). The radius is its most: the
@@ -260,6 +263,9 @@ inline Surface SwitchTrackOn         { Color(0x3d,0x59,0xa1), Color(0x34,0x4d,0x
 inline Surface SwitchTrackOnHover    { Color(0x4a,0x6a,0xbd), Color(0x3f,0x5c,0xa6), Blue,  SwitchRadius, BorderW };
 inline Surface SwitchTrackDisabled   { Bg,                    Bg,                    BgHighlight, SwitchRadius, BorderW };
 inline Surface SwitchTrackOnDisabled { Color(0x26,0x2f,0x4d), Color(0x22,0x2a,0x45), Color(0x31,0x3d,0x63), SwitchRadius, BorderW };
+// an inherited switch's track while on and at rest (ValueEditor::setInherited):
+// the on look greyed
+inline Surface SwitchInherited       { Color(0x3b,0x42,0x61), Color(0x33,0x3a,0x55), Color(0x82,0x8b,0xb8), SwitchRadius, BorderW };
 inline Surface SwitchFocus           { BgDark,                BgDark,                Cyan,  SwitchRadius, BorderW };
 inline Surface SwitchThumbOff        { FgDark,                Color(0x8f,0x97,0xbd), Color(0x8f,0x97,0xbd), SwitchRadius, 0.0f };
 inline Surface SwitchThumbOn         { Fg,                    Color(0xe4,0xe9,0xff), Color(0xe4,0xe9,0xff), SwitchRadius, 0.0f };
@@ -313,6 +319,8 @@ inline Surface SegmentOn        { Color(0x33,0x46,0x7a), Color(0x28,0x34,0x57), 
 inline Surface SegmentOnHover   { Color(0x3d,0x55,0x94), Color(0x31,0x42,0x6e), Line,  Radius, BorderW };
 inline Surface SegmentDisabled  { BgStorm,               Color(0x1f,0x22,0x33), Line,  Radius, BorderW };
 inline Surface SegmentOnDisabled{ Color(0x2a,0x35,0x5a), Color(0x22,0x2b,0x47), Line,  Radius, BorderW };
+// a selected segment at rest in an inherited row (ValueEditor::setInherited)
+inline Surface SegmentInherited { Color(0x35,0x3b,0x55), Color(0x2c,0x31,0x47), Line,  Radius, BorderW };
 // The segment holding the keyboard focus: only its border is read, drawn
 // round the whole segment, over the joints it shares (its state's surface
 // gives the fill).
@@ -710,9 +718,11 @@ inline std::unordered_map<std::string, Surface*>& surfaceRegistry()
         {"SplitContainerBarDown",&SplitContainerBarDown},{"SplitContainerBarFocus",&SplitContainerBarFocus},
         {"SplitContainerBarDisabled",&SplitContainerBarDisabled},
         {"CheckOff",&CheckOff},{"CheckOn",&CheckOn},{"CheckHover",&CheckHover},{"CheckDisabled",&CheckDisabled},{"CheckMixed",&CheckMixed},
+        {"CheckInherited",&CheckInherited},
         {"SwitchTrackOff",&SwitchTrackOff},{"SwitchTrackOffHover",&SwitchTrackOffHover},
         {"SwitchTrackOn",&SwitchTrackOn},{"SwitchTrackOnHover",&SwitchTrackOnHover},
         {"SwitchTrackDisabled",&SwitchTrackDisabled},{"SwitchTrackOnDisabled",&SwitchTrackOnDisabled},
+        {"SwitchInherited",&SwitchInherited},
         {"SwitchFocus",&SwitchFocus},
         {"SwitchThumbOff",&SwitchThumbOff},{"SwitchThumbOn",&SwitchThumbOn},{"SwitchThumbDisabled",&SwitchThumbDisabled},
         {"SpinnerArc",&SpinnerArc},{"SpinnerTrack",&SpinnerTrack},{"SpinnerStopped",&SpinnerStopped},
@@ -723,6 +733,7 @@ inline std::unordered_map<std::string, Surface*>& surfaceRegistry()
         {"SelectableSelectedHover",&SelectableSelectedHover},{"SelectableSelectedDisabled",&SelectableSelectedDisabled},
         {"Segment",&Segment},{"SegmentHover",&SegmentHover},{"SegmentDown",&SegmentDown},{"SegmentOn",&SegmentOn},
         {"SegmentOnHover",&SegmentOnHover},{"SegmentDisabled",&SegmentDisabled},{"SegmentOnDisabled",&SegmentOnDisabled},
+        {"SegmentInherited",&SegmentInherited},
         {"StepperIndicator",&StepperIndicator},{"StepperIndicatorHover",&StepperIndicatorHover},
         {"StepperIndicatorCurrent",&StepperIndicatorCurrent},{"StepperIndicatorCurrentHover",&StepperIndicatorCurrentHover},
         {"StepperIndicatorDone",&StepperIndicatorDone},{"StepperIndicatorDoneHover",&StepperIndicatorDoneHover},

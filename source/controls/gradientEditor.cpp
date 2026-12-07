@@ -285,6 +285,12 @@ GWENI_CONTROL_CONSTRUCTOR(GradientEditor)
     m_edits.setStateHandler([this](ValueEditor::State state) {
         if(state == ValueEditor::State::ReadOnly)
             readOnlyChanged();
+        // inherited, its colour and position fields show it
+        else if(state == ValueEditor::State::Inherited)
+        {
+            m_colorEdit->asValueEditor()->setInherited(m_edits.isInherited());
+            m_position->asValueEditor()->setInherited(m_edits.isInherited());
+        }
     });
 
     syncHandles();

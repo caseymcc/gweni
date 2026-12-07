@@ -283,13 +283,15 @@ void CheckBox::update(renderer::Base *renderer, controls::Base *baseControl)
 
     tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, checkSurface(control));
 
-    // mixed: a dash across the box's middle, in place of the tick
+    // mixed: a dash across the box's middle, in place of the tick; inherited:
+    // the tick or dash in CheckInherited's colour
     const bool mixed=control->asValueEditor()->isMixed();
+    const bool inherited=control->asValueEditor()->isInherited();
 
     if(baseControl->visible() && mixed)
     {
         const gweni::Rect r=baseControl->getRenderBounds();
-        const tokyonight::Surface &dash=tokyonight::CheckMixed;
+        const tokyonight::Surface &dash=inherited?tokyonight::CheckInherited:tokyonight::CheckMixed;
         const int w=std::max(2, r.w/2);
         const gweni::Rect bar(r.x+(r.w-w)/2, r.y+r.h/2-1, w, 2);
 
@@ -299,7 +301,8 @@ void CheckBox::update(renderer::Base *renderer, controls::Base *baseControl)
     }
     else if(baseControl->visible() && control->isChecked())
         renderer->drawIcon(m_primitives[1], baseControl->getRenderBounds(), 0, 0,
-            disabled?tokyonight::Muted:tokyonight::Blue, baseControl->getZIndex()+1);
+            disabled?tokyonight::Muted:(inherited?tokyonight::CheckInherited.top:tokyonight::Blue),
+            baseControl->getZIndex()+1);
     else
         renderer->hidePrimitive(m_primitives[1]);
 }
@@ -1909,8 +1912,10 @@ void SegmentedButton::update(renderer::Base *renderer, controls::Base *baseContr
         surface=selected?&tokyonight::SegmentOnDisabled:&tokyonight::SegmentDisabled;
     else if(segment->isDepressed())
         surface=&tokyonight::SegmentDown;
+    else if(selected && segment->isHovered())
+        surface=&tokyonight::SegmentOnHover;
     else if(selected)
-        surface=segment->isHovered()?&tokyonight::SegmentOnHover:&tokyonight::SegmentOn;
+        surface=(row && row->asValueEditor()->isInherited())?&tokyonight::SegmentInherited:&tokyonight::SegmentOn;
     else if(segment->isHovered())
         surface=&tokyonight::SegmentHover;
 
@@ -7660,8 +7665,10 @@ void Switch::update(renderer::Base *renderer, controls::Base *baseControl)
     {
         if(control->isHovered() || control->isDepressed())
             track=on?&tokyonight::SwitchTrackOnHover:&tokyonight::SwitchTrackOffHover;
+        else if(on)
+            track=control->asValueEditor()->isInherited()?&tokyonight::SwitchInherited:&tokyonight::SwitchTrackOn;
         else
-            track=on?&tokyonight::SwitchTrackOn:&tokyonight::SwitchTrackOff;
+            track=&tokyonight::SwitchTrackOff;
         thumb=on?&tokyonight::SwitchThumbOn:&tokyonight::SwitchThumbOff;
     }
 

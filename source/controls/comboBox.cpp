@@ -93,6 +93,9 @@ GWENI_CONTROL_CONSTRUCTOR(ComboBox)
         // pick nothing
         else if(state == ValueEditor::State::ReadOnly && m_edits.isReadOnly() && isMenuOpen())
             closeList();
+        // inherited, its text in ComboBoxInheritedText
+        else if(state == ValueEditor::State::Inherited)
+            updateColors();
     });
 }
 
@@ -242,6 +245,8 @@ void ComboBox::updateColors()
         return setTextColor(getSkin()->Colors.Button.Normal);
 
     ParentClass::updateColors();
+    if(m_edits.isInherited() && !isDisabled())
+        setTextColor(getSkin()->Colors.ComboBoxInheritedText);
 }
 
 void ComboBox::onPress(event::Info)
