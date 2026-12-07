@@ -6,17 +6,34 @@
 
 
 #include <gweni/controls/collapsiblePanel.h>
+#include <gweni/anim.h>
 #include <gweni/gweni.h>
 #include <gweni/platforms/platform.h>
 #include <gweni/skin.h>
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 
 namespace gweni
 {
 namespace controls
 {
+
+namespace
+{
+
+//! A panel's reveal or fold: one step a frame while it moves.
+class PanelReveal: public anim::Animation
+{
+public:
+    void think() override
+    {
+        gweni_cast<CollapsiblePanel>(m_control)->revealStep();
+    }
+};
+
+}//namespace
 
 namespace internal
 {
@@ -230,7 +247,7 @@ GWENI_CONTROL_CONSTRUCTOR(CollapsiblePanel)
     m_header->setDock(DockPosition::Top);
 
     m_content=newChild<internal::CollapsiblePanelContent>();
-    m_content->setDock(DockPosition::Top);
+    m_content->setPlacement(Placement::Owner);
     m_content->setPadding(Padding(internal::CollapsiblePanelHeader::ChevronColumn/2, 4, 0, 4));
     m_innerPanel=m_content;
 }
@@ -294,17 +311,164 @@ void CollapsiblePanel::setStateKey(const String &key)
 
 // Hiding the content invalidates it, and so the panel and its ancestors: the
 // pass measures the panel without it and moves the siblings below. Only the
-// header's chevron is repainted.
+// header's chevron is repainted. Animated, the content shows from the start
+// of the move and is hidden at the end of a fold.
 void CollapsiblePanel::setExpanded(bool expanded)
 {
     if(expanded == m_expanded)
         return;
 
     m_expanded=expanded;
-    m_content->setHidden(!expanded);
+    moveReveal();
     m_header->redraw();
     if(!m_stateKey.empty())
         platform::storageSet(m_stateKey, m_expanded?StoredExpanded:StoredCollapsed);
+}
+
+void CollapsiblePanel::setAnimated(bool animated)
+{
+    if(animated == m_animated)
+        return;
+
+    m_animated=animated;
+    if(!m_animated && m_move)
+    {
+        stopMove();
+        placeReveal(m_expanded?1.0f:0.0f);
+        m_content->setHidden(!m_expanded);
+    }
+}
+
+// A move from where the reveal is, as long as the part of the way left takes,
+// or a jump when nothing would show it: not animated, not visible(), or not
+// laid out yet (its first frame shows it where it ends).
+void CollapsiblePanel::moveReveal()
+{
+    const float target=m_expanded?1.0f:0.0f;
+
+#if GWENI_ANIMATE
+    if(m_animated && visible() && m_laidOut && getCanvas())
+    {
+        m_content->setHidden(false);
+        m_moveFrom=m_reveal;
+        m_moveStart=platform::getTimeInSeconds();
+        m_moveLength=RevealSeconds*std::fabs(double(target-m_moveFrom));
+        if(!m_move)
+        {
+            m_move=new PanelReveal();
+            anim::add(this, m_move);
+        }
+        return;
+    }
+#endif
+    stopMove();
+    placeReveal(target);
+    m_content->setHidden(!m_expanded);
+}
+
+// Eased in and out (a half cosine), from m_moveFrom at m_moveStart to the
+// state's end m_moveLength later. A panel not visible() ends where it goes.
+void CollapsiblePanel::revealStep()
+{
+    const float target=m_expanded?1.0f:0.0f;
+    const double elapsed=platform::getTimeInSeconds()-m_moveStart;
+
+    if(!visible() || (elapsed >= m_moveLength) || (m_moveLength <= 0.0))
+    {
+        stopMove();
+        placeReveal(target);
+        m_content->setHidden(!m_expanded);
+        return;
+    }
+
+    const double t=std::max(0.0, elapsed/m_moveLength);
+    const double eased=0.5-0.5*std::cos(3.14159265358979323846*t);
+
+    placeReveal(static_cast<float>(m_moveFrom+(target-m_moveFrom)*eased));
+}
+
+void CollapsiblePanel::stopMove()
+{
+    if(!m_move)
+        return;
+
+    anim::cancel(this, m_move);
+    m_move=nullptr;
+}
+
+int CollapsiblePanel::shownContentHeight() const
+{
+    return static_cast<int>(std::floor(float(m_content->getPreferredSize().height)*m_reveal+0.5f));
+}
+
+// A step of less than a unit leaves the panel's height, and its layout, as
+// they are; only the panel is invalidated, so its header and content, and
+// what the siblings below hold, are not laid out again.
+void CollapsiblePanel::placeReveal(float reveal)
+{
+    m_reveal=reveal;
+
+    const int shown=shownContentHeight();
+
+    if(shown == m_shownHeight)
+        return;
+
+    m_shownHeight=shown;
+    invalidate();
+}
+
+// The content is Owner, measured for its own subtree but not counted: its
+// width counts in full, its height as far as it shows.
+void CollapsiblePanel::calculateSize(skin::Base *skin, Dim dim)
+{
+    ParentClass::calculateSize(skin, dim);
+
+    if(m_content->hidden())
+        return;
+
+    const Padding &padding=getPadding();
+
+    if(dim == Dim::X)
+    {
+        const int width=m_content->getPreferredSize().width+padding.left+padding.right;
+
+        m_preferredSize.width=std::max(m_preferredSize.width, preferredFromContent(width, Dim::X));
+    }
+    else
+    {
+        const Margin &margin=m_header->getMargin();
+
+        m_shownHeight=shownContentHeight();
+        m_preferredSize.height=preferredFromContent(padding.top+margin.top+m_header->getPreferredSize().height
+            +margin.bottom+m_shownHeight+padding.bottom, Dim::Y);
+    }
+}
+
+// Under the header at its full preferred height, past the panel's bottom
+// while it is partly revealed (the panel clips it), so a move leaves its
+// bounds, and its layout, as they are.
+void CollapsiblePanel::arrange(skin::Base *skin, Dim dim)
+{
+    const Padding &padding=getPadding();
+
+    if(!m_content->hidden())
+    {
+        if(dim == Dim::X)
+            placeChild(m_content, padding.left, m_content->getY(),
+                std::max(0, getWidth()-padding.left-padding.right), m_content->getHeight());
+        else
+        {
+            const Margin &margin=m_header->getMargin();
+            const int y=padding.top+margin.top+m_header->getPreferredSize().height+margin.bottom;
+
+            placeChild(m_content, m_content->getX(), y, m_content->getWidth(),
+                m_content->getPreferredSize().height);
+        }
+    }
+
+    ParentClass::arrange(skin, dim);
+    if(dim == Dim::Y)
+        m_laidOut=true;
 }
 
 void CollapsiblePanel::toggleByUser()

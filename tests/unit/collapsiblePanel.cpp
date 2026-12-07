@@ -39,7 +39,16 @@
  *    change, the user's or setExpanded()'s, is written; a second canvas's
  *    panel under the same key takes the stored state and fires nothing, a
  *    stored "expanded" opens a collapsed panel; an empty key stops the
- *    writes.
+ *    writes;
+ *  - setAnimated(true): a fold and a reveal move the panel's height along
+ *    the half-cosine ease over RevealSeconds on the clock, the content shown
+ *    for the whole move and hidden at a fold's end; each step is one pass
+ *    entering neither the content nor what the sibling below holds, the
+ *    sibling only moving with the panel's bottom; the animation is registered
+ *    only while it moves, and once arrived a frame runs none and writes
+ *    nothing; a change mid-move turns round from where it is; a panel not
+ *    visible(), not laid out yet or no longer animated jumps to its end, and
+ *    one hidden mid-move ends in the next update.
  */
 #include "headlessFixture.h"
 
@@ -50,6 +59,7 @@
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <memory>
 #include <vector>
 
@@ -150,9 +160,11 @@ struct Scene
     DrawRecorder renderer;
     PanelSkin skin{&renderer};
     controls::Canvas *canvas=nullptr;
+    double clock=10.0;
 
     Scene()
     {
+        platform::setTimeSource([this]() { return clock; });
         // colours of their own, so a check tells them apart
         skin.Colors.CollapsiblePanel.Title=Color(0xc0, 0xca, 0xf5);
         skin.Colors.CollapsiblePanel.TitleDisabled=Color(0x56, 0x5f, 0x89);
@@ -175,6 +187,7 @@ struct Scene
         MouseFocus=nullptr;
         delete canvas;
         input::resetPointerState();
+        platform::setTimeSource(nullptr);
     }
 
     void frame()
@@ -671,4 +684,220 @@ TEST_CASE("CollapsiblePanel: setStateKey keeps the expansion in the platform's s
         CHECK(platform::storageGet("inspector/transform") == std::optional<String>("collapsed"));
     }
     platform::setStorageFile("");
+}
+
+namespace
+{
+
+//! The half-cosine ease.
+float eased(double t)
+{
+    return float(0.5-0.5*std::cos(3.14159265358979323846*t));
+}
+
+//! A column holding an animated panel over an 80-unit probe and a sibling
+//! below it holding a probe of its own.
+struct AnimatedScene: Scene
+{
+    Probe *column=nullptr;
+    controls::CollapsiblePanel *panel=nullptr;
+    Probe *content=nullptr;
+    Probe *below=nullptr;
+    Probe *belowChild=nullptr;
+    int header=0;
+
+    AnimatedScene()
+    {
+        column=canvas->newChild<Probe>();
+        column->setDock(DockPosition::Center);
+        panel=column->newChild<controls::CollapsiblePanel>();
+        panel->setAnimated(true);
+        content=panel->newChild<Probe>();
+        content->want=Size(50, 80);
+        below=column->newChild<Probe>();
+        belowChild=below->newChild<Probe>();
+        frame();
+        frame();
+        header=panel->getHeader()->getHeight();
+    }
+
+    //! The content's height (its probe and its padding) shown at \p reveal.
+    int shown(float reveal) const
+    {
+        return int(std::floor(float(panel->getContent()->getPreferredSize().height)*reveal+0.5f));
+    }
+
+    //! One frame a sixtieth of a second on.
+    void step()
+    {
+        clock+=1.0/60.0;
+        frame();
+    }
+};
+
+} //namespace
+
+TEST_CASE("CollapsiblePanel: an animated fold moves the height along the ease and hides the content at its end")
+{
+    AnimatedScene scene;
+    const controls::LayoutStats &stats=scene.canvas->getLayoutStats();
+    const int contentHeight=scene.panel->getContent()->getPreferredSize().height;
+    const double start=scene.clock;
+
+    REQUIRE(scene.panel->getHeight() == scene.header+contentHeight);
+    scene.panel->setExpanded(false);
+    CHECK(scene.panel->isMoving());
+    CHECK_FALSE(scene.panel->isExpanded());
+
+    int frames=0;
+
+    while(scene.panel->isMoving() && frames < 60)
+    {
+        scene.content->entered=0;
+        scene.belowChild->entered=0;
+        scene.step();
+        ++frames;
+
+        const double t=(scene.clock-start)/controls::CollapsiblePanel::RevealSeconds;
+
+        if(!scene.panel->isMoving())
+            break;
+        CHECK(scene.panel->getContent()->visible());
+        CHECK(scene.panel->getReveal() == doctest::Approx(1.0f-eased(t)));
+        CHECK(scene.panel->getHeight() == scene.header+scene.shown(scene.panel->getReveal()));
+        CHECK(scene.below->getY() == scene.panel->getY()+scene.panel->getHeight());
+        CHECK(stats.passes <= 1);
+        // the canvas, the column and the panel in the four steps, the
+        // header's and the content's Y arrange (the panel's new height
+        // invalidates its children) and the sibling's: nothing under them
+        if(stats.passes == 1)
+            CHECK(stats.visited == 15);
+        CHECK(scene.content->entered == 0);
+        CHECK(scene.belowChild->entered == 0);
+    }
+    // RevealSeconds at 60 frames a second, and the arrival
+    CHECK(frames == int(std::ceil(controls::CollapsiblePanel::RevealSeconds*60.0-1e-9)));
+    CHECK_FALSE(scene.panel->isMoving());
+    CHECK(scene.panel->getReveal() == 0.0f);
+    CHECK_FALSE(scene.panel->getContent()->visible());
+
+    scene.step();
+    CHECK(scene.panel->getHeight() == scene.header);
+    CHECK(scene.below->getY() == scene.panel->getY()+scene.header);
+
+    // arrived: nothing runs and nothing is written
+    scene.step();
+    CHECK(scene.canvas->getUpdateStats().animsRun == 0);
+    CHECK(scene.renderer.frameStats().primitiveSlotsWritten == 0);
+    CHECK(stats.passes == 0);
+}
+
+TEST_CASE("CollapsiblePanel: an animated reveal shows the content at once and grows to its height")
+{
+    AnimatedScene scene;
+    const int contentHeight=scene.panel->getContent()->getPreferredSize().height;
+
+    scene.panel->setAnimated(false);
+    scene.panel->setExpanded(false);
+    scene.frame();
+    scene.panel->setAnimated(true);
+    REQUIRE(scene.panel->getHeight() == scene.header);
+
+    const double start=scene.clock;
+
+    scene.panel->setExpanded(true);
+    CHECK(scene.panel->isMoving());
+    CHECK(scene.panel->getContent()->visible());
+
+    int last=scene.panel->getHeight();
+
+    while(scene.panel->isMoving())
+    {
+        scene.step();
+        if(!scene.panel->isMoving())
+            break;
+        const double t=(scene.clock-start)/controls::CollapsiblePanel::RevealSeconds;
+
+        CHECK(scene.panel->getReveal() == doctest::Approx(eased(t)));
+        CHECK(scene.panel->getHeight() >= last);
+        last=scene.panel->getHeight();
+    }
+    scene.step();
+    CHECK(scene.panel->getReveal() == 1.0f);
+    CHECK(scene.panel->getHeight() == scene.header+contentHeight);
+    CHECK(scene.panel->getContent()->visible());
+}
+
+TEST_CASE("CollapsiblePanel: a change mid-move turns round from where the reveal is")
+{
+    AnimatedScene scene;
+
+    scene.panel->setExpanded(false);
+    for(int i=0; i < 6; ++i)
+        scene.step();
+    REQUIRE(scene.panel->isMoving());
+
+    const float from=scene.panel->getReveal();
+    const double start=scene.clock;
+
+    REQUIRE(from > 0.0f);
+    REQUIRE(from < 1.0f);
+    scene.panel->setExpanded(true);
+    CHECK(scene.panel->isMoving());
+    CHECK(scene.panel->getReveal() == from);
+
+    // the part of the way left takes its share of RevealSeconds
+    const double length=controls::CollapsiblePanel::RevealSeconds*(1.0-from);
+
+    scene.step();
+    const double t=(scene.clock-start)/length;
+    CHECK(scene.panel->getReveal() == doctest::Approx(from+(1.0f-from)*eased(t)));
+
+    while(scene.panel->isMoving())
+        scene.step();
+    CHECK(scene.panel->getReveal() == 1.0f);
+    CHECK(scene.panel->getContent()->visible());
+}
+
+TEST_CASE("CollapsiblePanel: an animated panel not visible, not laid out or no longer animated jumps to its end")
+{
+    AnimatedScene scene;
+
+    // under a hidden parent
+    scene.column->hide();
+    scene.panel->setExpanded(false);
+    CHECK_FALSE(scene.panel->isMoving());
+    CHECK(scene.panel->getReveal() == 0.0f);
+    CHECK(scene.panel->getContent()->hidden());
+    scene.column->show();
+    scene.frame();
+    CHECK(scene.panel->getHeight() == scene.header);
+
+    // hidden mid-move: the next update ends it
+    scene.panel->setExpanded(true);
+    scene.step();
+    REQUIRE(scene.panel->isMoving());
+    scene.column->hide();
+    scene.step();
+    CHECK_FALSE(scene.panel->isMoving());
+    CHECK(scene.panel->getReveal() == 1.0f);
+    scene.column->show();
+
+    // turned off mid-move
+    scene.frame();
+    scene.panel->setExpanded(false);
+    scene.step();
+    REQUIRE(scene.panel->isMoving());
+    scene.panel->setAnimated(false);
+    CHECK_FALSE(scene.panel->isMoving());
+    CHECK(scene.panel->getReveal() == 0.0f);
+    CHECK(scene.panel->getContent()->hidden());
+
+    // not laid out yet
+    controls::CollapsiblePanel *fresh=scene.column->newChild<controls::CollapsiblePanel>();
+
+    fresh->setAnimated(true);
+    fresh->setExpanded(false);
+    CHECK_FALSE(fresh->isMoving());
+    CHECK(fresh->getContent()->hidden());
 }

@@ -13,6 +13,11 @@
 
 namespace gweni
 {
+namespace anim
+{
+class Animation;
+}
+
 namespace controls
 {
 
@@ -148,6 +153,22 @@ public:
 //! with Release::WhenHidden, released once it has been collapsed or hidden
 //! for the release delay (LazyPage's rules).
 //!
+//! The content is placed by the panel itself (Placement::Owner) at its full
+//! preferred height under the header, and the panel clips it: collapsing is
+//! immediate by default; with setAnimated(true) a change of the state
+//! reveals or folds it over RevealSeconds on the canvas clock
+//! (platform::getTimeInSeconds()), eased, the panel's height going from its
+//! header's to its header's and its content's or back. The content shows
+//! for the whole of the move (hidden at the end of a fold). An animation is
+//! registered only while it moves (anim::add on the change, cancelled on
+//! arrival), and a step invalidates the panel alone, only when its height in
+//! whole units changes: the pass enters the panel and its ancestors and moves
+//! the siblings below, laying out neither the header, the content nor what
+//! the siblings hold. A change mid-move turns it round from where it is. It
+//! jumps to its end (no animation) when the panel is not visible(), has not
+//! been laid out yet or GWENI_ANIMATE is off, and a step that finds it not
+//! visible() puts it there and cancels itself.
+//!
 //! setStateKey() keeps the expansion in the platform's storage
 //! (platform::storageGet/storageSet, "expanded" or "collapsed" under the
 //! key): set, it takes the stored state (firing nothing), or with none stored
@@ -167,8 +188,11 @@ public:
     void setTitle(const String &title);
     const String &getTitle() const;
 
-    //! Shows or hides the content. Fires nothing, and the current state
-    //! marks nothing.
+    //! A reveal or fold's length, in seconds.
+    static constexpr double RevealSeconds=0.2;
+
+    //! Shows or hides the content (over RevealSeconds when animated). Fires
+    //! nothing, and the current state marks nothing.
     void setExpanded(bool expanded);
     bool isExpanded() const { return m_expanded; }
 
@@ -198,8 +222,26 @@ public:
     //! Where the content goes (the panel's inner panel).
     internal::CollapsiblePanelContent *getContent() const { return m_content; }
 
+    //! Reveal and fold over RevealSeconds (default: off, immediate). Turned
+    //! off mid-move, the panel jumps to its end.
+    void setAnimated(bool animated);
+    bool isAnimated() const { return m_animated; }
+    //! How much of the content shows: 0 folded, 1 revealed.
+    float getReveal() const { return m_reveal; }
+    //! Whether a reveal or fold is on its way (its animation registered).
+    bool isMoving() const { return m_move != nullptr; }
+    //! The move's step, from its animation: the reveal at the clock's time,
+    //! the arrival cancelling it.
+    void revealStep();
+
     //! The header's too: a disabled panel takes no toggle from the user.
     void setDisabled(bool disabled) override;
+
+    //! The header's height and, while the content shows, its preferred
+    //! height times the reveal, rounded to a whole unit.
+    void calculateSize(skin::Base *skin, Dim dim) override;
+    //! Places the content under the header at its preferred height.
+    void arrange(skin::Base *skin, Dim dim) override;
 
     //! Fired once per toggle by the user (not by setExpanded()), after the
     //! state changed.
@@ -208,8 +250,25 @@ public:
 private:
     internal::CollapsiblePanelHeader *m_header=nullptr;
     internal::CollapsiblePanelContent *m_content=nullptr;
+    //! The content's height that shows at m_reveal.
+    int shownContentHeight() const;
+    //! The reveal toward the state's end: a move, or a jump.
+    void moveReveal();
+    //! The reveal at \p reveal, the panel invalidated if its height changed.
+    void placeReveal(float reveal);
+    void stopMove();
+
     String m_stateKey;
     bool m_expanded=true;
+    bool m_animated=false;
+    bool m_laidOut=false;
+    float m_reveal=1.0f;
+    float m_moveFrom=0.0f;
+    double m_moveStart=0.0;
+    double m_moveLength=0.0;
+    //! The content height shown when the panel was last invalidated for it.
+    int m_shownHeight=-1;
+    anim::Animation *m_move=nullptr;
 };
 
 }//namespace controls
