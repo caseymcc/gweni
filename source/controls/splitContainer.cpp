@@ -281,19 +281,44 @@ void SplitContainer::beginDrag(int hold)
     m_dragStart=m_state;
 }
 
-void SplitContainer::dragTo(const Point &local)
+bool SplitContainer::moveBar(SplitState next)
 {
-    const SplitState before=m_state;
+    const int extent=splitExtent();
 
-    m_state.setPosition((isVertical() ? local.y : local.x)-m_dragHold, splitExtent());
+    // the bar's place is what it shows: a fraction worked out again for the
+    // same place (the room holds few fractions exactly) is no change
+    if(next.position(extent) == m_state.position(extent))
+        return false;
 
-    if(m_state == before)
-        return;
+    const bool collapseChanged=next.collapsed != m_state.collapsed;
 
-    // a drag from a collapsed pane gives it back
-    if(before.collapsed != m_state.collapsed)
+    m_state=next;
+    if(collapseChanged)
         syncPaneVisibility();
     stateChanged();
+    return true;
+}
+
+void SplitContainer::dragTo(const Point &local)
+{
+    const int extent=splitExtent();
+    const int pos=(isVertical() ? local.y : local.x)-m_dragHold;
+
+    // the mouse where the bar is: nothing to move (a collapsed pane's bar,
+    // which the minimums would move out, included)
+    if(pos == m_state.position(extent))
+        return;
+
+    SplitState next=m_state;
+
+    next.setPosition(pos, extent);
+
+    // back where the press found it: the split it had, exactly
+    if(m_dragStart.collapsed == SplitState::NoPane && next.position(extent) == m_dragStart.position(extent))
+        next=m_dragStart;
+
+    // a drag from a collapsed pane gives it back
+    moveBar(next);
 }
 
 void SplitContainer::keyMove(int delta)
@@ -301,19 +326,16 @@ void SplitContainer::keyMove(int delta)
     if(m_dragging)
         return;
 
-    const SplitState before=m_state;
     const int extent=splitExtent();
+    SplitState next=m_state;
 
-    m_state.setPosition(m_state.position(extent)+delta, extent);
-
-    if(m_state == before)
+    next.setPosition(m_state.position(extent)+delta, extent);
+    if(!moveBar(next))
         return;
-    if(before.collapsed != m_state.collapsed)
-        syncPaneVisibility();
+
     // the bar moved from under the resting mouse
     if(Canvas *canvas=getCanvas())
         canvas->hoverMayHaveMoved();
-    stateChanged();
     onSplitChanged.call(this);
 }
 

@@ -245,6 +245,11 @@ protected:
     //! Each pane hidden while it is the collapsed one.
     void syncPaneVisibility();
 
+    //! Takes \p next as the state if it puts the bar somewhere else (giving
+    //! a collapsed pane back), laying the container out again; false, the
+    //! state left as it was, otherwise.
+    bool moveBar(SplitState next);
+
     //! The bar's press: a drag starts at \p hold, the press's distance along
     //! the split from the bar's leading edge.
     void beginDrag(int hold);

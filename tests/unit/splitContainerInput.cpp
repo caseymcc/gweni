@@ -7,10 +7,12 @@
  *  input::onMouseClicked: a drag moves the split with the mouse (the press's
  *  hold kept), clamped to the minimums, each move a frame laying out in one
  *  pass, and onSplitChanged fires once on the release of a drag that moved
- *  it, never on its frames nor for a press with no motion; a drag of a fixed
- *  pane's split changes its size, not the fraction, and a drag from a
- *  collapsed pane gives it back. Escape mid-drag gives back the split and
- *  the bars' place as the press found them, firing nothing, its release
+ *  it, never on its frames nor for a press with no motion (a move to the
+ *  press's point included, which keeps a fraction the room does not hold
+ *  exactly); a drag of a fixed pane's split changes its size, not the
+ *  fraction, and a drag from a collapsed pane gives it back (a press and
+ *  release where its bar is does not). Escape mid-drag gives back the split
+ *  and the bars' place as the press found them, firing nothing, its release
  *  firing nothing either, and goes on up when there is no drag. A
  *  double-click on the bar collapses the pane setCollapseOnDoubleClick()
  *  names and a second one restores the split it had, each firing
@@ -235,6 +237,19 @@ TEST_CASE("SplitContainer: a drag moves the split and onSplitChanged fires on it
     CHECK(rect(split->getBar()) == "(50, 0, 5, 300)");
     scene.release();
     CHECK(scene.changes.count == 2);
+
+    // a press and a move to where it pressed, on a fraction the room does not
+    // hold exactly, changes nothing and fires nothing
+    split->setSplitFraction(0.3333f);
+    scene.settle();
+    REQUIRE(rect(split->getBar()) == "(133, 0, 5, 300)");
+    scene.press(135, 150);
+    scene.move(135, 150);
+    scene.frame();
+    scene.release();
+    scene.frame();
+    CHECK(split->getSplitFraction() == 0.3333f);
+    CHECK(scene.changes.count == 2);
 }
 
 TEST_CASE("SplitContainer: a drag of a fixed pane's split sets its size, and one from a collapsed pane restores it")
@@ -258,6 +273,20 @@ TEST_CASE("SplitContainer: a drag of a fixed pane's split sets its size, and one
     scene.settle();
     REQUIRE(rect(split->getBar()) == "(400, 0, 5, 300)");
     REQUIRE(split->getSecond()->hidden());
+
+    // pressed and let go where it is, the bar stays folded, though the
+    // second pane's minimum would move a drag out of the fold
+    split->setMinimumSize(1, 50);
+    scene.settle();
+    const int changes=scene.changes.count;
+    scene.press(401, 10);
+    scene.move(401, 10);
+    scene.frame();
+    scene.release();
+    scene.frame();
+    CHECK(split->isCollapsed(1));
+    CHECK(rect(split->getBar()) == "(400, 0, 5, 300)");
+    CHECK(scene.changes.count == changes);
 
     scene.press(401, 10);
     scene.move(251, 10);
@@ -381,10 +410,14 @@ TEST_CASE("SplitContainer: the bar is a Tab stop and the arrows along the split 
     // across the split they are not the bar's, and at the end nothing moves
     CHECK_FALSE(split->getBar()->onKeyUp(true));
     CHECK_FALSE(split->getBar()->onKeyDown(true));
-    split->setSplitFraction(1.0f);
+    // (at a fraction the room does not hold exactly, which a step that
+    // cannot move the bar leaves as it is)
+    split->setSplitFraction(0.9999f);
     scene.settle();
+    REQUIRE(rect(split->getBar()) == "(400, 0, 5, 300)");
     scene.key(keys::Right);
     CHECK(scene.changes.count == 4);
+    CHECK(split->getSplitFraction() == 0.9999f);
 
     // out of a collapsed pane
     split->setCollapsed(0, true);
