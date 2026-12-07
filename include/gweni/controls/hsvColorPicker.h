@@ -13,6 +13,7 @@
 #include <gweni/skin.h>
 #include <gweni/controls/colorControls.h>
 #include <gweni/controls/colorPicker.h>
+#include <gweni/controls/valueEditor.h>
 
 
 namespace gweni
@@ -53,7 +54,18 @@ public:
     //! or the slider, a value typed into R, G or B.
     event::Caller onColorChanged;
 
+    //! The user's edits of its parts (a drag in the box or the slider,
+    //! typing into R, G or B) as one lifecycle on the picker, the part in
+    //! event::Info::control (ValueEditor::forward()): Escape during a drag
+    //! puts the colour from its press back. Its value as text is "#RRGGBBAA"
+    //! (ColorButton::toHex()), set back through setColor().
+    ValueEditor *asValueEditor() override { return &m_edits; }
+
 protected:
+    void onPartEdit(event::Info info);
+
+    ValueEditor m_edits{this};
+
     //! Takes the box's selected colour (keeping the alpha) after a user
     //! change, and fires onColorChanged if the colour changed.
     void selectionChanged();

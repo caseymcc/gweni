@@ -11,6 +11,7 @@
 #include <gweni/controls/base.h>
 #include <gweni/gweni.h>
 #include <gweni/skin.h>
+#include <gweni/controls/valueEditor.h>
 
 
 namespace gweni
@@ -92,11 +93,20 @@ public:
 
     event::Caller onColorChanged;
 
+    //! The user's edits of a channel's slider or number as one lifecycle on
+    //! the picker, the part in event::Info::control (ValueEditor::forward()):
+    //! an Update per change of the colour, Escape during a slider's drag
+    //! putting its channel back. Its value as text is "#RRGGBBAA"
+    //! (ColorButton::toHex()), set back through setColor().
+    ValueEditor *asValueEditor() override { return &m_edits; }
+
 protected:
 
     void calculateSize(skin::Base *skin, Dim dim) override;
     void arrange(skin::Base *skin, Dim dim) override;
     virtual void createControls();
+    void onPartEdit(event::Info info);
+    ValueEditor m_edits{this};
     virtual void onSlidersMoved(event::Info info);
     virtual void onNumericTyped(event::Info info);
     virtual void updateControls();

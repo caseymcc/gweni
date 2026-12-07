@@ -11,6 +11,7 @@
 #include <gweni/controls/base.h>
 #include <gweni/gweni.h>
 #include <gweni/skin.h>
+#include <gweni/controls/valueEditor.h>
 
 
 namespace gweni
@@ -55,10 +56,26 @@ public:
     //! doEvents when they changed it.
     event::Caller onSelectionChanged;
 
+    //! A press and drag is one edit (docs/architecture.md -> "The edit
+    //! lifecycle"): Begin with the press, an Update per change of the
+    //! selection, Commit on the release; Escape during it puts the selection
+    //! the press found back (onSelectionChanged fires) and cancels. A press
+    //! takes the keyboard focus, for that Escape. Its value as text is "hue,
+    //! saturation, value" (degrees, 0..1, 0..1).
+    ValueEditor *asValueEditor() override { return &m_edits; }
+    bool onKeyEscape(bool down) override;
+
 protected:
     //! Sets the selection; repaints if what the skin draws moved, and fires
-    //! onSelectionChanged if \p doEvents and anything changed.
-    void select(float hue, float saturation, float value, bool doEvents);
+    //! onSelectionChanged if \p doEvents and anything changed. True if it
+    //! changed.
+    bool select(float hue, float saturation, float value, bool doEvents);
+
+    ValueEditor m_edits{this};
+    //! The selection the press found, which Escape gives back.
+    float m_pressHue=0;
+    float m_pressSaturation=0;
+    float m_pressValue=1;
 
     bool m_depressed;
     float m_hue=0;
@@ -99,7 +116,18 @@ public:
     //! doEvents when they changed it.
     event::Caller onSelectionChanged;
 
+    //! A press and drag is one edit, as ColorLerpBox's; its value as text is
+    //! the hue, degrees.
+    ValueEditor *asValueEditor() override { return &m_edits; }
+    bool onKeyEscape(bool down) override;
+
 protected:
+    //! setHue()'s work; true if the hue changed.
+    bool selectHue(float hue, bool doEvents);
+
+    ValueEditor m_edits{this};
+    //! The hue the press found, which Escape gives back.
+    float m_pressHue=0;
 
     float m_hue=0;
     bool m_depressed;

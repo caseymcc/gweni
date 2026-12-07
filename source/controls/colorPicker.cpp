@@ -6,6 +6,7 @@
 
 
 #include <gweni/controls/colorPicker.h>
+#include <gweni/controls/colorButton.h>
 #include <gweni/controls/horizontalSlider.h>
 #include <gweni/controls/groupBox.h>
 #include <gweni/controls/textBox.h>
@@ -98,6 +99,20 @@ GWENI_CONTROL_CONSTRUCTOR(ColorPicker)
     setSize(256, 150);
     createControls();
     setColor(gweni::Color(50, 60, 70, 255));
+    m_edits.setFormatter([this]() { return ColorButton::toHex(m_color, true); });
+    m_edits.setParser([this](const String &text) {
+        gweni::Color color;
+
+        if(!ColorButton::fromHex(text, color, true))
+            return false;
+        setColor(color);
+        return true;
+    });
+}
+
+void ColorPicker::onPartEdit(event::Info info)
+{
+    m_edits.forward(info, info.controlCaller);
 }
 
 void ColorPicker::createColorControl(gweni::String name, int y)
@@ -127,6 +142,7 @@ void ColorPicker::createColorControl(gweni::String name, int y)
     numeric->setSize(26, 16);
     numeric->setSelectAllOnFocus(true);
     numeric->onTextChangedCaller.add(this, &ColorPicker::onNumericTyped);
+    numeric->asValueEditor()->onEdit.add(this, &ColorPicker::onPartEdit);
 
 //    HorizontalSlider *slider=new HorizontalSlider(colorGroup);
     HorizontalSlider *slider=colorGroup->newChild<HorizontalSlider>();
@@ -136,6 +152,7 @@ void ColorPicker::createColorControl(gweni::String name, int y)
     slider->setSize(80, std::max(colorSize, 15));
     slider->setName(name+"Slider");
     slider->onValueChanged.add(this, &ColorPicker::onSlidersMoved);
+    slider->asValueEditor()->onEdit.add(this, &ColorPicker::onPartEdit);
 }
 
 void ColorPicker::onNumericTyped(event::Info info)

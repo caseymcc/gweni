@@ -116,12 +116,14 @@ void Slider::updateValueTextColor(internal::Text *text, Base *owner)
 void Slider::onMoved(event::Info)
 {
     const float before=m_value;
+    const bool user=m_sliderBar->isDepressed();
 
+    // the Begin comes before the change, so a composite forwarding it
+    // (ValueEditor::forward()) keeps the value from before it
+    if(user)
+        m_edits.begin();
     setValueInternal(calculateValue());
-    if(!m_sliderBar->isDepressed())
-        return;
-    m_edits.begin();
-    if(m_value != before)
+    if(user && m_value != before)
         m_edits.update();
 }
 

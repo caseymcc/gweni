@@ -147,6 +147,49 @@ void ValueEditor::discrete(Base *part)
     commit();
 }
 
+void ValueEditor::forward(const event::Info &info, Base *part)
+{
+    switch(static_cast<EditPhase>(info.integer))
+    {
+    case EditPhase::Begin:
+        if(!m_editing)
+        {
+            m_startText=valueText();
+            m_reportedText=m_startText;
+        }
+        begin(part);
+        break;
+    case EditPhase::Update:
+        if(!m_editing)
+            begin(part);
+        changed(part);
+        break;
+    case EditPhase::Commit:
+        commit();
+        break;
+    case EditPhase::Cancel:
+        if(!m_editing)
+            break;
+        if(valueText() != m_startText)
+            setValueText(m_startText);
+        cancel();
+        break;
+    }
+}
+
+void ValueEditor::changed(Base *part)
+{
+    if(!m_editing)
+        return;
+
+    const String text=valueText();
+
+    if(text == m_reportedText)
+        return;
+    m_reportedText=text;
+    update(part);
+}
+
 void ValueEditor::copyValue() const
 {
     platform::setClipboardText(valueText());

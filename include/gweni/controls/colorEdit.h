@@ -9,6 +9,7 @@
 #define _gweni_controls_coloredit_h_
 
 #include <gweni/controls/base.h>
+#include <gweni/controls/valueEditor.h>
 
 namespace gweni
 {
@@ -104,12 +105,22 @@ public:
     //! setColor().
     gweni::event::Caller onColorChanged;
 
+    //! The user's edits of a field or the picker as one lifecycle on the
+    //! ColorEdit, the field or the picker in event::Info::control
+    //! (ValueEditor::forward()): a field's typing and its commit by Return or
+    //! a lost focus (its clamp an Update inside it), a picker's drag and its
+    //! Escape. Its value as text is "#RRGGBBAA" ("#RRGGBB" without alpha,
+    //! ColorButton::toHex()), set back through setColor(); Ctrl+C and Ctrl+V
+    //! on the swatch, which a press focuses, copy and paste it.
+    ValueEditor *asValueEditor() override { return &m_edits; }
+
 protected:
 
     void onSwatchPressed(event::Info info);
     void onFieldTyped(event::Info info);
     void onFieldLostFocus(event::Info info);
     void onPickerChanged(event::Info info);
+    void onPartEdit(event::Info info);
 
     //! Takes \p color and shows it everywhere but in \p source (the field
     //! typed in, or the picker), firing onColorChanged with \p doEvents.
@@ -134,6 +145,7 @@ protected:
     Label *m_labels[4]={nullptr, nullptr, nullptr, nullptr};
     Popup *m_popup=nullptr;
     HSVColorPicker *m_picker=nullptr;
+    ValueEditor m_edits{this};
 };
 
 }//namespace controls

@@ -32,6 +32,10 @@ public:
 
 public:
 
+    //! An accelerator on it (a ColorEdit's Ctrl+C and Ctrl+V) is taken only
+    //! while it has the keyboard focus.
+    bool AccelOnlyFocus() override { return true; }
+
     //! Marks StateChange_Background and updates the tooltip when \p color is
     //! not the one it has; the same colour again marks nothing.
     virtual void setColor(const gweni::Color &color);

@@ -123,6 +123,22 @@ public:
     //! pick). An edit already in progress gets the Update and the Commit.
     void discrete(Base *part=nullptr);
 
+    //! A composite's side: a part's edits (ColorEdit's fields, a picker's box)
+    //! reported as one lifecycle on the composite, the part \p part.
+    //!
+    //! \p info is the part's onEdit: its Begin begins (the composite's
+    //! valueText() kept as the edit's start), its Update is an Update only
+    //! when the composite's valueText() moved since the last one reported
+    //! (a part's change that is no change of the composite's value, a slider
+    //! moved inside one whole channel, reports nothing), its Commit commits,
+    //! and its Cancel puts the start back (setValueText() of it, when the
+    //! part's own restore did not) and cancels.
+    void forward(const event::Info &info, Base *part);
+    //! The composite's own change of its value inside an edit (a field's
+    //! number clamped as it loses the focus): an Update when valueText()
+    //! moved, nothing otherwise or with no edit in progress.
+    void changed(Base *part);
+
     //! Copy and paste of the value as text (Ctrl+C and Ctrl+V on a focused
     //! editor, addClipboardAccelerators()).
     //!
@@ -146,6 +162,9 @@ private:
     Base *m_owner;
     Formatter m_format;
     Parser m_parse;
+    //! forward()'s: the value at the Begin, and at the last Update reported.
+    String m_startText;
+    String m_reportedText;
     Base *m_part=nullptr;
     bool m_editing=false;
 };

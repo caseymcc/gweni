@@ -2266,6 +2266,216 @@ TEST_CASE("Edit lifecycle of the pickers: a pick turned back is none, a row's Sp
     CHECK(phasesText(searchEdits.phases) == "Begin Update Commit");
 }
 
+TEST_CASE("Edit lifecycle of ColorEdit: a lost focus's clamp is an Update inside the field's edit and the picker's drag is the picker's")
+{
+    using controls::ColorEdit;
+    Scene scene;
+    ColorEdit *edit=scene.canvas->newChild<ColorEdit>();
+    Recorder recorder;
+
+    edit->setPos(20, 20);
+    edit->setColor(Color(224, 175, 104, 200), false);
+    edit->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+    CHECK(edit->asValueEditor()->valueText() == "#E0AF68C8");
+
+    // "300" is no value until the lost focus clamps it to 255, inside the edit
+    typeOver(scene, edit->getField(0), "300");
+    scene.blur();
+    CHECK(edit->getColor().r == 255);
+    CHECK(phasesText(recorder.phases) == "Begin Update Update Update Commit");
+    CHECK(recorder.parts == std::vector<Base *>(5, edit->getField(0)));
+
+    // the swatch's press focuses it, and its Ctrl+C copies the value
+    scene.click(Scene::centreOf(edit->getSwatch()));
+    CHECK(edit->getSwatch()->isFocussed());
+    REQUIRE(edit->isPickerOpen());
+    scene.ctrl('c');
+    CHECK(platform::getClipboardText() == "#FFAF68C8");
+
+    // a drag in the picker's box is the picker's; Escape puts the colour back
+    // and leaves the picker open
+    recorder=Recorder();
+    controls::ColorLerpBox *box=find<controls::ColorLerpBox>(edit->getPicker());
+    REQUIRE(box != nullptr);
+    dragEscaped(scene, Scene::centreOf(box), Point(-8, 8), 2);
+    CHECK((edit->getColor() == Color(255, 175, 104, 200)));
+    CHECK(edit->isPickerOpen());
+    CHECK(compressed(recorder.phases) == Cancelled);
+    CHECK(recorder.parts == std::vector<Base *>(recorder.parts.size(), edit->getPicker()));
+
+    // and kept, it commits on the release
+    recorder=Recorder();
+    drag(scene, Scene::centreOf(box), Point(-8, 8), 2);
+    CHECK_FALSE((edit->getColor() == Color(255, 175, 104, 200)));
+    CHECK(edit->getColor().a == 200);
+    CHECK(compressed(recorder.phases) == Discrete);
+}
+
+TEST_CASE("Edit lifecycle of the colour pickers: the hue strip and the number fields are parts and a part moved with the colour kept is no Update")
+{
+    Scene scene;
+    controls::HSVColorPicker *hsv=scene.canvas->newChild<controls::HSVColorPicker>();
+    controls::ColorPicker *rgb=scene.canvas->newChild<controls::ColorPicker>();
+    Recorder hsvEdits, rgbEdits;
+
+    hsv->setPos(20, 20);
+    rgb->setPos(20, 200);
+    rgb->setColor(Color(128, 128, 128, 255));
+    hsv->asValueEditor()->onEdit.add(&hsvEdits, &Recorder::edited);
+    rgb->asValueEditor()->onEdit.add(&rgbEdits, &Recorder::edited);
+    scene.frame();
+
+    // the hue strip: its own lifecycle, Escape putting the hue back
+    controls::ColorSlider *strip=find<controls::ColorSlider>(hsv);
+    REQUIRE(strip != nullptr);
+    const float hue=strip->getHue();
+    const Color before=hsv->getColor();
+
+    dragEscaped(scene, Scene::centreOf(strip), Point(0, 10), 2);
+    CHECK(strip->getHue() == hue);
+    CHECK((hsv->getColor() == before));
+    CHECK(compressed(hsvEdits.phases) == Cancelled);
+    CHECK(hsvEdits.parts == std::vector<Base *>(hsvEdits.parts.size(), strip));
+    CHECK(strip->asValueEditor()->valueText() == ValueEditor::numberText(hue));
+
+    // a number typed into the HSV picker's R box, its part
+    hsvEdits=Recorder();
+    controls::TextBox *red=gweni_cast<controls::TextBox>(hsv->findChildByName("RedBox", false));
+    REQUIRE(red != nullptr);
+    typeOver(scene, red, "12");
+    scene.key(keys::Return);
+    CHECK(hsv->getColor().r == 12);
+    CHECK(phasesText(hsvEdits.phases) == "Begin Update Update Commit");
+    CHECK(hsvEdits.parts == std::vector<Base *>(4, red));
+
+    // the RGB picker: a channel's number typed, one Update per change
+    controls::TextBox *green=gweni_cast<controls::TextBox>(rgb->findChildByName("GreenBox", true));
+    REQUIRE(green != nullptr);
+    typeOver(scene, green, "200");
+    scene.key(keys::Return);
+    CHECK(rgb->getColor().g == 200);
+    CHECK(phasesText(rgbEdits.phases) == "Begin Update Update Update Commit");
+    CHECK(rgbEdits.parts == std::vector<Base *>(5, green));
+
+    // the hue strip dragged over a grey picker: the strip's hue moves, the
+    // picker's colour does not, so no Update
+    hsv->setColor(Color(128, 128, 128, 255));
+    scene.frame();
+    hsvEdits=Recorder();
+    drag(scene, Scene::centreOf(strip), Point(0, 10), 3);
+    CHECK(strip->getHue() != hue);
+    CHECK((hsv->getColor() == Color(128, 128, 128, 255)));
+    CHECK(phasesText(hsvEdits.phases) == "Begin Commit");
+
+    // the RGB picker's slider: an Update per new number, Escape putting it
+    // back
+    controls::Slider *redSlider=gweni_cast<controls::Slider>(rgb->findChildByName("RedSlider", true));
+    REQUIRE(redSlider != nullptr);
+    const Point thumb=Scene::centreOf(redSlider->getSliderBar());
+
+    rgbEdits=Recorder();
+    dragEscaped(scene, thumb, Point(10, 0), 2);
+    CHECK((rgb->getColor() == Color(128, 200, 128, 255)));
+    CHECK(compressed(rgbEdits.phases) == Cancelled);
+    CHECK(rgb->asValueEditor()->valueText() == "#80C880FF");
+    CHECK(rgb->asValueEditor()->setValueText("#01020304"));
+    CHECK((rgb->getColor() == Color(1, 2, 3, 4)));
+
+    // Escape gives back the colour the drag began with exactly, alpha
+    // included (onColorChanged telling of it)
+    Counter hsvChanges;
+    const Color odd(201, 37, 88, 120);
+
+    hsv->setColor(odd);
+    hsv->onColorChanged.add(&hsvChanges, &Counter::changed);
+    scene.frame();
+    controls::ColorLerpBox *box=find<controls::ColorLerpBox>(hsv);
+    dragEscaped(scene, Scene::centreOf(box), Point(-8, 8), 2);
+    CHECK((hsv->getColor() == odd));
+    CHECK(hsv->asValueEditor()->valueText() == "#C92558" "78");
+    CHECK(hsvChanges.count >= 3);
+}
+
+TEST_CASE("Edit lifecycle of GradientEditor: a nudge or a delete or an add is a pick and the row's edits are its parts while setters fire none")
+{
+    using controls::GradientEditor;
+    Scene scene;
+    Gradient gradient({{0.0f, Color(10, 0, 0, 255)}, {0.5f, Color(20, 0, 0, 255)}, {0.8f, Color(30, 0, 0, 255)}});
+    GradientEditor *editor=scene.canvas->newChild<GradientEditor>();
+    Recorder recorder;
+    Counter changes;
+
+    editor->setPos(20, 20);
+    editor->setGradient(&gradient);
+    editor->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    editor->onChanged.add(&changes, &Counter::changed);
+    scene.frame();
+    CHECK(editor->asValueEditor()->valueText() == "0 #0A0000FF, 0.5 #140000FF, 0.8 #1E0000FF");
+
+    // Right on a focused handle: a pick on that handle
+    Base *handle=editor->getHandle(1);
+    handle->focus();
+    scene.frame();
+    recorder=Recorder();
+    scene.key(keys::Right);
+    CHECK(gradient.stop(1).position > 0.5f);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    CHECK(recorder.parts == std::vector<Base *>(3, handle));
+
+    // Delete: a pick on the editor, the handle going with its stop
+    recorder=Recorder();
+    scene.key(keys::Delete);
+    CHECK(gradient.stopCount() == 2);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    CHECK(recorder.parts == std::vector<Base *>(3, editor));
+
+    // a press on the strip adds a stop, a pick; let go with no move, no drag
+    recorder=Recorder();
+    controls::Base *strip=find<controls::internal::GradientStopStrip>(editor);
+    REQUIRE(strip != nullptr);
+    scene.click(Scene::in(strip, Point(strip->getWidth()/4, strip->getHeight()/2)));
+    CHECK(gradient.stopCount() == 3);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+
+    // the ColorEdit's typing recolours the selected stop, its field the part
+    recorder=Recorder();
+    controls::ColorEdit *colorEdit=editor->getColorEdit();
+    const size_t selected=editor->getSelectedStop();
+    typeOver(scene, colorEdit->getField(0), "90");
+    scene.key(keys::Return);
+    CHECK(gradient.stop(selected).color.r == 90);
+    CHECK(phasesText(recorder.phases) == "Begin Update Update Commit");
+    CHECK(recorder.parts == std::vector<Base *>(4, colorEdit));
+
+    // Ctrl+V on a focused handle sets the stops: a pick, onChanged once
+    recorder=Recorder();
+    changes.count=0;
+    editor->getHandle(0)->focus();
+    scene.frame();
+    scene.paste("0 #010203FF, 1 #040506FF");
+    CHECK(gradient.stopCount() == 2);
+    CHECK((gradient.stop(1).color == Color(4, 5, 6, 255)));
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    CHECK(changes.count == 1);
+    // text that is no gradient changes nothing
+    CHECK_FALSE(editor->asValueEditor()->setValueText("0 #010203FF, 2 #040506FF"));
+    CHECK_FALSE(editor->asValueEditor()->setValueText(""));
+    CHECK_FALSE(editor->asValueEditor()->setValueText("0.5"));
+    CHECK(gradient.stopCount() == 2);
+
+    // the app's own edits fire onChanged as they always have, and no onEdit
+    recorder=Recorder();
+    changes.count=0;
+    editor->moveSelectedTo(0.25f);
+    editor->nudgeStop(0, 0.01f);
+    editor->addStopAt(0.6f);
+    editor->deleteStop(1);
+    editor->setSelectedColor(Color(7, 8, 9, 255));
+    CHECK(changes.count == 5);
+    CHECK(phasesText(recorder.phases) == "(none)");
+}
+
 // One case per editor; should_fail() marks an editor not wired yet, and goes
 // with the step that wires it.
 TEST_CASE("Edit lifecycle: DragNumber") { runRow(dragNumberRow()); }
@@ -2285,10 +2495,10 @@ TEST_CASE("Edit lifecycle: CheckBoxWithLabel") { runRow(checkBoxWithLabelRow());
 TEST_CASE("Edit lifecycle: SegmentedButtons") { runRow(segmentedRow()); }
 TEST_CASE("Edit lifecycle: ComboBox") { runRow(comboBoxRow()); }
 TEST_CASE("Edit lifecycle: SearchComboBox") { runRow(searchComboRow()); }
-TEST_CASE("Edit lifecycle: ColorEdit" * doctest::should_fail()) { runRow(colorEditRow()); }
-TEST_CASE("Edit lifecycle: HSVColorPicker" * doctest::should_fail()) { runRow(hsvPickerRow()); }
-TEST_CASE("Edit lifecycle: ColorPicker" * doctest::should_fail()) { runRow(colorPickerRow()); }
-TEST_CASE("Edit lifecycle: GradientEditor" * doctest::should_fail()) { runRow(gradientEditorRow()); }
+TEST_CASE("Edit lifecycle: ColorEdit") { runRow(colorEditRow()); }
+TEST_CASE("Edit lifecycle: HSVColorPicker") { runRow(hsvPickerRow()); }
+TEST_CASE("Edit lifecycle: ColorPicker") { runRow(colorPickerRow()); }
+TEST_CASE("Edit lifecycle: GradientEditor") { runRow(gradientEditorRow()); }
 TEST_CASE("Edit lifecycle: CurveEditor" * doctest::should_fail()) { runRow(curveEditorRow()); }
 TEST_CASE("Edit lifecycle: DateEdit" * doctest::should_fail()) { runRow(dateEditRow()); }
 TEST_CASE("Edit lifecycle: TimeEdit" * doctest::should_fail()) { runRow(timeEditRow()); }
@@ -2299,4 +2509,4 @@ TEST_CASE("Edit lifecycle paste: HorizontalSlider") { runPastes(sliderRow<contro
 TEST_CASE("Edit lifecycle paste: VerticalSlider") { runPastes(sliderRow<controls::VerticalSlider>(false)); }
 TEST_CASE("Edit lifecycle paste: Knob") { runPastes(knobRow()); }
 TEST_CASE("Edit lifecycle paste: Switch") { runPastes(switchRow()); }
-TEST_CASE("Edit lifecycle paste: ColorEdit" * doctest::should_fail()) { runPastes(colorEditRow()); }
+TEST_CASE("Edit lifecycle paste: ColorEdit") { runPastes(colorEditRow()); }

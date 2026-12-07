@@ -68,12 +68,35 @@ GWENI_CONTROL_CONSTRUCTOR(ColorEdit)
     m_swatch->setDock(DockPosition::Left);
     m_swatch->setColor(m_color);
     m_swatch->onPressCaller.add(this, &ColorEdit::onSwatchPressed);
+    // a press focuses the swatch (no Tab stop), so Ctrl+C and Ctrl+V reach it
+    m_swatch->setKeyboardInputEnabled(true);
 
     buildFields();
+
+    m_edits.setFormatter([this]() { return ColorButton::toHex(m_color, m_alpha); });
+    m_edits.setParser([this](const String &text) {
+        gweni::Color color;
+
+        if(!ColorButton::fromHex(text, color, m_alpha))
+            return false;
+        setColor(color);
+        return true;
+    });
+    m_edits.addClipboardAccelerators(m_swatch);
+}
+
+void ColorEdit::onPartEdit(event::Info info)
+{
+    // a field, or the picker (whose own parts' edits are the picker's)
+    m_edits.forward(info, info.controlCaller);
 }
 
 void ColorEdit::buildFields()
 {
+    // a field's edit ends with the field
+    if(m_edits.isEditing() && (channelOf(m_edits.editPart()) >= 0))
+        m_edits.commit();
+
     for(int i=0; i < 4; ++i)
     {
         delete m_labels[i];
@@ -123,6 +146,7 @@ void ColorEdit::buildFields()
         m_fields[i]->setMaxTextLength(m_mode == ColorEditMode::Hex ? 9 : 3);
         m_fields[i]->onTextChangedCaller.add(this, &ColorEdit::onFieldTyped);
         m_fields[i]->onLostFocusCaller.add(this, &ColorEdit::onFieldLostFocus);
+        m_fields[i]->asValueEditor()->onEdit.add(this, &ColorEdit::onPartEdit);
     }
 }
 
@@ -253,8 +277,10 @@ void ColorEdit::onFieldLostFocus(event::Info info)
 
     gweni::Color color=m_color;
 
-    if(parseField(channel, m_fields[channel]->getText(), color, true))
-        applyColor(color, m_fields[channel], true);
+    // a number clamped here is a change inside the field's edit, which
+    // commits after this
+    if(parseField(channel, m_fields[channel]->getText(), color, true) && applyColor(color, m_fields[channel], true))
+        m_edits.changed(m_fields[channel]);
     // the value it holds, clamped or reverted: "300" shows "255", "" the
     // colour's number again
     m_fields[channel]->setText(fieldText(channel), false);
@@ -299,6 +325,7 @@ void ColorEdit::togglePicker()
         m_picker=m_popup->newChild<HSVColorPicker>();
         m_picker->setSize(250, 130);
         m_picker->onColorChanged.add(this, &ColorEdit::onPickerChanged);
+        m_picker->asValueEditor()->onEdit.add(this, &ColorEdit::onPartEdit);
     }
 
     // the picker's "before" swatch is the colour it opened with

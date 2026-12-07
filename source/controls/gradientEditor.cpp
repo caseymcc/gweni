@@ -7,6 +7,7 @@
 
 #include <gweni/controls/gradientEditor.h>
 #include <gweni/controls/canvas.h>
+#include <gweni/controls/colorButton.h>
 #include <gweni/controls/colorEdit.h>
 #include <gweni/controls/dragNumber.h>
 #include <gweni/inputHandler.h>
@@ -14,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace gweni
 {
@@ -78,7 +80,10 @@ void GradientStopStrip::onMouseClickLeft(int x, int y, bool down)
         return;
 
     const Point at=canvasPosToLocal(Point(x, y));
-    const size_t index=editor->addStopAt(editor->stripPosition(at.x));
+    size_t index=0;
+
+    // the add is an edit of its own; the drag after it another
+    editor->userEdit(nullptr, [&]() { index=editor->addStopAt(editor->stripPosition(at.x)); });
 
     // the new stop's handle has the press: it drags from its centre
     if(GradientStopHandle *handle=editor->getHandle(index))
@@ -202,8 +207,10 @@ bool GradientStopHandle::onKeyLeft(bool down)
     GradientEditor *editor=getEditor();
 
     if(down && editor && !editor->isDisabled())
-        editor->nudgeStop(editor->indexOf(this),
-            -(input::isShiftDown()?GradientEditor::NudgeShiftStep:GradientEditor::NudgeStep));
+        editor->userEdit(this, [&]() {
+            editor->nudgeStop(editor->indexOf(this),
+                -(input::isShiftDown()?GradientEditor::NudgeShiftStep:GradientEditor::NudgeStep));
+        });
     return true;
 }
 
@@ -212,8 +219,10 @@ bool GradientStopHandle::onKeyRight(bool down)
     GradientEditor *editor=getEditor();
 
     if(down && editor && !editor->isDisabled())
-        editor->nudgeStop(editor->indexOf(this),
-            input::isShiftDown()?GradientEditor::NudgeShiftStep:GradientEditor::NudgeStep);
+        editor->userEdit(this, [&]() {
+            editor->nudgeStop(editor->indexOf(this),
+                input::isShiftDown()?GradientEditor::NudgeShiftStep:GradientEditor::NudgeStep);
+        });
     return true;
 }
 
@@ -221,8 +230,9 @@ bool GradientStopHandle::onKeyDelete(bool down)
 {
     GradientEditor *editor=getEditor();
 
+    // the edit names the editor: this handle goes with the stop
     if(down && editor && !editor->isDisabled())
-        editor->deleteStop(editor->indexOf(this));
+        editor->userEdit(nullptr, [&]() { editor->deleteStop(editor->indexOf(this)); });
     return true;
 }
 
@@ -257,6 +267,7 @@ GWENI_CONTROL_CONSTRUCTOR(GradientEditor)
     m_colorEdit=newChild<ColorEdit>();
     m_colorEdit->setPlacement(Placement::Owner);
     m_colorEdit->onColorChanged.add(this, &GradientEditor::onColorEditChanged);
+    m_colorEdit->asValueEditor()->onEdit.add(this, &GradientEditor::onPartEdit);
 
     m_position=newChild<DragNumber>();
     m_position->setPlacement(Placement::Owner);
@@ -265,9 +276,85 @@ GWENI_CONTROL_CONSTRUCTOR(GradientEditor)
     m_position->setFormat("%.3f");
     m_position->setWidth(PositionFieldWidth);
     m_position->onValueChanged.add(this, &GradientEditor::onPositionChanged);
+    m_position->asValueEditor()->onEdit.add(this, &GradientEditor::onPartEdit);
+
+    m_edits.setFormatter([this]() { return stopsText(); });
+    m_edits.setParser([this](const String &text) { return setStopsText(text); });
 
     syncHandles();
     syncRow();
+}
+
+internal::GradientStopHandle *GradientEditor::newHandle()
+{
+    internal::GradientStopHandle *handle=m_strip->newChild<internal::GradientStopHandle>();
+
+    applyHandleInput(handle);
+    m_edits.addClipboardAccelerators(handle);
+    return handle;
+}
+
+void GradientEditor::onPartEdit(event::Info info)
+{
+    m_edits.forward(info, info.controlCaller);
+}
+
+void GradientEditor::userEdit(Base *part, const std::function<void()> &change)
+{
+    const String before=stopsText();
+
+    change();
+    if(stopsText() != before)
+        m_edits.discrete(part);
+}
+
+String GradientEditor::stopsText() const
+{
+    String text;
+
+    for(const GradientStop &stop : m_gradient->stops())
+    {
+        if(!text.empty())
+            text+=", ";
+        text+=ValueEditor::numberText(stop.position)+" "+ColorButton::toHex(stop.color, true);
+    }
+    return text;
+}
+
+bool GradientEditor::setStopsText(const String &text)
+{
+    std::vector<GradientStop> stops;
+    size_t start=0;
+
+    while(start <= text.size())
+    {
+        const size_t comma=text.find(',', start);
+        const String item=text.substr(start, comma == String::npos?String::npos:comma-start);
+        const size_t first=item.find_first_not_of(' ');
+        const size_t space=(first == String::npos)?String::npos:item.find(' ', first);
+
+        if(space == String::npos)
+            return false;
+
+        double position;
+        GradientStop stop;
+
+        if(!DragNumber::parseNumber(item.substr(first, space-first), position) || !(position >= 0.0 && position <= 1.0)
+            || !ColorButton::fromHex(item.substr(space+1), stop.color, true))
+            return false;
+        stop.position=float(position);
+        stops.push_back(stop);
+        if(comma == String::npos)
+            break;
+        start=comma+1;
+    }
+    if(stops.empty())
+        return false;
+
+    m_gradient->setStops(stops);
+    gradientChanged();
+    fireChanged(m_selected);
+    return true;
 }
 
 void GradientEditor::setGradient(Gradient *gradient)
@@ -296,10 +383,7 @@ void GradientEditor::syncHandles()
 {
     while(m_handles.size() < m_gradient->stopCount())
     {
-        internal::GradientStopHandle *handle=m_strip->newChild<internal::GradientStopHandle>();
-
-        applyHandleInput(handle);
-        m_handles.push_back(handle);
+        m_handles.push_back(newHandle());
     }
     while(m_handles.size() > m_gradient->stopCount())
     {
@@ -463,9 +547,8 @@ size_t GradientEditor::addStopAt(float t)
         endDrag();
 
     const size_t index=m_gradient->addStop(t);
-    internal::GradientStopHandle *handle=m_strip->newChild<internal::GradientStopHandle>();
+    internal::GradientStopHandle *handle=newHandle();
 
-    applyHandleInput(handle);
     m_handles.insert(m_handles.begin()+(std::ptrdiff_t)index, handle);
     if(index+1 < m_handles.size())
         handle->bringNextToControl(m_handles[index+1], false);
@@ -579,8 +662,14 @@ void GradientEditor::dragTo(int x)
         return;
 
     const Point at=m_strip->canvasPosToLocal(Point(x, 0));
+    const size_t index=indexOf(m_drag.handle);
+    const float before=m_gradient->stop(index).position;
 
-    userMove(indexOf(m_drag.handle), stripPosition(at.x-m_drag.grab+HandleWidth/2));
+    // the drag's first motion begins its edit, before the stop moves
+    m_edits.begin(m_drag.handle);
+    userMove(index, stripPosition(at.x-m_drag.grab+HandleWidth/2));
+    if(m_gradient->stop(indexOf(m_drag.handle)).position != before)
+        m_edits.update(m_drag.handle);
 }
 
 bool GradientEditor::isDragging() const
@@ -605,6 +694,8 @@ void GradientEditor::endDrag()
     if(gweni::MouseFocus == handle)
         gweni::MouseFocus=nullptr;
     handle->redraw();
+    // the release, or anything else that ends the drag, keeps what it did
+    m_edits.commit();
 }
 
 bool GradientEditor::cancelDrag()
@@ -615,7 +706,10 @@ bool GradientEditor::cancelDrag()
     // the release still ends it; until then the mouse moves nothing
     m_drag.cancelled=true;
     if((m_gradient->stops() == m_drag.stops) && (m_handles == m_drag.handles))
+    {
+        m_edits.cancel();
         return true;
+    }
 
     // the stops and handles as the press found them, so two stops at one
     // position keep their order; the selection stays on its handle
@@ -636,6 +730,7 @@ bool GradientEditor::cancelDrag()
     syncRow();
     stopsMoved();
     fireChanged(indexOf(m_drag.handle));
+    m_edits.cancel();
     return true;
 }
 

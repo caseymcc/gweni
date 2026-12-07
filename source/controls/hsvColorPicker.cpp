@@ -6,6 +6,7 @@
 
 
 #include <gweni/controls/hsvColorPicker.h>
+#include <gweni/controls/colorButton.h>
 #include <gweni/controls/colorControls.h>
 #include <gweni/controls/colorPicker.h>
 #include <gweni/controls/textBox.h>
@@ -27,11 +28,13 @@ GWENI_CONTROL_CONSTRUCTOR(HSVColorPicker)
     m_lerpBox=newChild<controls::ColorLerpBox>();
     m_lerpBox->onSelectionChanged.add(this, &HSVColorPicker::colorBoxChanged);
     m_lerpBox->setDock(DockPosition::Left);
+    m_lerpBox->asValueEditor()->onEdit.add(this, &HSVColorPicker::onPartEdit);
 
     m_colorSlider=newChild<controls::ColorSlider>();
     m_colorSlider->setPos(m_lerpBox->getWidth()+15, 5);
     m_colorSlider->onSelectionChanged.add(this, &HSVColorPicker::colorSliderChanged);
     m_colorSlider->setDock(DockPosition::Left);
+    m_colorSlider->asValueEditor()->onEdit.add(this, &HSVColorPicker::onPartEdit);
 
     m_after=newChild<internal::ColorDisplay>();
     m_after->setSize(48, 24);
@@ -55,6 +58,7 @@ GWENI_CONTROL_CONSTRUCTOR(HSVColorPicker)
         numeric->setSize(26, 16);
         numeric->setSelectAllOnFocus(true);
         numeric->onTextChangedCaller.add(this, &HSVColorPicker::onNumericTyped);
+        numeric->asValueEditor()->onEdit.add(this, &HSVColorPicker::onPartEdit);
     }
     y+=20;
     {
@@ -69,6 +73,7 @@ GWENI_CONTROL_CONSTRUCTOR(HSVColorPicker)
         numeric->setSize(26, 16);
         numeric->setSelectAllOnFocus(true);
         numeric->onTextChangedCaller.add(this, &HSVColorPicker::onNumericTyped);
+        numeric->asValueEditor()->onEdit.add(this, &HSVColorPicker::onPartEdit);
     }
     y+=20;
     {
@@ -83,11 +88,27 @@ GWENI_CONTROL_CONSTRUCTOR(HSVColorPicker)
         numeric->setSize(26, 16);
         numeric->setSelectAllOnFocus(true);
         numeric->onTextChangedCaller.add(this, &HSVColorPicker::onNumericTyped);
+        numeric->asValueEditor()->onEdit.add(this, &HSVColorPicker::onPartEdit);
     }
 
     // the swatches and the boxes start at the box's selection, not at
     // ColorDisplay's default red
     setColor(m_lerpBox->getSelectedColor(), false, true);
+
+    m_edits.setFormatter([this]() { return ColorButton::toHex(m_color, true); });
+    m_edits.setParser([this](const String &text) {
+        Color color;
+
+        if(!ColorButton::fromHex(text, color, true))
+            return false;
+        setColor(color);
+        return true;
+    });
+}
+
+void HSVColorPicker::onPartEdit(event::Info info)
+{
+    m_edits.forward(info, info.controlCaller);
 }
 
 void HSVColorPicker::onNumericTyped(event::Info info)

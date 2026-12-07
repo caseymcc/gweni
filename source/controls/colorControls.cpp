@@ -12,6 +12,7 @@
 #include <gweni/utility.h>
 #include <gweni/controls/colorControls.h>
 #include <cmath>
+#include <cstdio>
 
 namespace gweni
 {
@@ -127,6 +128,25 @@ GWENI_CONTROL_CONSTRUCTOR(ColorLerpBox)
     setSize(128, 128);
     setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
     setMouseInputEnabled(true);
+    // a press gives it the focus, so Escape reaches a drag (no Tab stop: the
+    // keyboard has nothing else to do here)
+    setKeyboardInputEnabled(true);
+    setTabable(false);
+    m_edits.setFormatter([this]() {
+        return ValueEditor::numberText(m_hue)+", "+ValueEditor::numberText(m_saturation)+", "
+            +ValueEditor::numberText(m_value);
+    });
+    m_edits.setParser([this](const String &text) {
+        float hue, saturation, value;
+        char end;
+
+        if(std::sscanf(text.c_str(), " %f , %f , %f %c", &hue, &saturation, &value, &end) != 3
+            || !std::isfinite(hue) || hue < 0.f || hue > 360.f
+            || !(saturation >= 0.f && saturation <= 1.f) || !(value >= 0.f && value <= 1.f))
+            return false;
+        select(hue, saturation, value, true);
+        return true;
+    });
 }
 
 gweni::Color ColorLerpBox::getSelectedColor()
@@ -145,10 +165,10 @@ gweni::Point ColorLerpBox::getCursorPos() const
         static_cast<int>(std::lround((1.f-m_value)*getHeight())));
 }
 
-void ColorLerpBox::select(float hue, float saturation, float value, bool doEvents)
+bool ColorLerpBox::select(float hue, float saturation, float value, bool doEvents)
 {
     if(hue == m_hue && saturation == m_saturation && value == m_value)
-        return;
+        return false;
 
     const float oldHue=m_hue;
     const gweni::Point oldCursor=getCursorPos();
@@ -165,6 +185,7 @@ void ColorLerpBox::select(float hue, float saturation, float value, bool doEvent
 
     if(doEvents)
         onSelectionChanged.call(this);
+    return true;
 }
 
 void ColorLerpBox::setColor(gweni::Color color, bool onlyHue, bool doEvents)
@@ -188,21 +209,56 @@ void ColorLerpBox::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
     if(m_depressed)
     {
         const gweni::Point local=canvasPosToLocal(gweni::Point(x, y));
+        const float saturation=fraction(local.x, getWidth());
+        const float value=1.f-fraction(local.y, getHeight());
 
-        select(m_hue, fraction(local.x, getWidth()), 1.f-fraction(local.y, getHeight()), true);
+        // the Begin before the change, so a composite forwarding it keeps
+        // the value from before it (ValueEditor::forward())
+        if(saturation == m_saturation && value == m_value)
+            return;
+        m_edits.begin();
+        select(m_hue, saturation, value, true);
+        m_edits.update();
     }
 }
 
 void ColorLerpBox::onMouseClickLeft(int x, int y, bool down)
 {
+    // the release once Escape cancelled the drag moves nothing
+    if(!down && !m_depressed)
+        return;
+
     m_depressed=down;
 
     if(down)
+    {
         gweni::MouseFocus=this;
+        m_pressHue=m_hue;
+        m_pressSaturation=m_saturation;
+        m_pressValue=m_value;
+    }
     else
         gweni::MouseFocus=nullptr;
 
     onMouseMoved(x, y, 0, 0);
+    if(!down)
+        m_edits.commit();
+}
+
+bool ColorLerpBox::onKeyEscape(bool down)
+{
+    if(!m_depressed)
+        return false;
+
+    if(down)
+    {
+        m_depressed=false;
+        if(gweni::MouseFocus == this)
+            gweni::MouseFocus=nullptr;
+        select(m_pressHue, m_pressSaturation, m_pressValue, true);
+        m_edits.cancel();
+    }
+    return true;
 }
 
 gweni::Color ColorLerpBox::getColorAtPos(int x, int y)
@@ -216,18 +272,56 @@ GWENI_CONTROL_CONSTRUCTOR(ColorSlider)
     setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
     setMouseInputEnabled(true);
     m_depressed=false;
+    // as ColorLerpBox: a press focuses it, for Escape, with no Tab stop
+    setKeyboardInputEnabled(true);
+    setTabable(false);
+    m_edits.setFormatter([this]() { return ValueEditor::numberText(m_hue); });
+    m_edits.setParser([this](const String &text) {
+        float hue;
+        char end;
+
+        if(std::sscanf(text.c_str(), " %f %c", &hue, &end) != 1 || !(hue >= 0.f && hue <= 360.f))
+            return false;
+        setHue(hue, true);
+        return true;
+    });
 }
 
 void ColorSlider::onMouseClickLeft(int x, int y, bool down)
 {
+    // the release once Escape cancelled the drag moves nothing
+    if(!down && !m_depressed)
+        return;
+
     m_depressed=down;
 
     if(down)
+    {
         gweni::MouseFocus=this;
+        m_pressHue=m_hue;
+    }
     else
         gweni::MouseFocus=nullptr;
 
     onMouseMoved(x, y, 0, 0);
+    if(!down)
+        m_edits.commit();
+}
+
+bool ColorSlider::onKeyEscape(bool down)
+{
+    if(!m_depressed)
+        return false;
+
+    if(down)
+    {
+        m_depressed=false;
+        if(gweni::MouseFocus == this)
+            gweni::MouseFocus=nullptr;
+        setHue(m_pressHue, true);
+        m_edits.cancel();
+    }
+    return true;
 }
 
 gweni::Color ColorSlider::getColorAtHeight(int y)
@@ -246,15 +340,25 @@ void ColorSlider::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
     if(m_depressed)
     {
         const gweni::Point local=canvasPosToLocal(gweni::Point(x, y));
+        const float hue=fraction(local.y, getHeight())*360.f;
 
-        setHue(fraction(local.y, getHeight())*360.f, true);
+        if(hue == m_hue)
+            return;
+        m_edits.begin();
+        selectHue(hue, true);
+        m_edits.update();
     }
 }
 
 void ColorSlider::setHue(float hue, bool doEvents)
 {
+    selectHue(hue, doEvents);
+}
+
+bool ColorSlider::selectHue(float hue, bool doEvents)
+{
     if(hue == m_hue)
-        return;
+        return false;
 
     const int oldDist=getSelectedDist();
 
@@ -266,6 +370,7 @@ void ColorSlider::setHue(float hue, bool doEvents)
 
     if(doEvents)
         onSelectionChanged.call(this);
+    return true;
 }
 
 void ColorSlider::setColor(gweni::Color color, bool doEvents)

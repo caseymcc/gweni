@@ -9,6 +9,7 @@
 #define _gweni_controls_gradienteditor_h_
 
 #include <gweni/controls/base.h>
+#include <gweni/controls/valueEditor.h>
 #include <gweni/gradient.h>
 
 #include <vector>
@@ -99,6 +100,9 @@ public:
     bool onKeyRight(bool down) override;
     bool onKeyDelete(bool down) override;
     bool onKeyEscape(bool down) override;
+
+    //! Its editor's Ctrl+C and Ctrl+V, taken only while it has the focus.
+    bool AccelOnlyFocus() override { return true; }
 
 private:
 
@@ -231,6 +235,23 @@ public:
     gweni::event::Caller onChanged;
     gweni::event::Caller onSelectionChange;
 
+    //! The user's edits as one lifecycle each (docs/architecture.md -> "The
+    //! edit lifecycle"), the part in event::Info::control: a handle's drag
+    //! (Begin on its first motion, an Update per move, Commit on the release,
+    //! Cancel after Escape put the stops back), a key's nudge or delete and a
+    //! stop added on the strip (discrete, the handle; a delete the editor),
+    //! and the ColorEdit's and the position field's edits
+    //! (ValueEditor::forward()). Its value as text is each stop's position
+    //! and "#RRGGBBAA" colour, "0 #000000FF, 1 #FFFFFFFF", set back through
+    //! the gradient's stops (gradientChanged(), and onChanged fires, as for a
+    //! user's change); Ctrl+C and Ctrl+V on a focused handle copy and paste it.
+    ValueEditor *asValueEditor() override { return &m_edits; }
+
+    //! \p change, run as the user's discrete edit on \p part: Begin, Update
+    //! and Commit when it changed the value (the handles' keys, the strip's
+    //! add).
+    void userEdit(Base *part, const std::function<void()> &change);
+
 protected:
 
     //! The handles follow the gradient's stop count, each its stop's colour.
@@ -248,6 +269,11 @@ protected:
     void userMove(size_t index, float t);
     //! A handle takes the keyboard (and Tab) only while the editor is enabled.
     void applyHandleInput(internal::GradientStopHandle *handle);
+    //! A new handle on the strip, its input and its clipboard keys set.
+    internal::GradientStopHandle *newHandle();
+    void onPartEdit(event::Info info);
+    String stopsText() const;
+    bool setStopsText(const String &text);
     void fireChanged(size_t index);
 
     void onColorEditChanged(event::Info info);
@@ -275,6 +301,7 @@ protected:
     std::vector<internal::GradientStopHandle *> m_handles;
     ColorEdit *m_colorEdit=nullptr;
     DragNumber *m_position=nullptr;
+    ValueEditor m_edits{this};
 };
 
 }//namespace controls

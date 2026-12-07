@@ -353,6 +353,8 @@ public:
     event::Caller onReturnPressedCaller;
     //! Fired when the box loses the keyboard focus, after its caret stopped:
     //! Return (which moves the focus on), Tab, a click elsewhere, hiding it.
+    //! It comes before the lost focus's commit, so its handler's work on the
+    //! value (a ColorEdit's clamp) is inside the edit.
     event::Caller onLostFocusCaller;
 
     static constexpr int NO_MAX_LENGTH=-1;

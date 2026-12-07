@@ -762,11 +762,13 @@ void TextBox::onLostKeyboardFocus()
     if(hasValidator() && (m_message->validateOn & ValidateOn::FocusLoss))
         validate();
 
-    // Return's own commit comes in onEnter(), after its work
+    // the lost focus's own work first (a ColorEdit's clamp of the number
+    // typed), inside the edit; Return's commit comes in onEnter(), after its
+    // work
+    onLostFocusCaller.call(this);
+
     if(!m_returning)
         m_edits.commit();
-
-    onLostFocusCaller.call(this);
 }
 
 void TextBox::keepCaretLit()
