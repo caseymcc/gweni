@@ -308,11 +308,12 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
             tree-table tree-table-live tree-table-dnd tree-table-filter multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
             gradient-editor curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer
-            thumbnail-grid)
+            thumbnail-grid property-slider)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
-            OR verify_scenario STREQUAL "sequencer" OR verify_scenario STREQUAL "lazy-pages")
+            OR verify_scenario STREQUAL "sequencer" OR verify_scenario STREQUAL "lazy-pages"
+            OR verify_scenario STREQUAL "property-slider")
             list(APPEND verify_flags --require-one-pass)
         endif()
         if(verify_scenario STREQUAL "markdown" OR verify_scenario STREQUAL "markdown-images")
@@ -977,6 +978,14 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     gweni_whole_app_test(controltest_collapsible_panel 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario collapsible-panel --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/collapsible_panel@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # PropertySliderDemo: logarithmic drag/field scrubs, exact thumb and field
+    # glyph ids, one-slot default, typed hard/soft limits, Escape and lifecycle
+    # parts, one-pass local entry layout, settled zero work and returned ids.
+    gweni_whole_app_test(controltest_property_slider 60
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario property-slider --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/property_slider@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # SplitContainerDemo, the clock frozen: every frame of a drag of a split's

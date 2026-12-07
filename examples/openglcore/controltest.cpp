@@ -1360,6 +1360,16 @@
  *                 the hide runs no animation, the thumb at its end; settled
  *                 frames write nothing; the demo gives every id back. Exits
  *                 non-zero if any check is no.
+ *    property-slider
+ *                 PropertySliderDemo: linear, logarithmic, signed and unit
+ *                 ranges with soft/hard limits and a one-slot default tick.
+ *                 Real drags follow the log mapping and write only the thumb
+ *                 and changed field glyphs. Ctrl/double-click typed entry
+ *                 opens/closes locally in one pass, hard limits clamp typing,
+ *                 Escape cancels drags/typing, lifecycle identifies the part,
+ *                 settled frames do no work and teardown returns every id.
+ *                 Prints property-slider followed by yes/no per check.
+ *
  *    split-container
  *                 SplitContainerDemo, the clock frozen (split-container.png,
  *                 -dragged, -folded, -narrow): the nested editors' bar and
@@ -2375,6 +2385,8 @@
 #include <demo/slider.h>
 #include <demo/rangeSlider.h>
 #include <demo/sliderText.h>
+#include <demo/propertySlider.h>
+#include <gweni/controls/propertySlider.h>
 #include <demo/dragNumber.h>
 #include <demo/hexView.h>
 #include <gweni/controls/hexView.h>
@@ -2481,7 +2493,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(ButtonDemo) X(LabelDemo) X(LabelMultilineDemo) X(ProgressBarDemo) \
     X(GroupBoxDemo) X(ImagePanelDemo) X(StatusBarDemo) X(SeparatorDemo) X(PlotHistogramDemo) X(PlotLinesDemo) X(ChartTimeBarsDemo) X(ChartLinesDemo) X(ChartAreasDemo) X(TimelineDemo) X(ComboBoxDemo) X(SearchComboDemo) X(CommandPaletteDemo) \
     X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListSelectDemo) X(VirtualListVariableDemo) X(ThumbnailGridDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
-    X(CheckBoxDemo) X(SwitchDemo) X(SplitContainerDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
+    X(CheckBoxDemo) X(SwitchDemo) X(SplitContainerDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(PropertySliderDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
     X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(EditLifecycleDemo) X(TerminalDemo) \
     X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(OverlayPanelDemo) X(DrawerDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
     X(UnicodeTextDemo) X(TextSizesDemo) X(TextDemo) X(LayoutDemo) X(InspectorDemo) X(ThemeEditorDemo) \
@@ -2596,7 +2608,7 @@ static void printUsage(std::ostream &out)
          "                     | rich-text\n"
          "                     | search-combo | command-palette | reorder | calendar | date-time\n"
          "                     | translucency | gradient-editor | curve-editor | lazy-pages\n"
-         "                     | split-container;\n"
+         "                     | split-container | property-slider;\n"
          "                     resize prints listing_settled, mirror_settled,\n"
          "                     shrink_settled and fresh_matches, interaction one\n"
          "                     yes/no per repaint check, typing its keyboard\n"
@@ -3580,7 +3592,7 @@ enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typ
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, ThumbnailGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
-    OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer };
+    OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider };
 
 static bool parseScenario(const std::string &name, Scenario &scenario)
 {
@@ -3639,6 +3651,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "reorder") scenario=Scenario::Reorder;
     else if(name == "switch") scenario=Scenario::Switch;
     else if(name == "split-container") scenario=Scenario::SplitContainer;
+    else if(name == "property-slider") scenario=Scenario::PropertySlider;
     else if(name == "collapsible-panel") scenario=Scenario::CollapsiblePanel;
     else if(name == "overlay-panel") scenario=Scenario::OverlayPanel;
     else if(name == "drawer") scenario=Scenario::Drawer;
@@ -18749,6 +18762,206 @@ static bool runSplitContainerScenario(Session &s, const std::string &shotDir, bo
     for(const auto &result : checks.results)
         std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
     std::cout<<" drag_steps="<<dragSteps<<" split_changes="<<changes.count<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
+// --scenario property-slider: shared values, edit lifecycle and local frame
+// work on the demo's real mouse/key paths, with the clock frozen.
+//-----------------------------------------------------------------------------
+
+namespace
+{
+struct PropertyEditSink: gweni::event::Handler
+{
+    gweni::controls::PropertySlider *row=nullptr;
+    bool caller=true;
+    std::vector<gweni::controls::EditPhase> phases;
+    std::vector<gweni::controls::Base *> parts;
+    void edited(gweni::event::Info info)
+    {
+        caller=caller && info.controlCaller == row;
+        phases.push_back(gweni::controls::EditPhase(info.integer));
+        parts.push_back(info.control);
+    }
+    bool lifecycle(gweni::controls::Base *part, gweni::controls::EditPhase end, size_t updates) const
+    {
+        using gweni::controls::EditPhase;
+        return caller && phases.size() == updates+2 && phases.front() == EditPhase::Begin
+            && phases.back() == end
+            && std::count(phases.begin(), phases.end(), EditPhase::Update) == int(updates)
+            && std::all_of(parts.begin(), parts.end(), [part](auto *p) { return p == part; });
+    }
+    void clear() { phases.clear(); parts.clear(); caller=true; }
+};
+}
+
+static bool runPropertySliderScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    using gweni::controls::EditPhase;
+    using gweni::controls::PropertySlider;
+    s.freezeClock=true;
+    InteractionChecks checks;
+    checks.scenario="property-slider";
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    auto *control=addControl(s, "PropertySliderDemo");
+    auto *demo=gweni::gweni_cast<gweni::PropertySliderDemo>(control);
+    if(!demo || !demo->m_log || !demo->m_linear)
+        return false;
+    s.label="property-slider";
+    renderFrames(s, s.frames);
+    std::vector<uint8_t> rest;
+    size_t idleWork=settleCodeEditor(s, rest);
+    bool ok=shoot(s, shotDir+"/property-slider.png");
+    checks.check("settled_start", idleWork == 0, "initial settled frames wrote or changed controls");
+
+    auto *row=demo->m_log;
+    auto *slider=row->getSlider();
+    auto *bar=slider->getSliderBar();
+    auto *field=row->getField();
+    checks.check("geometry", field->getX() == slider->getWidth()+PropertySlider::Gap
+        && field->getX()+field->getWidth() == row->getWidth(), "field x="+std::to_string(field->getX())
+            +", right="+std::to_string(field->getX()+field->getWidth())+"; expected x="
+            +std::to_string(slider->getWidth()+PropertySlider::Gap)+", right="+std::to_string(row->getWidth()));
+    PropertyEditSink edits;
+    edits.row=row;
+    row->asValueEditor()->onEdit.add(&edits, &PropertyEditSink::edited);
+
+    const size_t withMarker=slider->getSkinControl()->getPrimitives().size();
+    row->clearDefaultValue();
+    renderFrames(s, 1);
+    const size_t withoutMarker=slider->getSkinControl()->getPrimitives().size();
+    row->setDefaultValue(1000);
+    renderFrames(s, 1);
+    checks.check("marker", withMarker == 2 && withoutMarker == 1
+        && slider->getSkinControl()->getPrimitives().size() == 2,
+        "track slots with/without/restored marker="+std::to_string(withMarker)+"/"+std::to_string(withoutMarker)
+            +"/"+std::to_string(slider->getSkinControl()->getPrimitives().size())+"; expected 2/1/2");
+
+    const size_t thumb=bar->getSkinControl()->getPrimitives().at(0);
+    const size_t glyph=field->getTextControl()->getSkinControl()->getPrimitives().at(0);
+    const int column=field->getWidth();
+    bool local=true;
+    auto localFrame=[&](const CodeEditorFrame &frame, PropertySlider *owner, const std::vector<uint8_t> &before) {
+        std::set<size_t> prims, texts;
+        subtreeIds(owner, prims, texts);
+        return idsWithin(frame.primitives, prims) && idsWithin(frame.texts, texts)
+            && frame.passes <= 1 && frame.visited <= 4*(subtreeControls(owner)+splitDepth(owner))
+            && differencesOutsideRects(s, before, frame.pixels, {owner->getCanvasBounds()}) == 0;
+    };
+    auto prepare=[&](gweni::controls::Base *part, const gweni::Point &at) {
+        moveMouse(s, at.x, at.y);
+        part->focus();
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, rest);
+    };
+    // Four geometrically spaced values: the actual thumb position determines
+    // the expected value, including Slider's existing float rounding.
+    const gweni::Point from=centreOf(bar);
+    prepare(slider, from);
+    const int initial=bar->getX();
+    const int travel=slider->getWidth()-bar->getWidth();
+    mouseDown(s, from.x, from.y, true);
+    renderFrames(s, 1);
+    bool mapping=true, slots=true;
+    for(int i=1; i<=4; ++i)
+    {
+        moveMouse(s, from.x+17*i, from.y);
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        const float expected=float(std::exp(double(float(initial+17*i)/float(travel))*std::log(10000.0)));
+        mapping=mapping && std::abs(row->getFloatValue()-expected) <= expected*0.00001f
+            && field->getNumber() == row->getFloatValue();
+        slots=slots && frame.primitives == std::set<size_t>{thumb}
+            && frame.texts == std::set<size_t>{glyph} && field->getWidth() == column;
+        local=local && localFrame(frame, row, rest);
+    }
+    checks.check("log_drag", mapping, "thumb movement must follow the logarithmic mapping and update the field");
+    checks.check("drag_slots", slots, "each drag frame must write the thumb and field glyph ids alone");
+    sendKey(s, "escape");
+    renderFrames(s, 1);
+    mouseUp(s, from.x+68, from.y);
+    renderFrames(s, 1);
+    checks.check("escape_drag", row->getFloatValue() == 100 && field->getNumber() == 100
+        && edits.lifecycle(slider, EditPhase::Cancel, 4), "Escape must restore 100 and forward Begin/Updates/Cancel from the Slider");
+    edits.clear();
+
+    const gweni::Point fieldAt=centreOf(field);
+    prepare(field, fieldAt);
+    mouseDown(s, fieldAt.x, fieldAt.y, true);
+    renderFrames(s, 1);
+    moveMouse(s, fieldAt.x+5, fieldAt.y);
+    const CodeEditorFrame scrub=codeEditorFrame(s);
+    const float scrubValue=row->getFloatValue();
+    checks.check("field_drag", std::abs(scrubValue-float(100*std::pow(10000, 0.05))) < 0.001f
+        && scrub.primitives == std::set<size_t>{thumb} && scrub.texts == std::set<size_t>{glyph},
+        "the log field scrub must move the shared mapping and write only thumb/field glyphs");
+    local=local && localFrame(scrub, row, rest);
+    mouseUp(s, fieldAt.x+5, fieldAt.y);
+    renderFrames(s, 1);
+    checks.check("field_lifecycle", edits.lifecycle(field, EditPhase::Commit, 1),
+        "the field must report one lifecycle with itself as part");
+
+    // Both entry gestures through the input adapter. Opening/closing is one
+    // pass in the owner; typed values use hard limits, Escape preserves value.
+    auto typed=[&](PropertySlider *owner, bool track, const char *text, bool cancel, float expected,
+        const std::string &name) {
+        auto *part=track?static_cast<gweni::controls::Base *>(owner->getSlider())
+            :static_cast<gweni::controls::Base *>(owner->getField());
+        const gweni::Point at=centreOf(part);
+        prepare(part, at);
+        if(track)
+        {
+            glfwKey(s, GLFW_KEY_LEFT_CONTROL, GLFW_PRESS, GLFW_MOD_CONTROL);
+            clickMouse(s, at.x, at.y);
+            glfwKey(s, GLFW_KEY_LEFT_CONTROL, GLFW_RELEASE, 0);
+        }
+        else
+            doubleClickMouse(s, at.x, at.y);
+        const CodeEditorFrame opened=codeEditorFrame(s);
+        const bool editing=track?owner->getSlider()->isEditing():owner->getField()->isEditing();
+        local=local && opened.passes == 1 && localFrame(opened, owner, rest);
+        checks.check(name+"_opened", editing, "Ctrl+click/double-click did not open typed entry");
+        if(!editing)
+            return;
+        typeText(s, text);
+        renderFrames(s, 1);
+        if(cancel)
+            ok=shoot(s, shotDir+"/property-slider-entry.png") && ok;
+        const std::vector<uint8_t> beforeClose=framePixels(s);
+        sendKey(s, cancel?"escape":"return");
+        const CodeEditorFrame closed=codeEditorFrame(s);
+        local=local && closed.passes == 1 && localFrame(closed, owner, beforeClose);
+        const bool done=!(track?owner->getSlider()->isEditing():owner->getField()->isEditing());
+        checks.check(name, done && owner->getFloatValue() == expected
+            && owner->getField()->getNumber() == expected, "typed result "+std::to_string(owner->getFloatValue())
+                +", expected "+std::to_string(expected));
+    };
+    typed(demo->m_linear, false, "150", false, 150, "typed_soft");
+    checks.check("pinned", demo->m_linear->getSlider()->calculateValue() == 1
+        && demo->m_linear->getField()->getText() == "150 %",
+        "an out-of-soft value must retain real text with its thumb pinned at the end");
+    ok=shoot(s, shotDir+"/property-slider-soft.png") && ok;
+    typed(demo->m_linear, true, "900", false, 200, "typed_hard");
+    edits.clear();
+    typed(row, true, "8000", true, scrubValue, "escape_typed");
+    checks.check("typed_lifecycle", edits.lifecycle(slider, EditPhase::Cancel, 0),
+        "typed Escape must report Begin/Cancel with its Slider part");
+    checks.check("local", local, "an edit wrote/changed pixels outside its row or exceeded one local layout pass");
+    forgetMouse(s);
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, rest);
+    const CodeEditorFrame idle=codeEditorFrame(s);
+    checks.check("settled", idleWork == 0 && idle.passes == 0 && idle.visited == 0,
+        "settled frames must write, change and lay out nothing");
+    dropControl(s, control);
+    renderFrames(s, 1);
+    const size_t idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+    checks.check("ids_back", idsLeft == 0, std::to_string(idsLeft)+" ids not returned");
+    passed=checks.allPassed();
+    std::cout<<"property-slider";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
+    std::cout<<"\n";
     return ok;
 }
 
@@ -34102,6 +34315,15 @@ int main(int argc, char *argv[])
             ok=runSplitContainerScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a split's drag, Escape, fold, keys or resize did more than its part
+            break;
+        }
+
+        case Scenario::PropertySlider:
+        {
+            bool passed=false;
+            ok=runPropertySliderScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;
             break;
         }
 

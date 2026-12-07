@@ -112,6 +112,8 @@ set(GWENI_DEMO_SOURCES
     demo/rangeSlider.h
     demo/sliderText.cpp
     demo/sliderText.h
+    demo/propertySlider.cpp
+    demo/propertySlider.h
     demo/dragNumber.cpp
     demo/dragNumber.h
     demo/knob.cpp

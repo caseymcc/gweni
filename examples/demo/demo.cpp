@@ -90,6 +90,7 @@
 #include "demo/slider.h"
 #include "demo/rangeSlider.h"
 #include "demo/sliderText.h"
+#include "demo/propertySlider.h"
 #include "demo/statusBar.h"
 #include "demo/tabClose.h"
 #include "demo/tabControl.h"
@@ -297,6 +298,7 @@ void Demo::init(const String &name)
         addDemo<NumericDemo>(cat, "NumericDemo", "Numeric");
         addDemo<SliderDemo>(cat, "SliderDemo", "Slider");
         addDemo<SliderTextDemo>(cat, "SliderTextDemo", "Slider text");
+        addDemo<PropertySliderDemo>(cat, "PropertySliderDemo", "Property slider");
         addDemo<RangeSliderDemo>(cat, "RangeSliderDemo", "Range slider");
         addDemo<DragNumberDemo>(cat, "DragNumberDemo", "Drag number");
         addDemo<KnobDemo>(cat, "KnobDemo", "Knob");

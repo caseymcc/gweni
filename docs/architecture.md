@@ -4457,6 +4457,18 @@ two programs and the draws. What follows describes both together:
   and changed field glyphs. Both typed boxes open/close in one pass inside their
   owner. `tests/unit/propertySlider.cpp` checks configuration, limits, lifecycle,
   local writes, layout and teardown.
+  `PropertySliderDemo` is in the shell and ControlTest's `--list`: linear percent,
+  logarithmic frequency, signed and millisecond rows show default ticks and
+  typing beyond the soft track. `--scenario property-slider` (GL/Vulkan and
+  verify-layout twins, `--require-one-pass`) drives thumb and field scrubs,
+  Ctrl/double-click typed entry, hard clamping and Escape through the input
+  adapter. It checks the geometric log mapping, lifecycle parts, the marker's
+  one slot, exact thumb/field writes, local layout/pixels, idle frames and ids
+  returned on deletion. `property-slider-drag` and `property-slider-entry` in
+  `gweni_bench` edit the first of N real rows: both are `scaling=local`, held by
+  `bench_scaling`, for a drag and repeated typed-entry open/cancel respectively.
+  The edited row is topmost so release does not measure a sibling hit scan;
+  the entry scene allocates its reusable textbox during warm-up.
 - **The range slider.** `controls::RangeSlider` (`include/gweni/controls/rangeSlider.h`)
   picks a range (MUI's range Slider, imgui's DragFloatRange2): `getLow()` to `getHigh()`
   in `getMin()` to `getMax()`, doubles, never closer than `setMinimumGap()` (kept as asked and clamped to each `setRange`, so one set before the

@@ -24,6 +24,7 @@
 #include <gweni/controls/nodeGraph.h>
 #include <gweni/controls/overlayPanel.h>
 #include <gweni/controls/progressBar.h>
+#include <gweni/controls/propertySlider.h>
 #include <gweni/controls/reorderable.h>
 #include <gweni/controls/scrollControl.h>
 #include <gweni/controls/textBox.h>
@@ -2667,6 +2668,67 @@ private:
     std::vector<std::vector<uint8_t>> m_pngs;
 };
 
+// N real property rows: only the first is edited, so a frame's layout and
+// slot writes must stay local even with thousands of siblings.
+class PropertySliderScene: public Scene
+{
+public:
+    explicit PropertySliderScene(bool entry): m_entry(entry) {}
+    void build(SceneContext &ctx) override
+    {
+        // The edited row is topmost, as the dragged window in DragScene:
+        // releasing the mouse must not measure a reverse sibling hit scan.
+        for(int i=std::max(ctx.n, 1)-1; i>=0; --i)
+        {
+            auto *row=ctx.canvas->newChild<controls::PropertySlider>();
+            place(row, 20, 20+i*32, 450, 24);
+            row->setRange(1, 10000);
+            row->setHardRange(0.1f, 20000);
+            row->setScale(controls::SliderScale::Log);
+            row->setFormat("%.0f");
+            row->setUnits("Hz");
+            row->setDefaultValue(1000);
+            row->setFloatValue(100);
+            if(i == 0)
+                m_row=row;
+        }
+    }
+    void step(SceneContext &ctx, int frame) override
+    {
+        if(frame < -2)
+            return;
+        if(m_entry)
+        {
+            // Allocate the reusable box in warm-up; measured frames open and
+            // close that box, rather than timing the first allocation.
+            if(frame%2 == 0)
+                m_row->getField()->beginEdit();
+            else
+            {
+                ctx.canvas->inputModifierKey(keys::Escape, true);
+                ctx.canvas->inputModifierKey(keys::Escape, false);
+            }
+            return;
+        }
+        if(!m_pressed)
+        {
+            auto *bar=m_row->getSlider()->getSliderBar();
+            moveMouse(ctx, m_mouse, bar->localPosToCanvas(Point(bar->getWidth()/2, bar->getHeight()/2)));
+            ctx.canvas->inputMouseButton(0, true);
+            m_pressed=true;
+        }
+        if(frame < 0)
+            return;
+        moveMouse(ctx, m_mouse, m_mouse+Point((frame/10)%2 == 0?3:-3, 0));
+        if(frame == ctx.frames-1)
+            ctx.canvas->inputMouseButton(0, false);
+    }
+private:
+    controls::PropertySlider *m_row=nullptr;
+    bool m_entry=false, m_pressed=false;
+    Point m_mouse{-1, -1};
+};
+
 const std::vector<SceneInfo> &scenes()
 {
     static const std::vector<SceneInfo> list=
@@ -2677,6 +2739,12 @@ const std::vector<SceneInfo> &scenes()
         {"idle", "the build tree, settled, with no input",
             true, 1000, 5, 10, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new MixedTreeScene()); }},
+        {"property-slider-drag", "drag the first logarithmic PropertySlider among N real rows",
+            true, 1000, 3, 20, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new PropertySliderScene(false)); }},
+        {"property-slider-entry", "open and cancel typed entry in the first PropertySlider among N real rows",
+            true, 1000, 3, 20, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new PropertySliderScene(true)); }},
         {"hover-sweep", "move the mouse one row down a ListBox of N rows per frame",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new HoverSweepScene()); }},
