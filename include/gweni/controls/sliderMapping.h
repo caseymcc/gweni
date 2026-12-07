@@ -22,10 +22,11 @@ namespace internal
 //! Headless value/position mapping. Positions and notches cover the soft
 //! range; hard limits may contain values beyond either end of the track.
 //! Without an explicit hard range, the soft range is also the hard range.
-class SliderMapping
+template<class Number, class Wide=double>
+class SliderValueMapping
 {
 public:
-    bool setRange(float min, float max)
+    bool setRange(Number min, Number max)
     {
         if(!orderedRange(min, max) || (m_scale == SliderScale::Log && min <= 0)
             || (m_hasHardRange && (min < m_hardMin || max > m_hardMax)))
@@ -36,7 +37,7 @@ public:
         return true;
     }
 
-    bool setHardRange(float min, float max)
+    bool setHardRange(Number min, Number max)
     {
         if(!orderedRange(min, max) || min > m_min || max < m_max)
             return false;
@@ -48,10 +49,10 @@ public:
 
     void clearHardRange() { m_hasHardRange=false; }
     bool hasHardRange() const { return m_hasHardRange; }
-    float min() const { return m_min; }
-    float max() const { return m_max; }
-    float hardMin() const { return m_hasHardRange?m_hardMin:m_min; }
-    float hardMax() const { return m_hasHardRange?m_hardMax:m_max; }
+    Number min() const { return m_min; }
+    Number max() const { return m_max; }
+    Number hardMin() const { return m_hasHardRange?m_hardMin:m_min; }
+    Number hardMax() const { return m_hasHardRange?m_hardMax:m_max; }
 
     //! Invalid changes leave the mapping untouched. A log track must have
     //! positive endpoints; an equal pair is a constant track in either scale.
@@ -66,11 +67,11 @@ public:
     }
     SliderScale scale() const { return m_scale; }
 
-    float clampSoft(float value) const { return bounded(value, m_min, m_max); }
-    float clampHard(float value) const { return bounded(value, hardMin(), hardMax()); }
+    Number clampSoft(Number value) const { return bounded(value, m_min, m_max); }
+    Number clampHard(Number value) const { return bounded(value, hardMin(), hardMax()); }
 
     //! Out-of-soft values pin to an end without losing their real value.
-    float positionForValue(float value) const
+    Number positionForValue(Number value) const
     {
         value=clampSoft(value);
         if(value <= m_min || m_min == m_max)
@@ -78,17 +79,17 @@ public:
         if(value >= m_max)
             return 1;
         if(m_scale == SliderScale::Log)
-            return float((std::log(double(value))-m_logMin)/m_logSpan);
-        const float span=m_max-m_min;
+            return Number((std::log(double(value))-m_logMin)/m_logSpan);
+        const Number span=m_max-m_min;
         if(std::isfinite(span))
             return (value-m_min)/span;
-        return float((double(value)-m_min)/(double(m_max)-m_min));
+        return Number((Wide(value)-m_min)/(Wide(m_max)-m_min));
     }
 
     //! Positions outside the track clamp to its ends. The linear arithmetic
-    //! keeps Slider's existing float rounding (#466), with a double fallback
-    //! for a finite range whose span overflows float.
-    float valueForPosition(float position) const
+    //! keeps Slider's existing float rounding (#466), with a wider fallback
+    //! for a finite range whose span overflows its value type.
+    Number valueForPosition(Number position) const
     {
         position=bounded(position, 0, 1);
         if(position <= 0 || m_min == m_max)
@@ -96,24 +97,24 @@ public:
         if(position >= 1)
             return m_max;
         if(m_scale == SliderScale::Log)
-            return clampSoft(float(std::exp(m_logMin+double(position)*m_logSpan)));
-        const float span=m_max-m_min;
+            return clampSoft(Number(std::exp(m_logMin+double(position)*m_logSpan)));
+        const Number span=m_max-m_min;
         if(std::isfinite(span))
             return m_min+position*span;
-        return float(double(m_min)+double(position)*(double(m_max)-m_min));
+        return Number(Wide(m_min)+Wide(position)*(Wide(m_max)-m_min));
     }
 
     //! Equally spaced positions: logarithmic notches are geometric values.
-    static float snapPosition(float position, int notches)
+    static Number snapPosition(Number position, int notches)
     {
         position=bounded(position, 0, 1);
         if(notches > 0)
-            position=std::floor(position*float(notches)+0.5f)/float(notches);
+            position=std::floor(position*Number(notches)+0.5f)/Number(notches);
         return position;
     }
 
 private:
-    static bool orderedRange(float &min, float &max)
+    static bool orderedRange(Number &min, Number &max)
     {
         if(!std::isfinite(min) || !std::isfinite(max))
             return false;
@@ -122,7 +123,7 @@ private:
         return true;
     }
 
-    static float bounded(float value, float min, float max)
+    static Number bounded(Number value, Number min, Number max)
     {
         return std::isnan(value)?min:std::clamp(value, min, max);
     }
@@ -136,12 +137,16 @@ private:
         }
     }
 
-    float m_min=0, m_max=1;
-    float m_hardMin=0, m_hardMax=1;
+    Number m_min=0, m_max=1;
+    Number m_hardMin=0, m_hardMax=1;
     bool m_hasHardRange=false;
     SliderScale m_scale=SliderScale::Linear;
     double m_logMin=0, m_logSpan=0;
 };
+
+//! Slider keeps its legacy float arithmetic; number fields retain doubles.
+using SliderMapping=SliderValueMapping<float>;
+using NumberMapping=SliderValueMapping<double, long double>;
 
 }//namespace internal
 }//namespace controls

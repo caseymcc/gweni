@@ -49,6 +49,7 @@
 #include <gweni/controls/dockedTabControl.h>
 #include <gweni/controls/dropDownButton.h>
 #include <gweni/controls/dragNumber.h>
+#include <gweni/controls/propertySlider.h>
 #include <gweni/controls/dragger.h>
 #include <gweni/controls/filteredList.h>
 #include <gweni/controls/groupBox.h>

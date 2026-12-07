@@ -568,6 +568,12 @@ float Slider::calculateValue()
 
 void Slider::setFloatValue(float val, bool /*forceUpdate*/)
 {
+    applyFloatValue(val);
+    redraw();
+}
+
+void Slider::applyFloatValue(float val)
+{
     val=m_mapping.clampHard(val);
     float position=positionForValue(val);
     // Values beyond the soft range are real values, not positions to snap.
@@ -582,7 +588,6 @@ void Slider::setFloatValue(float val, bool /*forceUpdate*/)
             val=valueForPosition(position);
     }
     setMappedValue(val, position);
-    redraw();
 }
 
 void Slider::setValueInternal(float val)

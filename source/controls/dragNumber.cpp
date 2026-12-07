@@ -52,6 +52,7 @@ bool DragNumberTextBox::onKeyEscape(bool down)
 
 GWENI_CONTROL_CONSTRUCTOR(DragNumber)
 {
+    m_mapping.setRange(-std::numeric_limits<double>::max(), std::numeric_limits<double>::max());
     // a field of the size asked for, like a TextBox: its text is centred in it
     setSize(100, 20);
     setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
@@ -68,28 +69,30 @@ GWENI_CONTROL_CONSTRUCTOR(DragNumber)
 
 double DragNumber::getMin() const
 {
-    return m_hasRange?m_min:-std::numeric_limits<double>::max();
+    return m_mapping.min();
 }
 
 double DragNumber::getMax() const
 {
-    return m_hasRange?m_max:std::numeric_limits<double>::max();
+    return m_mapping.max();
 }
 
-double DragNumber::constrain(double value) const
+double DragNumber::constrain(double value, bool soft) const
 {
+    const double min=soft?getMin():getHardMin();
+    const double max=soft?getMax():getHardMax();
     if(!std::isfinite(value))
-        value=value > 0?getMax():(value < 0?getMin():m_value);
+        value=value > 0?max:(value < 0?min:m_value);
 
-    value=std::min(std::max(value, getMin()), getMax());
+    value=soft?m_mapping.clampSoft(value):m_mapping.clampHard(value);
 
     if(m_integer)
     {
         value=std::round(value);
         // a range whose ends are not whole keeps the rounded value inside it
-        if(value > getMax())
+        if(value > max)
             value-=1.0;
-        if(value < getMin())
+        if(value < min)
             value+=1.0;
     }
 
@@ -115,11 +118,11 @@ void DragNumber::setNumber(double value, bool doEvents)
 
 void DragNumber::setRange(double min, double max)
 {
-    if(min > max)
-        std::swap(min, max);
-
-    m_min=min;
-    m_max=max;
+    if(!m_mapping.setRange(min, max))
+    {
+        std::cerr<<"gweni: DragNumber::setRange: finite endpoints must fit the hard range and scale\n";
+        return;
+    }
     m_hasRange=true;
     setNumber(m_value);
 }
@@ -127,6 +130,42 @@ void DragNumber::setRange(double min, double max)
 void DragNumber::clearRange()
 {
     m_hasRange=false;
+    m_mapping.setScale(Scale::Linear);
+    m_mapping.setRange(hasHardRange()?getHardMin():-std::numeric_limits<double>::max(),
+        hasHardRange()?getHardMax():std::numeric_limits<double>::max());
+}
+
+void DragNumber::setHardRange(double min, double max)
+{
+    auto mapping=m_mapping;
+    if(!m_hasRange)
+    {
+        mapping.clearHardRange();
+        if(!mapping.setRange(min, max))
+            return;
+    }
+    if(!mapping.setHardRange(min, max))
+    {
+        std::cerr<<"gweni: DragNumber::setHardRange: finite endpoints must contain the soft range\n";
+        return;
+    }
+    m_mapping=mapping;
+    setNumber(m_value);
+}
+
+void DragNumber::clearHardRange()
+{
+    m_mapping.clearHardRange();
+    if(!m_hasRange)
+        clearRange();
+    setNumber(m_value);
+}
+
+bool DragNumber::setScale(Scale scale)
+{
+    if(scale == Scale::Log && !m_hasRange)
+        return false;
+    return m_mapping.setScale(scale);
 }
 
 void DragNumber::setSpeed(double unitsPerUnit)
@@ -138,7 +177,7 @@ double DragNumber::getSpeed() const
 {
     if(m_speed > 0.0)
         return m_speed;
-    return m_integer?1.0:0.1;
+    return getScale() == Scale::Log?0.01:(m_integer?1.0:0.1);
 }
 
 bool DragNumber::setFormat(const String &format)
@@ -411,20 +450,24 @@ void DragNumber::onMouseMoved(int x, int /*y*/, int /*deltaX*/, int /*deltaY*/)
     m_edits.begin();
     m_dragUnits+=dx*modifierFactor();
 
-    double raw=m_dragBase+m_dragUnits*speed;
+    const bool log=getScale() == Scale::Log;
+    const double base=log?m_mapping.positionForValue(m_dragBase):m_dragBase;
+    const double min=log?0.0:getMin();
+    const double max=log?1.0:getMax();
+    double raw=base+m_dragUnits*speed;
 
-    if(raw > getMax())
+    if(raw > max)
     {
-        raw=getMax();
-        m_dragUnits=(raw-m_dragBase)/speed;
+        raw=max;
+        m_dragUnits=(raw-base)/speed;
     }
-    else if(raw < getMin())
+    else if(raw < min)
     {
-        raw=getMin();
-        m_dragUnits=(raw-m_dragBase)/speed;
+        raw=min;
+        m_dragUnits=(raw-base)/speed;
     }
 
-    setNumber(raw);
+    setNumber(constrain(log?m_mapping.valueForPosition(raw):raw, true));
     if(m_edits.isEditing() && m_value != before)
         m_edits.update();
 }
@@ -433,12 +476,15 @@ void DragNumber::step(double direction)
 {
     double delta=getSpeed()*modifierFactor();
 
-    if(m_integer)
+    if(m_integer && getScale() == Scale::Linear)
         delta=std::max(1.0, std::round(delta));
 
     const double before=m_value;
 
-    setNumber(m_value+direction*delta);
+    if(getScale() == Scale::Log)
+        setNumber(constrain(m_mapping.valueForPosition(m_mapping.positionForValue(m_value)+direction*delta), true));
+    else
+        setNumber(constrain(m_value+direction*delta, true));
     if(m_value == before)
         return;
     // within a drag, one more change of it; else an edit of its own

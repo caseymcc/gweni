@@ -294,6 +294,8 @@ set(GWENI_CONTROL_SOURCES
     source/controls/curveEditor.cpp
     include/gweni/controls/dragNumber.h
     source/controls/dragNumber.cpp
+    include/gweni/controls/propertySlider.h
+    source/controls/propertySlider.cpp
     include/gweni/controls/gradientEditor.h
     source/controls/gradientEditor.cpp
     include/gweni/controls/vectorField.h

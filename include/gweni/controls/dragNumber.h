@@ -11,6 +11,7 @@
 #include <gweni/controls/label.h>
 #include <gweni/controls/textBox.h>
 #include <gweni/controls/valueEditor.h>
+#include <gweni/controls/sliderMapping.h>
 
 namespace gweni
 {
@@ -21,7 +22,7 @@ namespace internal
 {
 
 //! What a DragNumberTextBox tells the control it types a value for (a
-//! DragNumber, a Knob): Return's release commits the edit and Escape's press
+//! DragNumber, a Knob or a Slider): Return's release commits the edit and Escape's press
 //! cancels it, each giving the keyboard focus back to the owner (\p refocus
 //! true). A lost focus is the owner's to watch, through the box's
 //! onLostFocusCaller.
@@ -73,6 +74,8 @@ private:
 //! setRange()). Motion is summed as it comes, so a slow drag at a low speed
 //! still moves the value, and the drag goes back to where it started when the
 //! mouse does. A press and release without motion changes nothing.
+//! setRange is the soft drag/key range; setHardRange permits typed/set values
+//! beyond it. Log uses the shared Slider mapping at double precision.
 //!
 //! A double-click, a Ctrl+click or Return while it has the focus swaps in a
 //! TextBoxNumeric over the field with the value selected (beginEdit()):
@@ -113,27 +116,41 @@ public:
 
 public:
 
+    using Scale=SliderScale;
+
     //! Drag and key-step multipliers while Shift (faster) or Alt (slower) is held.
     static constexpr double ShiftFactor=10.0;
     static constexpr double AltFactor=0.1;
 
-    //! \p value clamped to the range and, for an integer field, rounded to the
+    //! \p value clamped to the hard limits and, for an integer field, rounded to the
     //! nearest whole number. onValueChanged fires with \p doEvents if that is
     //! not the value it had.
     void setNumber(double value, bool doEvents=true);
     double getNumber() const { return m_value; }
 
-    //! Clamps the value to [min, max] (the two swapped when min > max), which
-    //! may fire onValueChanged.
+    //! The soft range for dragging and key steps. Without explicit hard
+    //! limits it also bounds typed/set values (the legacy behavior). Finite
+    //! reversed endpoints are ordered; invalid changes are refused.
     void setRange(double min, double max);
-    //! No range: any finite value.
+    //! No soft range: the hard limits, or any finite value without them.
+    //! Clears Log (which needs a positive soft range).
     void clearRange();
     bool hasRange() const { return m_hasRange; }
     double getMin() const;
     double getMax() const;
+    void setHardRange(double min, double max);
+    void clearHardRange();
+    bool hasHardRange() const { return m_mapping.hasHardRange(); }
+    double getHardMin() const { return m_mapping.hardMin(); }
+    double getHardMax() const { return m_mapping.hardMax(); }
+    //! Log needs a positive soft range. In Log, speed is track fractions per
+    //! mouse unit/key step (default 0.01); Linear keeps value units.
+    bool setScale(Scale scale);
+    Scale getScale() const { return m_mapping.scale(); }
 
-    //! Value units per unit of mouse motion (and per key step). Zero or less
-    //! gives the default back: 1 for an integer field, 0.1 otherwise.
+    //! Value units per unit of motion/key step, or track fractions in Log.
+    //! Zero or less restores 0.01 in Log, otherwise 1 for an integer field
+    //! and 0.1 for a floating field.
     void setSpeed(double unitsPerUnit);
     double getSpeed() const;
 
@@ -222,7 +239,7 @@ protected:
     //! The multiplier the held modifiers give a drag or a key step.
     static double modifierFactor();
     //! \p value clamped and rounded as setNumber() stores it.
-    double constrain(double value) const;
+    double constrain(double value, bool soft=false) const;
     void updateText();
     void step(double direction);
     //! Where the keyboard focus goes when an edit ends with the box focused:
@@ -235,8 +252,7 @@ protected:
     void endDrag();
 
     double m_value=0.0;
-    double m_min=0.0;
-    double m_max=0.0;
+    internal::NumberMapping m_mapping;
     bool m_hasRange=false;
     double m_speed=0.0;
     String m_format;

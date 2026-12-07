@@ -4441,6 +4441,22 @@ two programs and the draws. What follows describes both together:
   and re-measures the column. With no format every path is as before: the same track,
   thumb and ticks, byte for byte. SliderTextDemo shows `%.0f`, `%.2f`, a percentage, a
   notched and a disabled slider and a vertical one; ShowcaseInputDemo has one.
+- **The property slider.** `controls::PropertySlider` owns a horizontal Slider and
+  a DragNumber beside it. Its setters are silent; its `onValueChanged` reports a
+  changed user value, and `ValueEditor::forward()` reports one lifecycle with the
+  Slider or field as `info.control`. Both parts share soft/hard limits and Linear
+  or Log scale. The value is a float; synchronization narrows the field's double
+  once, then gives both parts the same stored number. The track shows no duplicate
+  value text. `setFormat()` controls the numeric display, and `setUnits()` appends
+  literal text (percent signs escaped before passing the format to DragNumber).
+  Typed entry excludes units. `setDefaultValue()` delegates to the track marker.
+  Its owner-placed parts use one fixed field column, at least MinFieldWidth and
+  wide enough for the formatted hard endpoints, so a drag cannot resize the row.
+  Slider synchronization shares `applyFloatValue()` with its legacy setter but
+  omits the legacy track redraw; a scrub of either part writes only the thumb
+  and changed field glyphs. Both typed boxes open/close in one pass inside their
+  owner. `tests/unit/propertySlider.cpp` checks configuration, limits, lifecycle,
+  local writes, layout and teardown.
 - **The range slider.** `controls::RangeSlider` (`include/gweni/controls/rangeSlider.h`)
   picks a range (MUI's range Slider, imgui's DragFloatRange2): `getLow()` to `getHigh()`
   in `getMin()` to `getMax()`, doubles, never closer than `setMinimumGap()` (kept as asked and clamped to each `setRange`, so one set before the
@@ -5426,8 +5442,18 @@ two programs and the draws. What follows describes both together:
   DragInt) is a `Label` whose text is its value, centred in a field of the size asked for
   (Fixed, as a TextBox). The value is a double, `setNumber`/`getNumber`: `Base` already
   has a virtual `getValue()` returning a String, which here is the edit text. It is
-  clamped to `setRange` (none by default) and, `setInteger(true)`, rounded to whole
+  clamped to its hard limits and, `setInteger(true)`, rounded to whole
   numbers; `onValueChanged` fires once per real change, never for a value that stays.
+  `setRange()` is the soft drag/key range (none by default). Hard limits follow
+  it unless `setHardRange()` supplies finite containing endpoints; typed/set
+  values can then lie beyond the soft range. `clearHardRange()` restores the
+  implicit limits. `clearRange()` removes the soft range, keeps explicit hard
+  limits, and returns to Linear. Invalid ranges are refused atomically.
+  `setScale(Log)` needs a positive soft range and uses the shared templated
+  `SliderValueMapping<double>` (`NumberMapping`), preserving double precision;
+  Slider keeps its float specialization and existing rounding. Log scrubs and
+  keys move positions, at 0.01 per unit by default (`setSpeed` overrides it),
+  with the same modifiers and endpoint reversal behavior as Linear.
   **Scrub:** a press takes the mouse (`MouseFocus`, so the capture keeps the field
   hovered and nothing the mouse crosses repaints) and a horizontal move changes the value
   by the motion times `getSpeed()` (`setSpeed`; 0.1, or 1 for an integer field),

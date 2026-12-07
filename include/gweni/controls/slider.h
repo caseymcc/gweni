@@ -303,6 +303,10 @@ public:
 
 protected:
 
+    friend class PropertySlider;
+    //! Composite synchronization uses the same setter mapping without the
+    //! legacy setFloatValue() track redraw; only the thumb and text changed.
+    void applyFloatValue(float value);
     virtual void setValueInternal(float value);
     virtual void updateBarFromValue() {}
     //! Sets the value text from the value, if its string changed.
