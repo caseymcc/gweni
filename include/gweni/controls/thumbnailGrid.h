@@ -119,8 +119,9 @@ private:
 //! The columns are as many cells of getCellWidth() as fit the viewport's
 //! width with getGap() between them and around them (at least one); item i
 //! is in row i/columns, column i%columns, row-major, at
-//! (gap + column*(cellWidth+gap), gap + row*(cellHeight+gap) - offset) in
-//! the viewport. The content is gap + rows*(cellHeight+gap) high. It is a
+//! (left + column*(cellWidth+gap), gap + row*(cellHeight+gap) - offset) in
+//! the viewport, left being the gap plus half the width the columns leave
+//! spare (rounded down), so they are centred. The content is gap + rows*(cellHeight+gap) high. It is a
 //! ScrollControl with virtual content (setVirtualContentHeight) and a
 //! vertical bar that always shows (disabled while everything fits), so the
 //! column count never depends on the content's height and a layout is one

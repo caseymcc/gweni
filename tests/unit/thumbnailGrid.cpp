@@ -8,8 +8,9 @@
  *  them, and the pool is (ceil(viewport/pitch)+1) x columns cells whatever
  *  the item count, so 1 000 and 100 000 items take the same controls and
  *  ids. Every item in a row the viewport shows any of is shown by exactly one
- *  cell, bound to it and placed at gap+column*(cellWidth+gap),
- *  gap+row*pitch-offset; no other cell shows. A one-row scroll binds exactly
+ *  cell, bound to it and placed at left+column*(cellWidth+gap),
+ *  gap+row*pitch-offset, left centring the columns in the width; no other
+ *  cell shows. A one-row scroll binds exactly
  *  that row's cells; a scroll back binds them again; the wheel moves a row a
  *  notch. A resize that changes the column count keeps the top row's first
  *  item in the top row, binds only the cells whose item changed and lays
@@ -143,6 +144,9 @@ void checkView(Scene &s)
     CHECK(offset <= grid->getMaxVerticalScrollOffset());
     CHECK(grid->getVirtualContentHeight() == (count == 0?0:static_cast<int>(Gap+(count+columns-1)/columns*Pitch)));
 
+    // the columns centred: half the spare width left of them
+    const int width=grid->getInnerPanel()->getWidth();
+    const int left=Gap+std::max(0, width-static_cast<int>(columns)*(CellW+Gap)-Gap)/2;
     std::set<controls::Base *> expected;
 
     for(size_t row=0; row*columns < count; ++row)
@@ -164,7 +168,7 @@ void checkView(Scene &s)
             CHECK(!cell->hidden());
             CHECK(grid->itemForCell(cell) == item);
             CHECK(s.boundTo[cell] == item);
-            CHECK(cell->getX() == Gap+static_cast<int>(column)*(CellW+Gap));
+            CHECK(cell->getX() == left+static_cast<int>(column)*(CellW+Gap));
             CHECK(cell->getY() == top);
             CHECK(cell->getWidth() == CellW);
             CHECK(cell->getHeight() == CellH);

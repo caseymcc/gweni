@@ -122,7 +122,8 @@ void ThumbnailCell::setBadgeCount(int count)
         if(count == 0)
             return;
         m_badge=m_thumb->newChild<Badge>();
-        m_badge->attach(m_thumb, Corner::TopRight);
+        // inside the image's corner, so the cell does not cut it
+        m_badge->attach(m_thumb, Corner::TopRight, Point(-Badge::DotSize, Badge::DotSize));
     }
     m_badge->setCount(count);
 }
@@ -894,6 +895,9 @@ void ThumbnailGrid::contentsPlaced(skin::Base *skin)
 
     endRow=std::min(std::min(endRow, rows), firstRow+poolRows);
 
+    // the columns centred in the width, the spare split each side of them
+    const int64_t used=static_cast<int64_t>(m_columns)*(m_cellWidth+m_gap)+m_gap;
+    const int64_t left=m_gap+std::max<int64_t>(0, width-used)/2;
     const size_t first=std::min(firstRow*m_columns, m_itemCount);
     const size_t end=std::min(endRow*m_columns, m_itemCount);
     const size_t inView=end > first?end-first:0;
@@ -1030,7 +1034,7 @@ void ThumbnailGrid::contentsPlaced(skin::Base *skin)
 
         const size_t row=cell.item/m_columns;
         const size_t column=cell.item%m_columns;
-        const int64_t x=m_gap+static_cast<int64_t>(column)*(m_cellWidth+m_gap);
+        const int64_t x=left+static_cast<int64_t>(column)*(m_cellWidth+m_gap);
         const int64_t y=m_gap+static_cast<int64_t>(row)*pitch-offset;
 
         if(placeChild(control, static_cast<int>(x), static_cast<int>(y), m_cellWidth, m_cellHeight) || wasHidden)

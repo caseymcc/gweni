@@ -203,6 +203,8 @@ set(GWENI_DEMO_SOURCES
     demo/treeControl.h
     demo/unicodeText.cpp
     demo/unicodeText.h
+    demo/thumbnailGrid.cpp
+    demo/thumbnailGrid.h
     demo/virtualList.cpp
     demo/virtualList.h
     demo/virtualListSelect.cpp

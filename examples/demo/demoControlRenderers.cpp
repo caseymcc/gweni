@@ -138,6 +138,7 @@ GWENI_DEMO_TRANSPARENT(TextSizesDemo)
 GWENI_DEMO_TRANSPARENT(TreeControlDemo)
 GWENI_DEMO_TRANSPARENT(UnicodeTextDemo)
 GWENI_DEMO_TRANSPARENT(VirtualListDemo)
+GWENI_DEMO_TRANSPARENT(ThumbnailGridDemo)
 GWENI_DEMO_TRANSPARENT(VirtualListSelectDemo)
 GWENI_DEMO_TRANSPARENT(CodeEditorDemo)
 GWENI_DEMO_TRANSPARENT(CodeEditorFormDemo)
@@ -365,6 +366,7 @@ template class ControlRegister<TextSizesDemo>;
 template class ControlRegister<TreeControlDemo>;
 template class ControlRegister<UnicodeTextDemo>;
 template class ControlRegister<VirtualListDemo>;
+template class ControlRegister<ThumbnailGridDemo>;
 template class ControlRegister<VirtualListSelectDemo>;
 template class ControlRegister<CodeEditorDemo>;
 template class ControlRegister<CodeEditorFormDemo>;

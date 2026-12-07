@@ -99,6 +99,7 @@
 #include "demo/textDemo.h"
 #include "demo/textSizes.h"
 #include "demo/unicodeText.h"
+#include "demo/thumbnailGrid.h"
 #include "demo/virtualList.h"
 #include "demo/virtualListVariable.h"
 #include "demo/zoomPanel.h"
@@ -264,6 +265,7 @@ void Demo::init(const String &name)
         addDemo<NavigationRailDemo>(cat, "NavigationRailDemo", "Navigation rail");
         addDemo<VirtualListDemo>(cat, "VirtualListDemo", "Virtual list");
         addDemo<VirtualListVariableDemo>(cat, "VirtualListVariableDemo", "Wrapped list");
+        addDemo<ThumbnailGridDemo>(cat, "ThumbnailGridDemo", "Thumbnail grid");
         addDemo<DataTableDemo>(cat, "DataTableDemo", "Data table");
         addDemo<DataTableVirtualDemo>(cat, "DataTableVirtualDemo", "Data table, 100k");
         addDemo<TreeTableDemo>(cat, "TreeTableDemo", "Tree table, 100k");
