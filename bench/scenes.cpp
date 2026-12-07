@@ -2141,6 +2141,185 @@ private:
 };
 
 //-----------------------------------------------------------------------------
+// tree-drag: a TreeTable filling the canvas's height, three columns, with N
+// nodes: an expanded first root holding 30 leaves and the rest roots of their
+// own, all shown, its nodes dragged and dropped (a TreeTableReorder, its drops
+// counted, not applied). The drag of the first root's third leaf starts in
+// the warm-up (a press and a move of 6 units); the measured frames move the
+// cursor 5 units down a frame across the leaves' rows, so the place goes from
+// a gap to a drop into a leaf and on, some frames keeping it, the last frame
+// releasing it. Every frame's work is the indicator's (and the veil's) at any
+// N: the rows under the cursor are the same leaves. The first warm-up frame
+// widens the table so the rows end on a 64-unit boundary, the overlap index's
+// cells, so the drop into a row shares no cell with the scroll bar's thumb.
+//-----------------------------------------------------------------------------
+class TreeDragScene: public Scene
+{
+public:
+    static constexpr size_t Leaves=30;
+    static constexpr size_t FirstLeaf=size_t(1)<<30;
+
+    void build(SceneContext &ctx) override
+    {
+        using controls::TreeTable;
+
+        m_table=ctx.canvas->newChild<TreeTable>();
+        place(m_table, 10, 10, 600, ctx.size.y-20);
+        m_table->setColumnCount(3);
+        m_table->setColumnCaption(0, "Name");
+        m_table->setColumnCaption(1, "Size");
+        m_table->setColumnCaption(2, "Modified");
+        m_table->setColumnWidth(0, 300);
+
+        const size_t n=static_cast<size_t>(std::max(ctx.n, 1));
+
+        m_table->addNode(TreeTable::Root, 0);
+        for(size_t i=0; i < Leaves; ++i)
+            m_table->addNode(0, FirstLeaf+i);
+        for(size_t id=1; id < n; ++id)
+            m_table->addNode(TreeTable::Root, id);
+
+        m_table->setNodeBinder([](controls::DataTableRow *row, size_t id, size_t depth)
+            {
+                row->setCellText(0, format("Node %06d", static_cast<int>(id%1000000)));
+                row->setCellText(1, format("%d", static_cast<int>(depth)));
+                row->setCellText(2, "2026-11-14 12:00");
+            });
+        m_table->setExpanded(0, true);
+        m_reorder=m_table->setNodesReorderable(true);
+        m_reorder->setOnNodesDropped([this](const controls::TreeTableReorder::NodeDrop &) { ++m_drops; });
+    }
+
+    void step(SceneContext &ctx, int frame) override
+    {
+        // the leaves' rows: item 1 the first leaf, the third leaf at item 3
+        controls::DataTableRow *row=m_table->rowForItem(1);
+
+        if(!row)
+            return;
+
+        const Point origin=row->localPosToCanvas(Point(row->getWidth()/2, 0));
+        const int height=row->getHeight();
+
+        // The rows' right edge on a 64-unit boundary (the sorted pass's
+        // overlap cells, at scale 1): the drop-into frame, translucent, shares
+        // no cell with the scroll bar's thumb, whose length follows N
+        if(frame == -3)
+        {
+            const int right=row->localPosToCanvas(Point(row->getWidth(), 0)).x;
+
+            m_table->setWidth(m_table->getWidth()+(64-right%64)%64);
+            return;
+        }
+        if(frame == -2)
+        {
+            moveMouse(ctx, m_mouse, origin+Point(0, 2*height+height/2));
+            ctx.canvas->inputMouseButton(0, true);
+            return;
+        }
+        if(frame == -1)
+        {
+            moveMouse(ctx, m_mouse, origin+Point(6, 2*height+height/2));
+            return;
+        }
+        if(frame < 0)
+            return;
+
+        moveMouse(ctx, m_mouse, origin+Point(6, 3*height+5*frame));
+        if(frame == ctx.frames-1)
+            ctx.canvas->inputMouseButton(0, false);
+    }
+
+private:
+    controls::TreeTable *m_table=nullptr;
+    controls::TreeTableReorder *m_reorder=nullptr;
+    Point m_mouse=Point(-1, -1);
+    int m_drops=0;
+};
+
+//-----------------------------------------------------------------------------
+// tree-filter: a TreeTable filling the canvas's height, three columns, with N
+// nodes named by the app (setFilterText): a first root holding 20 leaves
+// named "match-<k>", the rest roots named "Node <id>". Each measured frame sets
+// the next query of a cycle, "match", "match-1", "match-1" with a kind test
+// (a predicate) and "match" again: the shown rows are the first root and some
+// of its 20 leaves, the same at any N, so the rows bound and the slots written
+// are local. The filter's pass is over every node, once per query change, by
+// design (TreeTable::setFilter): its allocations follow N.
+//-----------------------------------------------------------------------------
+class TreeFilterScene: public Scene
+{
+public:
+    static constexpr size_t Leaves=20;
+    static constexpr size_t FirstLeaf=size_t(1)<<30;
+
+    void build(SceneContext &ctx) override
+    {
+        using controls::TreeTable;
+
+        m_table=ctx.canvas->newChild<TreeTable>();
+        place(m_table, 10, 10, 600, ctx.size.y-20);
+        m_table->setColumnCount(3);
+        m_table->setColumnCaption(0, "Name");
+        m_table->setColumnCaption(1, "Size");
+        m_table->setColumnCaption(2, "Modified");
+        m_table->setColumnWidth(0, 300);
+
+        const size_t n=static_cast<size_t>(std::max(ctx.n, 1));
+
+        m_table->addNode(TreeTable::Root, 0);
+        for(size_t i=0; i < Leaves; ++i)
+            m_table->addNode(0, FirstLeaf+i);
+        for(size_t id=1; id < n; ++id)
+            m_table->addNode(TreeTable::Root, id);
+
+        m_table->setNodeBinder([this](controls::DataTableRow *row, size_t id, size_t depth)
+            {
+                row->setCellText(0, name(id));
+                row->setCellText(1, format("%d", static_cast<int>(depth)));
+                row->setCellText(2, "2026-11-14 12:00");
+            });
+        m_table->setFilterText([this](size_t id) { return name(id); });
+    }
+
+    void step(SceneContext &/*ctx*/, int frame) override
+    {
+        if(frame < 0)
+            return;
+
+        switch(frame%4)
+        {
+        case 0:
+            m_table->setFilter(String("match"));
+            break;
+        case 1:
+            m_table->setFilter(String("match-1"));
+            break;
+        case 2:
+            // the even leaves of "match-1": the app's own test
+            m_table->setFilter([this](size_t id)
+                {
+                    return id >= FirstLeaf && (id-FirstLeaf)%2 == 0 && name(id).find("match-1") != String::npos;
+                });
+            break;
+        default:
+            m_table->setFilter(String("match"));
+            break;
+        }
+    }
+
+private:
+    static String name(size_t id)
+    {
+        if(id >= FirstLeaf)
+            return format("match-%d", static_cast<int>(id-FirstLeaf));
+        return format("Node %06d", static_cast<int>(id%1000000));
+    }
+
+    controls::TreeTable *m_table=nullptr;
+};
+
+//-----------------------------------------------------------------------------
 // multi-select: a 300x400 VirtualList of N items in multiple selection (its
 // index keys), 20 units a row, so items 0..19 are on screen at any N. Each
 // measured frame is one gesture of a cycle of four on those rows: a click on
@@ -2624,6 +2803,12 @@ const std::vector<SceneInfo> &scenes()
         {"thumb-scroll", "scroll an 800x600 ThumbnailGrid of N image cells one row a frame",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new ThumbScrollScene()); }},
+        {"tree-drag", "drag a node of an N-node TreeTable across the gaps and into the rows of an expanded root's leaves",
+            true, 1000, 3, 20, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new TreeDragScene()); }},
+        {"tree-filter", "set the next query of a cycle per frame on an N-node TreeTable whose matches are 20 leaves",
+            true, 1000, 3, 20, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new TreeFilterScene()); }},
         {"multi-select", "a click, a Shift+click range and Ctrl+click toggles on screen in a multiple-selection VirtualList of N items",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new MultiSelectScene()); }},

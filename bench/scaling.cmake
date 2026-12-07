@@ -121,6 +121,11 @@ set(EXCLUDED
     # steps up once N's Labels fill a second 16383-slot chunk (1 or 2 news)
     drawer-slide:allocs_flush
     overlay-fade:allocs_flush
+    # by design (#1005): TreeTable::setFilter's pass is over every node, once
+    # per query change, its state a map of every node's match and keep, so a
+    # query's allocations follow N while the rows it binds and the slots it
+    # writes do not
+    tree-filter:allocs_input
 )
 
 # Counters checked in the named scenes only, "<scene>:<counter>", each failing on
