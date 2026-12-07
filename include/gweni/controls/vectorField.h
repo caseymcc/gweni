@@ -9,6 +9,7 @@
 #define _gweni_controls_vectorfield_h_
 
 #include <gweni/controls/base.h>
+#include <gweni/controls/valueEditor.h>
 #include <gweni/controls/label.h>
 
 #include <array>
@@ -70,6 +71,13 @@ private:
 //! it was added, so the index travels in event::Info). A change marks only
 //! that component's field. The fields are tabable in order and nothing else
 //! in the row is, so Tab and Shift+Tab step from component to component.
+//!
+//! The user's edits are reported once, on the row (asValueEditor()'s onEdit,
+//! docs/architecture.md -> "The edit lifecycle"): each component's own
+//! lifecycle (a drag, a key step, typed entry) passed on with that
+//! component's DragNumber in info.control. Its value as text is the
+//! components' ValueEditor::numberText()s joined by ", ", parsed back (as
+//! many numbers as components) through setValues().
 class GWENI_EXPORT VectorField: public Base
 {
 public:
@@ -155,11 +163,15 @@ public:
     //! A component changed: info.integer its index, info.control its field.
     event::Caller onChanged;
 
+    ValueEditor *asValueEditor() override { return &m_edits; }
+
 protected:
 
     void addComponent();
     void removeComponent();
     void onFieldChanged(event::Info info);
+    //! A component's onEdit, passed on as the row's with the field as its part.
+    void onFieldEdit(event::Info info);
 
     int m_count=0;
     DragNumber *m_fields[MaxComponents]={nullptr, nullptr, nullptr, nullptr};
@@ -172,6 +184,8 @@ protected:
     double m_speed=0.0;
     String m_format;
     bool m_integer=false;
+
+    ValueEditor m_edits{this};
 };
 
 }//namespace controls

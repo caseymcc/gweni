@@ -52,7 +52,14 @@ public:
 
     event::Caller onChanged;
 
+    //! A press of either button and Up and Down step the value by one, ten
+    //! with Shift, each a discrete edit (asValueEditor(), its value as text
+    //! the whole number, set back through setIntValue()).
+
 private:
+
+    //! A user's step of \p direction (1 or -1), Shift's ten applied.
+    void stepBy(int direction);
 
     void onEnter() override;
     virtual void onChange();

@@ -50,6 +50,37 @@ GWENI_CONTROL_CONSTRUCTOR(VectorField)
     setSize(300, 20);
     setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
     setComponentCount(3);
+
+    m_edits.setFormatter([this]() {
+        String text;
+
+        for(int i=0; i < m_count; ++i)
+        {
+            if(i)
+                text+=", ";
+            text+=ValueEditor::numberText(m_fields[i]->getNumber());
+        }
+        return text;
+    });
+    m_edits.setParser([this](const String &text) {
+        std::array<double, 4> values={0.0, 0.0, 0.0, 0.0};
+        size_t start=0;
+
+        for(int i=0; i < m_count; ++i)
+        {
+            const size_t comma=text.find(',', start);
+            const bool last=(i == m_count-1);
+
+            // as many numbers as components, no more
+            if(last != (comma == String::npos))
+                return false;
+            if(!DragNumber::parseNumber(text.substr(start, last?String::npos:comma-start), values[i]))
+                return false;
+            start=comma+1;
+        }
+        setValues(values);
+        return true;
+    });
 }
 
 void VectorField::componentSpan(int width, int count, int index, int &x, int &w)
@@ -97,6 +128,7 @@ void VectorField::addComponent()
         field->setRange(m_min, m_max);
     field->setDisabled(isDisabled());
     field->onValueChanged.add(this, &VectorField::onFieldChanged);
+    field->asValueEditor()->onEdit.add(this, &VectorField::onFieldEdit);
     m_fields[index]=field;
     ++m_count;
 }
@@ -104,6 +136,9 @@ void VectorField::addComponent()
 void VectorField::removeComponent()
 {
     --m_count;
+    // an edit of the component going keeps what it reached
+    if(m_edits.editPart() == m_fields[m_count])
+        m_edits.commit();
     delete m_fields[m_count];
     delete m_tagControls[m_count];
     m_fields[m_count]=nullptr;
@@ -271,6 +306,27 @@ void VectorField::onFieldChanged(event::Info info)
         changed.integer=static_cast<size_t>(i);
         onChanged.call(this, changed);
         return;
+    }
+}
+
+void VectorField::onFieldEdit(event::Info info)
+{
+    Base *field=info.controlCaller;
+
+    switch(static_cast<EditPhase>(info.integer))
+    {
+    case EditPhase::Begin:
+        m_edits.begin(field);
+        break;
+    case EditPhase::Update:
+        m_edits.update(field);
+        break;
+    case EditPhase::Commit:
+        m_edits.commit();
+        break;
+    case EditPhase::Cancel:
+        m_edits.cancel();
+        break;
     }
 }
 

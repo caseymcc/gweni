@@ -13,6 +13,7 @@
 #include <gweni/controls/caretBlink.h>
 #include <gweni/controls/label.h>
 #include <gweni/controls/scrollControl.h>
+#include <gweni/controls/valueEditor.h>
 #include <gweni/text/undoStack.h>
 
 #include <functional>
@@ -330,6 +331,10 @@ public:
     virtual void moveCaretToend();
     virtual void moveCaretToStart();
 
+    //! The user's edits (docs/architecture.md -> "The edit lifecycle"); its
+    //! value as text is getText(), set back through setText().
+    ValueEditor *asValueEditor() override { return &m_edits; }
+
     event::Caller onTextChangedCaller;
     event::Caller onReturnPressedCaller;
     //! Fired when the box loses the keyboard focus, after its caret stopped:
@@ -497,6 +502,12 @@ protected:
     //! The text changes setText() made, for setEditedText to see one nested
     //! in its own.
     unsigned int m_textSets=0;
+
+protected:
+    ValueEditor m_edits{this, [this]() { return getText(); }, [this](const String &text) {
+        setText(text);
+        return true;
+    }};
 };
 
 

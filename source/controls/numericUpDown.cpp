@@ -9,7 +9,10 @@
 #include <gweni/utility.h>
 #include <gweni/skin.h>
 #include <gweni/controls/numericUpDown.h>
+#include <gweni/inputHandler.h>
+#include <cerrno>
 #include <cmath>
+#include <cstdlib>
 
 namespace gweni
 {
@@ -39,16 +42,41 @@ GWENI_CONTROL_CONSTRUCTOR(NumericUpDown)
     m_min=0;
     m_lastNumber=0;
     setText("0");
+
+    m_edits.setFormatter([this]() { return toString(getIntValue()); });
+    m_edits.setParser([this](const String &text) {
+        const char *start=text.c_str();
+        char *end=nullptr;
+
+        errno=0;
+        const long value=std::strtol(start, &end, 10);
+        while(end && *end == ' ')
+            ++end;
+        if(end == start || errno == ERANGE || !end || *end != '\0')
+            return false;
+        setIntValue(static_cast<int>(value));
+        return true;
+    });
+}
+
+void NumericUpDown::stepBy(int direction)
+{
+    const int before=m_lastNumber;
+    const int step=input::isShiftDown()?10:1;
+
+    setIntValue(getIntValueUnclamped()+direction*step);
+    if(m_lastNumber != before)
+        m_edits.discrete();
 }
 
 void NumericUpDown::onButtonUp(event::Info)
 {
-    setIntValue(getIntValueUnclamped() + 1);
+    stepBy(1);
 }
 
 void NumericUpDown::onButtonDown(event::Info)
 {
-    setIntValue(getIntValueUnclamped() - 1);
+    stepBy(-1);
 }
 
 int NumericUpDown::getIntValueUnclamped()

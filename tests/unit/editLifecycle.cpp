@@ -64,6 +64,12 @@
  *  typed entry committed untouched keeps the value as it was, and a disable
  *  mid-drag commits.
  *
+ *  A VectorField's own: its value as text is every component's, and text
+ *  with another count of numbers, or no number, sets nothing; a component
+ *  removed mid-drag commits the row's edit. A NumericUpDown's: the buttons
+ *  and the keys step it by one, ten with Shift, each a pick, none at a
+ *  limit; its value as text is the whole number, and no other text sets it.
+ *
  *  An editor not wired to the lifecycle yet has its case marked
  *  doctest::should_fail(): its rows fail (no ValueEditor), and the mark goes
  *  when the step that wires it lands.
@@ -1832,6 +1838,92 @@ TEST_CASE("Edit lifecycle of Knob: Home and End are picks, an untouched typed en
     CHECK(phasesText(recorder.phases) == "Begin Update Commit");
 }
 
+TEST_CASE("Edit lifecycle of VectorField: its value as text is every component, a removed one's edit committed")
+{
+    using controls::VectorField;
+    Scene scene;
+    VectorField *row=scene.canvas->newChild<VectorField>();
+    Recorder recorder;
+
+    row->setComponentCount(3);
+    row->setBounds(20, 20, 300, 20);
+    row->setValues({1.5, -2.0, 0.25, 0.0}, false);
+    row->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    ValueEditor *value=row->asValueEditor();
+
+    CHECK(value->valueText() == "1.5, -2, 0.25");
+    // as many numbers as components, each a number
+    CHECK_FALSE(value->setValueText("1, 2"));
+    CHECK_FALSE(value->setValueText("1, 2, 3, 4"));
+    CHECK_FALSE(value->setValueText("1, x, 3"));
+    CHECK(value->valueText() == "1.5, -2, 0.25");
+    CHECK(value->setValueText(" 4 , 5,6"));
+    CHECK(row->getValues() == std::array<double, 4>{4.0, 5.0, 6.0, 0.0});
+    CHECK(phasesText(recorder.phases) == "(none)");
+
+    // the component its edit is on removed mid-drag: the row's edit committed
+    const Point at=Scene::centreOf(row->getField(2));
+
+    scene.press(at);
+    scene.frame();
+    scene.move(Point(at.x+3, at.y));
+    scene.frame();
+    REQUIRE(value->isEditing());
+    CHECK(value->editPart() == row->getField(2));
+    row->setComponentCount(2);
+    CHECK_FALSE(value->isEditing());
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    scene.release();
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Edit lifecycle of NumericUpDown: the buttons and the keys step by one, ten with Shift, each a pick")
+{
+    using controls::NumericUpDown;
+    Scene scene;
+    NumericUpDown *box=scene.canvas->newChild<NumericUpDown>();
+    Recorder recorder;
+
+    box->setBounds(20, 20, 80, 20);
+    box->setMin(0);
+    box->setMax(100);
+    box->setIntValue(50);
+    box->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    box->focus();
+    scene.frame();
+    scene.key(keys::Up);
+    CHECK(box->getIntValue() == 51);
+    scene.hold(keys::Shift, true);
+    scene.key(keys::Down);
+    scene.hold(keys::Shift, false);
+    CHECK(box->getIntValue() == 41);
+    scene.click(Scene::centreOf(find<controls::NumericUpDownButton_Down>(box)));
+    CHECK(box->getIntValue() == 40);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit Begin Update Commit Begin Update Commit");
+
+    // at the limit: no change, no edit
+    recorder.phases.clear();
+    box->setIntValue(100);
+    box->focus();
+    scene.frame();
+    scene.key(keys::Up);
+    CHECK(box->getIntValue() == 100);
+    CHECK(phasesText(recorder.phases) == "(none)");
+
+    // its value as text, a whole number, set back
+    CHECK(box->asValueEditor()->valueText() == "100");
+    CHECK(box->asValueEditor()->setValueText("7"));
+    CHECK(box->getIntValue() == 7);
+    CHECK_FALSE(box->asValueEditor()->setValueText("7.5"));
+    CHECK_FALSE(box->asValueEditor()->setValueText("x"));
+    CHECK(box->getIntValue() == 7);
+    CHECK(phasesText(recorder.phases) == "(none)");
+}
+
 // One case per editor; should_fail() marks an editor not wired yet, and goes
 // with the step that wires it.
 TEST_CASE("Edit lifecycle: DragNumber") { runRow(dragNumberRow()); }
@@ -1839,7 +1931,8 @@ TEST_CASE("Edit lifecycle: HorizontalSlider") { runRow(sliderRow<controls::Horiz
 TEST_CASE("Edit lifecycle: VerticalSlider") { runRow(sliderRow<controls::VerticalSlider>(false)); }
 TEST_CASE("Edit lifecycle: RangeSlider") { runRow(rangeSliderRow()); }
 TEST_CASE("Edit lifecycle: Knob") { runRow(knobRow()); }
-TEST_CASE("Edit lifecycle: VectorField" * doctest::should_fail()) { runRow(vectorFieldRow()); }
+TEST_CASE("Edit lifecycle: VectorField") { runRow(vectorFieldRow()); }
+// its typed text is the TextBox family's lifecycle (step 6 of #991)
 TEST_CASE("Edit lifecycle: NumericUpDown" * doctest::should_fail()) { runRow(numericUpDownRow()); }
 TEST_CASE("Edit lifecycle: TextBox" * doctest::should_fail()) { runRow(textBoxRow<controls::TextBox>(false, "ab")); }
 TEST_CASE("Edit lifecycle: TextBoxMultiline" * doctest::should_fail()) { runRow(textBoxRow<controls::TextBoxMultiline>(true, "ab")); }
