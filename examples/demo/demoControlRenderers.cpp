@@ -119,6 +119,7 @@ GWENI_DEMO_TRANSPARENT(FlowDemo)
 GWENI_DEMO_TRANSPARENT(LazyPagesDemo)
 GWENI_DEMO_TRANSPARENT(RawInputDemo)
 GWENI_DEMO_TRANSPARENT(EditLifecycleDemo)
+GWENI_DEMO_TRANSPARENT(EditorStatesDemo)
 GWENI_DEMO_TRANSPARENT(TerminalDemo)
 GWENI_DEMO_TRANSPARENT(ImageGridDemo)
 GWENI_DEMO_TRANSPARENT(NodeGraphDemo)
@@ -345,6 +346,7 @@ template class ControlRegister<FlowDemo>;
 template class ControlRegister<LazyPagesDemo>;
 template class ControlRegister<RawInputDemo>;
 template class ControlRegister<EditLifecycleDemo>;
+template class ControlRegister<EditorStatesDemo>;
 template class ControlRegister<TerminalDemo>;
 template class ControlRegister<ImageGridDemo>;
 template class ControlRegister<FlowDemoCard>;

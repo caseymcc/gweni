@@ -301,15 +301,17 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # resizes, multiple selection's gestures, sorts, edits and scrolls, the
     # overlay panels' placements, fades and folds, the drawers' toggles
     # and slides, the thumbnail grid's scrolls, deliveries and keys, the
-    # tree table's drops and filter keystrokes, and the dock's drags,
-    # floats, folds, restores and workspace switches
+    # tree table's drops and filter keystrokes, the dock's drags, floats,
+    # folds, restores and workspace switches, and the value editors'
+    # states set and cleared, read-only attempts and mixed editors' first
+    # edits
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch collapsible-panel spinner navigation-rail board field-validation segmented
             tree-table tree-table-live tree-table-dnd tree-table-filter multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
             gradient-editor curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer
-            thumbnail-grid property-slider dock)
+            thumbnail-grid property-slider dock editor-states)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
@@ -323,6 +325,9 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
         endif()
         if(verify_scenario STREQUAL "toolbar")
             list(APPEND verify_flags --size 800x400)
+        endif()
+        if(verify_scenario STREQUAL "editor-states")
+            list(APPEND verify_flags --size 900x520)
         endif()
         add_test(NAME controltest_verify_layout_${verify_name}
             COMMAND $<TARGET_FILE:ControlTest> --headless --scenario ${verify_scenario}
@@ -1019,6 +1024,20 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     gweni_whole_app_test(controltest_dock 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --size 865x545 --scenario dock --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/dock@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # EditorStatesDemo at 900x520, the clock frozen: on each row's first
+    # editor, mixed, read-only, inherited and disabled set and cleared, each
+    # frame writing the editor's ids alone, changing no pixel outside it and
+    # laying out at most one pass inside it (only where its text changes
+    # width), no onEdit fired and the clear giving the frame back; read-only,
+    # a click, a drag, keys, typing and a paste change nothing and fire no
+    # onEdit while Ctrl+C copies the value; mixed, the first user edit clears
+    # it with one Begin, Update(s), Commit, a drag from the value beneath;
+    # settled frames write nothing and the demo gives its ids back
+    gweni_whole_app_test(controltest_editor_states 60
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario editor-states --require-one-pass
+            --size 900x520 --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/editor_states@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # OverlayPanelDemo, the clock stepping: its Notifications panel placed at

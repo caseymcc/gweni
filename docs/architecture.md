@@ -9758,6 +9758,24 @@ them), a change rewriting the glyph colours alone and laying nothing out; the su
 the renderer, a change writing the control's slot alone; clearing it gives the earlier look back
 (`tests/unit/editorStates.cpp`).
 
+EditorStatesDemo (`examples/demo/editorStates.{h,cpp}`, ControlTest's `--list`, not the shell) is a
+grid of a row per editor (DragNumber, Slider with its value text, Knob, NumericUpDown,
+VectorField, CheckBoxWithLabel, Switch, ComboBox, SearchComboBox, ColorEdit in its hex mode and
+TextBox) and a column per state: as it is, mixed, read-only, inherited and disabled, each row's
+editors holding one value. `ControlTest --scenario editor-states` (`controltest_editor_states`,
+its `_vulkan` twin and `controltest_verify_layout_editor_states`, at 900x520) sets and clears each
+state on the first column's editors: each frame writes the editor's ids alone (those the state
+made, a mixed TextBox's hint, included) and changes no pixel outside it, lays out at most one pass
+entering no more than four a control of its subtree and its way up where the shown text changes
+width (mixed: the dash; 16 entries for a DragNumber, four each for its Text, itself, the demo and
+the canvas) and none
+elsewhere (read-only, inherited, disabled, and a CheckBox's and a Switch's mixed look), fires no
+`onEdit`, and the clear gives the frame before the set back. Read-only, a click, a drag, the keys,
+typing and a paste change nothing and fire no `onEdit`, the press focuses the editor (a CheckBox
+takes none) and Ctrl+C copies its value; mixed, the first user edit (a drag, a click, a key step,
+typing or a paste) clears it with one Begin, Update(s), Commit, a DragNumber's and a Knob's drag
+going on from the value beneath.
+
 ## The raw key path
 
 A terminal (#945) needs every key as a keyboard names it: F1..F12, Insert, the

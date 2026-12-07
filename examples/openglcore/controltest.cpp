@@ -212,7 +212,7 @@
  *                       reorder |
  *                       calendar | date-time | translucency |
  *                       gradient-editor | curve-editor | lazy-pages |
- *                       split-container | dock (see below)
+ *                       split-container | dock | editor-states (see below)
  *    --dump-bounds [<path>]
  *                       print the laid-out control tree as text: one line per
  *                       control, depth-first in child order, indented by depth,
@@ -1435,6 +1435,38 @@
  *                 before; the factory is asked once for the Console and
  *                 once for the unknown id, which is left out; the demo gives
  *                 every id back. Exits non-zero if any check is no.
+ *    editor-states
+ *                 EditorStatesDemo, the clock frozen and the mouse off the
+ *                 canvas between inputs (editor-states.png, -edited): on the
+ *                 first editor of each row, mixed, read-only, inherited and
+ *                 disabled set and cleared in turn; then read-only, a click,
+ *                 a drag, the arrow, page, Home, End, Space, Backspace and
+ *                 Delete keys, "5" and Return and a Ctrl+V on it, and Ctrl+C;
+ *                 then mixed, a first user edit (a drag of the DragNumber,
+ *                 the Knob and a VectorField component, a click on the
+ *                 CheckBox and the Switch, Up on the Slider and the
+ *                 NumericUpDown, Down on the ComboBox, typing into the
+ *                 TextBox, a paste into the SearchComboBox and the
+ *                 ColorEdit). One line per state and row
+ *                   editor_states <state> <row> set_passes=<n> set_visited=<n> ...
+ *                 one per mixed edit (its phases and value) and
+ *                   editor-states settled_start=yes|no mixed_set_clear=yes|no
+ *                   ... ids_back=yes|no mixed_passes=<n> ...
+ *                 report the checks: each set and clear frame writes the
+ *                 editor's ids alone (those it made for the state included),
+ *                 changes no pixel outside it, lays out at most one pass
+ *                 entering no more than four per control of its subtree and
+ *                 its way up where its text changes width (mixed, but on a
+ *                 CheckBox and a Switch) and none elsewhere, fires no onEdit,
+ *                 shows (but read-only, which looks as it was), and the clear
+ *                 gives the frame before the set back; read-only, every
+ *                 attempt leaves the value and fires no onEdit, the press
+ *                 focuses the editor (a CheckBox takes none) and Ctrl+C
+ *                 copies its value (a VectorField component its own); mixed,
+ *                 the first edit clears it with one Begin, Update(s) and
+ *                 Commit, the DragNumber's and the Knob's drags from the
+ *                 value beneath; settled frames write nothing; the demo
+ *                 gives every id back. Exits non-zero if any check is no.
  *    lazy-pages   LazyPagesDemo, the clock stepping (lazy-pages.png): first
  *                 an eager LazyPagesDemo (LazyPagesDemo::eager(true)) on a
  *                 canvas of its own, each page selected, as the reference;
@@ -2445,6 +2477,7 @@
 #include <demo/flow.h>
 #include <demo/lazyPages.h>
 #include <demo/editLifecycle.h>
+#include <demo/editorStates.h>
 #include <demo/rawInput.h>
 #include <demo/terminal.h>
 #include <demo/board.h>
@@ -2535,7 +2568,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(GroupBoxDemo) X(ImagePanelDemo) X(StatusBarDemo) X(SeparatorDemo) X(PlotHistogramDemo) X(PlotLinesDemo) X(ChartTimeBarsDemo) X(ChartLinesDemo) X(ChartAreasDemo) X(TimelineDemo) X(ComboBoxDemo) X(SearchComboDemo) X(CommandPaletteDemo) \
     X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListSelectDemo) X(VirtualListVariableDemo) X(ThumbnailGridDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
     X(CheckBoxDemo) X(SwitchDemo) X(SplitContainerDemo) X(DockSpaceDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(PropertySliderDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
-    X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(EditLifecycleDemo) X(TerminalDemo) \
+    X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(EditLifecycleDemo) X(EditorStatesDemo) X(TerminalDemo) \
     X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(OverlayPanelDemo) X(DrawerDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
     X(UnicodeTextDemo) X(TextSizesDemo) X(TextDemo) X(LayoutDemo) X(InspectorDemo) X(ThemeEditorDemo) \
     X(StatsOverlayDemo) X(ZoomPanelDemo) X(TranslucencyDemo) X(OpacityDemo) X(NodeGraphDemo) X(FlowDemo) X(BoardDemo) X(ImageGridDemo) X(RichTextDemo) X(MarkdownDemo) X(ReorderDemo)
@@ -2649,7 +2682,8 @@ static void printUsage(std::ostream &out)
          "                     | rich-text\n"
          "                     | search-combo | command-palette | reorder | calendar | date-time\n"
          "                     | translucency | gradient-editor | curve-editor | lazy-pages\n"
-         "                     | split-container | property-slider | dock;\n"
+         "                     | split-container | property-slider | dock\n"
+         "                     | editor-states;\n"
          "                     resize prints listing_settled, mirror_settled,\n"
          "                     shrink_settled and fresh_matches, interaction one\n"
          "                     yes/no per repaint check, typing its keyboard\n"
@@ -3633,7 +3667,7 @@ enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typ
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, ThumbnailGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
-    OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock };
+    OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates };
 
 static bool parseScenario(const std::string &name, Scenario &scenario)
 {
@@ -3694,6 +3728,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "split-container") scenario=Scenario::SplitContainer;
     else if(name == "property-slider") scenario=Scenario::PropertySlider;
     else if(name == "dock") scenario=Scenario::Dock;
+    else if(name == "editor-states") scenario=Scenario::EditorStates;
     else if(name == "collapsible-panel") scenario=Scenario::CollapsiblePanel;
     else if(name == "overlay-panel") scenario=Scenario::OverlayPanel;
     else if(name == "drawer") scenario=Scenario::Drawer;
@@ -17323,6 +17358,444 @@ static bool runSwitchScenario(Session &s, const std::string &shotDir, bool &pass
         std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
     std::cout<<" hover_prims="<<hover.primitives.size()<<" slide_frames="<<clickOn.frames
              <<" thumb_frames="<<clickOn.thumbFrames<<" hide_frame_anims="<<hideFrameAnims<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
+// --scenario editor-states: EditorStatesDemo, the clock frozen
+//-----------------------------------------------------------------------------
+namespace
+{
+using EditorStatesDemo=gweni::EditorStatesDemo;
+
+const char *const EditorStateNames[]={"mixed", "read_only", "inherited", "disabled"};
+constexpr int EditorStateCount=4;
+
+void setEditorState(gweni::controls::Base *editor, int state, bool on)
+{
+    gweni::controls::ValueEditor *edits=editor->asValueEditor();
+
+    switch(state)
+    {
+    case 0: edits->setMixed(on); break;
+    case 1: edits->setReadOnly(on); break;
+    case 2: edits->setInherited(on); break;
+    default: editor->setDisabled(on); break;
+    }
+}
+
+size_t ancestorCount(gweni::controls::Base *control)
+{
+    size_t count=0;
+
+    for(gweni::controls::Base *at=control->getParent(); at; at=at->getParent())
+        ++count;
+    return count;
+}
+
+bool focusInside(gweni::controls::Base *editor)
+{
+    for(gweni::controls::Base *at=gweni::KeyboardFocus; at; at=at->getParent())
+    {
+        if(at == editor)
+            return true;
+    }
+    return false;
+}
+
+// What one set or clear of a state cost: its frame's writes inside the
+// editor's ids, its pixels changed outside the editor, its layout.
+struct EditorStateFrame
+{
+    bool within=false;
+    size_t outside=0;
+    int passes=0;
+    size_t visited=0;
+};
+
+EditorStateFrame editorStateFrame(Session &s, const CodeEditorFrame &frame, const std::vector<uint8_t> &before,
+    const gweni::Rect &rect, const std::set<size_t> &prims, const std::set<size_t> &texts)
+{
+    EditorStateFrame cost;
+
+    cost.within=idsWithin(frame.primitives, prims) && idsWithin(frame.texts, texts);
+    cost.outside=differencesOutsideRects(s, before, frame.pixels, {rect});
+    cost.passes=frame.passes;
+    cost.visited=frame.visited;
+    return cost;
+}
+
+std::string editorStateFrameReport(const EditorStateFrame &cost)
+{
+    return std::string(cost.within?"":"wrote ids outside the editor, ")+std::to_string(cost.outside)
+        +" pixels changed outside it, "+std::to_string(cost.passes)+" layout passes entering "
+        +std::to_string(cost.visited);
+}
+
+// Where a row's editor is pressed, and the part of it focused for Ctrl+C
+// (and whose own value a composite's part copies).
+gweni::controls::Base *editorCopyPart(EditorStatesDemo *demo, int row, gweni::controls::Base *editor)
+{
+    switch(row)
+    {
+    case EditorStatesDemo::VectorRow:
+        return static_cast<gweni::controls::VectorField *>(editor)->getField(0);
+    case EditorStatesDemo::CheckBoxRow:
+        return static_cast<gweni::controls::CheckBoxWithLabel *>(editor)->checkBox();
+    case EditorStatesDemo::ColorEditRow:
+        return static_cast<gweni::controls::ColorEdit *>(editor)->getSwatch();
+    default:
+        (void)demo;
+        return editor;
+    }
+}
+
+// A value each row's editor would take from a paste.
+const char *editorPasteText(int row)
+{
+    switch(row)
+    {
+    case EditorStatesDemo::DragNumberRow: return "7";
+    case EditorStatesDemo::SliderRow: return "70";
+    case EditorStatesDemo::KnobRow: return "7";
+    case EditorStatesDemo::NumericRow: return "7";
+    case EditorStatesDemo::VectorRow: return "7";
+    case EditorStatesDemo::ComboBoxRow: return "Constant";
+    case EditorStatesDemo::SearchComboRow: return "Gamma";
+    case EditorStatesDemo::ColorEditRow: return "#FF0000FF";
+    case EditorStatesDemo::TextBoxRow: return "pasted";
+    default: return "on";
+    }
+}
+
+std::string phaseNames(const std::vector<size_t> &phases)
+{
+    static const char *const names[]={"Begin", "Update", "Commit", "Cancel"};
+    std::string text;
+
+    for(size_t phase : phases)
+        text+=(text.empty()?"":" ")+std::string(names[std::min<size_t>(phase, 3)]);
+    return text.empty()?"(none)":text;
+}
+
+// One lifecycle: Begin, one Update or more, Commit.
+bool oneCommittedEdit(const std::vector<size_t> &phases)
+{
+    const size_t begin=size_t(gweni::controls::EditPhase::Begin);
+    const size_t update=size_t(gweni::controls::EditPhase::Update);
+    const size_t commit=size_t(gweni::controls::EditPhase::Commit);
+
+    if(phases.size() < 3 || phases.front() != begin || phases.back() != commit)
+        return false;
+    for(size_t i=1; i+1 < phases.size(); ++i)
+    {
+        if(phases[i] != update)
+            return false;
+    }
+    return true;
+}
+
+// A press at \p at dragged by \p delta in four steps, and its release.
+void dragBy(Session &s, gweni::Point at, gweni::Point delta)
+{
+    mouseDown(s, at.x, at.y, true);
+    renderFrames(s, 1);
+    for(int i=1; i <= 4; ++i)
+    {
+        moveMouse(s, at.x+delta.x*i/4, at.y+delta.y*i/4);
+        renderFrames(s, 1);
+    }
+    mouseUp(s, s.mouse.x, s.mouse.y);
+    renderFrames(s, 1);
+}
+}//namespace
+
+static bool runEditorStatesScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    s.freezeClock=true;
+
+    InteractionChecks checks;
+    checks.scenario="editor-states";
+
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    gweni::controls::Base *control=addControl(s, "EditorStatesDemo");
+    auto *demo=gweni::gweni_cast<EditorStatesDemo>(control);
+
+    if(!demo)
+    {
+        std::cerr<<"ControlTest: editor-states: EditorStatesDemo was not built\n";
+        return false;
+    }
+
+    s.label="editor-states";
+    forgetMouse(s);
+    renderFrames(s, s.frames);
+
+    std::vector<uint8_t> first;
+    size_t idleWork=settleCodeEditor(s, first);
+    bool ok=shoot(s, shotDir+"/editor-states.png");
+
+    checks.check("settled_start", idleWork == 0, "the demo's first settled frames wrote or changed "
+        +std::to_string(idleWork));
+
+    // (1) each state set and cleared on each row's first editor: each frame
+    // writes the editor's ids alone, changes no pixel outside it, lays out
+    // no more than one pass inside it where its text changes width (mixed,
+    // but on a CheckBox and a Switch) and none elsewhere, fires no onEdit,
+    // shows (but for read-only, which looks as it was) and the clear gives
+    // the frame before back
+    int maxPasses[EditorStateCount]={};
+
+    for(int state=0; state < EditorStateCount; ++state)
+    {
+        bool good=true;
+        std::string report;
+
+        for(int row=0; row < EditorStatesDemo::RowCount; ++row)
+        {
+            gweni::controls::Base *editor=demo->editor(row, EditorStatesDemo::Normal);
+            std::set<size_t> prims, texts;
+            EditPhaseLog log;
+
+            subtreeIds(editor, prims, texts);
+            editor->asValueEditor()->onEdit.add(&log, &EditPhaseLog::edited);
+
+            const gweni::Rect rect=editor->getCanvasBounds();
+            size_t budget=4*(subtreeControls(editor)+ancestorCount(editor));
+            std::vector<uint8_t> before, shown, back;
+
+            idleWork+=settleCodeEditor(s, before);
+            setEditorState(editor, state, true);
+
+            const CodeEditorFrame setFrame=codeEditorFrame(s);
+
+            // the ids the state made in the editor are its too (a mixed
+            // TextBox's hint, made on first use)
+            subtreeIds(editor, prims, texts);
+            budget=std::max(budget, 4*(subtreeControls(editor)+ancestorCount(editor)));
+
+            const EditorStateFrame set=editorStateFrame(s, setFrame, before, rect, prims, texts);
+
+            idleWork+=settleCodeEditor(s, shown);
+            setEditorState(editor, state, false);
+
+            const EditorStateFrame clear=editorStateFrame(s, codeEditorFrame(s), before, rect, prims, texts);
+
+            idleWork+=settleCodeEditor(s, back);
+            editor->asValueEditor()->onEdit.removeHandler(&log);
+
+            // only a mixed editor's text changes width (to the dash or
+            // back); a CheckBox's and a Switch's mixed look is a look alone
+            const bool textChanges=(state == 0) && (row != EditorStatesDemo::CheckBoxRow)
+                && (row != EditorStatesDemo::SwitchRow);
+            const int passesAllowed=textChanges?1:0;
+            const bool looks=(state == 1) || (shown != before);
+            const bool rowGood=set.within && clear.within && set.outside == 0 && clear.outside == 0
+                && set.passes <= passesAllowed && clear.passes <= passesAllowed && set.visited <= budget
+                && clear.visited <= budget && looks && back == before && log.phases.empty();
+
+            maxPasses[state]=std::max({maxPasses[state], set.passes, clear.passes});
+            std::cout<<"editor_states "<<EditorStateNames[state]<<" "<<EditorStatesDemo::rowName(row)
+                <<" set_passes="<<set.passes<<" set_visited="<<set.visited<<" clear_passes="<<clear.passes
+                <<" clear_visited="<<clear.visited<<"\n";
+            if(!rowGood)
+            {
+                good=false;
+                report+=std::string(EditorStatesDemo::rowName(row))+": set "+editorStateFrameReport(set)
+                    +"; cleared "+editorStateFrameReport(clear)+" (budget "+std::to_string(budget)+")"
+                    +(looks?"":", looked as before")+(back == before?"":", the clear did not give the frame back")
+                    +(log.phases.empty()?"":", fired onEdit "+phaseNames(log.phases))+"; ";
+            }
+        }
+        checks.check(std::string(EditorStateNames[state])+"_set_clear", good, report);
+    }
+
+    const gweni::Point off(s.size.x-4, s.size.y-4);
+
+    // (2) read-only: a click, a drag, the keys, typing and a paste change
+    // nothing and fire no onEdit; the press focuses it (or its part) and
+    // Ctrl+C copies its value
+    {
+        bool good=true;
+        std::string report;
+
+        for(int row=0; row < EditorStatesDemo::RowCount; ++row)
+        {
+            gweni::controls::Base *editor=demo->editor(row, EditorStatesDemo::Normal);
+            gweni::controls::ValueEditor *edits=editor->asValueEditor();
+            gweni::controls::Base *part=editorCopyPart(demo, row, editor);
+            const gweni::Point at=centreOf(part);
+            EditPhaseLog log;
+
+            edits->onEdit.add(&log, &EditPhaseLog::edited);
+            edits->setReadOnly(true);
+            renderFrames(s, 1);
+
+            const gweni::String before=edits->valueText();
+
+            clickMouse(s, at.x, at.y);
+            renderFrames(s, 1);
+
+            // a CheckBox takes no focus from a press; every other one does
+            const bool pressFocused=focusInside(editor) || (row == EditorStatesDemo::CheckBoxRow);
+
+            dragBy(s, at, gweni::Point(30, -20));
+            part->focus();
+            for(const char *key : {"up", "down", "left", "right", "pageup", "pagedown", "home", "end", "space",
+                "backspace", "delete"})
+                sendKey(s, key);
+            typeText(s, "5");
+            sendKey(s, "return");
+            part->focus();
+            gweni::platform::setClipboardText(editorPasteText(row));
+            sendKey(s, "ctrl+v");
+            s.canvas->closeMenus();
+            s.canvas->closePopup();
+            renderFrames(s, 1);
+
+            const bool unchanged=edits->valueText() == before && log.phases.empty();
+
+            // Ctrl+C: the value, or a composite part's own
+            part->focus();
+            if(row == EditorStatesDemo::NumericRow || row == EditorStatesDemo::TextBoxRow)
+                sendKey(s, "ctrl+a");
+            gweni::platform::setClipboardText("");
+            sendKey(s, "ctrl+c");
+
+            const gweni::String expected=(row == EditorStatesDemo::VectorRow)
+                ? part->asValueEditor()->valueText() : before;
+            const gweni::String copied=gweni::platform::getClipboardText();
+
+            clickMouse(s, off.x, off.y);
+            edits->setReadOnly(false);
+            renderFrames(s, 1);
+            edits->onEdit.removeHandler(&log);
+            if(!unchanged || !pressFocused || copied != expected)
+            {
+                good=false;
+                report+=std::string(EditorStatesDemo::rowName(row))+": \""+before+"\" became \""+edits->valueText()
+                    +"\", onEdit "+phaseNames(log.phases)+(pressFocused?"":", the press took no focus")
+                    +", Ctrl+C copied \""+copied+"\" (\""+expected+"\" wanted); ";
+            }
+        }
+        checks.check("read_only_edits", good, report);
+    }
+
+    // (3) mixed: the first user edit clears it with one Begin, Update(s),
+    // Commit; a drag starts from the value beneath
+    {
+        bool good=true;
+        std::string report;
+
+        for(int row=0; row < EditorStatesDemo::RowCount; ++row)
+        {
+            gweni::controls::Base *editor=demo->editor(row, EditorStatesDemo::Normal);
+            gweni::controls::ValueEditor *edits=editor->asValueEditor();
+            gweni::controls::Base *part=editorCopyPart(demo, row, editor);
+            EditPhaseLog log;
+
+            edits->setMixed(true);
+            renderFrames(s, 1);
+            edits->onEdit.add(&log, &EditPhaseLog::edited);
+
+            bool fromBeneath=true;
+
+            switch(row)
+            {
+            case EditorStatesDemo::DragNumberRow:
+            {
+                auto *number=static_cast<gweni::controls::DragNumber *>(editor);
+                const double beneath=number->getNumber();
+
+                dragBy(s, centreOf(editor), gweni::Point(40, 0));
+                fromBeneath=number->getNumber() > beneath;
+                break;
+            }
+            case EditorStatesDemo::KnobRow:
+            {
+                auto *knob=static_cast<gweni::controls::Knob *>(editor);
+                const double beneath=knob->getNumber();
+
+                dragBy(s, centreOf(editor), gweni::Point(0, -40));
+                fromBeneath=knob->getNumber() > beneath;
+                break;
+            }
+            case EditorStatesDemo::VectorRow:
+                dragBy(s, centreOf(part), gweni::Point(40, 0));
+                break;
+            case EditorStatesDemo::CheckBoxRow:
+            case EditorStatesDemo::SwitchRow:
+            {
+                const gweni::Point at=centreOf(part);
+
+                clickMouse(s, at.x, at.y);
+                break;
+            }
+            case EditorStatesDemo::TextBoxRow:
+                part->focus();
+                typeText(s, "x");
+                sendKey(s, "return");
+                break;
+            case EditorStatesDemo::SliderRow:
+            case EditorStatesDemo::NumericRow:
+                part->focus();
+                sendKey(s, "up");
+                break;
+            case EditorStatesDemo::ComboBoxRow:
+                part->focus();
+                sendKey(s, "down");
+                break;
+            default:
+                // the search box and the colour field: a paste
+                part->focus();
+                gweni::platform::setClipboardText(editorPasteText(row));
+                sendKey(s, "ctrl+v");
+                break;
+            }
+            renderFrames(s, 1);
+            clickMouse(s, off.x, off.y);
+            renderFrames(s, 1);
+            edits->onEdit.removeHandler(&log);
+
+            const bool rowGood=!edits->isMixed() && oneCommittedEdit(log.phases) && fromBeneath
+                && !edits->valueText().empty();
+
+            std::cout<<"editor_states mixed_edit "<<EditorStatesDemo::rowName(row)<<" phases="
+                <<phaseNames(log.phases)<<" value="<<edits->valueText()<<"\n";
+            if(!rowGood)
+            {
+                good=false;
+                report+=std::string(EditorStatesDemo::rowName(row))+": "+(edits->isMixed()?"still mixed, ":"")
+                    +"onEdit "+phaseNames(log.phases)+(fromBeneath?"":", the drag did not start from the value beneath")
+                    +", value \""+edits->valueText()+"\"; ";
+            }
+        }
+        checks.check("mixed_first_edit", good, report);
+    }
+
+    ok=shoot(s, shotDir+"/editor-states-edited.png") && ok;
+    forgetMouse(s);
+    renderFrames(s, 1);
+
+    std::vector<uint8_t> last;
+
+    idleWork+=settleCodeEditor(s, last);
+    checks.check("settled", idleWork == 0, "settled frames wrote or changed "+std::to_string(idleWork));
+
+    dropControl(s, control);
+    renderFrames(s, 1);
+
+    const size_t idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+
+    checks.check("ids_back", idsLeft == 0, std::to_string(idsLeft)+" ids not given back");
+
+    passed=checks.allPassed();
+    std::cout<<"editor-states";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
+    for(int state=0; state < EditorStateCount; ++state)
+        std::cout<<" "<<EditorStateNames[state]<<"_passes="<<maxPasses[state];
+    std::cout<<"\n";
     return ok;
 }
 
@@ -34866,6 +35339,15 @@ int main(int argc, char *argv[])
             ok=runDrawerScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a toggle laid out or wrote more than its part
+            break;
+        }
+
+        case Scenario::EditorStates:
+        {
+            bool passed=false;
+            ok=runEditorStatesScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a state's frame did more than its editor's, or an edit got past read-only
             break;
         }
 

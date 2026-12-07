@@ -174,6 +174,8 @@ set(GWENI_DEMO_SOURCES
     demo/lazyPages.h
     demo/editLifecycle.cpp
     demo/editLifecycle.h
+    demo/editorStates.cpp
+    demo/editorStates.h
     demo/rawInput.cpp
     demo/rawInput.h
     demo/terminal.cpp
