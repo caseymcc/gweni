@@ -521,6 +521,9 @@ protected:
     //! The text changes setText() made, for setEditedText to see one nested
     //! in its own.
     unsigned int m_textSets=0;
+    //! onTextChanged()'s calls: what tells an edit changed the text, with no
+    //! copy of it.
+    unsigned int m_textChanges=0;
 
 protected:
     //! The text the edit in progress began from, for Escape to put back.

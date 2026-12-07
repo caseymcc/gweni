@@ -154,13 +154,14 @@ void TextBox::insertText(const gweni::String &strArg)
     if(!m_editable)
         return;
 
-    const String before=getText();
+    // a change counter, not a copy of the text: a keystroke stays O(1) in it
+    const unsigned int changes=m_textChanges;
 
     ++m_editBatch;
     insertTextReplacing(strArg);
     --m_editBatch;
 
-    if(m_editBatch == 0 && m_edits.isEditing() && getText() != before)
+    if(m_editBatch == 0 && m_edits.isEditing() && m_textChanges != changes)
         m_edits.update();
 }
 
@@ -229,13 +230,13 @@ text::Selection TextBox::currentSelection() const
 bool TextBox::setEditedText(const String &str)
 {
     const unsigned int sets=m_textSets;
-    const String before=getText();
+    const unsigned int changes=m_textChanges;
 
     // the user's change of the text begins an edit, which the commit (Return,
-    // a lost focus) or Escape ends
-    if(!m_edits.isEditing() && str != before)
+    // a lost focus) or Escape ends; the text is copied once, at its Begin
+    if(!m_edits.isEditing() && str != getText())
     {
-        m_editStartText=before;
+        m_editStartText=getText();
         m_edits.begin();
     }
 
@@ -243,7 +244,7 @@ bool TextBox::setEditedText(const String &str)
     setText(str);
     m_applyingEdit=false;
 
-    if(m_editBatch == 0 && m_edits.isEditing() && getText() != before)
+    if(m_editBatch == 0 && m_edits.isEditing() && m_textChanges != changes)
         m_edits.update();
 
     if(m_textSets-sets <= 1)
@@ -1547,6 +1548,7 @@ void TextBox::reportTextInput()
 
 void TextBox::onTextChanged()
 {
+    ++m_textChanges;
     m_cursorPos=snapPos(getText(), std::min(m_cursorPos, textLength()));
     m_cursorEnd=snapPos(getText(), std::min(m_cursorEnd, textLength()));
 
