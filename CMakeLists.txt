@@ -388,6 +388,8 @@ set(GWENI_CONTROL_SOURCES
     include/gweni/controls/popup.h
     include/gweni/controls/toast.h
     source/controls/popup.cpp
+    include/gweni/controls/overlayPanel.h
+    source/controls/overlayPanel.cpp
     source/controls/toast.cpp
     source/controls/touchGesture.h
     source/controls/touchGesture.cpp

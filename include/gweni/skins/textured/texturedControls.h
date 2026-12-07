@@ -657,6 +657,14 @@ public:
     inline static const std::string_view name="RightArrow";
 };
 
+class OverlayPanel:public textured::ControlRegister<OverlayPanel>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+    inline static const std::string_view name="OverlayPanel";
+};
+
 class Panel:public textured::ControlRegister<Panel>
 {
 public:

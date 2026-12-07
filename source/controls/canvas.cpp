@@ -11,6 +11,7 @@
 #include <gweni/controls/menu.h>
 #include <gweni/controls/menuStrip.h>
 #include <gweni/controls/popup.h>
+#include <gweni/controls/overlayPanel.h>
 #include <gweni/dragAndDrop.h>
 #include <gweni/controls/toolTip.h>
 #include <gweni/controls/toast.h>
@@ -532,6 +533,7 @@ void Canvas::doThink()
     updateModals();
     updatePopup();
     updateAnchoredMenus();
+    updateFloatingPanels();
     updateToolTip();
     updateToasts();
     // after a wheel during a drag, the target under the resting cursor
@@ -1627,6 +1629,13 @@ void Canvas::enterFollowers()
     if(m_popup && !m_popupIsMenu && m_popupAnchor && !m_popup->hidden())
         m_popup->invalidate();
 
+    for(Base *panel : m_floatingPanels)
+    {
+        auto *overlay=gweni_cast<OverlayPanel>(panel);
+        if(overlay && overlay->getAnchor() && !overlay->hidden())
+            overlay->invalidate();
+    }
+
     for(Menu *menu : m_anchoredMenus)
     {
         if(menu->m_anchor && !menu->hidden() && (menu->getParent() == this))
@@ -1655,6 +1664,7 @@ void Canvas::updateAnchoredMenus()
 
 void Canvas::keepOverlaysLast()
 {
+    keepFloatingPanelsInPlace();
     keepModalsInPlace();
 
     if(m_popup && !m_popupIsMenu && (m_popup->getParent() == this))
@@ -1745,6 +1755,78 @@ void Canvas::addOverlay(Base *control)
 void Canvas::removeOverlay(Base *control)
 {
     m_overlays.erase(std::remove(m_overlays.begin(), m_overlays.end(), control), m_overlays.end());
+}
+
+void Canvas::addFloatingPanel(Base *control)
+{
+    if(!control || control->getParent() != this
+        || std::find(m_floatingPanels.begin(), m_floatingPanels.end(), control) != m_floatingPanels.end())
+        return;
+    m_floatingPanels.push_back(control);
+    m_zOrderDirty=true;
+}
+
+void Canvas::removeFloatingPanel(Base *control)
+{
+    const size_t before=m_floatingPanels.size();
+    m_floatingPanels.erase(std::remove(m_floatingPanels.begin(), m_floatingPanels.end(), control),
+        m_floatingPanels.end());
+    if(m_floatingPanels.size() != before)
+        m_zOrderDirty=true;
+}
+
+void Canvas::updateFloatingPanels()
+{
+    for(Base *panel : m_floatingPanels)
+    {
+        if(auto *overlay=gweni_cast<OverlayPanel>(panel))
+            overlay->followAnchor();
+    }
+}
+
+void Canvas::keepFloatingPanelsInPlace()
+{
+    if(m_floatingPanels.empty())
+        return;
+
+    auto band=[this](Base *child)
+    {
+        if(isModal(child) || child == m_modalScrim || aboveModals(child))
+            return 2;
+        if(std::find(m_floatingPanels.begin(), m_floatingPanels.end(), child) != m_floatingPanels.end())
+            return 1;
+        return 0;
+    };
+
+    // Only a control that passes a lower band gives up its z labels. In the
+    // common case the list is already in place, so nothing is spliced.
+    bool moved=false;
+    int lowest=2;
+    for(auto iter=m_children.rbegin(); iter != m_children.rend(); ++iter)
+    {
+        const int level=band(*iter);
+        if(level > lowest)
+        {
+            zOrderMoved(*iter);
+            moved=true;
+        }
+        lowest=std::min(lowest, level);
+    }
+    if(!moved)
+        return;
+
+    Base::List panels, transient;
+    for(auto iter=m_children.begin(); iter != m_children.end();)
+    {
+        auto child=iter++;
+        const int level=band(*child);
+        if(level == 1)
+            panels.splice(panels.end(), m_children, child);
+        else if(level == 2)
+            transient.splice(transient.end(), m_children, child);
+    }
+    m_children.splice(m_children.end(), panels);
+    m_children.splice(m_children.end(), transient);
 }
 
 void Canvas::overlayDeleted(controls::Base *control)
@@ -2051,6 +2133,7 @@ void Canvas::onChildHiddenChanged(Base *child)
 void Canvas::onChildRemoved(Base *child)
 {
     ParentClass::onChildRemoved(child);
+    removeFloatingPanel(child);
 
     if(isModal(child))
         popModal(child);

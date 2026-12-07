@@ -440,6 +440,35 @@ counts as always; `Canvas::toolTipShownForId()` names the control the box last s
 tooltip for, for the tool to take the box's slots out ("The stats overlay" → "Only its
 names take the mouse").
 
+#### Persistent floating panels
+
+`controls::OverlayPanel` (`controls/overlayPanel.h`) is a canvas child that
+stays over the app while popups, floating menus, modals, toasts, tools and the
+tooltip stay above it. `Canvas::addFloatingPanel()` registers this band;
+`keepFloatingPanelsInPlace()` preserves the order within each band before the
+existing modal and popup rules run. It only relabels controls that pass a lower
+band. Removing a child unregisters it. This is separate from `addOverlay()`,
+whose tools and toast host are above modals; a modal blocks a floating panel's
+input just as it blocks the app.
+
+`setAnchor(Corner, offset)` chooses a canvas corner,
+`setAnchor(OverlayEdge, offset)` an edge centre, and
+`setAnchor(control, PopupPlacement, offset)` follows an app control using
+`Popup::placement()`. Offsets are signed canvas units and the resulting
+position is kept inside the canvas. The panel is `Placement::Owner`: its own
+arrange sizes and positions it before arranging its content. Control anchors
+are held by id; deletion or removal from its canvas falls back to the last
+canvas corner or edge setting. As with popups, the canvas enters anchored
+panels in an app layout pass and checks for pure moves before layout, so an
+ancestor's dock move or a ZoomPanel pan is followed in that frame. A settled
+frame runs no layout or animation and renders no control.
+
+`setPassThrough(true)` lets the background and gaps pass input to the app;
+only mouse-enabled children take it. The panel adds no hit-test visit and
+does not enter children outside the pointer's bounds. `Base::setOpacity()`
+sets the panel and its contents' levels through the existing opacity path,
+with no layout.
+
 #### The popup: a panel next to an anchor, one per canvas
 
 `controls::Popup` (`include/gweni/controls/popup.h`) is imgui's `BeginPopup`: a panel of
@@ -1017,7 +1046,8 @@ that nothing inside takes closes the dialog. Closing on Escape before the focuse
 saw it would make every in-place edit in a dialog close the dialog.
 
 **Order and z.** The modals are kept, in stack order, right after the last shown child of
-the app's (`Canvas::keepModalsInPlace`, `keepOverlaysLast`'s first step): above the app,
+the app's (including persistent floating panels; `Canvas::keepModalsInPlace`,
+after the floating bands in `keepOverlaysLast`): above the app,
 below the popups, the floating menus, the tools, the overlays and the ToolTip box. A
 hidden child between them is skipped, so a closed ComboBox list or Popup does not make
 the modals move; an app child shown again after the push (`Canvas::onChildHiddenChanged`)

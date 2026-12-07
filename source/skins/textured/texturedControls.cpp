@@ -933,6 +933,12 @@ void RightArrow::update(renderer::Base *renderer, controls::Base *baseControl)
 
 ///////////////////////////////////////////////////////////////////////////
 //Panel
+void OverlayPanel::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    if(!m_primitives.empty())
+        tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::Panel);
+}
+
 size_t Panel::Normal;
 size_t Panel::Bright;
 size_t Panel::Dark;
@@ -8743,6 +8749,7 @@ template class ControlRegister<SplitButtonMain>;
 template class ControlRegister<SplitButtonArrow>;
 template class ControlRegister<RightArrow>;
 template class ControlRegister<Panel>;
+template class ControlRegister<OverlayPanel>;
 template class ControlRegister<PageControl>;
 template class ControlRegister<TabControlInner>;
 template class ControlRegister<CollapsibleList>;

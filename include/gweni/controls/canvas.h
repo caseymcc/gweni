@@ -505,6 +505,12 @@ public:
     /// forgotten.
     void addOverlay(Base *control);
     void removeOverlay(Base *control);
+    /// Persistent floating panels: canvas children above the app, below
+    /// popups, floating menus, modals, tools, addOverlay() and the tooltip.
+    /// These are part of the app: a modal blocks their input. Removal from
+    /// the canvas (including deletion) unregisters one.
+    void addFloatingPanel(Base *control);
+    void removeFloatingPanel(Base *control);
     /// \}
 
     /// \sect{Modal stack}
@@ -1041,17 +1047,22 @@ protected:
     void updatePopup();
     /// The update phase's step for the anchored menus (see above).
     void updateAnchoredMenus();
+    /// Follows persistent panels whose anchors moved without a layout pass.
+    void updateFloatingPanels();
     /// Before each layout pass the app runs (layoutEntryCounted(): not one
-    /// for setExcludedFromStats() subtrees alone): invalidates the open Popup
-    /// and the open anchored menus, so the pass places each from where it
-    /// puts its anchor.
+    /// for setExcludedFromStats() subtrees alone): invalidates the open Popup,
+    /// the anchored floating panels and the open anchored menus, so the pass
+    /// places each from where it puts its anchor.
     void enterFollowers();
     /// Puts a shown Popup after every other child but the Menus that were
     /// after it, and the ToolTip box at the end of the child list; run before
     /// the z renumber, which every change of the list's order asks for.
     void keepOverlaysLast();
-    /// keepOverlaysLast()'s first step: the modals right after the last shown
-    /// app child, in stack order.
+    /// Stable app / floating panel / transient UI bands, before the existing
+    /// modal, popup and tool ordering rules run.
+    void keepFloatingPanelsInPlace();
+    /// After the floating bands: the modals right after the last shown app
+    /// child (floating panels included), in stack order.
     void keepModalsInPlace();
     /// A child the modals go under: one that is not a modal, hidden or above
     /// the modals (aboveModals()).
@@ -1134,6 +1145,7 @@ protected:
     unsigned m_treeSerial=0;
     /// See addOverlay().
     std::vector<Base *> m_overlays;
+    std::vector<Base *> m_floatingPanels;
     /// The current pass re-dirtied layout, and the first control that did.
     bool m_passRedirtied=false;
     const char *m_passCulpritType=nullptr;
