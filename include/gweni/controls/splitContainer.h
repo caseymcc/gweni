@@ -77,7 +77,40 @@ struct GWENI_EXPORT SplitState
     //! the state, clamped to what position() would give back for it: the fixed
     //! pane's new size when one is fixed, else the new fraction. Uncollapses.
     void setPosition(int position, int extent);
+
+    bool operator==(const SplitState &other) const;
+    bool operator!=(const SplitState &other) const { return !(*this == other); }
 };
+
+class SplitContainer;
+
+namespace internal
+{
+
+//! A SplitContainer's bar: a SplitterBar whose drag, Escape and double-click
+//! are its container's. A press takes the keyboard focus, so Escape reaches
+//! it while the drag lasts.
+class GWENI_EXPORT SplitContainerBar: public SplitterBar
+{
+public:
+
+    GWENI_CONTROL(SplitContainerBar, SplitterBar);
+
+public:
+    void onMouseClickLeft(int x, int y, bool down) override;
+    void onMouseMoved(int x, int y, int deltaX, int deltaY) override;
+    void onMouseDoubleClickLeft(int x, int y) override;
+    //! Cancels a drag; otherwise not taken, so it goes on up (a dialog's).
+    bool onKeyEscape(bool down) override;
+
+    //! Ends the press with nothing changed: the look at rest, the mouse free.
+    void releasePress();
+
+private:
+    SplitContainer *getContainer() const;
+};
+
+}//namespace internal
 
 //! Two panes side by side or one above the other, with a SplitterBar between
 //! them that resizes them.
@@ -129,7 +162,7 @@ public:
     //! leaves the pane empty.
     void setPane(int i, controls::Base *control);
 
-    SplitterBar *getBar() const { return m_bar; }
+    SplitterBar *getBar() const;
 
     //! The bar's position as a fraction of the room it has, 0..1 (clamped);
     //! the split is kept as that fraction from now on (no pane is fixed).
@@ -156,6 +189,23 @@ public:
     bool isCollapsed(int pane) const { return m_state.collapsed == pane; }
     int getCollapsedPane() const { return m_state.collapsed; }
 
+    //! The pane a double-click on the bar collapses, and a second one
+    //! restores (SplitState::NoPane, the default: a double-click does nothing).
+    void setCollapseOnDoubleClick(int pane);
+    int getCollapseOnDoubleClick() const { return m_collapseOnDoubleClick; }
+
+    //! Whether the user is dragging the bar.
+    bool isDragging() const { return m_dragging; }
+
+    //! Ends a drag with the split it had at the press, firing nothing. False
+    //! when there is no drag.
+    bool cancelDrag();
+
+    //! Fired when the user changed the split: once on the release of a drag
+    //! that moved the bar (not on its frames), and on a double-click's
+    //! collapse or restore. None of the setters fires it.
+    event::Caller onSplitChanged;
+
     //! The split's whole state, as layout() reads it.
     const SplitState &getState() const { return m_state; }
 
@@ -170,16 +220,36 @@ public:
     void layout(skin::Base *skin) override;
 
 protected:
+    friend class internal::SplitContainerBar;
+
     //! The state changed: lays the container out again.
     void stateChanged();
+    //! Each pane hidden while it is the collapsed one.
+    void syncPaneVisibility();
+
+    //! The bar's press: a drag starts at \p hold, the press's distance along
+    //! the split from the bar's leading edge.
+    void beginDrag(int hold);
+    //! A move of the drag to \p local (this control's coordinates).
+    void dragTo(const Point &local);
+    //! The release: fires onSplitChanged if the split changed.
+    void endDrag();
+    void barDoubleClicked();
 
     Orientation m_orientation=Orientation::Horizontal;
     SplitState m_state;
-    SplitterBar *m_bar=nullptr;
+    internal::SplitContainerBar *m_bar=nullptr;
     controls::Base *m_panes[2]={nullptr, nullptr};
     //! Whether pane i is the container the constructor made, deleted when
     //! setPane() replaces it.
     bool m_ownPane[2]={true, true};
+    int m_collapseOnDoubleClick=SplitState::NoPane;
+
+    bool m_dragging=false;
+    //! The press's distance from the bar's leading edge along the split.
+    int m_dragHold=0;
+    //! The state at the press, given back by cancelDrag().
+    SplitState m_dragStart;
 };
 
 }//namespace controls

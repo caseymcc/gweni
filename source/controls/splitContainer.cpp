@@ -6,6 +6,7 @@
 
 #include <gweni/gweni.h>
 #include <gweni/controls/splitContainer.h>
+#include <gweni/controls/canvas.h>
 #include <gweni/platforms/commonPlatform.h>
 
 #include <algorithm>
@@ -98,6 +99,100 @@ void SplitState::setPosition(int pos, int extent)
         fraction=static_cast<float>(pos)/r;
 }
 
+bool SplitState::operator==(const SplitState &other) const
+{
+    return barSize == other.barSize && fraction == other.fraction &&
+        fixedPane == other.fixedPane && fixedSize == other.fixedSize &&
+        minimum[0] == other.minimum[0] && minimum[1] == other.minimum[1] &&
+        collapsed == other.collapsed;
+}
+
+namespace internal
+{
+
+GWENI_CONTROL_CONSTRUCTOR(SplitContainerBar)
+{
+    // a press focuses it, so Escape reaches it during the drag
+    setKeyboardInputEnabled(true);
+}
+
+SplitContainer *SplitContainerBar::getContainer() const
+{
+    return gweni_cast<SplitContainer>(getParent());
+}
+
+void SplitContainerBar::onMouseClickLeft(int x, int y, bool down)
+{
+    SplitContainer *container=getContainer();
+
+    if(!container || isDisabled())
+        return;
+
+    if(down)
+    {
+        if(!m_depressed)
+        {
+            m_depressed=true;
+            gweni::MouseFocus=this;
+            redraw();
+        }
+
+        const Point local=canvasPosToLocal(Point(x, y));
+
+        container->beginDrag(container->isVertical() ? local.y : local.x);
+        return;
+    }
+
+    // a release after Escape ended the drag has nothing to end
+    if(!m_depressed)
+        return;
+
+    releasePress();
+    container->endDrag();
+}
+
+void SplitContainerBar::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
+{
+    SplitContainer *container=getContainer();
+
+    if(!m_depressed || !container || !container->isDragging())
+        return;
+
+    container->dragTo(container->canvasPosToLocal(Point(x, y)));
+}
+
+void SplitContainerBar::onMouseDoubleClickLeft(int /*x*/, int /*y*/)
+{
+    SplitContainer *container=getContainer();
+
+    if(container && !isDisabled())
+        container->barDoubleClicked();
+}
+
+bool SplitContainerBar::onKeyEscape(bool down)
+{
+    SplitContainer *container=getContainer();
+
+    if(!container || !container->isDragging())
+        return false;
+    if(down)
+        container->cancelDrag();
+    return true;
+}
+
+void SplitContainerBar::releasePress()
+{
+    if(!m_depressed)
+        return;
+
+    m_depressed=false;
+    if(gweni::MouseFocus == this)
+        gweni::MouseFocus=nullptr;
+    redraw();
+}
+
+}//namespace internal
+
 GWENI_CONTROL_CONSTRUCTOR(SplitContainer)
 {
     // The bar and the panes are placed by layout() (Placement::Owner), in
@@ -108,7 +203,7 @@ GWENI_CONTROL_CONSTRUCTOR(SplitContainer)
         m_panes[i]->setPlacement(Placement::Owner);
     }
 
-    m_bar=newChild<SplitterBar>("bar");
+    m_bar=newChild<internal::SplitContainerBar>("bar");
     m_bar->setPlacement(Placement::Owner);
     m_bar->restrictToParent(false);
     m_bar->setCursor(cursor::SizeWE);
@@ -117,6 +212,91 @@ GWENI_CONTROL_CONSTRUCTOR(SplitContainer)
 void SplitContainer::stateChanged()
 {
     invalidate();
+}
+
+SplitterBar *SplitContainer::getBar() const
+{
+    return m_bar;
+}
+
+void SplitContainer::syncPaneVisibility()
+{
+    for(int i=0; i < 2; ++i)
+    {
+        if(m_panes[i])
+            m_panes[i]->setHidden(m_state.collapsed == i);
+    }
+}
+
+void SplitContainer::setCollapseOnDoubleClick(int pane)
+{
+    m_collapseOnDoubleClick=(pane == 0 || pane == 1) ? pane : SplitState::NoPane;
+}
+
+void SplitContainer::beginDrag(int hold)
+{
+    m_dragging=true;
+    m_dragHold=hold;
+    m_dragStart=m_state;
+}
+
+void SplitContainer::dragTo(const Point &local)
+{
+    const SplitState before=m_state;
+
+    m_state.setPosition((isVertical() ? local.y : local.x)-m_dragHold, splitExtent());
+
+    if(m_state == before)
+        return;
+
+    // a drag from a collapsed pane gives it back
+    if(before.collapsed != m_state.collapsed)
+        syncPaneVisibility();
+    stateChanged();
+}
+
+void SplitContainer::endDrag()
+{
+    if(!m_dragging)
+        return;
+
+    m_dragging=false;
+    if(m_state != m_dragStart)
+        onSplitChanged.call(this);
+}
+
+bool SplitContainer::cancelDrag()
+{
+    if(!m_dragging)
+        return false;
+
+    m_dragging=false;
+    m_bar->releasePress();
+
+    if(m_state != m_dragStart)
+    {
+        m_state=m_dragStart;
+        syncPaneVisibility();
+        stateChanged();
+    }
+    return true;
+}
+
+void SplitContainer::barDoubleClicked()
+{
+    const int pane=m_collapseOnDoubleClick;
+
+    if(pane == SplitState::NoPane)
+        return;
+
+    // a drag the double-click's press may have begun is no drag
+    cancelDrag();
+    setCollapsed(pane, !isCollapsed(pane));
+
+    // the bar moved from under the resting mouse
+    if(Canvas *canvas=getCanvas())
+        canvas->hoverMayHaveMoved();
+    onSplitChanged.call(this);
 }
 
 void SplitContainer::setOrientation(Orientation orientation)
@@ -242,12 +422,7 @@ void SplitContainer::setCollapsed(int pane, bool collapsed)
         return;
 
     m_state.collapsed=next;
-
-    for(int i=0; i < 2; ++i)
-    {
-        if(m_panes[i])
-            m_panes[i]->setHidden(m_state.collapsed == i);
-    }
+    syncPaneVisibility();
     stateChanged();
 }
 
