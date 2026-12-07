@@ -899,6 +899,8 @@ std::unordered_map<std::string, TexturedSkin::MetricEntry> TexturedSkin::metricR
         {"MarkdownHeading4", {&Metrics.MarkdownHeading4, 6, 96}},
         {"MarkdownHeading5", {&Metrics.MarkdownHeading5, 6, 96}},
         {"MarkdownHeading6", {&Metrics.MarkdownHeading6, 6, 96}},
+        {"ControlHeight", {&Metrics.ControlHeight, 8, 96}},
+        {"HeaderHeight", {&Metrics.HeaderHeight, 8, 128}},
     };
 }
 

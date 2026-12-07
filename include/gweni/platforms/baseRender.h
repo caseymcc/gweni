@@ -328,7 +328,11 @@ public:
     //! 1=chevron, 2=cross (x), 3=dash, 4=square outline, 5=restore (a square outline
     //! with a second one behind it, offset up and right), 6=rule (a separator line),
     //! 7=triangle (filled, a node graph's pin), 8=triangle outline (the stroke
-    //! thick); \a direction 0=down 1=up 2=left 3=right (the chevron and the
+    //! thick), 10=eye, 11=eye struck through (hidden), 12=pin, 13=reset (a ring
+    //! open over its upper-right quarter with an arrowhead), 14=skip (a triangle
+    //! onto a bar: direction 2 |<, 3 >|), 15=loop (a ring with an arrowhead at a
+    //! gap; kind 9 is drawArc's); kinds 10-15 scale with \a rect as 0, 1, 7 and 8
+    //! do and turn with \a direction as they do; \a direction 0=down 1=up 2=left 3=right (the chevron and the
     //! triangles, which fill \a rect and point their apex that way), and for the
     //! rule 0=horizontal 1=vertical. Kinds 2-5 fill the square centred in \a rect, and the
     //! rule runs the whole length of \a rect through its middle; all are stroked

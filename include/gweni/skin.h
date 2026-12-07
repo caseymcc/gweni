@@ -613,6 +613,12 @@ public:
         int MarkdownHeading4=15;
         int MarkdownHeading5=13;
         int MarkdownHeading6=12;
+        //! The height an app gives its controls and its panel headers (a
+        //! property row, a panel's title strip), for a theme to set: gweni's
+        //! own controls keep their sizes (a Button's 20, a WindowControl's
+        //! title bar 24), which these default to.
+        int ControlHeight=20;
+        int HeaderHeight=24;
     } Metrics;
 
 

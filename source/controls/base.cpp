@@ -368,6 +368,7 @@ Base::~Base()
     }
 
     m_accelerators.clear();
+    clearStateOpacity();
     // its levels are its own from here: leaving its parent re-levels and marks
     // nothing of a control that is going
     m_ownOpacity=true;
@@ -1168,6 +1169,69 @@ void Base::clearOpacity()
         applyOpacity(m_actualParent->m_surfaceOpacity, m_actualParent->m_textOpacity);
     else
         applyOpacity(1.0f, 1.0f);
+}
+
+namespace
+{
+
+//! Every control with state opacity (setStateOpacity), in the order it was
+//! set; each canvas updates those on it (Canvas::updateStateOpacity).
+std::vector<Base *> g_stateOpacity;
+
+}
+
+const std::vector<Base *> &stateOpacityControls()
+{
+    return g_stateOpacity;
+}
+
+void Base::setStateOpacity(const OpacityStates &states)
+{
+    m_opacityStates=states;
+    m_stateApplied=false;
+    if(!m_hasStateOpacity)
+    {
+        m_hasStateOpacity=true;
+        g_stateOpacity.push_back(this);
+    }
+    updateOpacityState();
+}
+
+void Base::clearStateOpacity()
+{
+    if(!m_hasStateOpacity)
+        return;
+    m_hasStateOpacity=false;
+    g_stateOpacity.erase(std::remove(g_stateOpacity.begin(), g_stateOpacity.end(), this), g_stateOpacity.end());
+}
+
+bool Base::updateOpacityState()
+{
+    OpacityState state=OpacityState::Idle;
+    bool within=false;
+
+    if(!m_hasStateOpacity)
+        return false;
+    for(Base *control:{gweni::HoveredControl, gweni::KeyboardFocus})
+    {
+        for(Base *at=control; at && !within; at=at->m_actualParent)
+            within=(at == this);
+    }
+    if(within)
+        state=OpacityState::Focused;
+    else if(m_opacityInactive)
+        state=OpacityState::Inactive;
+    if(m_stateApplied && (state == m_opacityState))
+        return false;
+    m_stateApplied=true;
+    m_opacityState=state;
+    if(state == OpacityState::Focused)
+        setOpacity(m_opacityStates.focused, m_opacityStates.text);
+    else if(state == OpacityState::Inactive)
+        setOpacity(m_opacityStates.inactive, m_opacityStates.inactiveText);
+    else
+        setOpacity(m_opacityStates.idle, m_opacityStates.text);
+    return true;
 }
 
 void Base::showOpacityChange()

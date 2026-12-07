@@ -920,6 +920,38 @@ public:
     float effectiveSurfaceOpacity() const { return m_surfaceOpacity; }
     float effectiveTextOpacity() const { return m_textOpacity; }
 
+    //! A panel's opacity by its state (docs/architecture.md → "Opacity by
+    //! state"): \p idle at rest, \p focused while the hovered control or the
+    //! keyboard focus is this control or inside it, \p inactive while
+    //! setOpacityInactive(true) holds and it is not focused. Surfaces are
+    //! drawn at the state's level, text at \p text (\p inactiveText inactive).
+    struct OpacityStates
+    {
+        float idle=1.0f;
+        float focused=1.0f;
+        float inactive=1.0f;
+        float text=1.0f;
+        float inactiveText=1.0f;
+    };
+    enum class OpacityState { Idle, Focused, Inactive };
+
+    //! Makes this control's own opacity follow \p states: each canvas update
+    //! sets it (setOpacity()) when its state changes, so it is not set by
+    //! hand meanwhile. clearStateOpacity() stops it (the last level stays).
+    void setStateOpacity(const OpacityStates &states);
+    void clearStateOpacity();
+    bool hasStateOpacity() const { return m_hasStateOpacity; }
+    const OpacityStates &stateOpacity() const { return m_opacityStates; }
+    //! The app's "inactive" for this control (the user works elsewhere).
+    void setOpacityInactive(bool inactive) { m_opacityInactive=inactive; }
+    bool opacityInactive() const { return m_opacityInactive; }
+    //! The state the last update found (Idle before the first).
+    OpacityState opacityState() const { return m_opacityState; }
+    //! Works out the state now and applies its levels: run by
+    //! Canvas::updateStateOpacity() for every control of the canvas that
+    //! has state opacity. True when the state changed.
+    bool updateOpacityState();
+
     // Skin
     virtual void setSkin(skin::Base *skin, bool doChildren=true);
     virtual gweni::skin::Base *getSkin(void);
@@ -1808,6 +1840,13 @@ protected:
     bool m_ownOpacity=false;
     //! Its levels changed while it was not visible(): marked as it is shown.
     bool m_opacityPending=false;
+    //! setStateOpacity(): its states, the app's inactive flag and the state
+    //! the last update applied (m_stateApplied false until the first).
+    bool m_hasStateOpacity=false;
+    bool m_opacityInactive=false;
+    bool m_stateApplied=false;
+    OpacityStates m_opacityStates;
+    OpacityState m_opacityState=OpacityState::Idle;
     //! \}
 
     //! While one is alive, the layout invalidations raised are placement, not
@@ -1993,6 +2032,8 @@ _Control *Base::newChild(const gweni::String name)
     return control;
 }
 
+//! Every control with state opacity (Base::setStateOpacity), on any canvas.
+GWENI_EXPORT const std::vector<Base *> &stateOpacityControls();
 
 }//namespace controls
 
