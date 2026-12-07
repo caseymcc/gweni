@@ -28170,7 +28170,11 @@ static bool runMultiSelect(Session &s, const std::string &shotDir, MultiSelectDe
         renderFrames(s, 1);
         settleMultiSelect(s, list, run);
         if(table->getSortColumn() != 1)
-            check("the sort (no sort)");
+        {
+            if(run.kept)
+                run.notKept="the sort (no sort)";
+            run.kept=false;
+        }
         check("the sort");
     }
     else

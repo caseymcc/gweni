@@ -323,6 +323,10 @@ void VirtualList::shiftItems(size_t at, int64_t count)
         else
             m_remeasureCursor-=removedEnd-at;
     }
+
+    // with index keys a shifted row shows another key: draw it from the set
+    if(m_selectable)
+        syncSelectionLooks();
 }
 
 void VirtualList::itemChanged(size_t index)
@@ -889,6 +893,9 @@ void VirtualList::rowPressed(Base *control)
         else
             changed=m_selection.select(key);
         selectionGesture(changed);
+        // a row that toggles itself on its press is drawn from the set even
+        // when the gesture changed nothing
+        syncRowSelection(control, item);
     }
 
     event::Info info(control);

@@ -63,6 +63,26 @@ public:
     controls::VirtualList *list=nullptr;
 };
 
+//! A factory row that keeps a Selectable's own toggle: its press flips its
+//! look before the list's gesture runs.
+class TogglingRow: public controls::Selectable
+{
+public:
+    GWENI_CONTROL_INLINE(TogglingRow, controls::Selectable)
+    {
+        setKeyboardInputEnabled(false);
+    }
+
+    void onPress(event::Info info) override
+    {
+        Selectable::onPress(info);
+        if(list)
+            list->rowPressed(this);
+    }
+
+    controls::VirtualList *list=nullptr;
+};
+
 struct Scene
 {
     test::StubRenderer renderer;
@@ -75,7 +95,7 @@ struct Scene
     size_t shift=0;
     std::map<controls::Base *, bool> boundSelected;
 
-    explicit Scene(size_t count, bool selectable=true, bool factory=false)
+    explicit Scene(size_t count, bool selectable=true, bool factory=false, bool toggling=false)
     {
         platform::setTimeSource([this]() { return clock; });
         input::resetPointerState();
@@ -88,12 +108,20 @@ struct Scene
         list->setRowHeight(RowHeight);
         if(factory)
         {
-            list->setRowFactory([this](controls::Base *parent) -> controls::Base *
+            list->setRowFactory([this, toggling](controls::Base *parent) -> controls::Base *
                 {
+                    if(toggling)
+                    {
+                        TogglingRow *row=parent->newChild<TogglingRow>();
+
+                        row->list=list;
+                        return static_cast<controls::Base *>(row);
+                    }
+
                     AppRow *row=parent->newChild<AppRow>();
 
                     row->list=list;
-                    return row;
+                    return static_cast<controls::Base *>(row);
                 });
         }
         list->setRowBinder([this](controls::Base *row, size_t index)
@@ -526,6 +554,45 @@ TEST_CASE("VirtualList selection: a factory row is drawn from the set and a bind
     s.frame();
     CHECK(s.boundSelected[s.list->rowForItem(300)]);
     CHECK_FALSE(s.boundSelected[s.list->rowForItem(301)]);
+}
+
+TEST_CASE("VirtualList selection: a toggling factory row clicked again stays drawn selected")
+{
+    Scene s(1000, true, true, true);
+
+    REQUIRE(gweni_cast<TogglingRow>(s.list->rowForItem(0)) != nullptr);
+    s.click(3);
+    s.frame();
+    CHECK(s.selection() == std::set<uint64_t>{3});
+    s.checkLooks();
+
+    // the row's own toggle turns it off, the list's select changes nothing
+    s.click(3);
+    s.frame();
+    CHECK(s.selection() == std::set<uint64_t>{3});
+    s.checkLooks();
+}
+
+TEST_CASE("VirtualList selection: index keys keep the rows drawn from the set across an insert and a removal")
+{
+    Scene s(1000);
+
+    s.list->setSelectedKeys({5});
+    s.frame();
+    s.checkLooks();
+
+    // index keys: the set stays {5}, so item 5 is now the one inserted before it
+    s.list->insertItems(0, 1);
+    s.checkLooks();
+    s.frame();
+    CHECK(s.selection() == std::set<uint64_t>{5});
+    s.checkLooks();
+
+    s.list->removeItems(0, 2);
+    s.checkLooks();
+    s.frame();
+    CHECK(s.selection() == std::set<uint64_t>{5});
+    s.checkLooks();
 }
 
 TEST_CASE("VirtualList selection: Single selects one item for every gesture")
