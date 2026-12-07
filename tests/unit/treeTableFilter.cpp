@@ -17,10 +17,12 @@
  *  path expanded and one that does not stays hidden, a rename in and out of
  *  the match shows and hides the node and its path, a removal and a move
  *  hide an ancestor left with nothing kept, and a lazy node's children
- *  arriving are filtered as they come. A query change binds only the pooled
- *  rows that show another node (none for one that keeps the rows on screen,
- *  one for one that changes the first row alone), the same number at 1 000
- *  and 10 000 roots.
+ *  arriving are filtered as they come; a leaf turned a folder (setHasChildren,
+ *  addNode with children) while sorted folders first moves to its place
+ *  among the shown rows past a hidden folder. A query change binds only the
+ *  pooled rows that show another node (none for one that keeps the rows on
+ *  screen, one for one that changes the first row alone), the same number at
+ *  1 000 and 10 000 roots.
  */
 #include "headlessFixture.h"
 
@@ -292,6 +294,42 @@ TEST_CASE("TreeTable filter: live edits while filtered are filtered")
     CHECK_FALSE(scene.tree->isExpanded(4));
     scene.tree->setExpanded(4, true);
     CHECK(scene.shown() == Ids{1, 2, 20, 21, 22, 3, 4, 10, 42, 40, 41, 5});
+}
+
+TEST_CASE("TreeTable filter: a leaf turning a folder while filtered and sorted folders first moves among the shown rows")
+{
+    // Folders first, the folder 1 hidden by the filter: the node turned a
+    // folder sorts before 1, the next sibling keepSorted would splice at
+    Scene scene;
+
+    scene.add(Root, 1, "x-other");
+    scene.add(1, 10, "inner");
+    scene.add(Root, 2, "a-match");
+    scene.frame();
+    scene.tree->setSortComparator(0, [&scene](Id a, Id b) { return scene.names[a] < scene.names[b]; });
+    scene.tree->setFoldersFirst(true);
+    scene.tree->setSortColumn(0, controls::SortDirection::Ascending);
+    scene.frame();
+
+    SUBCASE("setHasChildren")
+    {
+        scene.add(Root, 3, "c-match");
+        scene.tree->setFilter(String("match"));
+        REQUIRE(scene.shown() == Ids{2, 3});
+        scene.tree->setHasChildren(3, true);
+    }
+    SUBCASE("addNode with children")
+    {
+        scene.tree->setFilter(String("match"));
+        REQUIRE(scene.shown() == Ids{2});
+        scene.names[3]="c-match";
+        REQUIRE(scene.tree->addNode(Root, 3, true) == 3);
+    }
+    CHECK(scene.shown() == Ids{3, 2});
+    scene.frame();
+    scene.tree->clearFilter();
+    CHECK(scene.shown() == Ids{3, 1, 2});
+    scene.frame();
 }
 
 TEST_CASE("TreeTable filter: a query change binds only the rows showing another node, at any size")

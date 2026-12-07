@@ -27,7 +27,8 @@
  *
  *  A drop into a collapsed folder held for ExpandDelay expands it, the place
  *  staying into it, and a lazy one asks for its children once; a place left
- *  before the delay expands nothing. With multi-selection a drag of a
+ *  before the delay expands nothing, and a dragged folder held into its own
+ *  row (a refused place) never expands. With multi-selection a drag of a
  *  selected node drags the selection less the nodes under a selected one, in
  *  the tree's order: the drop reports them all with the index once they have
  *  left, refuses a place under any of them, and a drag of a node that is not
@@ -517,6 +518,34 @@ TEST_CASE("TreeTableReorder: a place left before ExpandDelay expands nothing, an
     CHECK(scene.reorder->expandPending() == Tree::NoNode);
     scene.step(delay*2);
     CHECK_FALSE(scene.tree->isExpanded(7));
+}
+
+TEST_CASE("TreeTableReorder: a dragged collapsed folder held on its own row never expands")
+{
+    Scene scene;
+    Requests counter;
+    const int &requests=counter.count;
+    const float delay=static_cast<float>(TreeTableReorder::ExpandDelay);
+
+    scene.tree->onChildrenRequested.add(&counter, &Requests::requested);
+
+    // pressed in the middle of its row: the place is into itself, refused
+    scene.startDrag(7);
+    CHECK(scene.reorder->expandPending() == Tree::NoNode);
+    scene.step(delay*2);
+    CHECK_FALSE(scene.tree->isExpanded(7));
+    input::onKeyEvent(scene.canvas, keys::Escape, true);
+    input::onKeyEvent(scene.canvas, keys::Escape, false);
+    scene.frame();
+
+    // the lazy one: nothing asked for
+    scene.startDrag(9);
+    CHECK(scene.reorder->expandPending() == Tree::NoNode);
+    scene.step(delay*2);
+    CHECK_FALSE(scene.tree->isExpanded(9));
+    CHECK(requests == 0);
+    scene.release();
+    CHECK(scene.drops.empty());
 }
 
 TEST_CASE("TreeTableReorder: a lazy folder held as the drop's place asks for its children once")

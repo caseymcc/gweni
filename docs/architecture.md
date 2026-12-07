@@ -4871,8 +4871,9 @@ two programs and the draws. What follows describes both together:
 
   **Live edits while filtered.** The step-by-step splices of an edit assume every
   child of a shown, expanded node is shown, which a filter breaks, so each public
-  edit (`insertNodes`, `removeNode`, `moveNode`, `nodeChanged`, `resetChildren`)
-  holds a `FilterEditScope`: while one is open and a filter is set `spliceVisible`
+  edit (`insertNodes`, `addNode`, `removeNode`, `moveNode`, `nodeChanged`,
+  `setHasChildren`, `resetChildren`) holds a `FilterEditScope` (a leaf turning a
+  folder is a sorted move whose next shown sibling may be hidden): while one is open and a filter is set `spliceVisible`
   does nothing, and the outermost scope's end calls `rebuildProjection()` once. The
   keep state follows the edit by counts up the ancestors (`filterRecheck`: a node's
   keep is its match or a kept child; a change moves its parent's count and goes on
@@ -7832,7 +7833,7 @@ nodes no other selected one holds, in the tree's order, taken as the drag starts
 (`draggedKeys()`); the veil is over the pressed node's row. A drag selects nothing (a
 row selects on its release, which the drop takes). A collapsed node with children, or
 advertised ones, held as the place for `ExpandDelay` (0.7 s of the canvas clock)
-expands: a canvas timer owned by the tree, set as the place becomes it and cancelled
+expands, unless it is a dragged node or under one (a place always refused): a canvas timer owned by the tree, set as the place becomes it and cancelled
 as it changes (the adapter's destructor leaves a pending one to fire as nothing); a
 lazy node asks `onChildrenRequested`, its placeholder shows, the answer replaces it
 and the place stays into it. Auto-scroll is Reorderable's. TreeTableDemo applies its

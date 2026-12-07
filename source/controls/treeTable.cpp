@@ -359,6 +359,9 @@ TreeTable::NodeId TreeTable::addNode(NodeId parentId, NodeId appId, bool hasChil
     if(hasChildren)
         anchor.emplace(*this);
 
+    // While filtered, the leaf turning a folder (keepSorted's move) is
+    // built again with the insert, never spliced on its own
+    const FilterEditScope filterEdit(*this);
     const NodeId id=insertNode(parentId, NoItem, appId);
 
     if(id != NoNode && hasChildren)
@@ -654,17 +657,22 @@ void TreeTable::setHasChildren(NodeId id, bool hasChildren)
     // a node with children shows them whatever the app advertises
     if(!node.children.empty() || node.hasChildren == hasChildren)
         return;
-    if(node.loading)
-    {
-        endLoading(node, true);
-        return;
-    }
 
     const bool wasExpanded=node.expanded;
 
-    node.hasChildren=hasChildren;
-    node.expanded=node.expanded && hasChildren;
     {
+        // while filtered, keepSorted's move is built again, never spliced:
+        // its next shown sibling may be one the filter hides
+        const FilterEditScope filterEdit(*this);
+
+        if(node.loading)
+        {
+            endLoading(node, true);
+            return;
+        }
+        node.hasChildren=hasChildren;
+        node.expanded=node.expanded && hasChildren;
+
         AnchorScope anchor(*this);
 
         refreshNode(id, false);
@@ -2090,12 +2098,14 @@ void TreeTableReorder::gapChanged()
 {
     NodeId node=TreeTable::NoNode;
 
-    // a drop into a collapsed node with children, allowed or not
+    // a drop into a collapsed node with children, allowed or not, but never
+    // the dragged nodes' own subtrees, which no drop can go into
     if(dropTarget() == this && gapVariant() == IntoVariant)
     {
         const TreeTable::Node *into=m_tree->getNode(m_tree->nodeForItem(gap()));
 
-        if(into && !into->expanded && into->hasChildren)
+        if(into && !into->expanded && into->hasChildren
+            && !intoOwnSubtree(dragSource(), keysOf(dragSource()), into->id))
             node=into->id;
     }
 
