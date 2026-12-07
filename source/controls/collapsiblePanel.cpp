@@ -7,6 +7,7 @@
 
 #include <gweni/controls/collapsiblePanel.h>
 #include <gweni/controls/accordion.h>
+#include <gweni/controls/canvas.h>
 #include <gweni/anim.h>
 #include <gweni/gweni.h>
 #include <gweni/platforms/platform.h>
@@ -321,6 +322,10 @@ void CollapsiblePanel::setExpanded(bool expanded)
 
     m_expanded=expanded;
     moveReveal();
+    // Showing or hiding content moves controls under a resting mouse. The
+    // canvas takes the hover again once this frame's layout has placed them.
+    if(Canvas *canvas=getCanvas())
+        canvas->hoverMayHaveMoved();
     // an Accordion with single expand collapses the others
     if(m_expanded)
     {
@@ -422,6 +427,8 @@ void CollapsiblePanel::placeReveal(float reveal)
 
     m_shownHeight=shown;
     invalidate();
+    if(Canvas *canvas=getCanvas())
+        canvas->hoverMayHaveMoved();
 }
 
 // The content is Owner, measured for its own subtree but not counted: its

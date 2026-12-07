@@ -25,6 +25,9 @@
  *  - a toggle lays out in one pass, entering neither the header nor the
  *    subtree of a sibling below the panel, which only moves; a collapse
  *    enters nothing of the content;
+ *  - a toggle, including a first lazy expand and an Accordion's single
+ *    expand, and each animated step refresh the hover after layout, so
+ *    controls moved under a resting mouse take the hover;
  *  - setDescription() shows a second line under the title, growing the
  *    header, in the Description colour (TitleDisabled while disabled), and
  *    "" hides it, giving the height back;
@@ -352,6 +355,41 @@ TEST_CASE("CollapsiblePanel: the header is a Tab stop")
     first->focus();
     scene.key(keys::Tab);
     CHECK(KeyboardFocus == panel->getHeader());
+}
+
+TEST_CASE("CollapsiblePanel: a toggle refreshes hover under a resting mouse")
+{
+    Scene scene;
+    auto *panel=scene.canvas->newChild<controls::CollapsiblePanel>();
+    auto *below=scene.canvas->newChild<controls::Button>();
+
+    below->setDock(DockPosition::Top);
+    SUBCASE("collapse")
+    {
+        panel->newChild<Probe>()->want=Size(50, 80);
+    }
+    SUBCASE("first lazy expand")
+    {
+        panel->setExpanded(false);
+        panel->setBuilder([](controls::LazyPage *page) {
+            page->newChild<Probe>()->want=Size(50, 80);
+        });
+    }
+    scene.frame();
+    panel->getHeader()->focus();
+
+    const Point mouse=below->localPosToCanvas(Point(4, 4));
+
+    scene.canvas->inputMouseMoved(mouse.x, mouse.y, 0, 0);
+    scene.frame();
+    REQUIRE(HoveredControl == below);
+    scene.key(keys::Space);
+    REQUIRE(scene.canvas->getControlAt(mouse.x, mouse.y) != below);
+    CHECK(HoveredControl == scene.canvas->getControlAt(mouse.x, mouse.y));
+    CHECK_FALSE(below->isHovered());
+
+    scene.frame();
+    CHECK(scene.renderer.frameStats().primitiveSlotsWritten == 0);
 }
 
 TEST_CASE("CollapsiblePanel: disabled, nothing toggles it and its header takes no focus")
@@ -744,6 +782,80 @@ struct AnimatedScene: Scene
 };
 
 } //namespace
+
+TEST_CASE("CollapsiblePanel: each animated height change refreshes hover under a resting mouse")
+{
+    AnimatedScene scene;
+    bool expand=false;
+
+    SUBCASE("fold") {}
+    SUBCASE("reveal")
+    {
+        scene.panel->setAnimated(false);
+        scene.panel->setExpanded(false);
+        scene.frame();
+        scene.panel->setAnimated(true);
+        expand=true;
+    }
+
+    const Point mouse=scene.below->localPosToCanvas(Point(4, 4));
+
+    scene.canvas->inputMouseMoved(mouse.x, mouse.y, 0, 0);
+    scene.frame();
+    REQUIRE(HoveredControl == scene.belowChild);
+    scene.panel->setExpanded(expand);
+    // Consume the toggle's notification before the first step moves anything:
+    // every later height change must request its own hover update.
+    scene.frame();
+
+    int frames=0;
+
+    while(scene.panel->isMoving() && frames < 60)
+    {
+        scene.step();
+        CAPTURE(frames);
+        CAPTURE(scene.panel->getHeight());
+        CHECK(HoveredControl == scene.canvas->getControlAt(mouse.x, mouse.y));
+        ++frames;
+    }
+    CHECK_FALSE(scene.panel->isMoving());
+    CHECK(HoveredControl != scene.belowChild);
+    scene.step();
+    CHECK(scene.canvas->getUpdateStats().animsRun == 0);
+    CHECK(scene.renderer.frameStats().primitiveSlotsWritten == 0);
+}
+
+TEST_CASE("Accordion: single expand refreshes hover after moving the clicked header")
+{
+    Scene scene;
+    auto *accordion=scene.canvas->newChild<controls::Accordion>();
+
+    accordion->setSingleExpand(true);
+    auto *first=accordion->addPanel("First");
+    auto *second=accordion->addPanel("Second");
+
+    first->newChild<Probe>()->want=Size(50, 80);
+    second->newChild<Probe>()->want=Size(50, 80);
+    scene.frame();
+
+    const Point mouse=second->getHeader()->localPosToCanvas(Point(4, 4));
+
+    scene.canvas->inputMouseMoved(mouse.x, mouse.y, 0, 0);
+    scene.frame();
+    REQUIRE(HoveredControl == second->getHeader());
+    scene.canvas->inputMouseButton(0, true);
+    scene.canvas->inputMouseButton(0, false);
+    scene.frame();
+
+    REQUIRE(second->isExpanded());
+    REQUIRE_FALSE(first->isExpanded());
+    REQUIRE(scene.canvas->getControlAt(mouse.x, mouse.y) != second->getHeader());
+    CHECK(HoveredControl == scene.canvas->getControlAt(mouse.x, mouse.y));
+    CHECK_FALSE(second->getHeader()->isHovered());
+
+    scene.frame();
+    CHECK(scene.renderer.frameStats().primitiveSlotsWritten == 0);
+}
 
 TEST_CASE("CollapsiblePanel: an animated fold moves the height along the ease and hides the content at its end")
 {

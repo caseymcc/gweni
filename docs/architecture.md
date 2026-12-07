@@ -5496,6 +5496,9 @@ two programs and the draws. What follows describes both together:
   mid-move turns round from where the reveal is; a panel not `visible()`, not laid
   out yet (`m_laidOut`, set in its Y arrange) or no longer animated jumps to its
   end, and a step that finds it not `visible()` ends the move and cancels itself.
+  A toggle and each step that changes the height call
+  `Canvas::hoverMayHaveMoved()`, so the hover follows the control under a resting
+  mouse once the layout has moved the content and siblings.
 
   The textured `CollapsiblePanelHeader` renderer has two slots: the band (style 4,
   `CollapsiblePanelHeader`, `-Hover`, `-Down` or `-Disabled`, the border
