@@ -54,6 +54,9 @@ public:
     bool onKeyPageDown(bool down) override;
     //! Cancels its slider's drag in progress; passed on otherwise.
     bool onKeyEscape(bool down) override;
+    //! Ctrl+C and Ctrl+V copy and paste its slider's value pair, only while
+    //! the thumb has the focus.
+    bool AccelOnlyFocus() override { return true; }
 
 private:
     friend class controls::RangeSlider;

@@ -78,6 +78,14 @@
  *  box's Return is one more change, a lost focus its commit; a
  *  NumericUpDown's clamp at Return is one more Update before the Commit.
  *
+ *  Copy and paste: the focused editor's Ctrl+C copies valueText() (at full
+ *  precision), and unfocused none takes Ctrl+C or Ctrl+V; a RangeSlider's
+ *  focused thumb copies and pastes the pair, a pick on the slider itself,
+ *  the same pair or no pair changing nothing; a VectorField's field pastes
+ *  its own component, the row's pick with the field as its part; a paste
+ *  answered later is a pick if its editor is still there and nothing once
+ *  it was deleted.
+ *
  *  An editor not wired to the lifecycle yet has its case marked
  *  doctest::should_fail(): its rows fail (no ValueEditor), and the mark goes
  *  when the step that wires it lands.
@@ -2009,6 +2017,96 @@ TEST_CASE("Edit lifecycle of TextBox: a multiline box's Return is a change, a Nu
     CHECK(phasesText(numberEdits.phases) == "Begin Update Update Update Update Commit");
 }
 
+TEST_CASE("Edit lifecycle copy and paste: Ctrl+C copies the value only while focused, a paste on a part or the pair is a pick")
+{
+    Scene scene;
+    DragNumber *field=scene.canvas->newChild<DragNumber>();
+    controls::RangeSlider *range=scene.canvas->newChild<controls::RangeSlider>();
+    controls::VectorField *row=scene.canvas->newChild<controls::VectorField>();
+    Recorder rangeEdits, rowEdits;
+
+    field->setPos(20, 20);
+    field->setNumber(2.125, false);
+    range->setBounds(20, 60, 220, 30);
+    range->setRange(0, 100);
+    range->setValues(30, 70);
+    row->setComponentCount(3);
+    row->setBounds(20, 120, 300, 20);
+    range->asValueEditor()->onEdit.add(&rangeEdits, &Recorder::edited);
+    row->asValueEditor()->onEdit.add(&rowEdits, &Recorder::edited);
+    scene.frame();
+
+    // the focused field copies its value at full precision
+    field->focus();
+    scene.frame();
+    scene.ctrl('c');
+    CHECK(platform::getClipboardText() == "2.125");
+
+    // unfocused, none of them takes Ctrl+C or Ctrl+V
+    scene.other->focus();
+    scene.frame();
+    platform::setClipboardText("untouched");
+    scene.ctrl('c');
+    CHECK(platform::getClipboardText() == "untouched");
+    platform::setClipboardText("9");
+    scene.ctrl('v');
+    CHECK(field->getNumber() == 2.125);
+    CHECK(range->getLow() == 30.0);
+
+    // a thumb focused: the pair copied and pasted, on the slider itself
+    range->getThumb(1)->focus();
+    scene.frame();
+    scene.ctrl('c');
+    CHECK(platform::getClipboardText() == "30, 70");
+    scene.paste("10, 90");
+    CHECK(range->getLow() == 10.0);
+    CHECK(range->getHigh() == 90.0);
+    CHECK(phasesText(rangeEdits.phases) == "Begin Update Commit");
+    CHECK(rangeEdits.parts == std::vector<Base *>(3, range));
+    // the same pair again, or no pair: nothing
+    scene.paste("10, 90");
+    scene.paste("10");
+    CHECK(phasesText(rangeEdits.phases) == "Begin Update Commit");
+
+    // a component's field: its own number, the row's pick with the field
+    row->getField(1)->focus();
+    scene.frame();
+    scene.paste("7");
+    CHECK(row->getValue(1) == 7.0);
+    CHECK(phasesText(rowEdits.phases) == "Begin Update Commit");
+    CHECK(rowEdits.parts == std::vector<Base *>(3, row->getField(1)));
+}
+
+TEST_CASE("Edit lifecycle copy and paste: a paste answered after its editor was deleted does nothing")
+{
+    Scene scene;
+    DragNumber *field=scene.canvas->newChild<DragNumber>();
+    platform::ClipboardReply held;
+
+    platform::setClipboardBackend(nullptr, nullptr, [&](platform::ClipboardReply reply) { held=reply; });
+    field->setPos(20, 20);
+    scene.frame();
+    field->focus();
+    scene.frame();
+    scene.ctrl('v');
+    REQUIRE(held);
+
+    // still there: the answer is a pick
+    Recorder recorder;
+    field->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    held("4");
+    CHECK(field->getNumber() == 4.0);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+
+    // deleted before the answer: nothing, and nothing touched
+    held=nullptr;
+    scene.ctrl('v');
+    REQUIRE(held);
+    delete field;
+    held("5");
+    platform::setClipboardBackend(nullptr, nullptr);
+}
+
 // One case per editor; should_fail() marks an editor not wired yet, and goes
 // with the step that wires it.
 TEST_CASE("Edit lifecycle: DragNumber") { runRow(dragNumberRow()); }
@@ -2037,9 +2135,9 @@ TEST_CASE("Edit lifecycle: DateEdit" * doctest::should_fail()) { runRow(dateEdit
 TEST_CASE("Edit lifecycle: TimeEdit" * doctest::should_fail()) { runRow(timeEditRow()); }
 
 // Ctrl+V: a paste is one discrete edit, text that is no value changes nothing.
-TEST_CASE("Edit lifecycle paste: DragNumber" * doctest::should_fail()) { runPastes(dragNumberRow()); }
-TEST_CASE("Edit lifecycle paste: HorizontalSlider" * doctest::should_fail()) { runPastes(sliderRow<controls::HorizontalSlider>(true)); }
-TEST_CASE("Edit lifecycle paste: VerticalSlider" * doctest::should_fail()) { runPastes(sliderRow<controls::VerticalSlider>(false)); }
-TEST_CASE("Edit lifecycle paste: Knob" * doctest::should_fail()) { runPastes(knobRow()); }
+TEST_CASE("Edit lifecycle paste: DragNumber") { runPastes(dragNumberRow()); }
+TEST_CASE("Edit lifecycle paste: HorizontalSlider") { runPastes(sliderRow<controls::HorizontalSlider>(true)); }
+TEST_CASE("Edit lifecycle paste: VerticalSlider") { runPastes(sliderRow<controls::VerticalSlider>(false)); }
+TEST_CASE("Edit lifecycle paste: Knob") { runPastes(knobRow()); }
 TEST_CASE("Edit lifecycle paste: Switch" * doctest::should_fail()) { runPastes(switchRow()); }
 TEST_CASE("Edit lifecycle paste: ColorEdit" * doctest::should_fail()) { runPastes(colorEditRow()); }

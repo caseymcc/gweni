@@ -8,6 +8,7 @@
 #include <gweni/controls/valueEditor.h>
 
 #include <gweni/controls/base.h>
+#include <gweni/platforms/platform.h>
 
 #include <cmath>
 #include <cstdio>
@@ -119,6 +120,47 @@ void ValueEditor::discrete(Base *part)
 {
     update(part);
     commit();
+}
+
+void ValueEditor::copyValue() const
+{
+    platform::setClipboardText(valueText());
+}
+
+void ValueEditor::pasteValue()
+{
+    const size_t id=m_owner->getControlId();
+
+    platform::requestClipboardText([id](const String &text) {
+        Base *owner=Base::getControlById(id);
+        ValueEditor *edits=owner?owner->asValueEditor():nullptr;
+
+        if(!edits)
+            return;
+
+        const String before=edits->valueText();
+
+        if(!edits->setValueText(text) || edits->valueText() == before)
+            return;
+        if(edits->isEditing())
+            edits->update();
+        else
+            edits->discrete();
+    });
+}
+
+void ValueEditor::addClipboardAccelerators(Base *on)
+{
+    if(!on)
+        on=m_owner;
+
+    event::Caller *copy=new event::Caller();
+    event::Caller *paste=new event::Caller();
+
+    copy->addCallback(on, [this](event::Handler &, event::Info) { copyValue(); });
+    paste->addCallback(on, [this](event::Handler &, event::Info) { pasteValue(); });
+    on->m_accelerators[Base::acceleratorKey("Ctrl + C")]=copy;
+    on->m_accelerators[Base::acceleratorKey("Ctrl + V")]=paste;
 }
 
 void ValueEditor::fire(EditPhase phase)

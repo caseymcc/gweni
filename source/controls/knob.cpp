@@ -55,6 +55,7 @@ GWENI_CONTROL_CONSTRUCTOR(Knob)
     setTabable(true);
     setCursor(cursor::SizeNS);
     setShowValue(true);
+    m_edits.addClipboardAccelerators();
 }
 
 double Knob::constrain(double value) const

@@ -238,6 +238,9 @@ public:
     //! edit. Its value as text is ValueEditor::numberText(getFloatValue()), parsed back
     //! through setFloatValue().
     ValueEditor *asValueEditor() override { return &m_edits; }
+    //! Ctrl+C and Ctrl+V copy and paste its value (ValueEditor), only while
+    //! it has the focus.
+    bool AccelOnlyFocus() override { return true; }
 
     void renderFocus(gweni::skin::Base *skin) override;
     //! The value text's colour, for the slider's state.

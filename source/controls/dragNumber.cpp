@@ -63,6 +63,7 @@ GWENI_CONTROL_CONSTRUCTOR(DragNumber)
     setCursor(cursor::SizeWE);
     updateColors();
     updateText();
+    m_edits.addClipboardAccelerators();
 }
 
 double DragNumber::getMin() const

@@ -134,6 +134,8 @@ GWENI_CONTROL_CONSTRUCTOR(RangeSlider)
         m_thumbs[i]->m_slider=this;
         m_thumbs[i]->m_index=i;
         m_thumbs[i]->setHorizontal(true);
+        // the thumbs take the focus: Ctrl+C and Ctrl+V on either are the pair's
+        m_edits.addClipboardAccelerators(m_thumbs[i]);
     }
 
     m_edits.setFormatter([this]() {

@@ -205,6 +205,9 @@ public:
     bool onKeyEscape(bool down) override;
 
     ValueEditor *asValueEditor() override { return &m_edits; }
+    //! Ctrl+C and Ctrl+V copy and paste its value (ValueEditor), only while
+    //! it has the focus.
+    bool AccelOnlyFocus() override { return true; }
 
     void updateColors() override;
     //! While the edit box is open the field's own Text is hidden, and it is

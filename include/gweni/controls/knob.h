@@ -248,6 +248,9 @@ public:
     bool onKeyEscape(bool down) override;
 
     ValueEditor *asValueEditor() override { return &m_edits; }
+    //! Ctrl+C and Ctrl+V copy and paste its value (ValueEditor), only while
+    //! it has the focus.
+    bool AccelOnlyFocus() override { return true; }
 
     void updateColors() override;
     //! The dial, the caption above it and the value text under it: as wide

@@ -118,6 +118,23 @@ public:
     //! pick). An edit already in progress gets the Update and the Commit.
     void discrete(Base *part=nullptr);
 
+    //! Copy and paste of the value as text (Ctrl+C and Ctrl+V on a focused
+    //! editor, addClipboardAccelerators()).
+    //!
+    //! valueText() to the clipboard (platform::setClipboardText()).
+    void copyValue() const;
+    //! The clipboard's text, when it comes (platform::requestClipboardText(),
+    //! the editor looked up again by its id, so an answer for one deleted
+    //! meanwhile does nothing), set through the parser: a change of the value
+    //! is a discrete edit, Begin, Update and Commit after the editor's change
+    //! event (an Update of an edit in progress); text that is no value, or the
+    //! value already shown, changes nothing and fires nothing.
+    void pasteValue();
+    //! Ctrl+C and Ctrl+V on \p on (the owner when null) calling copyValue()
+    //! and pasteValue(). \p on must take them only while it has the focus
+    //! (AccelOnlyFocus() true): the accelerator walk reaches every control.
+    void addClipboardAccelerators(Base *on=nullptr);
+
 private:
     void fire(EditPhase phase);
 

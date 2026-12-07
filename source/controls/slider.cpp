@@ -76,6 +76,7 @@ GWENI_CONTROL_CONSTRUCTOR(Slider)
         setFloatValue(float(value));
         return true;
     });
+    m_edits.addClipboardAccelerators();
 }
 
 void Slider::setDisabled(bool active)
