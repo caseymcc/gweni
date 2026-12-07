@@ -27,6 +27,7 @@
 #include <gweni/controls/reorderable.h>
 #include <gweni/controls/scrollControl.h>
 #include <gweni/controls/textBox.h>
+#include <gweni/controls/thumbnailGrid.h>
 #include <gweni/controls/sequencer.h>
 #include <gweni/controls/terminal.h>
 #include <gweni/controls/timeline.h>
@@ -2360,6 +2361,129 @@ private:
     controls::Drawer *m_drawer=nullptr;
 };
 
+//-----------------------------------------------------------------------------
+// thumb-scroll: an 800x600 ThumbnailGrid of N 112x104 cells, every item's
+// image a handle the resolver fills at once with the same 32x24 PNG and every
+// seventh a badge, scrolled one row a frame (scrollByRows(1)): the cells on
+// screen move, one row comes into view, is bound and its images asked for
+// and loaded (a texture each), and the row that left gives its textures back;
+// the same at any N.
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+uint32_t pngCrc(const std::vector<uint8_t> &bytes)
+{
+    uint32_t crc=0xffffffffu;
+
+    for(uint8_t byte : bytes)
+    {
+        crc^=byte;
+        for(int k=0; k<8; ++k)
+            crc=(crc&1)?0xedb88320u^(crc >> 1):crc >> 1;
+    }
+    return ~crc;
+}
+
+void putBigEndian(std::vector<uint8_t> &bytes, uint32_t value)
+{
+    for(int shift=24; shift >= 0; shift-=8)
+        bytes.push_back(static_cast<uint8_t>(value >> shift));
+}
+
+void putPngChunk(std::vector<uint8_t> &png, const char *type, const std::vector<uint8_t> &data)
+{
+    std::vector<uint8_t> body(type, type+4);
+
+    body.insert(body.end(), data.begin(), data.end());
+    putBigEndian(png, static_cast<uint32_t>(data.size()));
+    png.insert(png.end(), body.begin(), body.end());
+    putBigEndian(png, pngCrc(body));
+}
+
+//! A width x height RGB gradient as a PNG with a stored (uncompressed) zlib
+//! stream: what the decoder needs, in a few lines.
+std::vector<uint8_t> gradientPng(int width, int height)
+{
+    std::vector<uint8_t> raw;
+
+    for(int y=0; y<height; ++y)
+    {
+        raw.push_back(0);
+        for(int x=0; x<width; ++x)
+        {
+            raw.push_back(static_cast<uint8_t>(x*255/width));
+            raw.push_back(static_cast<uint8_t>(y*255/height));
+            raw.push_back(160);
+        }
+    }
+
+    std::vector<uint8_t> zlib={0x78, 0x01, 0x01,
+        static_cast<uint8_t>(raw.size()), static_cast<uint8_t>(raw.size() >> 8),
+        static_cast<uint8_t>(~raw.size()), static_cast<uint8_t>(~raw.size() >> 8)};
+    uint32_t a=1, b=0;
+
+    for(uint8_t byte : raw)
+    {
+        a=(a+byte)%65521;
+        b=(b+a)%65521;
+    }
+    zlib.insert(zlib.end(), raw.begin(), raw.end());
+    putBigEndian(zlib, (b << 16)|a);
+
+    std::vector<uint8_t> png={0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+    std::vector<uint8_t> header;
+
+    putBigEndian(header, static_cast<uint32_t>(width));
+    putBigEndian(header, static_cast<uint32_t>(height));
+    header.insert(header.end(), {8, 2, 0, 0, 0});
+    putPngChunk(png, "IHDR", header);
+    putPngChunk(png, "IDAT", zlib);
+    putPngChunk(png, "IEND", {});
+    return png;
+}
+
+}//namespace
+
+class ThumbScrollScene: public Scene
+{
+public:
+    void build(SceneContext &ctx) override
+    {
+        m_png=gradientPng(32, 24);
+
+        m_grid=ctx.canvas->newChild<controls::ThumbnailGrid>();
+        place(m_grid, 10, 10, 800, 600);
+        m_grid->setCellSize(112, 104);
+        m_grid->setGap(8);
+        m_grid->setCellBinder([](controls::Base *cell, size_t index)
+            {
+                auto *thumbnail=static_cast<controls::ThumbnailCell *>(cell);
+
+                thumbnail->setText(format("Asset %d", static_cast<int>(index%1000)));
+                thumbnail->setBadgeCount(index%7 == 0?static_cast<int>(index%9)+1:0);
+            });
+        m_grid->setImageResolver([this](size_t)
+            {
+                std::shared_ptr<ImageHandle> handle=ImageHandle::create();
+
+                handle->setBytes(m_png);
+                return handle;
+            });
+        m_grid->setItemCount(static_cast<size_t>(ctx.n));
+    }
+
+    void step(SceneContext &, int) override
+    {
+        m_grid->scrollByRows(1);
+    }
+
+private:
+    controls::ThumbnailGrid *m_grid=nullptr;
+    std::vector<uint8_t> m_png;
+};
+
 const std::vector<SceneInfo> &scenes()
 {
     static const std::vector<SceneInfo> list=
@@ -2493,6 +2617,9 @@ const std::vector<SceneInfo> &scenes()
         {"curve-key-drag", "drag and snap a key of a CurveEditor's curve of N Smooth keys, between its neighbours",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new CurveKeyDragScene()); }},
+        {"thumb-scroll", "scroll an 800x600 ThumbnailGrid of N image cells one row a frame",
+            true, 1000, 3, 20, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new ThumbScrollScene()); }},
         {"multi-select", "a click, a Shift+click range and Ctrl+click toggles on screen in a multiple-selection VirtualList of N items",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new MultiSelectScene()); }},
