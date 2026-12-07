@@ -7,6 +7,11 @@
 #include <gweni/controls/dockSpace.h>
 #include <gweni/controls/tabStrip.h>
 #include <gweni/inputHandler.h>
+#include <gweni/platforms/platform.h>
+
+#include <rapidjson/document.h>
+#include <rapidjson/stringbuffer.h>
+#include <rapidjson/writer.h>
 
 #include <algorithm>
 #include <cmath>
@@ -1726,6 +1731,183 @@ void DockSpace::Capture::captureCanvasDeleted(Canvas * /*canvas*/)
 {
     space->m_captureCanvas=nullptr;
     space->m_dragging=false;
+}
+
+}//namespace controls
+}//namespace gweni
+
+namespace gweni
+{
+namespace controls
+{
+
+String DockSpace::saveLayout() const
+{
+    return m_layout.toJson();
+}
+
+bool DockSpace::restoreLayout(const String &json, const PanelFactory &factory)
+{
+    // read into a copy, so node ids go on counting and bad text changes nothing
+    DockLayout next=m_layout;
+
+    if(!next.fromJson(json))
+        return false;
+
+    const PanelFactory &make=factory?factory:m_factory;
+
+    // each id the space does not hold is asked for once; an id still not
+    // held after that is left out
+    for(const String &id:next.panels())
+    {
+        if(findPanel(id))
+            continue;
+
+        DockPanel *made=make?make(this, id):nullptr;
+
+        if(!made || (findPanel(id) != made))
+            next.remove(id);
+    }
+    if(m_dragging)
+        cancelDrag();
+    m_layout=next;
+    sync();
+    return true;
+}
+
+bool DockSpace::saveWorkspace(const String &name)
+{
+    if(name.empty())
+        return false;
+    m_workspaces[name]=saveLayout();
+    m_currentWorkspace=name;
+    storeWorkspaces();
+    return true;
+}
+
+bool DockSpace::switchWorkspace(const String &name)
+{
+    const auto found=m_workspaces.find(name);
+
+    if(found == m_workspaces.end())
+        return false;
+
+    const String layout=found->second;
+
+    if(!m_currentWorkspace.empty())
+        m_workspaces[m_currentWorkspace]=saveLayout();
+    if(!restoreLayout(layout))
+        return false;
+    m_currentWorkspace=name;
+    storeWorkspaces();
+    return true;
+}
+
+bool DockSpace::removeWorkspace(const String &name)
+{
+    if(!m_workspaces.erase(name))
+        return false;
+    if(m_currentWorkspace == name)
+        m_currentWorkspace.clear();
+    storeWorkspaces();
+    return true;
+}
+
+std::vector<String> DockSpace::workspaceNames() const
+{
+    std::vector<String> names;
+
+    for(const auto &entry:m_workspaces)
+        names.push_back(entry.first);
+    return names;
+}
+
+std::optional<String> DockSpace::workspaceLayout(const String &name) const
+{
+    const auto found=m_workspaces.find(name);
+
+    if(found == m_workspaces.end())
+        return std::nullopt;
+    return found->second;
+}
+
+String DockSpace::workspacesJson() const
+{
+    rapidjson::StringBuffer buffer;
+    rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+
+    writer.StartObject();
+    writer.Key("current");
+    writer.String(m_currentWorkspace.c_str(), (rapidjson::SizeType)m_currentWorkspace.size());
+    writer.Key("workspaces");
+    writer.StartObject();
+    for(const auto &entry:m_workspaces)
+    {
+        writer.Key(entry.first.c_str(), (rapidjson::SizeType)entry.first.size());
+        writer.String(entry.second.c_str(), (rapidjson::SizeType)entry.second.size());
+    }
+    writer.EndObject();
+    writer.EndObject();
+    return String(buffer.GetString(), buffer.GetSize());
+}
+
+bool DockSpace::loadWorkspaces(const String &json)
+{
+    rapidjson::Document doc;
+
+    doc.Parse(json.c_str(), json.size());
+    if(doc.HasParseError() || !doc.IsObject())
+        return false;
+
+    const auto current=doc.FindMember("current");
+    const auto workspaces=doc.FindMember("workspaces");
+
+    if((current == doc.MemberEnd()) || !current->value.IsString() ||
+        (workspaces == doc.MemberEnd()) || !workspaces->value.IsObject())
+        return false;
+
+    std::map<String, String> read;
+
+    for(const auto &entry:workspaces->value.GetObject())
+    {
+        DockLayout check;
+
+        if(!entry.value.IsString())
+            return false;
+
+        String layout(entry.value.GetString(), entry.value.GetStringLength());
+
+        if(!check.fromJson(layout))
+            return false;
+        read[String(entry.name.GetString(), entry.name.GetStringLength())]=std::move(layout);
+    }
+
+    String name(current->value.GetString(), current->value.GetStringLength());
+
+    if(!name.empty() && !read.count(name))
+        return false;
+    m_workspaces=std::move(read);
+    m_currentWorkspace=name;
+    if(!name.empty())
+        restoreLayout(m_workspaces[name]);
+    return true;
+}
+
+void DockSpace::storeWorkspaces() const
+{
+    if(!m_storageKey.empty())
+        platform::storageSet(m_storageKey, workspacesJson());
+}
+
+bool DockSpace::setWorkspaceStorageKey(const String &key)
+{
+    m_storageKey=key;
+    if(key.empty())
+        return false;
+
+    const std::optional<String> stored=platform::storageGet(key);
+
+    return stored && loadWorkspaces(*stored);
 }
 
 }//namespace controls

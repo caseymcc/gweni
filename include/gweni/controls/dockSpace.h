@@ -17,7 +17,9 @@
 #include <gweni/controls/windowControl.h>
 
 #include <functional>
+#include <map>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 
 namespace gweni
@@ -432,6 +434,54 @@ public:
     //! coordinates).
     Rect previewRect(const DropTarget &target) const;
 
+    //! \name Saving and restoring
+    //! \{
+    //! The layout as JSON (DockLayout::toJson()): the tree, its splits, the
+    //! panels' ids, the active tabs, the floating windows' rects and the
+    //! hidden and collapsed panels.
+    String saveLayout() const;
+    //! Makes a panel for an id the space does not hold: a panel made with
+    //! newPanel(id, ...) on \p space, or null for an id it does not know.
+    using PanelFactory=std::function<DockPanel *(DockSpace *space, const String &id)>;
+    //! The factory restoreLayout() and the workspaces ask when none is given.
+    void setPanelFactory(PanelFactory factory) { m_factory=std::move(factory); }
+    //! Puts every panel where \p json (saveLayout()'s) says: the panels the
+    //! space holds are moved there, an id it does not hold is asked of
+    //! \p factory (else setPanelFactory()'s) once, and one it does not know is
+    //! left out; the panels it holds that the layout does not name are
+    //! undocked. False, nothing changed, for text that is no layout. Fires
+    //! nothing.
+    bool restoreLayout(const String &json, const PanelFactory &factory=PanelFactory());
+
+    //! Named workspaces: a layout kept under a name, one of them the current
+    //! one. saveWorkspace() keeps the layout under \p name and makes it the
+    //! current one; switchWorkspace() keeps the layout under the current name
+    //! first, then restores \p name's (false, nothing changed, for a name not
+    //! kept). The app keeps them (workspacesJson(), loadWorkspaces()), or
+    //! the platform's storage does (setWorkspaceStorageKey()). None fires
+    //! onLayoutChanged.
+    bool saveWorkspace(const String &name);
+    bool switchWorkspace(const String &name);
+    bool removeWorkspace(const String &name);
+    std::vector<String> workspaceNames() const;
+    const String &currentWorkspace() const { return m_currentWorkspace; }
+    //! The layout kept under \p name.
+    std::optional<String> workspaceLayout(const String &name) const;
+    //! Every workspace and the current name as one JSON object:
+    //! {"current":name,"workspaces":{name:layout,...}}.
+    String workspacesJson() const;
+    //! Takes what workspacesJson() wrote in place of the kept workspaces, and
+    //! restores the current one's layout. False, nothing changed, for text
+    //! that is not that.
+    bool loadWorkspaces(const String &json);
+    //! Keeps the workspaces in platform::storageSet() under \p key, rewritten
+    //! on every save, switch and removal, and loads what is stored there now,
+    //! restoring the workspace that was current (the last one switched to or
+    //! saved). An empty key stops it. Returns whether something was loaded.
+    bool setWorkspaceStorageKey(const String &key);
+    const String &getWorkspaceStorageKey() const { return m_storageKey; }
+    //! \}
+
     //! The bar's thickness of every split, in units (5 by default).
     void setBarSize(int units);
     int getBarSize() const { return m_barSize; }
@@ -535,6 +585,13 @@ private:
     std::unordered_map<DockLayout::FloatId, internal::DockFloatWindow *> m_windows;
     Base *m_rootControl=nullptr;
     int m_barSize=5;
+
+    PanelFactory m_factory;
+    std::map<String, String> m_workspaces;
+    String m_currentWorkspace;
+    String m_storageKey;
+    //! Writes the workspaces to the storage key, when one is set.
+    void storeWorkspaces() const;
 
     // the press that may become a drag, and the drag
     Base *m_pressSource=nullptr;
