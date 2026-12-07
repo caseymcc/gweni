@@ -1032,6 +1032,8 @@ void DataTable::itemRowPressed(DataTableRow *row)
         setSelectedItem(item);
         return;
     }
+    if(!itemSelectable(item))
+        return;
 
     // Ctrl toggles, Shift the range from the anchor (Ctrl+Shift adding it)
     const uint64_t key=itemKey(item);
@@ -1155,6 +1157,9 @@ void DataTable::setSelectedItem(size_t item, bool doEvents)
 
     if(isMultiSelect())
     {
+        if(item != NoItem && !itemSelectable(item))
+            return;
+
         const bool changed=(item == NoItem)?m_items.clear():m_items.select(itemKey(item));
 
         if(!changed)
@@ -1257,6 +1262,15 @@ bool DataTable::rowKey(int key, bool down)
         return false;
     }
 
+    // an item that is no record: passed over going down, else the one above
+    if(isMultiSelect() && !itemSelectable(item))
+    {
+        const bool down=at != NoItem && at < item && item+1 < count;
+
+        if(!down && item == 0)
+            return true;
+        item=down?item+1:item-1;
+    }
     if(isMultiSelect() && input::isShiftDown())
     {
         selectionGesture(m_items.extendTo(itemKey(item), itemOrder()));
@@ -1410,16 +1424,24 @@ void DataTable::setSelection(const std::vector<uint64_t> &keys)
     syncSelectionLooks();
 }
 
-void DataTable::deselectKey(uint64_t key)
+bool DataTable::deselectKey(uint64_t key)
 {
     if(!isMultiSelect())
     {
-        if(m_selectedItem != NoItem && itemKey(m_selectedItem) == key)
-            setSelectedItem(NoItem, false);
-        return;
+        if(m_selectedItem == NoItem || itemKey(m_selectedItem) != key)
+            return false;
+        setSelectedItem(NoItem, false);
+        return true;
     }
-    if(m_items.erase(key))
-        syncSelectionLooks();
+    if(!m_items.erase(key))
+        return false;
+    syncSelectionLooks();
+    return true;
+}
+
+bool DataTable::itemSelectable(size_t item) const
+{
+    return !m_unselectableKey || itemKey(item) != *m_unselectableKey;
 }
 
 bool DataTable::isItemSelected(size_t item) const
@@ -1475,6 +1497,9 @@ void DataTable::syncSelectionLooks()
 
 void DataTable::selectionGesture(bool changed)
 {
+    // a range or Ctrl+A over items that are no record leaves them out
+    if(m_unselectableKey)
+        m_items.erase(*m_unselectableKey);
     if(!changed)
         return;
     syncSelectionLooks();

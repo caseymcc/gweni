@@ -247,6 +247,10 @@ GWENI_CONTROL_CONSTRUCTOR(TreeTable)
             if(m_nodeBinder)
                 m_nodeBinder(row, node.id, node.depth);
         });
+    // the multi-selection's keys are the nodes, a placeholder none
+    setItemKeys([this](size_t item) { return static_cast<uint64_t>(nodeForItem(item)); },
+        [this](uint64_t key) { return itemForNode(static_cast<NodeId>(key)); });
+    setUnselectableKey(static_cast<uint64_t>(NoNode));
 }
 
 DataTableRow *TreeTable::newSourceRow(Base *parent)
@@ -574,27 +578,32 @@ bool TreeTable::removeNode(NodeId id)
     if(item != NoItem)
         spliceVisible(item, subtreeEnd(item)-item, {});
 
-    eraseRecords({id});
+    const bool erasedSelected=eraseRecords({id});
     syncVisibleSelection();
     refreshNode(parent, false);
     anchor.reset();
     if(emptied)
         expansionEvent(parent, false);
-    if(selected)
+    if(selected || erasedSelected)
         selectionEvent();
     return true;
 }
 
 // Swap/pop just the removed subtrees' records, keeping every surviving id's
 // store lookup current; neither a store rebuild nor a recursive walk.
-void TreeTable::eraseRecords(std::vector<NodeId> pending)
+bool TreeTable::eraseRecords(std::vector<NodeId> pending)
 {
+    const bool multi=isMultiSelect() && !getItemSelection().getSelection().empty();
+    bool erasedSelected=false;
+
     while(!pending.empty())
     {
         const NodeId next=pending.back();
         const size_t at=m_nodeIndex.at(next);
 
         pending.pop_back();
+        if(multi && getItemSelection().contains(static_cast<uint64_t>(next)))
+            erasedSelected=deselectKey(static_cast<uint64_t>(next)) || erasedSelected;
         const auto &children=m_nodes[at].children;
 
         pending.insert(pending.end(), children.begin(), children.end());
@@ -608,6 +617,7 @@ void TreeTable::eraseRecords(std::vector<NodeId> pending)
         if(!m_sortedGroups.empty())
             m_sortedGroups.erase(next);
     }
+    return erasedSelected;
 }
 
 void TreeTable::setHasChildren(NodeId id, bool hasChildren)
@@ -726,13 +736,13 @@ void TreeTable::resetChildren(NodeId id)
         if(end > item+1)
             spliceVisible(item+1, end-item-1, {});
     }
-    eraseRecords(std::move(children));
+    const bool erasedSelected=eraseRecords(std::move(children));
     syncVisibleSelection();
     refreshNode(id, false);
     anchor.reset();
     if(wasExpanded)
         expansionEvent(id, false);
-    if(selectionMoved)
+    if(selectionMoved || erasedSelected)
         selectionEvent();
 }
 
@@ -1571,8 +1581,87 @@ void TreeTable::expandSubtree(NodeId id)
     }
 }
 
+TreeTable::NodeId TreeTable::getSelectedNode() const
+{
+    if(!isMultiSelect())
+        return m_selectedNode;
+
+    const ItemSelection &selection=getItemSelection();
+
+    for(const std::optional<uint64_t> &end : {selection.focus(), selection.anchor()})
+    {
+        if(end && selection.contains(*end))
+            return static_cast<NodeId>(*end);
+    }
+    return NoNode;
+}
+
+TreeTable::NodeId TreeTable::keyNode() const
+{
+    if(!isMultiSelect())
+        return m_selectedNode;
+
+    const std::optional<uint64_t> focus=getItemSelection().focus();
+    const NodeId id=focus?static_cast<NodeId>(*focus):NoNode;
+
+    return getNode(id)?id:NoNode;
+}
+
+size_t TreeTable::keyItem() const
+{
+    return isMultiSelect()?itemForNode(keyNode()):getSelectedItem();
+}
+
+void TreeTable::setSelectionMode(SelectionMode mode)
+{
+    if(mode == getSelectionMode())
+        return;
+    if(mode == SelectionMode::Multiple)
+    {
+        DataTable::setSelectionMode(mode);
+        // the set is seeded with the shown selected item's node; a hidden
+        // selected node too
+        if(getSelection().empty() && getNode(m_selectedNode))
+            setSelection({static_cast<uint64_t>(m_selectedNode)});
+        m_selectedNode=NoNode;
+        syncVisibleSelection();
+        return;
+    }
+
+    // the one node Single keeps, hidden or not
+    ItemSelection kept=getItemSelection();
+
+    kept.setSelectionMode(SelectionMode::Single);
+    DataTable::setSelectionMode(mode);
+
+    const ItemSelection::Keys &keys=kept.getSelection();
+    const NodeId id=keys.empty()?NoNode:static_cast<NodeId>(*keys.begin());
+
+    m_selectedNode=getNode(id)?id:NoNode;
+    syncVisibleSelection();
+}
+
+ItemSelection::Keys TreeTable::getSelection() const
+{
+    if(isMultiSelect())
+        return DataTable::getSelection();
+
+    ItemSelection::Keys keys;
+
+    if(m_selectedNode != NoNode)
+        keys.insert(static_cast<uint64_t>(m_selectedNode));
+    return keys;
+}
+
 bool TreeTable::setSelectedNode(NodeId id)
 {
+    if(isMultiSelect())
+    {
+        if(id != NoNode && itemForNode(id) == NoItem)
+            return false;
+        setSelection(id == NoNode?std::vector<uint64_t>{}:std::vector<uint64_t>{static_cast<uint64_t>(id)});
+        return true;
+    }
     if(id == NoNode)
     {
         DataTable::setSelectedItem(NoItem, false);
@@ -1593,6 +1682,14 @@ bool TreeTable::setSelectedNode(NodeId id)
 // The item is the visible index: the node it shows is the selection.
 void TreeTable::selectedItemChanged(DataTableRow * /*row*/, size_t item, bool doEvents)
 {
+    // the set is DataTable's, placeholders already left out
+    if(isMultiSelect())
+    {
+        if(doEvents)
+            selectionEvent();
+        return;
+    }
+
     // A placeholder is no node: a key moving down passes over it to the row
     // after it, anything else (up, End onto it) lands on its loading node,
     // the row before it. The row after a placeholder is always a node.
@@ -1617,7 +1714,7 @@ void TreeTable::selectionEvent()
     event::Info info(this);
 
     info.control=rowForItem(getSelectedItem());
-    info.integer=m_selectedNode;
+    info.integer=getSelectedNode();
     onSelectionChange.call(this, info);
 }
 
@@ -1625,7 +1722,7 @@ void TreeTable::selectionEvent()
 // TextBox) they go on to its parents, as a Selectable row's Return does.
 bool TreeTable::onKeyRight(bool down)
 {
-    const Node *node=getNode(m_selectedNode);
+    const Node *node=getNode(keyNode());
 
     if(!node || KeyboardFocus != this)
         return false;
@@ -1634,15 +1731,15 @@ bool TreeTable::onKeyRight(bool down)
 
     if(node->hasChildren && !node->expanded)
         setExpanded(node->id, true);
-    else if(node->expanded && !node->children.empty() && getSelectedItem() != NoItem)
-        moveSelectionTo(getSelectedItem()+1);
+    else if(node->expanded && !node->children.empty() && keyItem() != NoItem)
+        moveSelectionTo(keyItem()+1);
     return true;
 }
 
 // The parent is the nearest row above at a lesser depth.
 bool TreeTable::onKeyLeft(bool down)
 {
-    const Node *node=getNode(m_selectedNode);
+    const Node *node=getNode(keyNode());
 
     if(!node || KeyboardFocus != this)
         return false;
@@ -1651,10 +1748,10 @@ bool TreeTable::onKeyLeft(bool down)
 
     if(node->expanded)
         setExpanded(node->id, false);
-    else if(node->parent != Root && getSelectedItem() != NoItem)
+    else if(node->parent != Root && keyItem() != NoItem)
     {
         // (a hidden selection, moved under a collapsed node, has no row)
-        size_t item=getSelectedItem();
+        size_t item=keyItem();
 
         while(item > 0 && m_visible[item].depth >= node->depth)
             --item;
@@ -1665,19 +1762,23 @@ bool TreeTable::onKeyLeft(bool down)
 
 bool TreeTable::onKeyReturn(bool down)
 {
-    if(m_selectedNode == NoNode || KeyboardFocus != this)
+    const NodeId id=keyNode();
+
+    if(id == NoNode || KeyboardFocus != this)
         return false;
     if(down)
-        activateNode(m_selectedNode);
+        activateNode(id);
     return true;
 }
 
 bool TreeTable::onChar(UnicodeChar c)
 {
-    if(c != '*' || m_selectedNode == NoNode || KeyboardFocus != this)
+    const NodeId id=keyNode();
+
+    if(c != '*' || id == NoNode || KeyboardFocus != this)
         return ParentClass::onChar(c);
 
-    expandSubtree(m_selectedNode);
+    expandSubtree(id);
     return true;
 }
 

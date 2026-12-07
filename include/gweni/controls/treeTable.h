@@ -263,11 +263,26 @@ public:
     //! `integer` (NoNode for none) and the row showing it, if any, as its
     //! `control`. A click on a row and the row keys select its node, firing
     //! it too.
-    NodeId getSelectedNode() const { return m_selectedNode; }
+    //!
+    //! With multi-selection (setSelectionMode(SelectionMode::Multiple)) the
+    //! selection is DataTable's set keyed by NodeId (getSelection(),
+    //! setSelection()), the item order the shown order: a hidden node stays
+    //! selected across a collapse, an expand, a move and a sort, and a
+    //! removed node (removeNode, resetChildren) leaves it, firing
+    //! onSelectionChange once; a placeholder row is never selected.
+    //! getSelectedNode() is then the focus if selected, else the anchor if
+    //! selected, else NoNode, and the tree keys act on the focus.
+    NodeId getSelectedNode() const;
     //! Selects the node with no event (NoNode: none). A node that is not
     //! shown (an ancestor is collapsed) or unknown is refused, leaving the
     //! selection as it was; it returns whether the node is now selected.
+    //! With multi-selection, the set becomes that node alone.
     bool setSelectedNode(NodeId id);
+    //! A switch keeps one node selected going back to Single (the focus,
+    //! else the anchor, else the lowest id), hidden or not.
+    void setSelectionMode(SelectionMode mode) override;
+    //! In Single, the selected node, shown or not.
+    ItemSelection::Keys getSelection() const override;
 
     //! The tree keys, besides DataTable's row keys: Right expands a collapsed
     //! parent or else moves to its first child; Left collapses an expanded
@@ -375,7 +390,8 @@ private:
         TreeTable &m_table;
     };
     //! Drops the store records of these nodes and their whole subtrees.
-    void eraseRecords(std::vector<NodeId> pending);
+    //! Returns whether a multi-selection lost a removed node.
+    bool eraseRecords(std::vector<NodeId> pending);
     //! Every pooled row shows its node's expansion again (the toggled node's
     //! row is before the changed suffix and is not bound again).
     void syncExpanders(size_t before);
@@ -411,6 +427,10 @@ private:
     NodeId shownAncestor(NodeId id) const;
     //! Fires onSelectionChange for the node selected now.
     void selectionEvent();
+    //! The node the tree keys act on: the selection in Single, the focus
+    //! (selected or not) in Multiple; and its item, NoItem when hidden.
+    NodeId keyNode() const;
+    size_t keyItem() const;
     void setAllExpanded(bool expanded);
     void expansionEvent(NodeId id, bool expanded);
 

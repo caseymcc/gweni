@@ -419,17 +419,18 @@ public:
     //! Source mode: Single (the default) or Multiple. A switch fires nothing:
     //! to Multiple the selected item becomes the set, back to Single the set
     //! keeps one key (ItemSelection::setSelectionMode).
-    void setSelectionMode(SelectionMode mode);
+    virtual void setSelectionMode(SelectionMode mode);
     SelectionMode getSelectionMode() const { return m_items.getSelectionMode(); }
     bool isMultiSelect() const { return getSelectionMode() == SelectionMode::Multiple; }
     //! The selected keys (in Single, the selected item's key, if any).
-    ItemSelection::Keys getSelection() const;
+    virtual ItemSelection::Keys getSelection() const;
     //! Replaces the selection with these keys, firing nothing (in Single, the
     //! first key's item, if shown).
     void setSelection(const std::vector<uint64_t> &keys);
     //! The app deleted the record with this key: it leaves the selection
-    //! (and the anchor and focus), firing nothing.
-    void deselectKey(uint64_t key);
+    //! (and the anchor and focus), firing nothing. Returns whether the set
+    //! changed.
+    bool deselectKey(uint64_t key);
     //! Whether the item is drawn selected.
     bool isItemSelected(size_t item) const;
     //! The multi-selection's model (its anchor and focus); in Single it is
@@ -525,6 +526,11 @@ protected:
     //! Source mode: selects the item with events and scrolls it into view, as
     //! a row key does.
     void moveSelectionTo(size_t item);
+    //! Multi-selection: the key of items that are no record (a TreeTable's
+    //! placeholder rows). A click on one selects nothing, a row key passes
+    //! over it, and a range or Ctrl+A leaves it out of the set.
+    void setUnselectableKey(uint64_t key) { m_unselectableKey=key; }
+    bool itemSelectable(size_t item) const;
 
     //! A requested size is the table's outer size: the body scrolls inside.
     bool sizedByRequest(Dim dim) const override { return hasRequestedSize(dim); }
@@ -590,6 +596,7 @@ private:
     ItemSelection m_items;
     ItemKeyOf m_keyOf;
     ItemIndexOf m_indexOf;
+    std::optional<uint64_t> m_unselectableKey;
     size_t m_sourceStripePhase=0;
     int m_rowHeight=DefaultRowHeight;
 

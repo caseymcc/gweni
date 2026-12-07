@@ -7388,8 +7388,22 @@ look the same way (`bindRow`), so the set follows a sort (the app's reorder and
 `rebind()`) and a scroll. `getSelection()`, `setSelection(keys)` and `deselectKey`
 are silent; `getSelectedItem()` is the focus's item if selected, else the anchor's.
 Single, the default, is the item selection it was, the model unused
-(`tests/unit/dataTableMultiSelect.cpp`). TreeTable and VirtualList still use their
-own single-selection paths.
+(`tests/unit/dataTableMultiSelect.cpp`).
+
+**In TreeTable** the keys are the `NodeId`s (the table sets `setItemKeys` over
+`nodeForItem`/`itemForNode` itself) and the item order is the shown order, so a
+range runs through expanded children and, sorted, in the order shown. A placeholder
+row's key, `NoNode`, is the table's unselectable key (`DataTable::setUnselectableKey`):
+a click on it selects nothing, a row key passes over it and a range or Ctrl+A leaves
+it out. In Multiple the single node (`m_selectedNode`) stays `NoNode`, so none of
+Single's moves runs: a collapse leaves a hidden selected child selected, with no
+event, and an expand shows it selected again; a node removed (`removeNode`,
+`resetChildren`, through `eraseRecords`) leaves the set, firing `onSelectionChange`
+once. `getSelectedNode()` is the selected focus, else the selected anchor; Right,
+Left, Return and `*` act on the focus. Back to Single, the node the model keeps
+(the focus, else the anchor, else the lowest id) is the selection, hidden or not
+(`TreeTable::getSelection()` is it in Single)
+(`tests/unit/treeTableMultiSelect.cpp`). VirtualList still has no selection.
 
 ## Reordering by drag and drop
 
