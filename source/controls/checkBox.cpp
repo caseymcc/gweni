@@ -19,6 +19,7 @@ GWENI_CONTROL_CONSTRUCTOR(CheckBox)
     setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
     m_checked=true;
     toggle();
+    m_edits.addClipboardAccelerators();
 }
 
 

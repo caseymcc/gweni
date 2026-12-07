@@ -648,6 +648,12 @@ void RangeSlider::setDisabled(bool disabled)
     updateColors();
 }
 
+void RangeSlider::onVisibleChanged()
+{
+    if(!visible() && m_dragged >= 0)
+        thumbPressed(m_dragged, Point(), false);
+}
+
 // A Slider's: the label colour, the disabled button colour while disabled.
 void RangeSlider::updateColors()
 {
@@ -740,7 +746,7 @@ void RangeSlider::thumbMoved(int thumb, Point local)
 
 void RangeSlider::dragChanged(int thumb, bool changed)
 {
-    if(changed)
+    if(changed && m_edits.isEditing())
         m_edits.update(m_thumbs[thumb?1:0]);
 }
 
@@ -838,7 +844,14 @@ void RangeSlider::onMouseClickLeft(int x, int y, bool down)
     m_thumbs[pick]->focus();
     // A value callback can disable the slider and cancel this drag.
     if(!isDisabled())
-        dragChanged(pick, moveThumb(pick, value));
+    {
+        const double target=std::clamp(value, getLowerLimit(pick), getUpperLimit(pick));
+
+        if(target != m_values[pick])
+            m_edits.begin(m_thumbs[pick]);
+        if(m_dragged == pick)
+            dragChanged(pick, moveThumb(pick, value));
+    }
 }
 
 void RangeSlider::thumbStepped(int thumb, int steps)

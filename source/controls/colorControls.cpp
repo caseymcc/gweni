@@ -218,7 +218,8 @@ void ColorLerpBox::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
             return;
         m_edits.begin();
         select(m_hue, saturation, value, true);
-        m_edits.update();
+        if(m_edits.isEditing())
+            m_edits.update();
     }
 }
 
@@ -243,6 +244,29 @@ void ColorLerpBox::onMouseClickLeft(int x, int y, bool down)
     onMouseMoved(x, y, 0, 0);
     if(!down)
         m_edits.commit();
+}
+
+void ColorLerpBox::onVisibleChanged()
+{
+    if(!visible() && m_depressed)
+    {
+        m_depressed=false;
+        if(gweni::MouseFocus == this)
+            gweni::MouseFocus=nullptr;
+        m_edits.commit();
+    }
+}
+
+void ColorLerpBox::setDisabled(bool disabled)
+{
+    if(disabled && m_depressed)
+    {
+        m_depressed=false;
+        if(gweni::MouseFocus == this)
+            gweni::MouseFocus=nullptr;
+        m_edits.commit();
+    }
+    ParentClass::setDisabled(disabled);
 }
 
 bool ColorLerpBox::onKeyEscape(bool down)
@@ -308,6 +332,29 @@ void ColorSlider::onMouseClickLeft(int x, int y, bool down)
         m_edits.commit();
 }
 
+void ColorSlider::onVisibleChanged()
+{
+    if(!visible() && m_depressed)
+    {
+        m_depressed=false;
+        if(gweni::MouseFocus == this)
+            gweni::MouseFocus=nullptr;
+        m_edits.commit();
+    }
+}
+
+void ColorSlider::setDisabled(bool disabled)
+{
+    if(disabled && m_depressed)
+    {
+        m_depressed=false;
+        if(gweni::MouseFocus == this)
+            gweni::MouseFocus=nullptr;
+        m_edits.commit();
+    }
+    ParentClass::setDisabled(disabled);
+}
+
 bool ColorSlider::onKeyEscape(bool down)
 {
     if(!m_depressed)
@@ -346,7 +393,8 @@ void ColorSlider::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
             return;
         m_edits.begin();
         selectHue(hue, true);
-        m_edits.update();
+        if(m_edits.isEditing())
+            m_edits.update();
     }
 }
 

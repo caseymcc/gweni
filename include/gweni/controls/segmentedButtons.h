@@ -40,6 +40,8 @@ public:
 
 public:
 
+    bool AccelOnlyFocus() override { return true; }
+
     //! Leaves its row while its Selectable part is still whole.
     ~SegmentedButton() override;
 

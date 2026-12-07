@@ -189,6 +189,7 @@ public:
     //! Disables the thumb too, so it looks (and drags) disabled with the track,
     //! and draws the value text in the disabled text colour.
     void setDisabled(bool active) override;
+    void onVisibleChanged() override;
 
     virtual bool isHorizontal()
     {
@@ -269,7 +270,7 @@ protected:
     //! layout() and again at the start of the Y arrange (arrange()).
     void placeValueText();
 
-    internal::SliderBar *m_sliderBar;
+    internal::SliderBar *m_sliderBar=nullptr;
     bool m_clampToNotches;
     int m_numNotches;
     float m_value;

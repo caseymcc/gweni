@@ -99,6 +99,7 @@ public:
     //! putting its channel back. Its value as text is "#RRGGBBAA"
     //! (ColorButton::toHex()), set back through setColor().
     ValueEditor *asValueEditor() override { return &m_edits; }
+    bool AccelOnlyFocus() override { return true; }
 
 protected:
 

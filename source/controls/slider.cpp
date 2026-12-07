@@ -123,8 +123,17 @@ void Slider::onMoved(event::Info)
     if(user)
         m_edits.begin();
     setValueInternal(calculateValue());
-    if(user && m_value != before)
+    if(user && m_edits.isEditing() && m_value != before)
         m_edits.update();
+}
+
+void Slider::onVisibleChanged()
+{
+    if(!visible() && m_sliderBar && m_sliderBar->isDepressed())
+    {
+        m_sliderBar->cancelDrag();
+        m_edits.commit();
+    }
 }
 
 void Slider::thumbPressed(bool down)

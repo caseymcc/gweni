@@ -349,6 +349,15 @@ void DragNumber::onMouseClickLeft(int x, int /*y*/, bool down)
     m_edits.commit();
 }
 
+void DragNumber::onVisibleChanged()
+{
+    if(!visible() && m_depressed)
+    {
+        endDrag();
+        m_edits.commit();
+    }
+}
+
 void DragNumber::endDrag()
 {
     m_depressed=false;
@@ -416,7 +425,7 @@ void DragNumber::onMouseMoved(int x, int /*y*/, int /*deltaX*/, int /*deltaY*/)
     }
 
     setNumber(raw);
-    if(m_value != before)
+    if(m_edits.isEditing() && m_value != before)
         m_edits.update();
 }
 

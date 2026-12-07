@@ -114,6 +114,14 @@
  *  and Escape, cancel; typed text then a step is the typed edit committed
  *  and the step's pick; a calendar's pick is one (the same day again none);
  *  P in the AM/PM section is one; the value as text is ISO.
+ *
+ *  Review regressions: SearchComboBox custom picks on blur, Return and the
+ *  Add row; clipboard on every picker and its non-text parts, with invalid
+ *  and unchanged pastes and focus isolation; GradientEditor Alt nudges in
+ *  both directions; self/ancestor hides and change callbacks ending drags
+ *  (including a range track pick and a replaced gradient) cannot leave an
+ *  edit open; NumericUpDown reports a step after typing even when it reaches
+ *  the last value its setter remembered.
  */
 #include "headlessFixture.h"
 
@@ -1157,6 +1165,31 @@ Row searchComboRow()
     row.scripts={
         {"Down on the closed box", [](Scene &s, Base *e) { focusAndKey(s, e, keys::Down); }, Discrete,
             Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(selected(e) == 1); }},
+        {"a custom value on blur", [](Scene &s, Base *e) {
+                auto *box=as<SearchComboBox>(e);
+                box->setAllowCustomValue(true);
+                typeOver(s, box->getField(), "Zeta");
+                s.blur();
+            }, Discrete, Outcome::Changed, false, nullptr,
+            [](Base *e) { CHECK(e->asValueEditor()->valueText() == "Zeta"); }},
+        {"a custom value on Return with the list closed", [](Scene &s, Base *e) {
+                auto *box=as<SearchComboBox>(e);
+                box->setAllowCustomValue(true);
+                typeOver(s, box->getField(), "Zeta");
+                box->closeList();
+                s.key(keys::Return);
+            }, Discrete, Outcome::Changed, false, nullptr,
+            [](Base *e) { CHECK(e->asValueEditor()->valueText() == "Zeta"); }},
+        {"a custom value from the Add row", [](Scene &s, Base *e) {
+                auto *box=as<SearchComboBox>(e);
+                box->setAllowCustomValue(true);
+                typeOver(s, box->getField(), "Zeta");
+                s.frame();
+                auto *row=find<controls::internal::SearchComboBoxRow>(s.canvas);
+                REQUIRE(row != nullptr);
+                s.click(Scene::centreOf(row));
+            }, Discrete, Outcome::Changed, false, nullptr,
+            [](Base *e) { CHECK(e->asValueEditor()->valueText() == "Zeta"); }},
     };
     row.setters={
         {"setSelectedIndex", [](Base *e) { as<SearchComboBox>(e)->setSelectedIndex(2); }, 0},
@@ -2731,3 +2764,240 @@ TEST_CASE("Edit lifecycle paste: VerticalSlider") { runPastes(sliderRow<controls
 TEST_CASE("Edit lifecycle paste: Knob") { runPastes(knobRow()); }
 TEST_CASE("Edit lifecycle paste: Switch") { runPastes(switchRow()); }
 TEST_CASE("Edit lifecycle paste: ColorEdit") { runPastes(colorEditRow()); }
+
+namespace
+{
+// Review R2: the value's clipboard on each focused non-text part. Text fields
+// retain TextBox's selection clipboard. Every paste also checks invalid text,
+// an unchanged value, the part, and focus isolation.
+TEST_CASE("Edit lifecycle review R2: picker clipboard copies and pastes only while focused")
+{
+    struct ClipboardRow
+    {
+        const char *name;
+        std::function<Base *(Scene &)> make;
+        std::function<Base *(Base *)> focus;
+        const char *paste;
+        const char *invalid;
+        bool composite;
+    };
+    const std::vector<ClipboardRow> rows={
+        {"ComboBox", comboBoxRow().make, [](Base *e) { return e; }, "Smooth", "missing", false},
+        {"SearchComboBox", searchComboRow().make, [](Base *e) { return e; }, "Beta", "missing", false},
+        {"Segments", segmentedRow().make, [](Base *e) -> Base * {
+            return as<controls::SegmentedButtons>(e)->getSegment(0);
+        }, "Month", "missing", true},
+        {"CheckBox", checkBoxRow().make, [](Base *e) { return e; }, "1", "missing", false},
+        {"CheckBoxWithLabel box", checkBoxWithLabelRow().make, [](Base *e) -> Base * {
+            return as<controls::CheckBoxWithLabel>(e)->checkBox();
+        }, "1", "missing", true},
+        {"CheckBoxWithLabel row", checkBoxWithLabelRow().make, [](Base *e) { return e; }, "1", "missing", false},
+        {"HSV box", hsvPickerRow().make, [](Base *e) -> Base * { return find<controls::ColorLerpBox>(e); },
+            "#204060FF", "missing", true},
+        {"HSV strip", hsvPickerRow().make, [](Base *e) -> Base * { return find<controls::ColorSlider>(e); },
+            "#204060FF", "missing", true},
+        {"ColorPicker", colorPickerRow().make, [](Base *e) { return e; }, "#204060FF", "missing", false},
+    };
+    for(const auto &row : rows)
+    {
+        const String rowName=row.name;
+        CAPTURE(rowName);
+        Scene scene;
+        Base *editor=row.make(scene);
+        Base *part=row.focus(editor);
+        part->setKeyboardInputEnabled(true);
+        scene.frame(); scene.frame();
+        part->focus(); scene.frame();
+        REQUIRE(KeyboardFocus == part);
+        auto *edits=editor->asValueEditor();
+        Recorder recorder;
+        edits->onEdit.add(&recorder, &Recorder::edited);
+        const String before=edits->valueText();
+        platform::setClipboardText("untouched");
+        scene.ctrl('c');
+        CHECK(platform::getClipboardText() == before);
+        scene.paste(row.invalid);
+        CHECK(edits->valueText() == before);
+        CHECK(recorder.phases.empty());
+        scene.paste(row.paste);
+        CHECK(edits->valueText() == String(row.paste));
+        CHECK(phasesText(recorder.phases) == phasesText(Discrete));
+        for(Base *reported : recorder.parts)
+            CHECK(reported == (row.composite?part:editor));
+        CHECK_FALSE(edits->isEditing());
+        recorder.phases.clear();
+        scene.paste(row.paste);
+        CHECK(recorder.phases.empty());
+        scene.blur();
+        platform::setClipboardText("untouched");
+        scene.ctrl('c');
+        CHECK(platform::getClipboardText() == "untouched");
+        scene.paste(before.c_str());
+        CHECK(edits->valueText() == String(row.paste));
+        CHECK(recorder.phases.empty());
+    }
+}
+
+TEST_CASE("Edit lifecycle review R3: GradientEditor Alt nudges are fine in either direction")
+{
+    Scene scene;
+    auto *editor=as<controls::GradientEditor>(gradientEditorRow().make(scene));
+    scene.frame(); scene.frame();
+    editor->getHandle(1)->focus(); scene.frame();
+    Recorder recorder;
+    editor->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    scene.hold(keys::Alt, true);
+    scene.key(keys::Right);
+    CHECK(editor->getGradient()->stop(1).position == doctest::Approx(0.501f));
+    scene.key(keys::Left);
+    scene.hold(keys::Alt, false);
+    CHECK(editor->getGradient()->stop(1).position == doctest::Approx(0.5f));
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit Begin Update Commit");
+}
+
+// Review R4: a hide (self or ancestor) and an app callback ending the drag
+// must leave no edit or mouse capture; later motion/release cannot restart it.
+struct InterruptedDrag
+{
+    const char *name;
+    Row row;
+    std::function<Base *(Base *)> part;
+    Point delta;
+};
+std::vector<InterruptedDrag> interruptedDrags()
+{
+    return {
+        {"DragNumber", dragNumberRow(), [](Base *e) { return e; }, Point(10, 0)},
+        {"Knob", knobRow(), [](Base *e) { return e; }, Point(0, -10)},
+        {"Slider", sliderRow<controls::HorizontalSlider>(true), [](Base *e) -> Base * {
+            return as<controls::Slider>(e)->getSliderBar();
+        }, Point(10, 0)},
+        {"RangeSlider", rangeSliderRow(), [](Base *e) -> Base * {
+            return as<controls::RangeSlider>(e)->getThumb(0);
+        }, Point(10, 0)},
+        {"HSV box", hsvPickerRow(), [](Base *e) -> Base * { return find<controls::ColorLerpBox>(e); }, Point(-10, 10)},
+        {"HSV strip", hsvPickerRow(), [](Base *e) -> Base * { return find<controls::ColorSlider>(e); }, Point(0, 10)},
+        {"GradientEditor", gradientEditorRow(), [](Base *e) -> Base * {
+            return as<controls::GradientEditor>(e)->getHandle(1);
+        }, Point(10, 0)},
+    };
+}
+TEST_CASE("Edit lifecycle review R4: hiding a drag or its parent commits it")
+{
+    for(const auto &row : interruptedDrags())
+    for(bool ancestor : {false, true})
+    {
+        const String rowName=row.name;
+        CAPTURE(rowName);
+        CAPTURE(ancestor);
+        Scene scene;
+        Base *parent=scene.canvas->newChild<Base>();
+        parent->setBounds(0, 0, 600, 500);
+        Base *editor=row.row.make(scene);
+        editor->setParent(parent);
+        scene.frame(); scene.frame();
+        Recorder recorder;
+        auto *edits=editor->asValueEditor();
+        edits->onEdit.add(&recorder, &Recorder::edited);
+        const Point at=Scene::centreOf(row.part(editor));
+        scene.press(at); scene.frame();
+        scene.move(Point(at.x+row.delta.x, at.y+row.delta.y)); scene.frame();
+        REQUIRE(edits->isEditing());
+        const String reached=edits->valueText();
+        (ancestor?parent:editor)->setHidden(true);
+        scene.frame();
+        CHECK_FALSE(edits->isEditing());
+        CHECK(MouseFocus == nullptr);
+        CHECK(phasesText(compressed(recorder.phases)) == phasesText(Discrete));
+        scene.move(Point(at.x+2*row.delta.x, at.y+2*row.delta.y)); scene.release(); scene.frame();
+        (ancestor?parent:editor)->setHidden(false); scene.frame();
+        CHECK(edits->valueText() == reached);
+        CHECK_FALSE(edits->isEditing());
+        CHECK(phasesText(compressed(recorder.phases)) == phasesText(Discrete));
+    }
+}
+TEST_CASE("Edit lifecycle review R4: a change handler ending a drag cannot reopen its edit")
+{
+    for(const auto &row : interruptedDrags())
+    {
+        const String rowName=row.name;
+        CAPTURE(rowName);
+        Scene scene;
+        Base *editor=row.row.make(scene);
+        scene.frame(); scene.frame();
+        Recorder recorder;
+        auto *edits=editor->asValueEditor();
+        edits->onEdit.add(&recorder, &Recorder::edited);
+        Counter handler;
+        // The HSV box and strip own their drag; the outer picker forwards it.
+        Base *disabled=(find<controls::HSVColorPicker>(editor))?row.part(editor):editor;
+        row.row.changed(editor).addCallback(&handler, [disabled](event::Handler &, event::Info) {
+            disabled->setDisabled(true);
+        });
+        const Point at=Scene::centreOf(row.part(editor));
+        scene.press(at); scene.frame();
+        scene.move(Point(at.x+row.delta.x, at.y+row.delta.y)); scene.frame();
+        scene.release(); scene.frame();
+        CHECK(disabled->isDisabled());
+        CHECK_FALSE(edits->isEditing());
+        CHECK(MouseFocus == nullptr);
+        // The handler commits before the editor can report Update.
+        CHECK(phasesText(recorder.phases) == "Begin Commit");
+    }
+}
+TEST_CASE("Edit lifecycle review R4: RangeSlider track callback and GradientEditor replacement end the edit")
+{
+    SUBCASE("RangeSlider track press")
+    {
+        Scene scene;
+        auto *editor=as<controls::RangeSlider>(rangeSliderRow().make(scene));
+        scene.frame(); scene.frame();
+        Recorder recorder;
+        editor->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+        Counter handler;
+        editor->onValueChanged.addCallback(&handler, [editor](event::Handler &, event::Info) {
+            editor->setDisabled(true);
+        });
+        scene.click(Scene::in(editor, Point(editor->getWidth()-2, editor->getHeight()/2)));
+        CHECK(editor->isDisabled());
+        CHECK_FALSE(editor->asValueEditor()->isEditing());
+        CHECK(phasesText(recorder.phases) == "Begin Commit");
+    }
+    SUBCASE("GradientEditor gradientChanged or setGradient")
+    {
+        for(bool replace : {false, true})
+        {
+            CAPTURE(replace);
+            Scene scene;
+            auto *editor=as<controls::GradientEditor>(gradientEditorRow().make(scene));
+            Gradient other;
+            scene.frame(); scene.frame();
+            Recorder recorder;
+            editor->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+            Counter handler;
+            editor->onChanged.addCallback(&handler, [editor, replace, &other](event::Handler &, event::Info) {
+                if(replace) editor->setGradient(&other);
+                else editor->gradientChanged();
+            });
+            const Point at=Scene::centreOf(editor->getHandle(1));
+            scene.press(at); scene.move(Point(at.x+10, at.y)); scene.release(); scene.frame();
+            CHECK_FALSE(editor->asValueEditor()->isEditing());
+            CHECK(phasesText(recorder.phases) == "Begin Commit");
+        }
+    }
+}
+TEST_CASE("Edit lifecycle review R5: NumericUpDown step after typing reports the value change")
+{
+    Scene scene;
+    auto *numeric=as<controls::NumericUpDown>(numericUpDownRow().make(scene));
+    numeric->setIntValue(5);
+    scene.frame(); scene.frame();
+    Recorder recorder;
+    numeric->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    typeOver(scene, numeric, "6");
+    scene.key(keys::Down);
+    scene.blur(); scene.frame();
+    CHECK(numeric->getIntValue() == 5);
+    CHECK(phasesText(recorder.phases) == "Begin Update Update Commit");
+}
+}

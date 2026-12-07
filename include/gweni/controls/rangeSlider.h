@@ -232,6 +232,7 @@ public:
 
     //! Disables the thumbs too: no mouse, keys or focus.
     void setDisabled(bool disabled) override;
+    void onVisibleChanged() override;
     //! The value text's colour, for the state (a Slider's).
     void updateColors() override;
 

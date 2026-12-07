@@ -131,6 +131,7 @@ public:
     //! onSelection; its value as text is the selected item's text, set back
     //! through selectItem() (an item of that text).
     ValueEditor *asValueEditor() override { return &m_edits; }
+    bool AccelOnlyFocus() override { return true; }
 
 protected:
 

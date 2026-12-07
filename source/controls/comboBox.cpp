@@ -84,6 +84,7 @@ GWENI_CONTROL_CONSTRUCTOR(ComboBox)
         }
         return false;
     });
+    m_edits.addClipboardAccelerators();
 }
 
 void ComboBox::userSelect(MenuItem *item)

@@ -412,6 +412,7 @@ GWENI_CONTROL_CONSTRUCTOR(SearchComboBox)
         setSelectedIndices(indices);
         return true;
     });
+    m_edits.addClipboardAccelerators();
 }
 
 SearchComboBox::~SearchComboBox()
@@ -1268,6 +1269,7 @@ bool SearchComboBox::commitCustom(const String &text, bool &added)
     event::Info info(this);
 
     added=false;
+    const String before=m_edits.valueText();
 
     // a new free-text pick past the limit: refused before the app is asked
     if(m_multi && atSelectionLimit())
@@ -1317,6 +1319,8 @@ bool SearchComboBox::commitCustom(const String &text, bool &added)
     showSelection();
     // its width is in the box's (calculateSize)
     invalidate();
+    if(m_edits.valueText() != before)
+        m_edits.discrete();
     return true;
 }
 

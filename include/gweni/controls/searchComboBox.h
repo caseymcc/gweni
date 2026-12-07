@@ -480,6 +480,7 @@ public:
     //! labels) through setSelectedIndex() or setSelectedIndices(), firing
     //! nothing.
     ValueEditor *asValueEditor() override { return &m_edits; }
+    bool AccelOnlyFocus() override { return true; }
 
     //! Units between two chips on a row, and between two rows.
     static constexpr int ChipGap=4;

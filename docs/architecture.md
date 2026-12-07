@@ -9414,7 +9414,8 @@ fires its change event as any change does.
 **Modifiers.** Shift is coarse (ten times) and Alt fine (a tenth), on drags and key steps, on
 every editor: DragNumber, Slider (a key step a hundredth of the range or a notch), RangeSlider,
 NumericUpDown (Shift ten), the Knob (whose Shift was fine before this) and the CurveEditor's
-arrows (a plot unit).
+arrows (a plot unit). GradientEditor's handle nudge is 0.01, 0.1 with Shift and 0.001
+with Alt.
 
 **Copy and paste.** On a focused editor Ctrl+C copies `valueText()` and Ctrl+V pastes it
 (`ValueEditor::addClipboardAccelerators`, with the control's `AccelOnlyFocus()` true, since
@@ -9425,8 +9426,12 @@ form. A paste is one discrete edit; text that does not parse, or the value alrea
 changes nothing and fires nothing; an answer that comes after its editor was deleted does
 nothing (the editor looked up again by its id). The parts take them where the focus is: a
 RangeSlider's thumbs, a VectorField's fields (each its own component), a ColorEdit's swatch
-(which a press now focuses), a GradientEditor's handles, a CurveEditor's plot. A TextBox's
-Ctrl+C and Ctrl+V stay its text's.
+(which a press now focuses), a segment, a CheckBoxWithLabel's box, the HSV picker's box
+and hue strip, a GradientEditor's handles, a CurveEditor's plot. A focused ColorPicker
+copies and pastes its colour too. The HSV picker's box and strip copy and paste the colour,
+with the focused part in the paste's events; ColorPicker's sliders keep their channel
+clipboard, and text fields retain TextBox's selection clipboard. SearchComboBox custom
+values accepted on Return, a lost focus or the Add row are discrete edits too.
 
 EditLifecycleDemo (ControlTest's `--list`, not the shell) logs each editor's phases; the
 `knob`, `range-slider`, `gradient-editor`, `curve-editor`, `date-time`, `segmented`, `switch`

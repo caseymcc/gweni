@@ -337,6 +337,7 @@ SegmentedButton *SegmentedButtons::newSegment(const String &text, const String &
     segment->setImage(image);
     segment->setImageOnly(imageOnly);
     segment->m_row=this;
+    m_edits.addClipboardAccelerators(segment, segment);
     segment->setCheckRoom(m_showCheck);
     segment->onSelect.add(this, &SegmentedButtons::onSegmentSelect);
     segment->onDeselect.add(this, &SegmentedButtons::onSegmentDeselect);

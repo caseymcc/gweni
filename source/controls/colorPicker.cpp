@@ -96,6 +96,7 @@ void setChannel(gweni::Color &color, const gweni::String &name, int value)
 GWENI_CONTROL_CONSTRUCTOR(ColorPicker)
 {
     setMouseInputEnabled(true);
+    setKeyboardInputEnabled(true);
     setSize(256, 150);
     createControls();
     setColor(gweni::Color(50, 60, 70, 255));
@@ -108,6 +109,7 @@ GWENI_CONTROL_CONSTRUCTOR(ColorPicker)
         setColor(color);
         return true;
     });
+    m_edits.addClipboardAccelerators();
 }
 
 void ColorPicker::onPartEdit(event::Info info)

@@ -64,6 +64,9 @@ public:
     //! saturation, value" (degrees, 0..1, 0..1).
     ValueEditor *asValueEditor() override { return &m_edits; }
     bool onKeyEscape(bool down) override;
+    bool AccelOnlyFocus() override { return true; }
+    void onVisibleChanged() override;
+    void setDisabled(bool disabled) override;
 
 protected:
     //! Sets the selection; repaints if what the skin draws moved, and fires
@@ -77,7 +80,7 @@ protected:
     float m_pressSaturation=0;
     float m_pressValue=1;
 
-    bool m_depressed;
+    bool m_depressed=false;
     float m_hue=0;
     float m_saturation=0;
     float m_value=1;
@@ -120,6 +123,9 @@ public:
     //! the hue, degrees.
     ValueEditor *asValueEditor() override { return &m_edits; }
     bool onKeyEscape(bool down) override;
+    bool AccelOnlyFocus() override { return true; }
+    void onVisibleChanged() override;
+    void setDisabled(bool disabled) override;
 
 protected:
     //! setHue()'s work; true if the hue changed.
@@ -130,7 +136,7 @@ protected:
     float m_pressHue=0;
 
     float m_hue=0;
-    bool m_depressed;
+    bool m_depressed=false;
 
 };
 

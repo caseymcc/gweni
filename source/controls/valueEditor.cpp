@@ -207,11 +207,12 @@ void ValueEditor::copyValue() const
     platform::setClipboardText(valueText());
 }
 
-void ValueEditor::pasteValue()
+void ValueEditor::pasteValue(Base *part)
 {
     const size_t id=m_owner->getControlId();
+    const size_t partId=part?part->getControlId():0;
 
-    platform::requestClipboardText([id](const String &text) {
+    platform::requestClipboardText([id, partId](const String &text) {
         Base *owner=Base::getControlById(id);
         ValueEditor *edits=owner?owner->asValueEditor():nullptr;
 
@@ -222,14 +223,16 @@ void ValueEditor::pasteValue()
 
         if(!edits->setValueText(text) || edits->valueText() == before)
             return;
+        Base *part=partId?Base::getControlById(partId):nullptr;
+
         if(edits->isEditing())
-            edits->update();
+            edits->update(part);
         else
-            edits->discrete();
+            edits->discrete(part);
     });
 }
 
-void ValueEditor::addClipboardAccelerators(Base *on)
+void ValueEditor::addClipboardAccelerators(Base *on, Base *part)
 {
     if(!on)
         on=m_owner;
@@ -238,7 +241,7 @@ void ValueEditor::addClipboardAccelerators(Base *on)
     event::Caller *paste=new event::Caller();
 
     copy->addCallback(on, [this](event::Handler &, event::Info) { copyValue(); });
-    paste->addCallback(on, [this](event::Handler &, event::Info) { pasteValue(); });
+    paste->addCallback(on, [this, part](event::Handler &, event::Info) { pasteValue(part); });
     on->m_accelerators[Base::acceleratorKey("Ctrl + C")]=copy;
     on->m_accelerators[Base::acceleratorKey("Ctrl + V")]=paste;
 }

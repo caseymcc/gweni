@@ -104,6 +104,9 @@ GWENI_CONTROL_CONSTRUCTOR(HSVColorPicker)
         setColor(color);
         return true;
     });
+    m_edits.addClipboardAccelerators();
+    m_edits.addClipboardAccelerators(m_lerpBox, m_lerpBox);
+    m_edits.addClipboardAccelerators(m_colorSlider, m_colorSlider);
 }
 
 void HSVColorPicker::onPartEdit(event::Info info)

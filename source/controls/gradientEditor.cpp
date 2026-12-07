@@ -209,7 +209,8 @@ bool GradientStopHandle::onKeyLeft(bool down)
     if(down && editor && !editor->isDisabled())
         editor->userEdit(this, [&]() {
             editor->nudgeStop(editor->indexOf(this),
-                -(input::isShiftDown()?GradientEditor::NudgeShiftStep:GradientEditor::NudgeStep));
+                -(input::isShiftDown()?GradientEditor::NudgeShiftStep:
+                    (input::isKeyDown(keys::Alt)?GradientEditor::NudgeStep*0.1f:GradientEditor::NudgeStep)));
         });
     return true;
 }
@@ -221,7 +222,8 @@ bool GradientStopHandle::onKeyRight(bool down)
     if(down && editor && !editor->isDisabled())
         editor->userEdit(this, [&]() {
             editor->nudgeStop(editor->indexOf(this),
-                input::isShiftDown()?GradientEditor::NudgeShiftStep:GradientEditor::NudgeStep);
+                input::isShiftDown()?GradientEditor::NudgeShiftStep:
+                    (input::isKeyDown(keys::Alt)?GradientEditor::NudgeStep*0.1f:GradientEditor::NudgeStep));
         });
     return true;
 }
@@ -668,7 +670,9 @@ void GradientEditor::dragTo(int x)
     // the drag's first motion begins its edit, before the stop moves
     m_edits.begin(m_drag.handle);
     userMove(index, stripPosition(at.x-m_drag.grab+HandleWidth/2));
-    if(m_gradient->stop(indexOf(m_drag.handle)).position != before)
+    // onChanged can end the drag, replace the gradient or remove its handle.
+    if(m_edits.isEditing() && isDragging()
+        && m_gradient->stop(indexOf(m_drag.handle)).position != before)
         m_edits.update(m_drag.handle);
 }
 

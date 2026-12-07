@@ -274,6 +274,7 @@ protected:
     //! A key's change of the value to \p value: a discrete edit, or an
     //! Update within a drag.
     void keyChange(double value);
+    void onVisibleChanged() override;
     void endDrag();
     //! The mouse's angle about the dial's centre at canvas point \p x, \p y,
     //! false when it is too close to the centre to have one.

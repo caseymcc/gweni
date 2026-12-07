@@ -493,6 +493,15 @@ void Knob::onMouseClickLeft(int x, int y, bool down)
     m_edits.commit();
 }
 
+void Knob::onVisibleChanged()
+{
+    if(!visible() && m_depressed)
+    {
+        endDrag();
+        m_edits.commit();
+    }
+}
+
 void Knob::endDrag()
 {
     m_depressed=false;
@@ -622,7 +631,7 @@ void Knob::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
     const double before=m_value;
 
     setNumber(raw);
-    if(m_value != before)
+    if(m_edits.isEditing() && m_value != before)
         m_edits.update();
 }
 

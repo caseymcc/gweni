@@ -61,11 +61,11 @@ GWENI_CONTROL_CONSTRUCTOR(NumericUpDown)
 
 void NumericUpDown::stepBy(int direction)
 {
-    const int before=m_lastNumber;
+    const int before=getIntValue();
     const int step=input::isShiftDown()?10:1;
 
     setIntValue(getIntValueUnclamped()+direction*step);
-    if(m_lastNumber != before)
+    if(getIntValue() != before)
         m_edits.discrete();
 }
 

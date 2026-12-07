@@ -231,6 +231,7 @@ protected:
     void endEdit(bool commit, EditFocus after);
     void onEditLostFocus(event::Info info);
     //! Ends a drag: the mouse let go and the field's look back at rest.
+    void onVisibleChanged() override;
     void endDrag();
 
     double m_value=0.0;

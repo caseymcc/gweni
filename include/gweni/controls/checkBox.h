@@ -67,6 +67,7 @@ public:
     //! edit lifecycle"), after onCheckChanged; its value as text is
     //! ValueEditor::boolText(isChecked()), set back through setChecked().
     ValueEditor *asValueEditor() override { return &m_edits; }
+    bool AccelOnlyFocus() override { return true; }
 
 private:
 
@@ -119,6 +120,7 @@ public:
         m_checkbox->asValueEditor()->onEdit.add(this, &CheckBoxWithLabel::onBoxEdit);
         m_edits.setFormatter([this]() { return m_checkbox->asValueEditor()->valueText(); });
         m_edits.setParser([this](const String &text) { return m_checkbox->asValueEditor()->setValueText(text); });
+        m_edits.addClipboardAccelerators();
     }
 
 public:
@@ -166,6 +168,7 @@ public:
 
     //! The box's edits, passed on as the row's with the box as their part.
     ValueEditor *asValueEditor() override { return &m_edits; }
+    bool AccelOnlyFocus() override { return true; }
 
 private:
 

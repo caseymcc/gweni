@@ -157,11 +157,12 @@ public:
     //! is a discrete edit, Begin, Update and Commit after the editor's change
     //! event (an Update of an edit in progress); text that is no value, or the
     //! value already shown, changes nothing and fires nothing.
-    void pasteValue();
+    void pasteValue(Base *part=nullptr);
     //! Ctrl+C and Ctrl+V on \p on (the owner when null) calling copyValue()
     //! and pasteValue(). \p on must take them only while it has the focus
     //! (AccelOnlyFocus() true): the accelerator walk reaches every control.
-    void addClipboardAccelerators(Base *on=nullptr);
+    //! Optional \p part identifies a composite's focused part in a paste.
+    void addClipboardAccelerators(Base *on=nullptr, Base *part=nullptr);
 
 private:
     void fire(EditPhase phase);
