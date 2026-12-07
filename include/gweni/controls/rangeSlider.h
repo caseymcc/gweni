@@ -9,6 +9,7 @@
 #define _gweni_controls_rangeslider_h_
 
 #include <gweni/controls/slider.h>
+#include <gweni/controls/valueEditor.h>
 #include <gweni/controls/text.h>
 
 namespace gweni
@@ -51,6 +52,8 @@ public:
     bool onKeyend(bool down) override;
     bool onKeyPageUp(bool down) override;
     bool onKeyPageDown(bool down) override;
+    //! Cancels its slider's drag in progress; passed on otherwise.
+    bool onKeyEscape(bool down) override;
 
 private:
     friend class controls::RangeSlider;
@@ -243,6 +246,19 @@ public:
     void thumbToLimit(int thumb, bool upper);
     //! From a thumb that took the focus: it goes in front.
     void thumbFocused(int thumb);
+    //! From a thumb's Escape: cancels the drag in progress, both values put
+    //! back as the press found them (firing onValueChanged for each that
+    //! moved). False, changing nothing, with no drag.
+    bool cancelDrag();
+
+    //! The user's edits (docs/architecture.md -> "The edit lifecycle"), the
+    //! thumb in event::Info::control: a thumb drag begins at its first motion
+    //! and a track press at the press, each updating per real change and
+    //! committing on the release, Escape cancelling it; a key step (ten times
+    //! as far with Shift, a tenth with Alt, snapped) or Home/End is a
+    //! discrete edit. Its value as text is "low, high" ("%g" each), parsed
+    //! back through setValues() (which fires nothing).
+    ValueEditor *asValueEditor() override { return &m_edits; }
 
     //! Fired once per real change of either value from a drag, a press or a
     //! key (never from a set*), `integer` 0 for the low thumb and 1 for the
@@ -296,6 +312,13 @@ protected:
     bool m_pending=false;
     int m_hold=0;
     int m_pressAt=0;
+    //! Both values as the drag's press found them.
+    double m_pressValues[2]={0.0, 1.0};
+
+    ValueEditor m_edits{this};
+    //! A drag's or a track press's change of `thumb`'s value, and a key's.
+    void dragChanged(int thumb, bool changed);
+    void keyChanged(int thumb, bool changed);
 
     String m_valueFormat;
     ValueTextMode m_textMode=ValueTextMode::PerThumb;

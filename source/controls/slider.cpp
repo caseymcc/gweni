@@ -6,6 +6,8 @@
 
 
 #include <gweni/controls/slider.h>
+#include <gweni/controls/dragNumber.h>
+#include <gweni/inputHandler.h>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -24,6 +26,28 @@ GWENI_CONTROL_CONSTRUCTOR(SliderBar)
     restrictToParent(true);
 }
 
+void SliderBar::onMouseClickLeft(int x, int y, bool down)
+{
+    const bool wasDepressed=m_depressed;
+
+    ParentClass::onMouseClickLeft(x, y, down);
+    if(m_depressed == wasDepressed)
+        return;
+    if(Slider *slider=gweni_cast<Slider>(getParent()))
+        slider->thumbPressed(down);
+}
+
+void SliderBar::cancelDrag()
+{
+    if(!m_depressed)
+        return;
+
+    m_depressed=false;
+    if(gweni::MouseFocus == this)
+        gweni::MouseFocus=nullptr;
+    redraw();
+}
+
 }//namespace internal
 
 
@@ -40,11 +64,28 @@ GWENI_CONTROL_CONSTRUCTOR(Slider)
     m_clampToNotches=false;
     m_numNotches=5;
     m_value=0.0f;
+    // a press gives it the focus, so its keys step it and Escape reaches a drag
+    setKeyboardInputEnabled(true);
     setTabable(true);
+    m_edits.setFormatter([this]() { return formatValue("%g", getFloatValue()); });
+    m_edits.setParser([this](const String &text) {
+        double value;
+
+        if(!DragNumber::parseNumber(text, value))
+            return false;
+        setFloatValue(float(value));
+        return true;
+    });
 }
 
 void Slider::setDisabled(bool active)
 {
+    // a drag the disable stops keeps the value it reached
+    if(active && m_sliderBar->isDepressed())
+    {
+        m_sliderBar->cancelDrag();
+        m_edits.commit();
+    }
     ParentClass::setDisabled(active);
     m_sliderBar->setDisabled(active);
 
@@ -69,9 +110,99 @@ void Slider::updateValueTextColor(internal::Text *text, Base *owner)
         text->setSkinTextColor(internal::SkinTextColor::LabelDefault);
 }
 
+// From a thumb drag's motion and a track press: the user's, while the thumb is
+// pressed (the drag's first motion begins the edit, a change or not).
 void Slider::onMoved(event::Info)
 {
+    const float before=m_value;
+
     setValueInternal(calculateValue());
+    if(!m_sliderBar->isDepressed())
+        return;
+    m_edits.begin();
+    if(m_value != before)
+        m_edits.update();
+}
+
+void Slider::thumbPressed(bool down)
+{
+    if(down)
+        m_pressValue=m_value;
+    else
+        m_edits.commit();
+}
+
+bool Slider::onKeyEscape(bool down)
+{
+    if(!m_sliderBar->isDepressed())
+        return false;
+
+    if(down)
+    {
+        m_sliderBar->cancelDrag();
+        setValueInternal(m_pressValue);
+        redraw();
+        m_edits.cancel();
+    }
+    return true;
+}
+
+float Slider::getKeyStep()
+{
+    if(m_clampToNotches && m_numNotches > 0)
+        return (m_max-m_min)/float(m_numNotches);
+    return (m_max-m_min)/100.0f;
+}
+
+void Slider::keyStep(float direction)
+{
+    if(isDisabled())
+        return;
+
+    float factor=1.0f;
+
+    if(input::isShiftDown())
+        factor=float(DragNumber::ShiftFactor);
+    else if(input::isKeyDown(keys::Alt))
+        factor=float(DragNumber::AltFactor);
+
+    const float before=m_value;
+
+    setFloatValue(getFloatValue()+direction*getKeyStep()*factor);
+    if(m_value == before)
+        return;
+    if(m_edits.isEditing())
+        m_edits.update();
+    else
+        m_edits.discrete();
+}
+
+bool Slider::onKeyRight(bool down)
+{
+    if(down)
+        keyStep(1.0f);
+    return true;
+}
+
+bool Slider::onKeyLeft(bool down)
+{
+    if(down)
+        keyStep(-1.0f);
+    return true;
+}
+
+bool Slider::onKeyUp(bool down)
+{
+    if(down)
+        keyStep(1.0f);
+    return true;
+}
+
+bool Slider::onKeyDown(bool down)
+{
+    if(down)
+        keyStep(-1.0f);
+    return true;
 }
 
 void Slider::layout(skin::Base *skin)

@@ -42,6 +42,10 @@ void VerticalSlider::updateBarFromValue()
 // The thumb jumps to the click, kept on the track: computed, like the value.
 void VerticalSlider::onMouseClickLeft(int x, int y, bool down)
 {
+    // a release once Escape cancelled the drag (the thumb let go) moves nothing
+    if(!down && !m_sliderBar->isDepressed())
+        return;
+
     const Point pos=m_sliderBar->restrictedPos(0,
         canvasPosToLocal(gweni::Point(x, y)).y - m_sliderBar->getHeight()  *0.5f);
 

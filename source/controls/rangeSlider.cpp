@@ -6,6 +6,7 @@
 
 
 #include <gweni/controls/rangeSlider.h>
+#include <gweni/controls/dragNumber.h>
 #include <gweni/inputHandler.h>
 
 #include <algorithm>
@@ -109,6 +110,15 @@ bool RangeSliderThumb::onKeyend(bool down)
     return true;
 }
 
+bool RangeSliderThumb::onKeyEscape(bool down)
+{
+    if(!m_slider || (m_slider->getDraggedThumb() < 0))
+        return false;
+    if(down)
+        m_slider->cancelDrag();
+    return true;
+}
+
 }//namespace internal
 
 
@@ -125,6 +135,20 @@ GWENI_CONTROL_CONSTRUCTOR(RangeSlider)
         m_thumbs[i]->m_index=i;
         m_thumbs[i]->setHorizontal(true);
     }
+
+    m_edits.setFormatter([this]() {
+        return Slider::formatValue("%g", m_values[0])+", "+Slider::formatValue("%g", m_values[1]);
+    });
+    m_edits.setParser([this](const String &text) {
+        const size_t comma=text.find(',');
+        double low, high;
+
+        if(comma == String::npos || !DragNumber::parseNumber(text.substr(0, comma), low)
+            || !DragNumber::parseNumber(text.substr(comma+1), high))
+            return false;
+        setValues(low, high);
+        return true;
+    });
 }
 
 // Values a few ulps off the grid, from (v-min)/grid, still count as on it.
@@ -659,11 +683,15 @@ void RangeSlider::thumbPressed(int thumb, Point local, bool down)
             gweni::MouseFocus=nullptr;
         m_dragged=-1;
         m_pending=false;
+        m_edits.commit();
         return;
     }
 
     if(isDisabled())
         return;
+
+    m_pressValues[0]=m_values[0];
+    m_pressValues[1]=m_values[1];
 
     // two thumbs at one value: the drag's first move picks
     m_pending=(m_values[0] == m_values[1]);
@@ -701,7 +729,61 @@ void RangeSlider::thumbMoved(int thumb, Point local)
         }
     }
 
-    moveThumb(m_dragged, valueAt(at-m_hold));
+    // the drag's first motion begins the edit, on the thumb it drags
+    const int dragged=m_dragged;
+
+    m_edits.begin(m_thumbs[dragged]);
+    dragChanged(dragged, moveThumb(dragged, valueAt(at-m_hold)));
+}
+
+void RangeSlider::dragChanged(int thumb, bool changed)
+{
+    if(changed)
+        m_edits.update(m_thumbs[thumb?1:0]);
+}
+
+void RangeSlider::keyChanged(int thumb, bool changed)
+{
+    if(!changed)
+        return;
+    if(m_edits.isEditing())
+        m_edits.update(m_thumbs[thumb?1:0]);
+    else
+        m_edits.discrete(m_thumbs[thumb?1:0]);
+}
+
+bool RangeSlider::cancelDrag()
+{
+    if(m_dragged < 0)
+        return false;
+
+    m_thumbs[m_dragged]->setDepressed(false);
+    if(gweni::MouseFocus == m_thumbs[m_dragged])
+        gweni::MouseFocus=nullptr;
+    m_dragged=-1;
+    m_pending=false;
+
+    for(int thumb=0; thumb < 2; ++thumb)
+    {
+        if(m_values[thumb] == m_pressValues[thumb])
+            continue;
+
+        m_values[thumb]=m_pressValues[thumb];
+        placeThumb(thumb);
+        updateValueText();
+        redraw();
+
+        event::Info info(this);
+
+        info.integer=size_t(thumb);
+        onValueChanged.call(this, info);
+        if(thumb)
+            onHighChanged.call(this, info);
+        else
+            onLowChanged.call(this, info);
+    }
+    m_edits.cancel();
+    return true;
 }
 
 void RangeSlider::onMouseClickLeft(int x, int y, bool down)
@@ -736,6 +818,8 @@ void RangeSlider::onMouseClickLeft(int x, int y, bool down)
         // on both thumbs, at their value: the drag's first move picks
         m_pressAt=at;
         m_pending=true;
+        m_pressValues[0]=m_values[0];
+        m_pressValues[1]=m_values[1];
         startDrag(m_front, ThumbLength/2);
         m_thumbs[m_front]->focus();
         return;
@@ -746,11 +830,13 @@ void RangeSlider::onMouseClickLeft(int x, int y, bool down)
 
     m_pending=false;
     m_pressAt=at;
+    m_pressValues[0]=m_values[0];
+    m_pressValues[1]=m_values[1];
     startDrag(pick, ThumbLength/2);
     m_thumbs[pick]->focus();
     // A value callback can disable the slider and cancel this drag.
     if(!isDisabled())
-        moveThumb(pick, value);
+        dragChanged(pick, moveThumb(pick, value));
 }
 
 void RangeSlider::thumbStepped(int thumb, int steps)
@@ -758,7 +844,14 @@ void RangeSlider::thumbStepped(int thumb, int steps)
     thumb=thumb?1:0;
     if(isDisabled())
         return;
-    moveThumb(thumb, m_values[thumb?1:0]+steps*getKeyStep());
+
+    double factor=1.0;
+
+    if(input::isShiftDown())
+        factor=DragNumber::ShiftFactor;
+    else if(input::isKeyDown(keys::Alt))
+        factor=DragNumber::AltFactor;
+    keyChanged(thumb, moveThumb(thumb, m_values[thumb?1:0]+steps*getKeyStep()*factor));
 }
 
 void RangeSlider::thumbToLimit(int thumb, bool upper)
@@ -766,7 +859,7 @@ void RangeSlider::thumbToLimit(int thumb, bool upper)
     thumb=thumb?1:0;
     if(isDisabled())
         return;
-    moveThumb(thumb, upper?getUpperLimit(thumb):getLowerLimit(thumb));
+    keyChanged(thumb, moveThumb(thumb, upper?getUpperLimit(thumb):getLowerLimit(thumb)));
 }
 
 void RangeSlider::thumbFocused(int thumb)

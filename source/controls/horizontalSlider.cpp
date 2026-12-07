@@ -40,6 +40,10 @@ void HorizontalSlider::updateBarFromValue()
 // The thumb jumps to the click, kept on the track: computed, like the value.
 void HorizontalSlider::onMouseClickLeft(int x, int y, bool down)
 {
+    // a release once Escape cancelled the drag (the thumb let go) moves nothing
+    if(!down && !m_sliderBar->isDepressed())
+        return;
+
     const Point pos=m_sliderBar->restrictedPos(canvasPosToLocal(Point(x, y)).x - m_sliderBar->getWidth()/2,
         0);
 

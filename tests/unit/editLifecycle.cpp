@@ -46,6 +46,16 @@
  *  number is applied; a disable mid-drag and typed entry opened mid-drag
  *  commit the drag's edit, and a key step during a drag is one more Update.
  *
+ *  A Slider's own cases: a key step is a hundredth of the range (a notch
+ *  while clamped to the notches), ten times that with Shift and a tenth with
+ *  Alt, each a discrete edit, and one at the range's end no edit at all;
+ *  after Escape cancels a thumb drag, the release over the track moves
+ *  nothing; a disable mid-drag commits. A RangeSlider's: Escape during a
+ *  thumb drag puts both values back as the press found them, the thumb in
+ *  every phase, and the release moves nothing; the focused thumb's keys step
+ *  by a hundredth, ten with Shift, a tenth with Alt, and End is a pick (none
+ *  at the limit already).
+ *
  *  An editor not wired to the lifecycle yet has its case marked
  *  doctest::should_fail(): its rows fail (no ValueEditor), and the mark goes
  *  when the step that wires it lands.
@@ -1600,12 +1610,158 @@ TEST_CASE("Edit lifecycle of DragNumber: a drag stopped by a disable or by typed
     CHECK(phasesText(recorder.phases) == "Begin Update Commit Begin Cancel");
 }
 
+TEST_CASE("Edit lifecycle of Slider: a key step is a hundredth of the range or a notch, ten times with Shift, a tenth with Alt")
+{
+    Scene scene;
+    controls::HorizontalSlider *slider=scene.canvas->newChild<controls::HorizontalSlider>();
+    Recorder recorder;
+
+    slider->setBounds(20, 20, 200, 20);
+    slider->setRange(0, 200);
+    slider->setFloatValue(100);
+    slider->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+    slider->focus();
+    scene.frame();
+    REQUIRE(KeyboardFocus == slider);
+
+    scene.key(keys::Right);
+    CHECK(slider->getFloatValue() == doctest::Approx(102.0f));
+    scene.key(keys::Down);
+    CHECK(slider->getFloatValue() == doctest::Approx(100.0f));
+    scene.hold(keys::Shift, true);
+    scene.key(keys::Up);
+    scene.hold(keys::Shift, false);
+    CHECK(slider->getFloatValue() == doctest::Approx(120.0f));
+    scene.hold(keys::Alt, true);
+    scene.key(keys::Left);
+    scene.hold(keys::Alt, false);
+    CHECK(slider->getFloatValue() == doctest::Approx(119.8f));
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit Begin Update Commit Begin Update Commit Begin Update Commit");
+
+    // at the end of the range: no change, no edit
+    slider->setFloatValue(200);
+    recorder.phases.clear();
+    scene.key(keys::Right);
+    CHECK(phasesText(recorder.phases) == "(none)");
+
+    // clamped to the notches: a notch a step
+    slider->setNotchCount(4);
+    slider->setClampToNotches(true);
+    slider->setFloatValue(100);
+    scene.key(keys::Left);
+    CHECK(slider->getFloatValue() == doctest::Approx(50.0f));
+}
+
+TEST_CASE("Edit lifecycle of Slider: after Escape the release moves nothing, and a disable mid-drag commits")
+{
+    Scene scene;
+    controls::HorizontalSlider *slider=scene.canvas->newChild<controls::HorizontalSlider>();
+    Recorder recorder;
+    Counter changes;
+
+    slider->setBounds(20, 20, 200, 20);
+    slider->setRange(0, 100);
+    slider->setFloatValue(50);
+    slider->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    slider->onValueChanged.add(&changes, &Counter::changed);
+    scene.frame();
+
+    const Point thumb=Scene::centreOf(slider->getSliderBar());
+
+    scene.press(thumb);
+    scene.frame();
+    scene.move(Point(thumb.x+30, thumb.y));
+    scene.frame();
+    REQUIRE(slider->getFloatValue() > 50.0f);
+    scene.key(keys::Escape);
+    CHECK(slider->getFloatValue() == 50.0f);
+    CHECK_FALSE(slider->getSliderBar()->isDepressed());
+    CHECK(changes.count == 2);
+    // the release, over the track far from the thumb, moves nothing
+    scene.move(Point(thumb.x+60, thumb.y));
+    scene.release();
+    CHECK(slider->getFloatValue() == 50.0f);
+    CHECK(changes.count == 2);
+    CHECK(phasesText(recorder.phases) == "Begin Update Cancel");
+
+    // with no drag, Escape is passed on
+    CHECK_FALSE(slider->onKeyEscape(true));
+
+    recorder.phases.clear();
+    scene.press(Scene::centreOf(slider->getSliderBar()));
+    scene.frame();
+    scene.move(Point(thumb.x+20, thumb.y));
+    scene.frame();
+    slider->setDisabled(true);
+    CHECK_FALSE(slider->getSliderBar()->isDepressed());
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    scene.release();
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Edit lifecycle of RangeSlider: Escape puts the dragged thumb back, key steps take Shift and Alt, End is a pick")
+{
+    Scene scene;
+    controls::RangeSlider *slider=scene.canvas->newChild<controls::RangeSlider>();
+    Recorder recorder;
+    Counter changes;
+
+    slider->setBounds(20, 20, 220, 30);
+    slider->setRange(0, 100);
+    slider->setValues(30, 70);
+    slider->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    slider->onValueChanged.add(&changes, &Counter::changed);
+    scene.frame();
+
+    const Rect r=slider->getThumbRect(1);
+    const Point high=Scene::in(slider, Point(r.x+r.w/2, r.y+r.h/2));
+
+    scene.press(high);
+    scene.frame();
+    scene.move(Point(high.x+15, high.y));
+    scene.frame();
+    REQUIRE(slider->getHigh() > 70.0);
+    scene.key(keys::Escape);
+    CHECK(slider->getHigh() == 70.0);
+    CHECK(slider->getLow() == 30.0);
+    CHECK(slider->getDraggedThumb() == -1);
+    CHECK(changes.count == 2);
+    scene.move(Point(high.x+40, high.y));
+    scene.release();
+    CHECK(slider->getHigh() == 70.0);
+    CHECK(phasesText(recorder.phases) == "Begin Update Cancel");
+    CHECK(recorder.parts == std::vector<Base *>(3, slider->getThumb(1)));
+    CHECK_FALSE(slider->getThumb(1)->onKeyEscape(true));
+
+    // the focused high thumb's keys: a hundredth, ten with Shift, a tenth with Alt
+    recorder.phases.clear();
+    recorder.parts.clear();
+    REQUIRE(KeyboardFocus == slider->getThumb(1));
+    scene.key(keys::Right);
+    CHECK(slider->getHigh() == doctest::Approx(71.0));
+    scene.hold(keys::Shift, true);
+    scene.key(keys::Right);
+    scene.hold(keys::Shift, false);
+    CHECK(slider->getHigh() == doctest::Approx(81.0));
+    scene.hold(keys::Alt, true);
+    scene.key(keys::Left);
+    scene.hold(keys::Alt, false);
+    CHECK(slider->getHigh() == doctest::Approx(80.9));
+    scene.key(keys::End);
+    CHECK(slider->getHigh() == 100.0);
+    scene.key(keys::End);
+    CHECK(phasesText(recorder.phases)
+        == "Begin Update Commit Begin Update Commit Begin Update Commit Begin Update Commit");
+    CHECK(recorder.parts == std::vector<Base *>(12, slider->getThumb(1)));
+}
+
 // One case per editor; should_fail() marks an editor not wired yet, and goes
 // with the step that wires it.
 TEST_CASE("Edit lifecycle: DragNumber") { runRow(dragNumberRow()); }
-TEST_CASE("Edit lifecycle: HorizontalSlider" * doctest::should_fail()) { runRow(sliderRow<controls::HorizontalSlider>(true)); }
-TEST_CASE("Edit lifecycle: VerticalSlider" * doctest::should_fail()) { runRow(sliderRow<controls::VerticalSlider>(false)); }
-TEST_CASE("Edit lifecycle: RangeSlider" * doctest::should_fail()) { runRow(rangeSliderRow()); }
+TEST_CASE("Edit lifecycle: HorizontalSlider") { runRow(sliderRow<controls::HorizontalSlider>(true)); }
+TEST_CASE("Edit lifecycle: VerticalSlider") { runRow(sliderRow<controls::VerticalSlider>(false)); }
+TEST_CASE("Edit lifecycle: RangeSlider") { runRow(rangeSliderRow()); }
 TEST_CASE("Edit lifecycle: Knob" * doctest::should_fail()) { runRow(knobRow()); }
 TEST_CASE("Edit lifecycle: VectorField" * doctest::should_fail()) { runRow(vectorFieldRow()); }
 TEST_CASE("Edit lifecycle: NumericUpDown" * doctest::should_fail()) { runRow(numericUpDownRow()); }

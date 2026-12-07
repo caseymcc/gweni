@@ -12,6 +12,7 @@
 #include <gweni/controls/button.h>
 #include <gweni/controls/dragger.h>
 #include <gweni/controls/text.h>
+#include <gweni/controls/valueEditor.h>
 #include <gweni/gweni.h>
 #include <gweni/skin.h>
 
@@ -40,6 +41,12 @@ public:
     {
         return m_horizontal;
     }
+
+    //! Tells its Slider of the press and the release (a drag's start and
+    //! end, a track press's too: the track presses its thumb).
+    void onMouseClickLeft(int x, int y, bool down) override;
+    //! Lets the mouse go without a release (Escape cancelling the drag).
+    void cancelDrag();
 
 protected:
 
@@ -205,37 +212,32 @@ public:
     void onMouseClickLeft(int /*x*/, int /*y*/, bool /*down*/) override
     {}
 
-    bool onKeyRight(bool down) override
-    {
-        if(down)
-            setFloatValue(getFloatValue()+1, true);
+    //! Right and Up step the value up by getKeyStep(), Left and Down down,
+    //! ten times that with Shift and a tenth with Alt (snapped to the
+    //! notches while it is clamped to them), each a discrete edit.
+    bool onKeyRight(bool down) override;
+    bool onKeyLeft(bool down) override;
+    bool onKeyUp(bool down) override;
+    bool onKeyDown(bool down) override;
+    //! Cancels a drag in progress (the value from the press back); passed on
+    //! otherwise, so a dialog or a popup around the slider still takes it.
+    bool onKeyEscape(bool down) override;
 
-        return true;
-    }
+    //! A key step: a hundredth of the range, one notch while the value is
+    //! clamped to the notches.
+    float getKeyStep();
 
-    bool onKeyLeft(bool down) override
-    {
-        if(down)
-            setFloatValue(getFloatValue()-1, true);
+    //! The thumb's press (a drag starting, or the track pressed) and release
+    //! (SliderBar::onMouseClickLeft): a release commits the user's edit.
+    void thumbPressed(bool down);
 
-        return true;
-    }
-
-    bool onKeyUp(bool down) override
-    {
-        if(down)
-            setFloatValue(getFloatValue()+1, true);
-
-        return true;
-    }
-
-    bool onKeyDown(bool down) override
-    {
-        if(down)
-            setFloatValue(getFloatValue()-1, true);
-
-        return true;
-    }
+    //! The user's edits (docs/architecture.md -> "The edit lifecycle"): a
+    //! thumb drag begins at its first motion and a track press at the press,
+    //! each updating per real change and committing on the release; Escape
+    //! cancels it (the value from the press back); a key step is a discrete
+    //! edit. Its value as text is "%g" of getFloatValue(), parsed back
+    //! through setFloatValue().
+    ValueEditor *asValueEditor() override { return &m_edits; }
 
     void renderFocus(gweni::skin::Base *skin) override;
     //! The value text's colour, for the slider's state.
@@ -273,6 +275,13 @@ protected:
     float m_max;
 
     String m_valueFormat;
+
+    //! The value (normalised, as m_value) at the thumb's press.
+    float m_pressValue=0.0f;
+    ValueEditor m_edits{this};
+
+    //! A key step of \p direction (1 or -1), the modifiers' factor applied.
+    void keyStep(float direction);
     internal::Text *m_valueText=nullptr;
     //! A vertical slider's text column, from its last X measure.
     int m_valueColumn=0;
