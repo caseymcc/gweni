@@ -23,6 +23,7 @@
 #include "demo/board.h"
 #include "demo/checkBox.h"
 #include "demo/collapsibleList.h"
+#include "demo/collapsiblePanel.h"
 #include "demo/colorEdit.h"
 #include "demo/colorPicker.h"
 #include "demo/comboBox.h"
@@ -315,6 +316,7 @@ void Demo::init(const String &name)
         addDemo<ScrollControlDemo>(cat, "ScrollControlDemo", "Scroll control");
         addDemo<BoardDemo>(cat, "BoardDemo", "Board");
         addDemo<PageControlDemo>(cat, "PageControlDemo", "Page control");
+        addDemo<CollapsiblePanelDemo>(cat, "CollapsiblePanelDemo", "Collapsible panels");
     }
     {
         controls::CollapsibleCategory *cat=list->add("Non-Standard");

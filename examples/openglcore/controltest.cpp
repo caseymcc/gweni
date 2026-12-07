@@ -202,7 +202,7 @@
  *                       stats-overlay | depth-view | zoom-panel |
  *                       node-graph | code-editor | log-view | terminal |
  *                       chip-badge | navigation-rail | flow | board |
- *                       switch | spinner | image-grid | segmented |
+ *                       switch | collapsible-panel | spinner | image-grid | segmented |
  *                       split-button | breadcrumb | toolbar |
  *                       range-slider | stepper |
  *                       code-view | rich-text | markdown | markdown-images |
@@ -1249,6 +1249,34 @@
  *                 its cards fit, the fitting one's enabled once it overflows; settled
  *                 frames write nothing; the demo gives every id back. Exits
  *                 non-zero if any check is no.
+ *    collapsible-panel CollapsiblePanelDemo at 865x545, the clock stepping
+ *                 (collapsible-panel.png, -collapsed.png, -persisted.png):
+ *                 the Transform panel collapsed by a click on its header and
+ *                 expanded by Space; its Reset action clicked; the lazy panel
+ *                 expanded, collapsed and expanded; the nested Mesh panel
+ *                 collapsed, the Object panel holding it folded and opened
+ *                 and Mesh expanded again; the Accordion's Display opened;
+ *                 the animated panel folded and revealed; then the demo
+ *                 dropped and, with a storage file, built with its persisted
+ *                 panel folded, the canvas replaced and the demo built again.
+ *                 One line
+ *                   collapsible-panel settled_start=yes|no ... ids_back=yes|no
+ *                 reports the checks: each toggle runs one layout pass entering
+ *                 no more than 4 per control of the panel's way down, its
+ *                 header (a collapse) or subtree (an expand) and each sibling
+ *                 it moves, and fires the onExpandedChanged wanted, with no
+ *                 pixel changed outside the panel's column (the status line
+ *                 and the header losing the focus aside); the action fires
+ *                 once and toggles nothing; the lazy panel builds once; the
+ *                 inner panels keep their states; opening Display collapses
+ *                 General, one event each; every frame of the animated move
+ *                 runs at most one pass entering no more than the panel's way
+ *                 down, its header's and content's Y arrange and the siblings
+ *                 it moves, until a frame runs no animation and writes
+ *                 nothing; the state stored is "collapsed" and the second
+ *                 canvas's panel starts collapsed firing nothing; settled
+ *                 frames write nothing; the demos give every id back. Exits
+ *                 non-zero if any check is no.
  *    switch       SwitchDemo, the clock stepping (switch.png, switch-on.png),
  *                 the "Label on the right" switch focused throughout and the
  *                 mouse off it between inputs: the mouse onto its track, onto
@@ -2060,8 +2088,11 @@
 #include <demo/chipBadge.h>
 #include <demo/spinner.h>
 #include <demo/switch.h>
+#include <demo/collapsiblePanel.h>
 #include <demo/fieldValidation.h>
 #include <gweni/controls/spinner.h>
+#include <gweni/controls/accordion.h>
+#include <gweni/controls/collapsiblePanel.h>
 #include <gweni/controls/switch.h>
 #include <demo/navigationRail.h>
 #include <gweni/controls/navigationRail.h>
@@ -2230,7 +2261,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListVariableDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
     X(CheckBoxDemo) X(SwitchDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
     X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(TerminalDemo) \
-    X(ScrollControlDemo) X(PageControlDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
+    X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
     X(UnicodeTextDemo) X(TextSizesDemo) X(TextDemo) X(LayoutDemo) X(InspectorDemo) X(ThemeEditorDemo) \
     X(StatsOverlayDemo) X(ZoomPanelDemo) X(TranslucencyDemo) X(OpacityDemo) X(NodeGraphDemo) X(FlowDemo) X(BoardDemo) X(ImageGridDemo) X(RichTextDemo) X(MarkdownDemo) X(ReorderDemo)
 
@@ -2335,7 +2366,7 @@ static void printUsage(std::ostream &out)
          "                     | inspector\n"
          "                     | stats-overlay | depth-view | zoom-panel\n"
          "                     | node-graph | code-editor | log-view | terminal | chip-badge\n"
-         "                     | navigation-rail | flow | board | switch | spinner\n"
+         "                     | navigation-rail | flow | board | switch | collapsible-panel | spinner\n"
          "                     | image-grid | segmented | split-button | breadcrumb\n"
          "                     | toolbar | range-slider | stepper | code-view\n"
          "                     | rich-text\n"
@@ -3314,7 +3345,7 @@ static bool runSteps(Session &s, const std::vector<Step> &steps, const std::stri
 enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typing, Clip, TextSize, Scale,
     ToolTip, ContextMenu, Popup, Dialog, Toast, VirtualList, VirtualListVariable, DataTableVirtual, TreeTable, TreeTableLive, HideShow, DemoLabels, DemoCycle, PlotHistogram,
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
-    ChipBadge, NavigationRail, Flow, Board, Switch, Spinner, FieldValidation, ImageGrid, Segmented, SplitButton, ToolBar,
+    ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, Spinner, FieldValidation, ImageGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
     OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages };
 
@@ -3371,6 +3402,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "board") scenario=Scenario::Board;
     else if(name == "reorder") scenario=Scenario::Reorder;
     else if(name == "switch") scenario=Scenario::Switch;
+    else if(name == "collapsible-panel") scenario=Scenario::CollapsiblePanel;
     else if(name == "lazy-pages") scenario=Scenario::LazyPages;
     else if(name == "spinner") scenario=Scenario::Spinner;
     else if(name == "field-validation") scenario=Scenario::FieldValidation;
@@ -16528,6 +16560,492 @@ static bool runSwitchScenario(Session &s, const std::string &shotDir, bool &pass
         std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
     std::cout<<" hover_prims="<<hover.primitives.size()<<" slide_frames="<<clickOn.frames
              <<" thumb_frames="<<clickOn.thumbFrames<<" hide_frame_anims="<<hideFrameAnims<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
+// --scenario collapsible-panel: CollapsiblePanelDemo at 865x545, the clock
+// stepping (an animated panel's move reads it)
+//
+// A toggle hides or shows a panel's content: one layout pass entering the
+// panel, its ancestors and the siblings it moves (none of their subtrees), the
+// panel's own subtree only when it expands (only its header when it
+// collapses). A header action takes its own click; an Accordion with single
+// expand collapses the open panel as another opens; an animated panel's
+// every frame lays out the same way, until a frame runs no animation; the
+// persisted panel's state is read back by a demo on a second canvas.
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+// Counts each panel's onExpandedChanged.
+class PanelEvents: public gweni::event::Handler
+{
+public:
+    void listen(gweni::controls::CollapsiblePanel *panel)
+    {
+        panel->onExpandedChanged.add(this, &PanelEvents::changed);
+    }
+
+    void changed(gweni::event::Info info)
+    {
+        ++calls[static_cast<gweni::controls::Base *>(info.control)];
+    }
+
+    int of(gweni::controls::Base *panel) const
+    {
+        const auto found=calls.find(panel);
+
+        return (found == calls.end())?0:found->second;
+    }
+
+    int total() const
+    {
+        int sum=0;
+
+        for(const auto &entry : calls)
+            sum+=entry.second;
+        return sum;
+    }
+
+    std::map<gweni::controls::Base *, int> calls;
+};
+
+// The shown controls after `control` among its parent's, and after each of its
+// ancestors among theirs: what a change of its height moves.
+size_t movedSiblings(gweni::controls::Base *control)
+{
+    size_t moved=0;
+
+    for(gweni::controls::Base *at=control; at && at->getActualParent(); at=at->getActualParent())
+    {
+        bool after=false;
+
+        for(gweni::controls::Base *sibling : at->getActualParent()->getActualChildren())
+        {
+            if(sibling == at)
+                after=true;
+            else if(after && !sibling->hidden())
+                ++moved;
+        }
+    }
+    return moved;
+}
+
+// A toggle's layout budget: the panel and its ancestors, its header alone (a
+// collapse; nothing under it) or its whole subtree (an expand), and the
+// siblings it moves, each in the four steps.
+size_t toggleBudget(gweni::controls::CollapsiblePanel *panel, bool expanding)
+{
+    const size_t own=expanding?subtreeControls(panel)-1:1;
+
+    return 4*(pathLength(panel)+own+movedSiblings(panel));
+}
+
+// One toggle's frame: one pass within the budget, the state it was meant to
+// give, and the events wanted.
+struct ToggleResult
+{
+    bool good=false;
+    std::string report;
+};
+
+ToggleResult toggleResult(const CodeEditorFrame &frame, gweni::controls::CollapsiblePanel *panel,
+    bool expanded, size_t budget, int events, int wantEvents)
+{
+    ToggleResult result;
+
+    result.good=panel->isExpanded() == expanded && frame.passes == 1 && frame.visited <= budget
+        && events == wantEvents;
+    result.report="\""+panel->getTitle()+"\" "+(panel->isExpanded()?"expanded":"collapsed")+", "
+        +std::to_string(frame.passes)+" passes entering "+std::to_string(frame.visited)+" ("+std::to_string(budget)
+        +" allowed), "+std::to_string(events)+" onExpandedChanged ("+std::to_string(wantEvents)+" wanted)";
+    return result;
+}
+
+gweni::Point titleCentre(gweni::controls::CollapsiblePanel *panel)
+{
+    gweni::controls::Label *title=panel->getHeader()->getTitleLabel();
+
+    return title->localPosToCanvas(gweni::Point(8, title->getHeight()/2));
+}
+
+// An animated panel's move, from its input frame to the first frame running
+// no animation.
+struct PanelMoveRun
+{
+    size_t frames=0;            // frames that ran the animation
+    size_t passFrames=0;        // of those, the ones that laid out
+    bool withinBudget=true;     // every frame's pass within the move's budget
+    bool onePass=true;          // and at most one a frame
+    size_t outside=0;           // pixels changed outside the allowed rects, every frame
+    bool ended=false;           // a frame ran no animation, wrote nothing, and the panel stands still
+    size_t worstVisited=0;
+};
+
+PanelMoveRun panelMoveFrames(Session &s, gweni::controls::CollapsiblePanel *panel,
+    const std::vector<gweni::Rect> &allowed, const std::vector<uint8_t> &before, size_t inputBudget)
+{
+    PanelMoveRun run;
+    // the panel and its ancestors in the four steps; the header's and the
+    // content's Y arrange (the panel's new height); and each sibling it moves.
+    // The input frame's is the toggle's (a reveal shows the content, which is
+    // laid out then).
+    const size_t moveBudget=4*pathLength(panel)+2+4*movedSiblings(panel);
+
+    for(int i=0; i < 120; ++i)
+    {
+        const CodeEditorFrame frame=codeEditorFrame(s);
+
+        const size_t budget=(i == 0)?std::max(inputBudget, moveBudget):moveBudget;
+
+        run.outside+=differencesOutsideRects(s, before, frame.pixels, allowed);
+        if(i > 0 && s.canvas->getUpdateStats().animsRun == 0)
+        {
+            const CodeEditorFrame next=codeEditorFrame(s);
+
+            run.ended=!panel->isMoving() && next.written == 0 && next.passes == 0;
+            break;
+        }
+        ++run.frames;
+        if(frame.passes > 0)
+            ++run.passFrames;
+        if(frame.passes > 1)
+            run.onePass=false;
+        if(frame.visited > budget)
+            run.withinBudget=false;
+        run.worstVisited=std::max(run.worstVisited, frame.visited);
+    }
+    return run;
+}
+
+bool panelMoveGood(const PanelMoveRun &run)
+{
+    return run.passFrames >= 3 && run.withinBudget && run.onePass && run.outside == 0 && run.ended;
+}
+
+std::string panelMoveReport(const PanelMoveRun &run)
+{
+    return std::to_string(run.frames)+" animation frames, "+std::to_string(run.passFrames)
+        +" laying out (3 or more wanted), each within its budget: "+(run.withinBudget?"yes":"no")
+        +" (at most "+std::to_string(run.worstVisited)+" entries), one pass: "+(run.onePass?"yes":"no")+", "
+        +std::to_string(run.outside)+" pixels changed outside the panel's way down, ended: "+(run.ended?"yes":"no");
+}
+
+}//namespace
+
+static bool runCollapsiblePanelScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    s.freezeClock=false;
+    s.statsClockSteps=true;
+    if(!resizeSession(s, 865, 545))
+        return false;
+
+    InteractionChecks checks;
+    checks.scenario="collapsible-panel";
+
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+
+    gweni::CollapsiblePanelDemo::setPersistence(false);
+
+    gweni::controls::Base *control=addControl(s, "CollapsiblePanelDemo");
+    auto *demo=gweni::gweni_cast<gweni::CollapsiblePanelDemo>(control);
+
+    if(!demo || !demo->transformPanel() || !demo->accordion())
+    {
+        std::cerr<<"ControlTest: collapsible-panel: CollapsiblePanelDemo was not built\n";
+        return false;
+    }
+
+    PanelEvents events;
+
+    for(gweni::controls::CollapsiblePanel *panel : {demo->transformPanel(), demo->objectPanel(), demo->meshPanel(),
+        demo->materialPanel(), demo->lazyPanel(), demo->persistedPanel(), demo->animatedPanel()})
+        events.listen(panel);
+    for(gweni::controls::CollapsiblePanel *panel : demo->accordion()->getPanels())
+        events.listen(panel);
+
+    s.label="collapsible-panel";
+    renderFrames(s, s.frames);
+
+    const gweni::Point off(s.size.x-4, s.size.y-4);
+    gweni::controls::CollapsiblePanel *transform=demo->transformPanel();
+    gweni::controls::Base *left=transform->getActualParent();
+    gweni::controls::Base *right=demo->persistedPanel()->getActualParent();
+    const gweni::Rect leftColumn=left->getCanvasBounds();
+    const gweni::Rect rightColumn=right->getCanvasBounds();
+    // the status line, where it is now (the panels above it move it)
+    auto status=[demo]() { return demo->statusLabel()->getCanvasBounds(); };
+
+    // every look below has the Transform header focused, the mouse off it
+    transform->getHeader()->focus();
+    moveMouse(s, off.x, off.y);
+    renderFrames(s, 1);   // the leave frame: the hover goes
+
+    std::vector<uint8_t> first;
+    size_t idleWork=settleCodeEditor(s, first);
+    bool ok=shoot(s, shotDir+"/collapsible-panel.png");
+
+    checks.check("settled_start", idleWork == 0 && s.canvas->getUpdateStats().animsRun == 0,
+        "the demo's first settled frames wrote or changed "+std::to_string(idleWork));
+
+    // (1) a click on the Transform header collapses it, Space expands it
+    {
+        const size_t budget=toggleBudget(transform, false);
+        const gweni::Point at=titleCentre(transform);
+
+        clickMouse(s, at.x, at.y);
+
+        const CodeEditorFrame collapse=codeEditorFrame(s);
+        const ToggleResult result=toggleResult(collapse, transform, false, budget, events.of(transform), 1);
+        const size_t outside=differencesOutsideRects(s, first, collapse.pixels, {leftColumn});
+
+        checks.check("click_collapse", result.good && outside == 0,
+            result.report+", "+std::to_string(outside)+" pixels changed outside the left column");
+    }
+    moveMouse(s, off.x, off.y);
+    renderFrames(s, 1);   // the leave frame: the hover goes
+
+    std::vector<uint8_t> collapsed;
+
+    idleWork+=settleCodeEditor(s, collapsed);
+    {
+        const size_t budget=toggleBudget(transform, true);
+
+        glfwKey(s, GLFW_KEY_SPACE, GLFW_PRESS, 0);
+        glfwKey(s, GLFW_KEY_SPACE, GLFW_RELEASE, 0);
+
+        const CodeEditorFrame expand=codeEditorFrame(s);
+        const ToggleResult result=toggleResult(expand, transform, true, budget, events.of(transform), 2);
+        std::vector<uint8_t> back;
+
+        idleWork+=settleCodeEditor(s, back);
+
+        const size_t changed=differencesOutsideRects(s, first, back, {status()});
+
+        checks.check("space_expand", result.good && changed == 0,
+            result.report+", "+std::to_string(changed)+" pixels unlike the first frame outside the status line");
+    }
+    ok=shoot(s, shotDir+"/collapsible-panel-collapsed.png") && ok;
+
+    // (2) a header action takes its own click and toggles nothing
+    {
+        gweni::controls::Button *reset=demo->resetAction();
+        const gweni::Rect rect=reset->getCanvasBounds();
+        const int before=events.total();
+        std::vector<uint8_t> start;
+
+        idleWork+=settleCodeEditor(s, start);
+        clickMouse(s, rect.x+rect.w/2, rect.y+rect.h/2);
+
+        const CodeEditorFrame press=codeEditorFrame(s);
+        const size_t outside=differencesOutsideRects(s, start, press.pixels, {rect, status()});
+
+        checks.check("header_action", demo->resetPresses() == 1 && demo->copyPresses() == 0
+            && transform->isExpanded() && events.total() == before && outside == 0,
+            "Reset pressed "+std::to_string(demo->resetPresses())+" times (1 wanted), Copy "
+            +std::to_string(demo->copyPresses())+", the panel "+(transform->isExpanded()?"expanded":"collapsed")
+            +", "+std::to_string(events.total()-before)+" onExpandedChanged, "+std::to_string(outside)
+            +" pixels changed outside the action and the status line");
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);   // the leave frame: the hover goes
+        idleWork+=settleCodeEditor(s, start);
+    }
+
+    // (3) the lazy panel builds on its first expand only
+    {
+        gweni::controls::CollapsiblePanel *lazy=demo->lazyPanel();
+        const bool unbuilt=demo->lazyBuilds() == 0 && lazy->getContent()->getChildren().empty();
+        const gweni::Point at=titleCentre(lazy);
+
+        clickMouse(s, at.x, at.y);
+
+        const CodeEditorFrame expand=codeEditorFrame(s);
+        const ToggleResult first=toggleResult(expand, lazy, true, toggleBudget(lazy, true), events.of(lazy), 1);
+        const size_t built=lazy->getContent()->getChildren().size();
+
+        clickMouse(s, at.x, at.y);
+
+        const CodeEditorFrame collapse=codeEditorFrame(s);
+        const ToggleResult second=toggleResult(collapse, lazy, false, toggleBudget(lazy, false), events.of(lazy), 2);
+
+        clickMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+        checks.check("lazy", unbuilt && first.good && built > 0 && second.good && demo->lazyBuilds() == 1
+            && lazy->isExpanded(),
+            std::string(unbuilt?"":"built before its first expand; ")+first.report+"; "+second.report
+            +"; the builder ran "+std::to_string(demo->lazyBuilds())+" times (1 wanted)");
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);   // the leave frame: the hover goes
+        idleWork+=settleCodeEditor(s, collapsed);
+    }
+
+    // (4) nested panels: an inner toggle moves its siblings and the outer
+    // panel's; the outer one folded and opened keeps the inner states
+    {
+        gweni::controls::CollapsiblePanel *mesh=demo->meshPanel();
+        gweni::controls::CollapsiblePanel *material=demo->materialPanel();
+        gweni::controls::CollapsiblePanel *object=demo->objectPanel();
+        const gweni::Point at=titleCentre(mesh);
+
+        clickMouse(s, at.x, at.y);
+
+        const CodeEditorFrame collapse=codeEditorFrame(s);
+        const ToggleResult inner=toggleResult(collapse, mesh, false, toggleBudget(mesh, false), events.of(mesh), 1);
+        const gweni::Point outerAt=titleCentre(object);
+
+        clickMouse(s, outerAt.x, outerAt.y);
+        renderFrames(s, 1);
+        clickMouse(s, outerAt.x, outerAt.y);
+
+        const CodeEditorFrame reopen=codeEditorFrame(s);
+        const ToggleResult outer=toggleResult(reopen, object, true, toggleBudget(object, true), events.of(object), 2);
+        const bool kept=!mesh->isExpanded() && !material->isExpanded() && mesh->visible();
+
+        clickMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+        checks.check("nested", inner.good && outer.good && kept && mesh->isExpanded(),
+            inner.report+"; "+outer.report+(kept?"":"; the inner panels did not keep their states"));
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);   // the leave frame: the hover goes
+    }
+
+    // (5) the Accordion: opening Display collapses General, one event each
+    {
+        const std::vector<gweni::controls::CollapsiblePanel *> panels=demo->accordion()->getPanels();
+        gweni::controls::CollapsiblePanel *general=panels.at(0);
+        gweni::controls::CollapsiblePanel *display=panels.at(1);
+        gweni::controls::CollapsiblePanel *advanced=panels.at(2);
+        const bool start=general->isExpanded() && !display->isExpanded() && !advanced->isExpanded();
+        const size_t budget=toggleBudget(display, true)+toggleBudget(general, false);
+        const gweni::Point at=titleCentre(display);
+        std::vector<uint8_t> before;
+
+        idleWork+=settleCodeEditor(s, before);
+
+        // the focus leaves the header that had it
+        const gweni::Rect focused=gweni::KeyboardFocus?gweni::KeyboardFocus->getCanvasBounds():gweni::Rect();
+
+        clickMouse(s, at.x, at.y);
+
+        const CodeEditorFrame open=codeEditorFrame(s);
+        const size_t outside=differencesOutsideRects(s, before, open.pixels, {rightColumn, status(), focused});
+        const bool single=!general->isExpanded() && display->isExpanded() && !advanced->isExpanded();
+
+        checks.check("accordion", start && single && open.passes == 1 && open.visited <= budget
+            && events.of(general) == 1 && events.of(display) == 1 && events.of(advanced) == 0 && outside == 0,
+            std::string(start?"":"General was not the open panel; ")+(single?"":"not one panel open after the click; ")
+            +std::to_string(open.passes)+" passes entering "+std::to_string(open.visited)+" ("
+            +std::to_string(budget)+" allowed), onExpandedChanged General "+std::to_string(events.of(general))
+            +", Display "+std::to_string(events.of(display))+", Advanced "+std::to_string(events.of(advanced))
+            +" (1, 1, 0 wanted), "+std::to_string(outside)+" pixels changed outside the right column");
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);   // the leave frame: the hover goes
+    }
+
+    // (6) the animated panel: every frame of its fold and its reveal lays out
+    // the panel's way alone and moves what is below it, until none runs
+    {
+        gweni::controls::CollapsiblePanel *animated=demo->animatedPanel();
+        const gweni::Point at=titleCentre(animated);
+        std::vector<uint8_t> before;
+
+        idleWork+=settleCodeEditor(s, before);
+        clickMouse(s, at.x, at.y);
+
+        // what may change: the column from the panel down, the status line
+        // and the header the focus leaves
+        const gweni::Rect below(rightColumn.x, rightColumn.y, rightColumn.w, s.size.y-rightColumn.y);
+        const std::vector<gweni::Rect> allowed={below, status(),
+            gweni::KeyboardFocus?gweni::KeyboardFocus->getCanvasBounds():gweni::Rect()};
+        const PanelMoveRun fold=panelMoveFrames(s, animated, allowed, before, toggleBudget(animated, false));
+        const bool folded=!animated->isExpanded() && !animated->getContent()->visible();
+
+        clickMouse(s, at.x, at.y);
+
+        const PanelMoveRun reveal=panelMoveFrames(s, animated, allowed, before, toggleBudget(animated, true));
+
+        checks.check("animated", folded && panelMoveGood(fold) && animated->isExpanded() && panelMoveGood(reveal)
+            && s.canvas->getUpdateStats().animsRun == 0,
+            "fold: "+panelMoveReport(fold)+(folded?"":" (not folded at its end)")+"; reveal: "
+            +panelMoveReport(reveal));
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);   // the leave frame: the hover goes
+    }
+
+    forgetMouse(s);
+    renderFrames(s, 1);
+
+    std::vector<uint8_t> last;
+
+    idleWork+=settleCodeEditor(s, last);
+    checks.check("settled", idleWork == 0 && s.canvas->getUpdateStats().animsRun == 0,
+        "settled frames wrote or changed "+std::to_string(idleWork)+" and ran "
+        +std::to_string(s.canvas->getUpdateStats().animsRun)+" animations");
+
+    dropControl(s, control);
+    renderFrames(s, 1);
+
+    size_t idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+
+    // (7) the persisted panel: folded on one canvas, read back by a demo on a
+    // second one from the storage file
+    const std::string storageFile=shotDir+"/collapsible-panel-storage.json";
+    std::remove(storageFile.c_str());
+    gweni::platform::setStorageFile(storageFile);
+    gweni::CollapsiblePanelDemo::setPersistence(true);
+    {
+        gweni::controls::Base *writer=addControl(s, "CollapsiblePanelDemo");
+        auto *writerDemo=gweni::gweni_cast<gweni::CollapsiblePanelDemo>(writer);
+
+        renderFrames(s, s.frames);
+
+        const bool startExpanded=writerDemo->persistedPanel()->isExpanded();
+        const gweni::Point at=titleCentre(writerDemo->persistedPanel());
+
+        clickMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+
+        const std::optional<gweni::String> stored=gweni::platform::storageGet(gweni::CollapsiblePanelDemo::StateKey);
+
+        forgetMouse(s);
+        dropControl(s, writer);
+        replaceCanvas(s);
+        // the values from the file, not those held
+        gweni::platform::setStorageFile(storageFile);
+
+        const size_t idsSecond=livePrimitiveIds()+liveTextIds();
+        gweni::controls::Base *reader=addControl(s, "CollapsiblePanelDemo");
+        auto *readerDemo=gweni::gweni_cast<gweni::CollapsiblePanelDemo>(reader);
+        PanelEvents readEvents;
+
+        readEvents.listen(readerDemo->persistedPanel());
+        renderFrames(s, s.frames);
+
+        const bool readBack=!readerDemo->persistedPanel()->isExpanded()
+            && !readerDemo->persistedPanel()->getContent()->visible();
+
+        checks.check("persisted", startExpanded && stored && *stored == "collapsed" && readBack
+            && readEvents.total() == 0,
+            std::string(startExpanded?"":"the first demo's panel started collapsed; ")+"stored "
+            +(stored?"\""+*stored+"\"":"nothing")+" (\"collapsed\" wanted), the second canvas's panel "
+            +(readBack?"collapsed":"expanded")+", "+std::to_string(readEvents.total())+" onExpandedChanged");
+        ok=shoot(s, shotDir+"/collapsible-panel-persisted.png") && ok;
+        dropControl(s, reader);
+        renderFrames(s, 1);
+        idsLeft+=livePrimitiveIds()+liveTextIds()-idsSecond;
+    }
+    gweni::CollapsiblePanelDemo::setPersistence(false);
+    std::remove(storageFile.c_str());
+
+    checks.check("ids_back", idsLeft == 0, std::to_string(idsLeft)+" ids not given back");
+
+    passed=checks.allPassed();
+    std::cout<<"collapsible-panel";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
+    std::cout<<"\n";
     return ok;
 }
 
@@ -29989,6 +30507,15 @@ int main(int argc, char *argv[])
             ok=runSwitchScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a hover, a slide or a disabled switch did more than its part
+            break;
+        }
+
+        case Scenario::CollapsiblePanel:
+        {
+            bool passed=false;
+            ok=runCollapsiblePanelScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a toggle, an action, an animation frame or the stored state did more or less than its part
             break;
         }
 

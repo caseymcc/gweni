@@ -5451,6 +5451,78 @@ two programs and the draws. What follows describes both together:
   `--scenario switch` (`controltest_switch`) its slots, pixels and animations on
   SwitchDemo.
 
+- **The collapsible panel and the accordion.** `controls::CollapsiblePanel`
+  (`include/gweni/controls/collapsiblePanel.h`) is a headed section of any content
+  that folds away behind its header (Qt's QToolBox page, imgui's CollapsingHeader).
+  The header, `internal::CollapsiblePanelHeader`, is a `Button` docked Top whose own
+  text is hidden: its left padding (`ChevronColumn`) holds the chevron its renderer
+  draws, a title column docked Center (an `internal::CollapsiblePanelHeaderPart`,
+  which takes no mouse, so a click on it is the header's) holds the title Label and,
+  once `setDescription()` is given one, a second Label under it, and an action row
+  docked Right (made by the first `addHeaderAction()`) holds the action Buttons,
+  docked Left in it `Gap` apart. An action is a control of its own, found by the hit
+  test before the header, so its click is its own (`onPressCaller`) and toggles
+  nothing; a disabled panel disables its header and its actions. The content,
+  `internal::CollapsiblePanelContent`, is a `LazyPage` and the panel's inner panel
+  (`panel->newChild<T>()` makes a T in it); `setBuilder(builder, LazyPage::Options)`
+  hands the builder and its release options to it, so a collapsed panel builds on
+  its first expand and, with `Release::WhenHidden`, releases once it has been
+  collapsed or hidden for the delay ("Lazy pages").
+
+  `setExpanded()` (expanded by default) hides or shows the content and fires
+  nothing; the header's click, and Space or Return on their release while it has
+  the keyboard focus (it is a Tab stop), are `toggleByUser()`, which fires
+  `onExpandedChanged` once. Panels nest, an inner panel keeping its own state (a
+  hide never writes the descendants' flags, "Hidden and visible").
+  `setStateKey(key)` keeps the state in the platform's storage
+  (`platform::storageGet`/`storageSet`, `"expanded"` or `"collapsed"`): it takes a
+  stored state at once, firing nothing, or with none stored writes the current one,
+  and every change after it is written, the app's or the user's.
+
+  The panel places the content itself (`Placement::Owner`) under the header at its
+  full preferred height, and counts in its own preferred height the header's and,
+  while the content shows, the content's times the reveal, rounded to a unit. A
+  collapse hides the content, so the pass enters the panel and its ancestors, not
+  the header or the content, and the siblings below only move (a pure move, which
+  lays out none of their subtrees); an expand lays the content out. With
+  `setAnimated(true)` a change reveals or folds the content over `RevealSeconds`
+  (0.2 s for the whole way, a half-cosine ease) on the canvas clock, by an
+  animation registered only while it moves, as the Switch's slide is: the content
+  shows for the whole move (hidden at the end of a fold) and the panel, which
+  clips its children, cuts it; a step invalidates the panel alone, and only when its
+  height in whole units changes, so a frame enters the panel's way down, the
+  header's and the content's Y arrange (the panel's new height invalidates its
+  children) and the siblings it moves, and nothing under any of them. A change
+  mid-move turns round from where the reveal is; a panel not `visible()`, not laid
+  out yet (`m_laidOut`, set in its Y arrange) or no longer animated jumps to its
+  end, and a step that finds it not `visible()` ends the move and cancels itself.
+
+  The textured `CollapsiblePanelHeader` renderer has two slots: the band (style 4,
+  `CollapsiblePanelHeader`, `-Hover`, `-Down` or `-Disabled`, the border
+  `CollapsiblePanelHeaderFocus`'s while focused) and the chevron (icon kind 1 at
+  `getZIndex()+1`, `depthLayers()` 2, right while collapsed and down while expanded,
+  in `getChevronRect()`, centred on the title's line, in `CollapsiblePanelChevron`
+  or `CollapsiblePanelChevronDisabled`). The title and description Labels take
+  `CollapsiblePanelTitle` and `CollapsiblePanelDescription`
+  (`CollapsiblePanelTitleDisabled` while disabled) in the header's `updateColors()`,
+  whatever the hover or press, so a hover writes the band's slot and no glyph.
+
+  `controls::Accordion` (`include/gweni/controls/accordion.h`) is a column of
+  panels (`addPanel(title)`, docked Top, `Gap` apart; it draws nothing). With
+  `setSingleExpand(true)` at most one is expanded: `CollapsiblePanel::setExpanded`
+  tells an Accordion parent as a panel expands (`panelExpanding(panel, byUser)`),
+  which collapses the other expanded ones, firing each one's `onExpandedChanged`
+  once (before the opened panel's own) when the user opened it and nothing when the
+  app did. Turned on, it keeps the first expanded panel; a panel added while
+  another is expanded starts collapsed; `setAnimated()` reaches every panel.
+  `tests/unit/collapsiblePanel.cpp` pins both; `--scenario collapsible-panel`
+  (`controltest_collapsible_panel`, `_vulkan`, `controltest_verify_layout_collapsible_panel`)
+  holds each toggle, the action, the Accordion, the animated moves and the stored
+  state read back on a second canvas on CollapsiblePanelDemo, whose persisted panel
+  keeps its state only where the app has a storage file
+  (`CollapsiblePanelDemo::setPersistence`, which OpenGLCore's window turns on), so a
+  capture reads nothing an earlier run stored.
+
 - **The spinner.** `controls::Spinner` (`include/gweni/controls/spinner.h`) is a busy
   indicator (Material's CircularProgressIndicator, WinUI's ProgressRing, GTK's
   Spinner): an arc turning round a ring while something runs, drawn by the textured
@@ -8074,12 +8146,12 @@ set by its bare name and one with some of them as `Name.field` per missing field
 the shipped theme with `"strict": true` added):
 
 ```
-theme strict: 287 of 291 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
-theme strict: 125 of 127 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
+theme strict: 292 of 296 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
+theme strict: 130 of 132 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
-(`theme strict: all 291 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 291 surfaces and 127 text colors set` when there are none at all). A
+(`theme strict: all 296 surfaces set` for a kind with no gaps, and a single
+`theme strict: all 296 surfaces and 132 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The

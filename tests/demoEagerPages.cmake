@@ -16,7 +16,7 @@
 #  --require-one-pass --verify-layout at 1024x768 must exit 0 (every frame one
 #  layout pass, every frame's layout the full one's), and its first frame must
 #  create at least 5 times the controls the same run without --eager-pages
-#  does, so the flag builds the pages (measured: 8351 against 834).
+#  does, so the flag builds the pages (measured: 8479 against 837).
 #
 
 foreach(var CONTROLTEST SOURCE_DIR)

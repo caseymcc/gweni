@@ -129,6 +129,8 @@ set(GWENI_DEMO_SOURCES
     demo/spinner.h
     demo/switch.cpp
     demo/switch.h
+    demo/collapsiblePanel.cpp
+    demo/collapsiblePanel.h
     demo/fieldValidation.cpp
     demo/fieldValidation.h
     demo/chipBadge.h

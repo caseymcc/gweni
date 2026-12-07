@@ -78,6 +78,7 @@
 #include <gweni/tools/themeEditor.h>
 #include <iostream>
 
+#include <demo/collapsiblePanel.h>
 #include <demo/demo.h>
 
 #include <GLFW/glfw3.h>
@@ -223,6 +224,8 @@ static std::string open(GLFWwindow *window, gweni::Demo &demo, const std::string
 {
     g_window=window;
     g_storage=openStorage();
+    // the shell's CollapsiblePanelDemo keeps a panel's state there
+    gweni::CollapsiblePanelDemo::setPersistence(g_storage);
 
     std::string start=demoName;
 
