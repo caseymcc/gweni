@@ -6,7 +6,8 @@
  *  The property editor registry and a PropertyRow holding any value editor.
  *
  *  createPropertyEditor() makes each built-in type's editor (float and int a
- *  DragNumber, or a PropertySlider with a range, whole steps for int; bool a
+ *  DragNumber, or a PropertySlider with a range, whole values for int at any
+ *  range, a track press and a paste rounded; bool a
  *  Switch, or a CheckBoxWithLabel with no label when asked; vec2..4 a VectorField of that many
  *  components; color a ColorEdit; enum a SearchComboBox of the options; string
  *  a TextBox whose Escape cancels), each a value editor whose setValueText()
@@ -35,9 +36,11 @@
 #include <gweni/controls/switch.h>
 #include <gweni/controls/textBox.h>
 #include <gweni/controls/vectorField.h>
+#include <gweni/inputHandler.h>
 
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <memory>
 
 using namespace gweni;
@@ -167,6 +170,40 @@ TEST_CASE("a bool property with checkBox hints is a CheckBoxWithLabel, and an in
     REQUIRE(slider != nullptr);
     CHECK(slider->asValueEditor()->setValueText("3.7"));
     CHECK(slider->asValueEditor()->valueText() == "4");
+}
+
+TEST_CASE("an int slider row's value is whole for any range, a track press and a paste included")
+{
+    for(const auto &range : {std::pair<double, double>(0, 10), std::pair<double, double>(0, 1000),
+                             std::pair<double, double>(-3, 2500.5)})
+    {
+        INFO("range " << range.first << ".." << range.second);
+        Scene scene;
+        auto *slider=gweni_cast<controls::PropertySlider>(controls::createPropertyEditor(scene.canvas, "int",
+            controls::PropertyEditorHints::range(range.first, range.second)));
+
+        REQUIRE(slider != nullptr);
+        slider->setBounds(10, 10, 400, 30);
+        scene.frame();
+
+        controls::Base *track=slider->getSlider();
+        const Point at=track->localPosToCanvas(Point(track->getWidth()/3, track->getHeight()/2));
+
+        input::resetPointerState();
+        scene.canvas->inputMouseMoved(at.x, at.y, 0, 0);
+        scene.canvas->inputMouseButton(0, true);
+        scene.canvas->inputMouseButton(0, false);
+        scene.frame();
+
+        const float value=slider->getFloatValue();
+        CHECK(value > range.first);
+        CHECK(value == std::round(value));
+        CHECK(slider->asValueEditor()->valueText() == controls::ValueEditor::numberText(double(std::round(value))));
+
+        CHECK(slider->asValueEditor()->setValueText("329.4"));
+        CHECK(slider->getFloatValue() == (range.second >= 329.4 ? 329.0f : float(std::floor(range.second))));
+        input::resetPointerState();
+    }
 }
 
 TEST_CASE("registerPropertyEditor adds, replaces and removes a type, and an unknown type or a non-editor gives null")

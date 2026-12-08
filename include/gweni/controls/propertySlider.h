@@ -56,6 +56,12 @@ public:
     bool hasDefaultValue() const { return m_slider->hasDefaultValue(); }
     float getDefaultValue() const { return m_slider->getDefaultValue(); }
 
+    //! Whether the value is whole (an int row's): every value the slider,
+    //! the field or a paste gives is rounded to the nearest whole number
+    //! inside the hard limits, and the thumb put there. Off by default.
+    void setWhole(bool whole);
+    bool isWhole() const { return m_whole; }
+
     HorizontalSlider *getSlider() const { return m_slider; }
     DragNumber *getField() const { return m_field; }
     ValueEditor *asValueEditor() override { return &m_edits; }
@@ -76,6 +82,7 @@ protected:
     DragNumber *m_field=nullptr;
     float m_value=0;
     bool m_syncing=false;
+    bool m_whole=false;
     //! The part whose edit is unmixing the row (it clears its own mixed).
     Base *m_unmixingPart=nullptr;
     bool m_editBeganMixed=false;

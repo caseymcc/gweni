@@ -28,8 +28,9 @@ namespace
 {
 
 // The number rows: a DragNumber, or a PropertySlider over a range. An int's
-// slider steps in whole units: its field rounds and its track is notched at
-// every unit (when there are few enough to tell apart).
+// slider is whole (PropertySlider::setWhole(): every value it takes rounded)
+// and its field rounds; its track is notched at every unit too, when there
+// are few enough to tell apart.
 Base *numberEditor(Base *parent, const PropertyEditorHints &hints, bool integer)
 {
     if(hints.hasRange && (hints.max > hints.min))
@@ -41,6 +42,7 @@ Base *numberEditor(Base *parent, const PropertyEditorHints &hints, bool integer)
             slider->setHardRange(static_cast<float>(hints.hardMin), static_cast<float>(hints.hardMax));
         if(integer)
         {
+            slider->setWhole(true);
             slider->getField()->setInteger(true);
             slider->setFormat("%.0f");
 

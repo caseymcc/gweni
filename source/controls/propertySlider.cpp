@@ -6,6 +6,7 @@
 #include <gweni/controls/propertySlider.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace gweni
 {
@@ -55,7 +56,33 @@ GWENI_CONTROL_CONSTRUCTOR(PropertySlider)
 void PropertySlider::synchronize()
 {
     m_value=m_slider->getFloatValue();
+    if(m_whole)
+    {
+        // the nearest whole value inside the hard limits, the thumb put on it
+        const float low=std::ceil(getHardMin());
+        const float high=std::floor(getHardMax());
+        float whole=std::round(m_value);
+
+        if(low <= high)
+            whole=std::min(std::max(whole, low), high);
+        if(whole != m_value)
+        {
+            m_slider->applyFloatValue(whole);
+            m_value=m_slider->getFloatValue();
+        }
+    }
     m_field->setNumber(m_value, false);
+}
+
+void PropertySlider::setWhole(bool whole)
+{
+    if(m_whole == whole)
+        return;
+    m_whole=whole;
+    const bool was=m_syncing;
+    m_syncing=true;
+    synchronize();
+    m_syncing=was;
 }
 
 void PropertySlider::setFloatValue(float value)

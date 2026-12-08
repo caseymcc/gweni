@@ -9032,8 +9032,10 @@ padding is the owner's.
 factory `(parent, PropertyEditorHints) -> Base *`; `createPropertyEditor` makes one (null,
 making nothing, for an unknown type, and a factory's control that is no value editor is
 deleted). The built-ins: `float` and `int` a DragNumber (integer for int) or, with
-`PropertyEditorHints::range`, a PropertySlider over it (int: its field integer, `%.0f`,
-the track notched at each unit up to 100); `bool` a Switch, or with `checkBox` a
+`PropertyEditorHints::range`, a PropertySlider over it (int: `PropertySlider::setWhole(true)`,
+every value the track, the field or a paste gives rounded to the nearest whole one inside
+the hard limits and the thumb put there, at any range; its field integer, `%.0f`, the
+track notched at each unit up to 100); `bool` a Switch, or with `checkBox` a
 CheckBoxWithLabel with its label hidden (a bare CheckBox would be stretched across the
 column); `vec2`..`vec4` a VectorField; `color` a ColorEdit (`alpha`); `enum` a
 SearchComboBox of `options`; `string` a TextBox whose Escape cancels its edit. The app's
