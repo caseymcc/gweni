@@ -9,6 +9,7 @@
 #define _gweni_controls_gradienteditor_h_
 
 #include <gweni/controls/base.h>
+#include <gweni/controls/button.h>
 #include <gweni/controls/valueEditor.h>
 #include <gweni/gradient.h>
 
@@ -37,6 +38,43 @@ public:
 public:
 
     GradientEditor *getEditor() const;
+    //! The gradient it shows: its own (setShownGradient(), a preset's), else
+    //! its editor's; null for neither.
+    const Gradient *getShownGradient() const;
+    //! Shows \p gradient (kept by pointer, the caller's) instead of the
+    //! editor's; null shows the editor's again. Marks the bar.
+    void setShownGradient(const Gradient *gradient);
+
+protected:
+
+    const Gradient *m_shown=nullptr;
+};
+
+//! A GradientEditor preset (GradientEditor::setPresets()): a button showing
+//! its gradient in a GradientBar inset in it; a click applies it to the
+//! editor's gradient.
+class GWENI_EXPORT GradientPresetButton: public Button
+{
+public:
+
+    GWENI_CONTROL(GradientPresetButton, Button);
+
+public:
+
+    //! The units between the button's edge and its bar.
+    static constexpr int Inset=3;
+
+    void setPreset(const Gradient &gradient);
+    const Gradient &getPreset() const { return m_preset; }
+    GradientBar *getBar() const { return m_bar; }
+
+protected:
+
+    void arrangeHorizontal(skin::Base *skin) override;
+    void arrangeVertical(skin::Base *skin) override;
+
+    Gradient m_preset;
+    GradientBar *m_bar=nullptr;
 };
 
 //! The strip under the bar holding the stops' handles: a press on it away
@@ -130,6 +168,12 @@ private:
 //! - a double-click on a handle opens the ColorEdit's picker;
 //! - the ColorEdit recolours the selected stop and the DragNumber moves it.
 //!
+//! Presets (setPresets()) add a row of GradientPresetButtons under the row,
+//! PresetWidth by PresetHeight, PresetGap apart, wrapping at the control's
+//! width: a click on one copies its stops and interpolation into the
+//! gradient, one discrete user edit (the button its part) firing onChanged
+//! once, and nothing when the gradient is that preset already.
+//!
 //! onChanged fires once per real change of the gradient by the user (a drag
 //! frame that moves the stop, an add, a delete, a colour, a position), with
 //! the changed stop's index in info.integer (after a delete, the stop then
@@ -163,6 +207,9 @@ public:
     static constexpr int MarkerHeight=5;
     static constexpr int Gap=4;
     static constexpr int PositionFieldWidth=64;
+    static constexpr int PresetWidth=48;
+    static constexpr int PresetHeight=18;
+    static constexpr int PresetGap=4;
     static constexpr float NudgeStep=0.01f;
     static constexpr float NudgeShiftStep=0.1f;
 
@@ -173,6 +220,15 @@ public:
     //! The app edited the gradient: the handles, the bar and the row follow,
     //! the selection kept where it can be (clamped to the stops), with no event.
     void gradientChanged();
+
+    //! The presets the row under the fields offers, in order; none hides it.
+    //! The same list again changes nothing.
+    void setPresets(const std::vector<Gradient> &presets);
+    const std::vector<Gradient> &getPresets() const { return m_presets; }
+    //! Preset \p index's button, null past them.
+    internal::GradientPresetButton *getPresetButton(size_t index) const;
+    //! The user's application of preset \p index (a click on its button).
+    void applyPreset(size_t index);
 
     //! The selected stop's index (there is always one).
     size_t getSelectedStop() const { return m_selected; }
@@ -282,6 +338,10 @@ protected:
 
     void onColorEditChanged(event::Info info);
     void onPositionChanged(event::Info info);
+    void onPresetPressed(event::Info info);
+    //! The presets' rows: how many fit across, and the height they take.
+    int presetColumns() const;
+    int presetRowsHeight() const;
 
     Gradient m_ownGradient;
     Gradient *m_gradient=&m_ownGradient;
@@ -305,6 +365,8 @@ protected:
     std::vector<internal::GradientStopHandle *> m_handles;
     ColorEdit *m_colorEdit=nullptr;
     DragNumber *m_position=nullptr;
+    std::vector<Gradient> m_presets;
+    std::vector<internal::GradientPresetButton *> m_presetButtons;
     ValueEditor m_edits{this};
 };
 

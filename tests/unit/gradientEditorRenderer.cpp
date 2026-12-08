@@ -49,7 +49,7 @@ namespace tokyonight=skin::textured::tokyonight;
 namespace
 {
 
-std::string text(const Color &c)
+std::string asText(const Color &c)
 {
     std::ostringstream s;
 
@@ -57,7 +57,7 @@ std::string text(const Color &c)
     return s.str();
 }
 
-std::string text(const Rect &r)
+std::string asText(const Rect &r)
 {
     std::ostringstream s;
 
@@ -90,14 +90,14 @@ public:
         float radius, float border, Color borderColor, uint8_t edges) override
     {
         record(id, {"bilinear", rect, c00, c10, borderColor, z,
-            text(c01)+text(c11)+std::to_string(radius)+std::to_string(border), edges, border});
+            asText(c01)+asText(c11)+std::to_string(radius)+std::to_string(border), edges, border});
     }
 
     void drawCheckerRect(size_t id, Rect rect, int z, Color fill, Color light, Color dark,
         float radius, float border, Color borderColor) override
     {
         record(id, {"checker", rect, fill, light, borderColor, z,
-            text(dark)+std::to_string(radius)+std::to_string(border)});
+            asText(dark)+std::to_string(radius)+std::to_string(border)});
     }
 
     void drawIcon(size_t id, Rect rect, int kind, int direction, Color color, int z) override
@@ -127,7 +127,7 @@ public:
 
     static std::string describe(const Slot &slot)
     {
-        return slot.kind+" "+text(slot.rect)+" "+text(slot.a)+" "+text(slot.b)+" "+text(slot.border)+" "
+        return slot.kind+" "+asText(slot.rect)+" "+asText(slot.a)+" "+asText(slot.b)+" "+asText(slot.border)+" "
             +std::to_string(slot.z)+" "+slot.key+" "+std::to_string(slot.edges);
     }
 
@@ -263,10 +263,10 @@ TEST_CASE("GradientEditor renderer: a checkerboard under the bar and a span per 
     const SlotRecorder::Slot &checker=scene.renderer.at(bar[0]);
 
     CHECK(checker.kind == "checker");
-    CHECK(text(checker.rect) == text(bounds));
+    CHECK(asText(checker.rect) == asText(bounds));
     CHECK(checker.a.a == 0);
-    CHECK(text(checker.b) == text(tokyonight::ColorChecker.top));
-    CHECK(text(checker.border) == text(tokyonight::GradientBarFrame.border));
+    CHECK(asText(checker.b) == asText(tokyonight::ColorChecker.top));
+    CHECK(asText(checker.border) == asText(tokyonight::GradientBarFrame.border));
     CHECK(checker.z == z);
 
     // the stops at 0 and 1: no flat ends
@@ -288,16 +288,16 @@ TEST_CASE("GradientEditor renderer: a checkerboard under the bar and a span per 
     CHECK(left.rect.y == bounds.y);
     CHECK(left.rect.h == bounds.h);
     CHECK(left.rect.x+left.rect.w == column(editor, 0.4f));
-    CHECK(text(left.a) == text(grey(10)));
-    CHECK(text(left.b) == text(grey(100, 128)));
-    CHECK(text(left.border) == text(tokyonight::GradientBarFrame.border));
+    CHECK(asText(left.a) == asText(grey(10)));
+    CHECK(asText(left.b) == asText(grey(100, 128)));
+    CHECK(asText(left.border) == asText(tokyonight::GradientBarFrame.border));
     CHECK(left.borderWidth == tokyonight::GradientBarFrame.borderWidth);
     CHECK(int(left.edges) == int(openRight));
     CHECK(right.rect.x == column(editor, 0.4f));
     CHECK(right.rect.x+right.rect.w == bounds.x+bounds.w);
     CHECK(int(right.edges) == int(openLeft));
-    CHECK(text(right.a) == text(grey(100, 128)));
-    CHECK(text(right.b) == text(grey(200)));
+    CHECK(asText(right.a) == asText(grey(100, 128)));
+    CHECK(asText(right.b) == asText(grey(200)));
 
     // each stop's column is its handle's centre (a stop at 0 or 1 drawn up
     // to the frame's inside)
@@ -312,8 +312,8 @@ TEST_CASE("GradientEditor renderer: a checkerboard under the bar and a span per 
     gradient.setInterpolation(Gradient::Interpolation::Constant);
     editor->gradientChanged();
     scene.frame();
-    CHECK(text(scene.renderer.at(bar[3]).b) == text(grey(10)));
-    CHECK(text(scene.renderer.at(bar[4]).b) == text(grey(100, 128)));
+    CHECK(asText(scene.renderer.at(bar[3]).b) == asText(grey(10)));
+    CHECK(asText(scene.renderer.at(bar[4]).b) == asText(grey(100, 128)));
 }
 
 TEST_CASE("GradientEditor renderer: the flat ends show for stops inside the bar")
@@ -331,11 +331,11 @@ TEST_CASE("GradientEditor renderer: the flat ends show for stops inside the bar"
     CHECK(before.kind == "bilinear");
     CHECK(before.rect.x == bounds.x);
     CHECK(before.rect.x+before.rect.w == column(editor, 0.25f));
-    CHECK(text(before.a) == text(grey(10)));
-    CHECK(text(before.b) == text(grey(10)));
+    CHECK(asText(before.a) == asText(grey(10)));
+    CHECK(asText(before.b) == asText(grey(10)));
     CHECK(after.rect.x == column(editor, 0.75f));
     CHECK(after.rect.x+after.rect.w == bounds.x+bounds.w);
-    CHECK(text(after.b) == text(grey(200)));
+    CHECK(asText(after.b) == asText(grey(200)));
 
     // two stops in one column: their span is hidden
     gradient.moveStop(1, 0.25f);
@@ -438,20 +438,20 @@ TEST_CASE("GradientEditor renderer: a handle's looks, and a hover writes the han
 
     CHECK(marker.kind == "icon");
     CHECK(marker.key == "7/1");
-    CHECK(text(marker.rect) == text(Rect(bounds.x, bounds.y, bounds.w, GradientEditor::MarkerHeight)));
-    CHECK(text(marker.a) == text(tokyonight::GradientStop.top));
+    CHECK(asText(marker.rect) == asText(Rect(bounds.x, bounds.y, bounds.w, GradientEditor::MarkerHeight)));
+    CHECK(asText(marker.a) == asText(tokyonight::GradientStop.top));
     CHECK(swatch.kind == "checker");
-    CHECK(text(swatch.rect) == text(Rect(bounds.x, bounds.y+GradientEditor::MarkerHeight, bounds.w,
+    CHECK(asText(swatch.rect) == asText(Rect(bounds.x, bounds.y+GradientEditor::MarkerHeight, bounds.w,
         bounds.h-GradientEditor::MarkerHeight)));
-    CHECK(text(swatch.a) == text(grey(60, 100)));
-    CHECK(text(swatch.border) == text(tokyonight::GradientStop.border));
+    CHECK(asText(swatch.a) == asText(grey(60, 100)));
+    CHECK(asText(swatch.border) == asText(tokyonight::GradientStop.border));
 
     const Point centre(handle->localPosToCanvas().x+handle->getWidth()/2,
         handle->localPosToCanvas().y+handle->getHeight()/2);
 
     scene.move(centre);
     CHECK(scene.frame() == handleSet(editor, 1));
-    CHECK(text(scene.renderer.at(slots[0]).a) == text(tokyonight::GradientStopHover.top));
+    CHECK(asText(scene.renderer.at(slots[0]).a) == asText(tokyonight::GradientStopHover.top));
     scene.move(Point(centre.x+1, centre.y));
     CHECK(scene.frame().empty());
     scene.move(Point(600, 400));
@@ -470,9 +470,9 @@ TEST_CASE("GradientEditor renderer: a handle's looks, and a hover writes the han
     for(size_t id : barSlots(editor))
         CHECK(selected.count(id) == 0);
     CHECK(selected.count(handleSlots(editor, 2)[0]) == 0);
-    CHECK(text(scene.renderer.at(slots[1]).border) == text(tokyonight::GradientStopSelected.border));
+    CHECK(asText(scene.renderer.at(slots[1]).border) == asText(tokyonight::GradientStopSelected.border));
 
     handle->focus();
     scene.frame();
-    CHECK(text(scene.renderer.at(slots[1]).border) == text(tokyonight::GradientStopFocus.border));
+    CHECK(asText(scene.renderer.at(slots[1]).border) == asText(tokyonight::GradientStopFocus.border));
 }

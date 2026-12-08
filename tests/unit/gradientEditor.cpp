@@ -36,6 +36,14 @@
  *  as another control takes the mouse from its handle; a handle deleted
  *  after that is forgotten by the drag, so a later hide redraws no freed
  *  handle (a heap-use-after-free only the ASAN tree reports).
+ *
+ *  Presets (setPresets()): a row of GradientPresetButtons under the fields,
+ *  the editor taller by it, each showing its preset in its inset bar; a click
+ *  on one applies its stops and interpolation as one discrete edit (the
+ *  button its part) firing onChanged once, the same preset again nothing, one
+ *  differing only in interpolation a change, a disabled editor nothing; a
+ *  settled frame writes nothing; an empty list hides the row; the editor
+ *  gives its ids back.
  */
 #include "headlessFixture.h"
 
@@ -796,4 +804,120 @@ TEST_CASE("GradientEditor: a handle deleted after another control took the mouse
     editor->hide();
     CHECK_FALSE(editor->isDragging());
     CHECK(gradient.stopCount() == 2);
+}
+
+namespace
+{
+//! Each phase of an editor's onEdit, and the part it names.
+struct EditRecorder: public event::Handler
+{
+    std::vector<controls::EditPhase> phases;
+    std::vector<controls::Base *> parts;
+
+    void edited(event::Info info)
+    {
+        phases.push_back((controls::EditPhase)info.integer);
+        parts.push_back(info.control);
+    }
+};
+}//namespace
+
+TEST_CASE("GradientEditor: a click on a preset applies it, one discrete edit firing onChanged once")
+{
+    const test::IdBankCounts baseline=test::IdBankCounts::now();
+    {
+        using controls::internal::GradientPresetButton;
+        Scene scene;
+        Gradient gradient=threeStops();
+        GradientEditor *editor=scene.editor(&gradient);
+        const int heightBefore=editor->getHeight();
+        const std::vector<Gradient> presets={
+            Gradient({{0.0f, red(1)}, {1.0f, red(2)}}),
+            Gradient({{0.0f, red(3)}, {0.25f, red(4)}, {0.5f, red(5)}, {0.75f, red(6)}},
+                Gradient::Interpolation::Constant)};
+        Counter changed;
+        EditRecorder recorder;
+
+        CHECK(editor->getPresetButton(0) == nullptr);
+        editor->setPresets(presets);
+        editor->onChanged.add(&changed, &Counter::changed);
+        editor->asValueEditor()->onEdit.add(&recorder, &EditRecorder::edited);
+        scene.frame();
+
+        // a row under the fields, the control taller by it
+        GradientPresetButton *first=editor->getPresetButton(0);
+        GradientPresetButton *second=editor->getPresetButton(1);
+        REQUIRE(first != nullptr);
+        REQUIRE(second != nullptr);
+        CHECK(editor->getPresetButton(2) == nullptr);
+        CHECK(editor->getHeight() == heightBefore+GradientEditor::Gap+GradientEditor::PresetHeight);
+        CHECK(first->getY() >= editor->getColorEdit()->getY()+editor->getColorEdit()->getHeight());
+        CHECK(second->getX() == first->getX()+GradientEditor::PresetWidth+GradientEditor::PresetGap);
+        CHECK(first->getWidth() == GradientEditor::PresetWidth);
+        // each shows its preset in its bar, inset
+        CHECK((first->getBar()->getShownGradient() == &first->getPreset()));
+        CHECK((first->getPreset() == presets[0]));
+        CHECK(first->getBar()->getX() == GradientPresetButton::Inset);
+        // the editor's own bar still shows the editor's gradient
+        CHECK((editor->getBar()->getShownGradient() == &gradient));
+
+        // settled: nothing written
+        scene.frame();
+        CHECK(scene.renderer.frameStats().primitiveSlotsWritten == 0);
+
+        // a click on the second: its stops and interpolation, one discrete
+        // edit, onChanged once, a handle per stop
+        scene.press(centreOf(second));
+        scene.release();
+        CHECK((gradient == presets[1]));
+        CHECK((gradient.interpolation() == Gradient::Interpolation::Constant));
+        CHECK(changed.count == 1);
+        REQUIRE(recorder.phases.size() == 3);
+        CHECK(recorder.phases[0] == controls::EditPhase::Begin);
+        CHECK(recorder.phases[1] == controls::EditPhase::Update);
+        CHECK(recorder.phases[2] == controls::EditPhase::Commit);
+        CHECK(recorder.parts == std::vector<controls::Base *>(3, second));
+        scene.frame();
+        CHECK(editor->getHandleCount() == 4);
+        CHECK(childrenInStopOrder(editor));
+        CHECK(reds(gradient) == "3 4 5 6 ");
+
+        // the same preset again: no change, no edit
+        scene.press(centreOf(second));
+        scene.release();
+        CHECK(changed.count == 1);
+        CHECK(recorder.phases.size() == 3);
+
+        // a preset differing only in its interpolation is a change too
+        gradient.setInterpolation(Gradient::Interpolation::Linear);
+        editor->gradientChanged();
+        scene.frame();
+        scene.press(centreOf(second));
+        scene.release();
+        CHECK((gradient.interpolation() == Gradient::Interpolation::Constant));
+        CHECK(changed.count == 2);
+
+        // disabled, a preset applies nothing
+        editor->setDisabled(true);
+        scene.frame();
+        scene.press(centreOf(first));
+        scene.release();
+        CHECK((gradient == presets[1]));
+        CHECK(changed.count == 2);
+        editor->setDisabled(false);
+
+        // the app's setPresets fires nothing; none hides the row
+        editor->setPresets({});
+        scene.frame();
+        CHECK(editor->getPresetButton(0) == nullptr);
+        CHECK_FALSE(first->visible());
+        CHECK(editor->getHeight() == heightBefore);
+        CHECK(changed.count == 2);
+
+        delete editor;
+        scene.frame();
+    }
+    const test::IdBankCounts after=test::IdBankCounts::now();
+    CHECK(after.livePrimitives() == baseline.livePrimitives());
+    CHECK(after.liveTexts() == baseline.liveTexts());
 }

@@ -49,6 +49,51 @@ GradientEditor *GradientBar::getEditor() const
     return editorOf(this);
 }
 
+const Gradient *GradientBar::getShownGradient() const
+{
+    if(m_shown)
+        return m_shown;
+
+    const GradientEditor *editor=getEditor();
+
+    return editor?editor->getGradient():nullptr;
+}
+
+void GradientBar::setShownGradient(const Gradient *gradient)
+{
+    m_shown=gradient;
+    addStateChange(StateChange_Background);
+}
+
+
+GWENI_CONTROL_CONSTRUCTOR(GradientPresetButton)
+{
+    setText("");
+    m_bar=newChild<GradientBar>();
+    m_bar->setPlacement(Placement::Owner);
+    m_bar->setShownGradient(&m_preset);
+}
+
+void GradientPresetButton::setPreset(const Gradient &gradient)
+{
+    if(gradient == m_preset)
+        return;
+    m_preset=gradient;
+    m_bar->addStateChange(StateChange_Background);
+}
+
+void GradientPresetButton::arrangeHorizontal(skin::Base *skin)
+{
+    ParentClass::arrangeHorizontal(skin);
+    placeChild(m_bar, Inset, m_bar->getY(), std::max(0, getWidth()-2*Inset), m_bar->getHeight());
+}
+
+void GradientPresetButton::arrangeVertical(skin::Base *skin)
+{
+    ParentClass::arrangeVertical(skin);
+    placeChild(m_bar, m_bar->getX(), Inset, m_bar->getWidth(), std::max(0, getHeight()-2*Inset));
+}
+
 
 GWENI_CONTROL_CONSTRUCTOR(GradientStopStrip)
 {
@@ -787,6 +832,89 @@ void GradientEditor::readOnlyChanged()
     m_position->asValueEditor()->setReadOnly(readOnly);
 }
 
+void GradientEditor::setPresets(const std::vector<Gradient> &presets)
+{
+    if(presets == m_presets)
+        return;
+
+    const size_t shownBefore=m_presets.size();
+
+    m_presets=presets;
+    while(m_presetButtons.size() < m_presets.size())
+    {
+        internal::GradientPresetButton *button=newChild<internal::GradientPresetButton>();
+
+        button->setPlacement(Placement::Owner);
+        button->setDisabled(isDisabled());
+        button->onPressCaller.add(this, &GradientEditor::onPresetPressed);
+        m_presetButtons.push_back(button);
+    }
+    for(size_t i=0; i < m_presetButtons.size(); ++i)
+    {
+        const bool shown=i < m_presets.size();
+
+        if(shown)
+            m_presetButtons[i]->setPreset(m_presets[i]);
+        m_presetButtons[i]->setHidden(!shown);
+    }
+    // a new count is a new height; new gradients alone only mark the bars
+    if(m_presets.size() != shownBefore)
+        invalidate();
+}
+
+internal::GradientPresetButton *GradientEditor::getPresetButton(size_t index) const
+{
+    return index < m_presets.size()?m_presetButtons[index]:nullptr;
+}
+
+void GradientEditor::onPresetPressed(event::Info info)
+{
+    for(size_t i=0; i < m_presets.size(); ++i)
+    {
+        if(info.controlCaller == m_presetButtons[i])
+        {
+            applyPreset(i);
+            return;
+        }
+    }
+}
+
+void GradientEditor::applyPreset(size_t index)
+{
+    if(index >= m_presets.size() || !takesEdits())
+        return;
+
+    const Gradient &preset=m_presets[index];
+
+    if(*m_gradient == preset)
+        return;
+
+    m_gradient->setStops(preset.stops());
+    m_gradient->setInterpolation(preset.interpolation());
+    gradientChanged();
+    fireChanged(m_selected);
+    m_edits.discrete(m_presetButtons[index]);
+}
+
+int GradientEditor::presetColumns() const
+{
+    const Padding &padding=getPadding();
+    const int width=std::max(0, getWidth()-padding.left-padding.right);
+
+    return std::max(1, (width+PresetGap)/(PresetWidth+PresetGap));
+}
+
+int GradientEditor::presetRowsHeight() const
+{
+    if(m_presets.empty())
+        return 0;
+
+    const int count=(int)m_presets.size();
+    const int rows=(count+presetColumns()-1)/presetColumns();
+
+    return Gap+rows*PresetHeight+(rows-1)*PresetGap;
+}
+
 void GradientEditor::setDisabled(bool active)
 {
     if(active == isDisabled())
@@ -797,6 +925,8 @@ void GradientEditor::setDisabled(bool active)
     ParentClass::setDisabled(active);
     m_colorEdit->setDisabled(active);
     m_position->setDisabled(active);
+    for(internal::GradientPresetButton *button : m_presetButtons)
+        button->setDisabled(active);
     for(internal::GradientStopHandle *handle : m_handles)
     {
         // disabled, a handle takes no focus or Tab, and loses one it had
@@ -817,8 +947,9 @@ void GradientEditor::calculateSize(skin::Base *skin, Dim dim)
     const Padding &padding=getPadding();
     const int row=std::max(m_colorEdit->getPreferredSize().height, m_position->getPreferredSize().height);
 
-    m_preferredSize.height=preferredFromContent(padding.top+BarHeight+StripHeight+Gap+row+padding.bottom,
-        Dim::Y);
+    // the presets wrap at the width the X pass gave the control (Fixed in X)
+    m_preferredSize.height=preferredFromContent(padding.top+BarHeight+StripHeight+Gap+row+presetRowsHeight()
+        +padding.bottom, Dim::Y);
 }
 
 void GradientEditor::layout(skin::Base *skin)
@@ -841,6 +972,17 @@ void GradientEditor::layout(skin::Base *skin)
     placeChild(m_colorEdit, padding.left, y+(row-edit.height)/2, edit.width, edit.height);
     placeChild(m_position, padding.left+std::max(0, width-field.width), y+(row-field.height)/2,
         field.width, field.height);
+    y+=row+Gap;
+
+    const int columns=presetColumns();
+
+    for(size_t i=0; i < m_presetButtons.size(); ++i)
+    {
+        const int column=(int)i%columns, line=(int)i/columns;
+
+        placeChild(m_presetButtons[i], padding.left+column*(PresetWidth+PresetGap), y+line*(PresetHeight+PresetGap),
+            PresetWidth, PresetHeight);
+    }
 }
 
 }//namespace controls

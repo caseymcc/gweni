@@ -3372,8 +3372,7 @@ void PlotHistogram::update(renderer::Base *renderer, controls::Base *baseControl
 void GradientBar::update(renderer::Base *renderer, controls::Base *baseControl)
 {
     controls::internal::GradientBar *bar=static_cast<controls::internal::GradientBar *>(baseControl);
-    const controls::GradientEditor *editor=bar->getEditor();
-    const Gradient *gradient=editor?editor->getGradient():nullptr;
+    const Gradient *gradient=bar->getShownGradient();
     const size_t stops=gradient?gradient->stopCount():0;
 
     resizePlotPrimitives(renderer, m_primitives, 3+((stops > 0)?stops-1:0));
