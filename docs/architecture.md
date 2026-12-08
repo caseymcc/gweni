@@ -4990,12 +4990,19 @@ two programs and the draws. What follows describes both together:
   next update (`Canvas::post`; a serial drops a stale one): a Tab (held then, Shift for
   back) commits and opens the next editable cell in display order, then the next
   item's, made the focus item; a click elsewhere commits with the focus left where it
-  went. A row scrolled out of view (no row shows the item, or its rect is outside the
+  went, and one on the table's own rows with the keyboard on the table (the input
+  handler gives a keyboard-enabled parent no focus while its child has it, so the commit
+  takes it back). A row scrolled out of view (no row shows the item, or its rect is outside the
   viewport) empties the editor's clip in that arrange and posts the commit, the keyboard
   given back to the table. The edit names its item by index, so a reorder of the table's
   own commits it first, at the index it was opened on (`DataTable::itemsReordering()`:
   a sort column set, `setRowOrder`, `rebind()`, a row removed above it, a TreeTable's
-  splice or rebuilt rows); its row removed or its item past a new count cancels it
+  splice or rebuilt rows); its row removed or its item past a new count cancels it. A
+  TreeTable keeps Left, Right and Return for its tree keys, so F2 and a double-click open
+  its editors; Return on an open editor commits it there (`TreeTable::onKeyReturn` passes
+  it to the table), a double-click that opened one toggles and activates nothing
+  (`DataTableRow::doubleClickEdited()`), and an item that is no record (a placeholder
+  row, `itemSelectable()` false) is neither edited nor a Tab stop
   (`tests/unit/dataTableColumnOrder.cpp`,
   `dataTableColumnDrag.cpp`, `dataTableCellEdit.cpp`, `--scenario data-table-edit`).
   DataTableDemo has the first 40 elements, sortable by any column, and

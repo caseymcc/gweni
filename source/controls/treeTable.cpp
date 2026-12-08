@@ -177,7 +177,8 @@ void TreeTableRow::onMouseDoubleClickLeft(int x, int y)
 {
     ParentClass::onMouseDoubleClickLeft(x, y);
 
-    if(m_tree && !isDisabled())
+    // a double-click that opened a cell's editor edits; it toggles nothing
+    if(m_tree && !isDisabled() && !doubleClickEdited())
         m_tree->rowDoubleClicked(this);
 }
 
@@ -1825,6 +1826,10 @@ bool TreeTable::onKeyLeft(bool down)
 
 bool TreeTable::onKeyReturn(bool down)
 {
+    // an open cell editor's Return (its press passed up) commits it
+    if(isEditingCell())
+        return ParentClass::onKeyReturn(down);
+
     const NodeId id=keyNode();
 
     if(id == NoNode || KeyboardFocus != this)

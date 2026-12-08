@@ -32,6 +32,8 @@
  *  editCell brings its cell into view, vertically in row mode and sideways
  *  in both, so a Tab chain goes on past the viewport; in source mode with no
  *  setCellValueText an unbound item opens once its row is bound, with its text.
+ *  In a TreeTable Return on the open editor commits it, a double-click that
+ *  edits toggles nothing, and a placeholder row is not edited nor a Tab stop.
  */
 #include "headlessFixture.h"
 
@@ -834,4 +836,99 @@ TEST_CASE("DataTable cell edit: the Tab chain scrolls each cell into view")
         CHECK(scene.recorder.edits.back().text == "name "+std::to_string(last+1));
         CHECK(scene.editor()->getText() == "name "+std::to_string(last+1));
     }
+}
+
+// TreeTable editing: Return on its open editor commits in that keystroke and
+// goes no further, a double-click on an editable cell edits it without
+// toggling the node, and a lazy folder's placeholder row is never edited
+// (nor a Tab stop).
+TEST_CASE("DataTable cell edit: in a TreeTable Return commits, a double-click edits without toggling, placeholders are not edited")
+{
+    test::StubRenderer renderer;
+    test::StubSkin skin{&renderer};
+    input::resetPointerState();
+    float clock=5000.0f;
+    platform::setTimeSource([&clock]() { return clock; });
+    controls::Canvas *canvas=new controls::Canvas(&skin);
+    canvas->setSize(600, 500);
+
+    controls::TreeTable *tree=canvas->newChild<controls::TreeTable>();
+    tree->setBounds(10, 10, 400, 300);
+    tree->setColumnCount(2);
+    for(int c=0; c < 2; ++c)
+        tree->setColumnWidth(c, 150);
+    tree->setNodeBinder([](controls::DataTableRow *row, controls::TreeTable::NodeId id, size_t)
+        {
+            row->setCellText(0, "node "+std::to_string(id));
+            row->setCellText(1, "info "+std::to_string(id));
+        });
+    tree->addNode(controls::TreeTable::Root, 1);
+    tree->addNode(1, 10);
+    tree->addNode(1, 11);
+    tree->addNode(controls::TreeTable::Root, 2, true); // a lazy folder
+    tree->addNode(controls::TreeTable::Root, 3);
+    tree->setColumnEditor(1, [](controls::Base *parent) -> controls::Base *
+        {
+            return parent->newChild<controls::TextBox>();
+        });
+    Recorder recorder;
+    tree->onCellEdit.add(&recorder, &Recorder::record);
+    auto frame=[&]() { canvas->updateCanvas(); canvas->renderCanvas(); };
+    frame();
+    frame();
+
+    // Return on the open editor commits in that keystroke, taken by the tree
+    tree->setSelectedNode(1);
+    tree->focus();
+    REQUIRE(tree->editCell(0, 1));
+    frame();
+    input::onKeyEvent(canvas, keys::Return, true);
+    REQUIRE(recorder.edits.size() == 2);
+    CHECK(recorder.edits[1].phase == controls::EditPhase::Commit);
+    CHECK(recorder.edits[1].item == 0);
+    CHECK(KeyboardFocus == tree);
+    input::onKeyEvent(canvas, keys::Return, false);
+    frame();
+
+    // a double-click on node 1's editable cell edits it and leaves it collapsed
+    REQUIRE_FALSE(tree->isExpanded(1));
+    controls::DataTableRow *row=tree->rowForItem(0);
+    REQUIRE(row != nullptr);
+    const Point at=Scene::centre(row->getCell(1));
+    clock+=1.0f;
+    canvas->inputMouseMoved(at.x, at.y, 0, 0);
+    for(int i=0; i < 2; ++i)
+    {
+        input::onMouseClicked(canvas, 0, true);
+        input::onMouseClicked(canvas, 0, false);
+    }
+    CHECK(tree->isEditingCell());
+    CHECK(tree->getEditItem() == 0);
+    CHECK_FALSE(tree->isExpanded(1));
+    tree->cancelCellEdit();
+    frame();
+
+    // the lazy folder's placeholder row is no record: not edited, not a Tab stop
+    tree->setExpanded(2, true);
+    frame();
+    const size_t folder=tree->itemForNode(2);
+    REQUIRE(tree->nodeForItem(folder+1) == controls::TreeTable::NoNode);
+    CHECK_FALSE(tree->editCell(folder+1, 1));
+    CHECK_FALSE(tree->isEditingCell());
+    REQUIRE(tree->editCell(folder, 1));
+    frame();
+    input::onKeyEvent(canvas, keys::Tab, true);
+    input::onKeyEvent(canvas, keys::Tab, false);
+    frame();
+    frame();
+    CHECK(tree->isEditingCell());
+    CHECK(tree->getEditItem() == folder+2);
+    CHECK(tree->nodeForItem(tree->getEditItem()) == 3);
+
+    input::onMouseClicked(canvas, 0, false);
+    HoveredControl=nullptr;
+    KeyboardFocus=nullptr;
+    MouseFocus=nullptr;
+    delete canvas;
+    platform::setTimeSource(nullptr);
 }

@@ -261,6 +261,9 @@ public:
 protected:
     void arrangeHorizontal(skin::Base *skin) override;
     void arrangeVertical(skin::Base *skin) override;
+    //! The last double-click opened a cell's editor (a TreeTableRow then
+    //! leaves its node as it is).
+    bool doubleClickEdited() const { return m_doubleClickEdited; }
 
 private:
     friend class DataTable;
@@ -276,6 +279,7 @@ private:
     DataTable *m_table=nullptr;
     std::vector<Label *> m_cells;
     int m_focusedCell=-1;
+    bool m_doubleClickEdited=false;
     bool m_striped=false;
 };
 
@@ -805,7 +809,8 @@ private:
     //! elsewhere, its row scrolled out of view).
     void editorLeft(unsigned serial, bool tab, bool backwards);
     void postEditorLeft(bool tab, bool backwards);
-    void rowDoubleClicked(DataTableRow *row, int x, int y);
+    //! A double-click on a row's cell: true when it opened that cell's editor.
+    bool rowDoubleClicked(DataTableRow *row, int x, int y);
 
     std::vector<ColumnEditor> m_columnEditors;
     int m_cellEditorCount=0;

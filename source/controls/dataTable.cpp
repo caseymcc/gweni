@@ -520,8 +520,7 @@ void DataTableRow::onMouseDoubleClickLeft(int x, int y)
 {
     ParentClass::onMouseDoubleClickLeft(x, y);
 
-    if(m_table && !isDisabled())
-        m_table->rowDoubleClicked(this, x, y);
+    m_doubleClickEdited=m_table && !isDisabled() && m_table->rowDoubleClicked(this, x, y);
 }
 
 bool DataTableRow::onKeyReturn(bool down)
@@ -1015,12 +1014,11 @@ bool DataTable::onKeyEscape(bool down)
     return true;
 }
 
-void DataTable::rowDoubleClicked(DataTableRow *row, int x, int y)
+bool DataTable::rowDoubleClicked(DataTableRow *row, int x, int y)
 {
     const int column=row->cellAtCanvas(x, y);
 
-    if(hasColumnEditor(column))
-        editCell(itemOf(row), column);
+    return hasColumnEditor(column) && editCell(itemOf(row), column);
 }
 
 bool DataTable::editCell(size_t item, int column)
@@ -1064,7 +1062,8 @@ void DataTable::scrollCellIntoView(size_t item, int column)
 
 bool DataTable::openCellEditor(size_t item, int column, int waits)
 {
-    if(!hasColumnEditor(column) || item == NoItem || item >= getItemCount())
+    // an item that is no record (a TreeTable's placeholder row) is not edited
+    if(!hasColumnEditor(column) || item == NoItem || item >= getItemCount() || !itemSelectable(item))
         return false;
 
     if(m_editing)
@@ -1263,7 +1262,7 @@ bool DataTable::nextEditableCell(bool backwards, size_t &item, int &column) cons
             --at;
             position=count-1;
         }
-        if(hasColumnEditor(getColumnAt(position)))
+        if(hasColumnEditor(getColumnAt(position)) && itemSelectable(at))
         {
             item=at;
             column=getColumnAt(position);
