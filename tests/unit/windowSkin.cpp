@@ -481,7 +481,11 @@ TEST_CASE("an IconButton draws its drawIcon glyph, centred, and its surface by s
     REQUIRE(scene.renderer.lastIcon(ids[1]) != nullptr);
     CHECK(scene.renderer.lastIcon(ids[1])->kind == 13);
     CHECK((scene.renderer.lastIcon(ids[1])->color == scene.skin.Colors.Button.Normal));
-    CHECK((scene.renderer.lastIcon(ids[1])->rect == Rect(5, 5, 18, 18)));
+    const Rect renderBounds=button->getRenderBounds();
+
+    CHECK(renderBounds.w == 28);
+    CHECK(renderBounds.h == 28);
+    CHECK((scene.renderer.lastIcon(ids[1])->rect == Rect(renderBounds.x+5, renderBounds.y+5, 18, 18)));
     CHECK(scene.renderer.lastIcon(ids[1])->zIndex == button->getZIndex()+1);
     CHECK(!scene.renderer.drewInto(ids[0]));
 

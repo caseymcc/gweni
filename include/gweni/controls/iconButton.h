@@ -20,13 +20,15 @@ namespace controls
 //! hover or press surface under the pointer, ButtonOn while a toggle is on, and
 //! the glyph in the button's text colours (its toggle-on glyph in ButtonOn's
 //! border colour, the accent), centred, its side the button's shorter side
-//! less a fifth (at least 3 units) on each side.
+//! less a fifth (at least 3 units) on each side. Its size is fixed (no text to
+//! shrink to): it keeps the size it is given.
 class GWENI_EXPORT IconButton: public Button
 {
     GWENI_CONTROL_INLINE(IconButton, Button)
     {
         setSize(20, 20);
         setText("");
+        setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
     }
 
 public:
