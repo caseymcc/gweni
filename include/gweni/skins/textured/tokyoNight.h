@@ -625,6 +625,15 @@ inline Surface ChipPalette5      { Color(0x42,0x2b,0x39), Color(0x42,0x2b,0x39),
 inline Surface ChipPalette6      { Color(0x37,0x32,0x4c), Color(0x37,0x32,0x4c), Color(0x62,0x54,0x84), ChipRadius, BorderW };
 inline Surface ChipPalette7      { Color(0x2a,0x3d,0x44), Color(0x2a,0x3d,0x44), Color(0x42,0x71,0x70), ChipRadius, BorderW };
 
+// A MultiStateButton's state surfaces (MultiState::surface names one, or any
+// other registered surface; empty is the Button's look): a button's shape in
+// a tint, the hover, press and focus looks derived from it
+// (texturedControls.cpp: the fill moved toward the border, the border
+// ButtonFocus's while focused), so a theme sets one surface per state.
+inline Surface MultiStateAccent  { Color(0x33,0x46,0x7a), Color(0x28,0x34,0x57), Blue,                  Radius, BorderW };
+inline Surface MultiStateWarning { Color(0x4a,0x3f,0x2c), Color(0x3a,0x31,0x23), Color(0x8a,0x6d,0x45), Radius, BorderW };
+inline Surface MultiStateDanger  { Color(0x4a,0x2a,0x36), Color(0x3a,0x21,0x2b), Color(0x8e,0x4a,0x5c), Radius, BorderW };
+
 // A NodeGraph and its nodes. The graph's backdrop is GraphGrid's top and
 // bottom, its grid lines GraphGrid's border colour, every GridMajorEvery-th one
 // GraphGridMajor's top. A node's frame is NodeBody (NodeSelected while it is
@@ -801,6 +810,8 @@ inline std::unordered_map<std::string, Surface*>& surfaceRegistry()
         {"ChipPalette0",&ChipPalette0},{"ChipPalette1",&ChipPalette1},{"ChipPalette2",&ChipPalette2},
         {"ChipPalette3",&ChipPalette3},{"ChipPalette4",&ChipPalette4},{"ChipPalette5",&ChipPalette5},
         {"ChipPalette6",&ChipPalette6},{"ChipPalette7",&ChipPalette7},
+        {"MultiStateAccent",&MultiStateAccent},{"MultiStateWarning",&MultiStateWarning},
+        {"MultiStateDanger",&MultiStateDanger},
         {"GraphGrid",&GraphGrid},{"GraphGridMajor",&GraphGridMajor},{"NodeBody",&NodeBody},
         {"NodeSelected",&NodeSelected},{"NodeTitle",&NodeTitle},{"PinIn",&PinIn},{"PinOut",&PinOut},
         {"LinkHover",&LinkHover},{"Marquee",&Marquee},

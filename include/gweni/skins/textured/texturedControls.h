@@ -3013,6 +3013,26 @@ public:
     inline static const std::string_view name="Chip";
 };
 
+// controls::MultiStateButton: one primitive, the Button's look by state
+// (buttonSurface()) while the state shown names no surface (or one not in
+// tokyonight::surfaceRegistry()), else that surface (MultiStateAccent,
+// MultiStateWarning, MultiStateDanger or any other registered one) with its
+// looks derived as a Chip's: a hover and a press move the fill toward its
+// border, focused its border is ButtonFocus's, disabled it is
+// ButtonDisabled's colours in its shape. Its Label's Text draws the text,
+// its ImagePanel the icon.
+class MultiStateButton:public textured::ControlRegister<MultiStateButton>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+
+    size_t requiredPrimitives() override { return 1; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="MultiStateButton";
+};
+
 // controls::Switch: its track (the SwitchTrack* surfaces by state, its border
 // SwitchFocus's while focused) and its thumb (SwitchThumbOff/On/Disabled, a
 // circle at getZIndex()+1, over the track), each as round as its height

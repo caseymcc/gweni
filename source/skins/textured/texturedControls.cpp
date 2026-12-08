@@ -13,6 +13,7 @@
 #include "gweni/controls/collapsiblePanel.h"
 #include "gweni/controls/drawer.h"
 #include "gweni/controls/logView.h"
+#include "gweni/controls/multiStateButton.h"
 #include "gweni/controls/terminal.h"
 #include "gweni/controls/scrollBarButton.h"
 #include "gweni/controls/scrollBarBar.h"
@@ -7639,6 +7640,50 @@ void Chip::update(renderer::Base *renderer, controls::Base *baseControl)
     const Rect &bounds=chip->getRenderBounds();
 
     surface.radius=std::min(surface.radius, 0.5f*float(std::min(bounds.w, bounds.h)));
+    tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, surface);
+}
+
+
+///////////////////////////////////////////////////////////////////////////
+//MultiStateButton
+void MultiStateButton::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    if(m_primitives.empty())
+        return;
+
+    controls::MultiStateButton *control=static_cast<controls::MultiStateButton *>(baseControl);
+    const String name=control->getStateSurface();
+    const auto &registry=tokyonight::surfaceRegistry();
+    const auto found=name.empty()?registry.end():registry.find(name);
+
+    if(found == registry.end())
+    {
+        tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, buttonSurface(control));
+        return;
+    }
+
+    tokyonight::Surface surface=*found->second;
+
+    if(control->isDisabled())
+    {
+        // the disabled colours in the state's own shape
+        surface.top=tokyonight::ButtonDisabled.top;
+        surface.bottom=tokyonight::ButtonDisabled.bottom;
+        surface.border=tokyonight::ButtonDisabled.border;
+    }
+    else
+    {
+        if(control->isDepressed() || control->isHovered())
+        {
+            const float t=control->isDepressed()?0.6f:0.35f;
+
+            surface.top=towards(surface.top, surface.border, t);
+            surface.bottom=towards(surface.bottom, surface.border, t);
+        }
+        // the focus ring stays on through a hover
+        if(control->isFocussed())
+            surface.border=tokyonight::ButtonFocus.border;
+    }
     tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, surface);
 }
 
