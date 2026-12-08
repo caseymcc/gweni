@@ -1025,14 +1025,6 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/property_slider@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
-    # SplitContainerDemo, the clock frozen: every frame of a drag of a split's
-    # bar lays out in one pass inside the split and its way up, writes its ids
-    # alone and changes no pixel outside it, onSplitChanged firing once on the
-    # release; Escape gives back the frame before the press; a double-click
-    # folds the output pane and a second gives the frame back; the arrows
-    # step the focused bar; at a narrow canvas every bar is inside its split
-    # with the minimums held, the fixed sidebar keeps its width at a wide one;
-    # settled frames write nothing and the demo gives its ids back
     # PropertyGridDemo at 865x545, the clock frozen and its status label not
     # following: a drag of a DragNumber row, a typed edit of a TextBox row and
     # a click on a row's reset each write the row's ids alone, change no pixel
@@ -1047,6 +1039,14 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/property_grid@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
+    # SplitContainerDemo, the clock frozen: every frame of a drag of a split's
+    # bar lays out in one pass inside the split and its way up, writes its ids
+    # alone and changes no pixel outside it, onSplitChanged firing once on the
+    # release; Escape gives back the frame before the press; a double-click
+    # folds the output pane and a second gives the frame back; the arrows
+    # step the focused bar; at a narrow canvas every bar is inside its split
+    # with the minimums held, the fixed sidebar keeps its width at a wide one;
+    # settled frames write nothing and the demo gives its ids back
     gweni_whole_app_test(controltest_split_container 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario split-container --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/split_container@VARIANT@
