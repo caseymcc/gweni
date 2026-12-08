@@ -4,6 +4,7 @@
 #include "gweni/controls/colorPicker.h"
 #include "gweni/controls/label.h"
 #include "gweni/platforms/inputEvent.h"
+#include <cmath>
 
 namespace gweni
 {
@@ -162,6 +163,17 @@ void ColorEditDemo::captureMouseButton(int button, bool down)
 void ColorEditDemo::captureKey(int key, bool down)
 {
     if(down && key == keys::Escape)
+        endSampling(false);
+}
+
+void ColorEditDemo::captureTouch(int /*id*/, TouchPhase phase, float x, float y)
+{
+    // a tap samples as a click does: a phone has no Escape, so a lifted
+    // finger always ends the capture, and a cancelled one takes nothing
+    m_mouse=Point(static_cast<int>(std::lround(x)), static_cast<int>(std::lround(y)));
+    if(phase == TouchPhase::Up)
+        endSampling(true);
+    else if(phase == TouchPhase::Cancel)
         endSampling(false);
 }
 

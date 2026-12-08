@@ -1076,7 +1076,9 @@
  *                 pixel outside it (color_edit_hdr_drag); the demo's
  *                 eyedropper: Pick, then a click on the translucent
  *                 ColorButton, its colour taken as one discrete edit
- *                 (color_edit_eyedropper); a reply kept past the demo's
+ *                 (color_edit_eyedropper), and the same with two taps
+ *                 through Canvas::inputTouch, the capture ended
+ *                 (color_edit_eyedropper_touch); a reply kept past the demo's
  *                 deletion does nothing; settled frames write nothing, the
  *                 popup open and closed; the demo gives its ids back. Exits
  *                 non-zero if any check fails.
@@ -11004,7 +11006,8 @@ static bool runGradientEditorScenario(Session &s, const std::string &shotDir, bo
 // drag is one edit (Begin, an Update per change, Commit), each frame writing
 // within the HDR ColorEdit and no pixel outside it; the demo's eyedropper
 // takes the next click and replies with the swatch under it, one discrete
-// edit (the Pick button its part); a reply kept past the demo's deletion
+// edit (the Pick button its part), a tap as a click does (ending the
+// capture: a phone has no Escape); a reply kept past the demo's deletion
 // does nothing; settled frames write nothing with the popup closed and open;
 // and the demo gives its ids back.
 //-----------------------------------------------------------------------------
@@ -11215,6 +11218,55 @@ static bool runColorEditScenario(Session &s, const std::string &shotDir, bool &p
             checks.check("eyedropper", sampling && untouched && taken && log.phases == discrete
                 && !demo->isSampling(), "expected Pick to wait for the click and the click to take the"
                 " ColorButton's colour as one discrete edit, got "+std::to_string(log.phases.size())+" phases");
+            settle();
+        }
+    }
+
+    // the same through a finger: a tap on Pick, then one on a ColorButton of
+    // another colour, taken as one discrete edit with the capture ended (a
+    // phone has no Escape)
+    {
+        gweni::controls::Button *pickButton=rgba->getEyedropper();
+        gweni::controls::ColorButton *target=nullptr;
+
+        for(gweni::controls::Base *child : demo->getChildren())
+        {
+            auto *button=gweni::gweni_cast<gweni::controls::ColorButton>(child);
+
+            if(button && !(button->getColor() == rgba->getColor()))
+            {
+                target=button;
+                break;
+            }
+        }
+        if(!pickButton || !target)
+            checks.check("eyedropper_touch", false, "no Pick button, or no ColorButton of another colour");
+        else
+        {
+            const gweni::Point at=centreOf(pickButton);
+
+            log.phases.clear();
+            touchDown(s, 0, float(at.x), float(at.y));
+            renderFrames(s, 1);
+            touchUp(s, 0);
+            renderFrames(s, s.frames);
+
+            const bool sampling=demo->isSampling();
+            const gweni::Point on=centreOf(target);
+
+            touchDown(s, 1, float(on.x), float(on.y));
+            renderFrames(s, 1);
+            touchUp(s, 1);
+            renderFrames(s, s.frames);
+
+            const bool taken=(rgba->getColor() == target->getColor());
+            const bool released=(s.canvas->inputCapture() == nullptr);
+
+            std::cout<<"color_edit_eyedropper_touch sampling="<<(sampling?"yes":"no")<<" taken="
+                <<(taken?"yes":"no")<<" released="<<(released?"yes":"no")<<" phases="<<log.phases.size()<<"\n";
+            checks.check("eyedropper_touch", sampling && taken && released && log.phases == discrete
+                && !demo->isSampling(), "expected a tap on Pick to wait for a tap and that tap to take the"
+                " ColorButton's colour as one discrete edit and end the capture");
             settle();
         }
     }

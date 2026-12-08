@@ -35,6 +35,7 @@ public:
     void captureMouseMoved(int x, int y, int deltaX, int deltaY) override;
     void captureMouseButton(int button, bool down) override;
     void captureKey(int key, bool down) override;
+    void captureTouch(int id, TouchPhase phase, float x, float y) override;
     void captureCanvasDeleted(controls::Canvas *canvas) override;
 
 protected:
