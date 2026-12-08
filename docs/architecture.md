@@ -9610,10 +9610,10 @@ whenever label `z-1` is unused and would let a polyline's later segment fail aga
 earlier one's rim. Off, nothing reads the table and the arithmetic is the front view's
 (`docs_samples` byte for byte). The order of the layers is the labels', so the draw order
 and occlusion are the front view's. On the Demo shell at 1024x768 the shown page takes
-0.668 of the 320 shown layers' depth, against 0.510 of the raw labels' (`--scenario
+0.668 of the 320 shown layers' depth, against 0.508 of the raw labels' (`--scenario
 depth-view` requires 0.6); the shell builds only the pages it has shown ("The demo
 shell's lazy pages"), so its labels are mostly the page's. With `--eager-pages`, every
-page built and the other 83 hidden, it was 0.668 of 320 shown layers against 0.047 of
+page built and the other 84 hidden, it was 0.668 of 320 shown layers against 0.047 of
 the raw labels', and counting clip-culled slots as shown (the demo list's entries
 scrolled out of view) would have taken it to 0.590.
 
