@@ -802,6 +802,8 @@ private:
     int m_cellEditorCount=0;
     CellValueText m_cellValueText;
     int m_focusColumn=-1;
+    //! Row mode: the row drawing the cell focus ring, by control id (0 none).
+    size_t m_ringRowId=0;
     bool m_editing=false;
     bool m_closingEdit=false;
     bool m_leavePosted=false;

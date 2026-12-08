@@ -916,6 +916,26 @@ void DataTable::focusOnItem(size_t item)
 
 void DataTable::syncCellFocus()
 {
+    // Row mode: every row is a control, so only the ringed row and the new
+    // focus row are touched (a row's index is a scan, so no loop over them).
+    if(!m_virtualBody)
+    {
+        DataTableRow *ringed=m_ringRowId ? gweni_cast<DataTableRow>(Base::getControlById(m_ringRowId)) : nullptr;
+
+        if(!hasCellEditors() && !ringed)
+            return;
+
+        DataTableRow *target=hasCellEditors() ? rowShowing(focusItem()) : nullptr;
+
+        if(ringed && ringed != target && ringed->m_table == this)
+            ringed->setFocusedCell(-1);
+        if(target)
+            target->setFocusedCell(m_focusColumn);
+        m_ringRowId=target ? target->getControlId() : 0;
+        return;
+    }
+
+    // source mode: the pooled rows, the ones on screen
     const size_t item=hasCellEditors() ? focusItem() : NoItem;
 
     for(DataTableRow *row : bodyRows())

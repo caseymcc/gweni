@@ -26,6 +26,8 @@
  *  move. A reorder of the table's own (a sort click, setRowOrder, a removal
  *  above it, a TreeTable's expand, collapse or expandAll) commits an open edit
  *  first, at the item it was opened on; its row removed cancels it.
+ *  In row mode a selection change moves the ring between the row it leaves
+ *  and the one it reaches alone, and without editors no row has one.
  */
 #include "headlessFixture.h"
 
@@ -632,4 +634,48 @@ TEST_CASE("DataTable cell edit: a TreeTable's expand commits the open edit to th
     KeyboardFocus=nullptr;
     MouseFocus=nullptr;
     delete canvas;
+}
+
+// Row mode keeps one ringed row: a selection change marks the row the ring
+// leaves and the one it reaches, no other; without editors none is ringed.
+TEST_CASE("DataTable cell edit: in row mode the ring moves between two rows alone")
+{
+    Scene scene(false);
+    controls::DataTable *table=scene.table;
+    auto ringed=[&]()
+        {
+            std::vector<int> rows;
+
+            for(int i=0; i < table->rowCount(); ++i)
+            {
+                if(table->getRow(i)->getFocusedCell() >= 0)
+                    rows.push_back(i);
+            }
+            return rows;
+        };
+
+    table->setSelectedRow(table->getRow(2));
+    scene.frame();
+    CHECK(ringed() == std::vector<int>{2});
+
+    table->setSelectedRow(table->getRow(6));
+    std::vector<int> marked;
+
+    for(int i=0; i < table->rowCount(); ++i)
+    {
+        if(table->getRow(i)->getStateChange() != controls::StateChange_Nothing)
+            marked.push_back(i);
+    }
+    CHECK(ringed() == std::vector<int>{6});
+    // the selection marks its two rows too: the same two
+    CHECK(marked == std::vector<int>{2, 6});
+    scene.frame();
+
+    // no editors: no ring, and a selection marks no ring
+    table->setColumnEditor(0, nullptr);
+    table->setColumnEditor(2, nullptr);
+    scene.frame();
+    CHECK(ringed().empty());
+    table->setSelectedRow(table->getRow(3));
+    CHECK(ringed().empty());
 }
