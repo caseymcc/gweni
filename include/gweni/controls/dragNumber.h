@@ -234,6 +234,9 @@ public:
 
     event::Caller onValueChanged;
 
+    //! \p value clamped and rounded as setNumber() would store it.
+    double constrainedNumber(double value) const { return constrain(value); }
+
 protected:
 
     //! The multiplier the held modifiers give a drag or a key step.

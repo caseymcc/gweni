@@ -3027,6 +3027,25 @@ public:
     inline static const std::string_view name="VectorFieldTag";
 };
 
+// controls::internal::VectorFieldLinkToggle: [0] its field (DragNumber at
+// rest, DragNumberHover hovered, DragNumberDown pressed, ToolButtonOn while
+// linked, DragNumberDisabled), and [1] and [2] two chain links over it at z+1
+// and z+2, rings in the button's text colour filled with the field's top
+// colour, overlapping while linked and apart while not. A hover, a press or a
+// toggle rewrites its own three slots.
+class VectorFieldLinkToggle:public textured::ControlRegister<VectorFieldLinkToggle>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+
+    size_t requiredPrimitives() override { return 3; }
+    size_t depthLayers() override { return 3; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="VectorFieldLinkToggle";
+};
+
 // controls::Badge: its bubble in one primitive (the Badge surface, as round as
 // its height allows) and its number in a text run of its own, both at the
 // badge's getAttachedZIndex(), so they are in front of its anchor's later

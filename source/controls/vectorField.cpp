@@ -7,6 +7,7 @@
 
 #include <gweni/controls/vectorField.h>
 #include <gweni/controls/dragNumber.h>
+#include <gweni/controls/menu.h>
 #include <gweni/skin.h>
 
 #include <algorithm>
@@ -40,6 +41,21 @@ void VectorFieldTag::setAxis(int axis)
 void VectorFieldTag::updateColors()
 {
     setTextColor(isDisabled()?getSkin()->Colors.Button.Disabled:getSkin()->Colors.AxisTagText);
+}
+
+GWENI_CONTROL_CONSTRUCTOR(VectorFieldLinkToggle)
+{
+    setIsToggle(true);
+    setTabable(false);
+    setKeyboardInputEnabled(false);
+    setToolTipText("Link components");
+}
+
+void VectorFieldLinkToggle::setLinkedQuietly(bool linked)
+{
+    m_toggleEventsSuppressed=true;
+    setToggleState(linked);
+    m_toggleEventsSuppressed=false;
 }
 
 }//namespace internal
@@ -76,6 +92,9 @@ GWENI_CONTROL_CONSTRUCTOR(VectorField)
                 else
                     m_fields[i]->asValueEditor()->setInherited(m_edits.isInherited());
             }
+            // read-only, the link stays as it is
+            if(m_linkToggle)
+                m_linkToggle->setDisabled(isDisabled() || m_edits.isReadOnly());
             return;
         }
         if(state != ValueEditor::State::Mixed || m_syncingMixed)
@@ -120,6 +139,31 @@ void VectorField::componentSpan(int width, int count, int index, int &x, int &w)
 
     x=index*(each+Gap);
     w=(index == count-1)?available-each*(count-1):each;
+}
+
+std::array<double, 4> VectorField::linkedValues(const std::array<double, 4> &start, int count,
+    int edited, double value)
+{
+    std::array<double, 4> values=start;
+
+    count=std::min(std::max(count, 0), MaxComponents);
+    if(edited < 0 || edited >= count)
+        return values;
+
+    const double from=start[edited];
+
+    for(int i=0; i < count; ++i)
+    {
+        if(i == edited)
+            values[i]=value;
+        else if(from != 0.0)
+            values[i]=start[i]*(value/from);
+        // from 0 every other component takes the value, unless it is back
+        // at 0 too
+        else if(value != 0.0)
+            values[i]=value;
+    }
+    return values;
 }
 
 const char *VectorField::axisName(int axis)
@@ -187,6 +231,7 @@ void VectorField::setComponentCount(int count)
     while(m_count > count)
         removeComponent();
     syncMixed();
+    m_seen=getValues();
     invalidate();
 }
 
@@ -231,6 +276,8 @@ void VectorField::setValue(int index, double value, bool doEvents)
 {
     if(DragNumber *field=getField(index))
         field->setNumber(value, doEvents);
+    // a set with no events is not seen by onFieldChanged()
+    m_seen=getValues();
 }
 
 double VectorField::getValue(int index) const
@@ -244,6 +291,7 @@ void VectorField::setValues(const std::array<double, 4> &values, bool doEvents)
 {
     for(int i=0; i < m_count; ++i)
         m_fields[i]->setNumber(values[i], doEvents);
+    m_seen=getValues();
 }
 
 std::array<double, 4> VectorField::getValues() const
@@ -361,6 +409,184 @@ void VectorField::setDisabled(bool active)
         if(m_tagControls[i])
             m_tagControls[i]->setDisabled(active);
     }
+    if(m_linkToggle)
+        m_linkToggle->setDisabled(active || m_edits.isReadOnly());
+}
+
+void VectorField::setLinked(bool linked)
+{
+    if(linked == m_linked)
+        return;
+
+    m_linked=linked;
+    if(m_linkToggle)
+        m_linkToggle->setLinkedQuietly(linked);
+}
+
+void VectorField::setShowLinkToggle(bool show)
+{
+    if(show == (m_linkToggle != nullptr))
+        return;
+
+    if(!show)
+    {
+        delete m_linkToggle;
+        m_linkToggle=nullptr;
+        invalidate();
+        return;
+    }
+
+    m_linkToggle=newChild<internal::VectorFieldLinkToggle>();
+    m_linkToggle->setPlacement(Placement::Owner);
+    m_linkToggle->setLinkedQuietly(m_linked);
+    m_linkToggle->setDisabled(isDisabled() || m_edits.isReadOnly());
+    m_linkToggle->onToggleCaller.add(this, &VectorField::onLinkToggled);
+    // before the components: numbered first, as it is placed
+    m_linkToggle->sendToBack();
+    invalidate();
+}
+
+void VectorField::onLinkToggled(event::Info)
+{
+    m_linked=m_linkToggle->getToggleState();
+
+    event::Info info(this);
+
+    info.integer=m_linked?1:0;
+    onLinkedChanged.call(this, info);
+}
+
+void VectorField::setDefault(const std::array<double, 4> &values)
+{
+    m_hasDefault=true;
+    m_default=values;
+}
+
+void VectorField::clearDefault()
+{
+    if(!m_hasDefault)
+        return;
+
+    m_hasDefault=false;
+    // a menu made for the resets goes with them
+    if(ownsContextMenu())
+        setContextMenu(nullptr);
+}
+
+bool VectorField::isAtDefault(int index) const
+{
+    const DragNumber *field=getField(index);
+
+    if(!m_hasDefault || !field || isComponentMixed(index))
+        return false;
+    return field->getNumber() == field->constrainedNumber(m_default[index]);
+}
+
+bool VectorField::applyDefault(int index)
+{
+    DragNumber *field=getField(index);
+
+    if(!field || isAtDefault(index))
+        return false;
+
+    field->asValueEditor()->setMixed(false);
+    field->setNumber(m_default[index]);
+    return true;
+}
+
+bool VectorField::resetComponent(int index)
+{
+    if(!m_hasDefault || m_edits.isReadOnly() || !applyDefault(index))
+        return false;
+
+    syncMixed();
+    m_edits.discrete(m_fields[index]);
+    m_seen=getValues();
+    return true;
+}
+
+bool VectorField::resetAll()
+{
+    if(!m_hasDefault || m_edits.isReadOnly())
+        return false;
+
+    bool changed=false;
+
+    for(int i=0; i < m_count; ++i)
+        changed=applyDefault(i) || changed;
+    if(!changed)
+        return false;
+
+    syncMixed();
+    m_edits.discrete();
+    m_seen=getValues();
+    return true;
+}
+
+int VectorField::componentAt(const Point &local) const
+{
+    const Padding &padding=getPadding();
+    const int left=padding.left+linkRoom();
+    const int width=getWidth()-padding.right-left;
+    int nearest=0;
+    int nearestDistance=-1;
+
+    for(int i=0; i < m_count; ++i)
+    {
+        int x, w;
+
+        componentSpan(width, m_count, i, x, w);
+        x+=left;
+
+        const int distance=(local.x < x)?x-local.x:((local.x >= x+w)?local.x-(x+w)+1:0);
+
+        if(nearestDistance < 0 || distance < nearestDistance)
+        {
+            nearest=i;
+            nearestDistance=distance;
+        }
+    }
+    return nearest;
+}
+
+void VectorField::contextMenuOpening(const Point &at)
+{
+    if(!m_hasDefault)
+        return;
+
+    Menu *menu=ownsContextMenu()?getContextMenu():createContextMenu();
+
+    if(!menu)
+        return;
+
+    m_menuComponent=componentAt(canvasPosToLocal(at));
+    menu->clearItems();
+
+    const bool editable=!m_edits.isReadOnly();
+    bool allAtDefault=true;
+
+    for(int i=0; i < m_count; ++i)
+        allAtDefault=allAtDefault && isAtDefault(i);
+
+    MenuItem *reset=menu->addItem(String("Reset ")+axisName(m_menuComponent));
+
+    reset->setDisabled(!editable || isAtDefault(m_menuComponent));
+    reset->onMenuItemSelected.add(this, &VectorField::onMenuReset);
+
+    MenuItem *all=menu->addItem("Reset all");
+
+    all->setDisabled(!editable || allAtDefault);
+    all->onMenuItemSelected.add(this, &VectorField::onMenuResetAll);
+}
+
+void VectorField::onMenuReset(event::Info)
+{
+    resetComponent(m_menuComponent);
+}
+
+void VectorField::onMenuResetAll(event::Info)
+{
+    resetAll();
 }
 
 void VectorField::onFieldChanged(event::Info info)
@@ -369,6 +595,11 @@ void VectorField::onFieldChanged(event::Info info)
     {
         if(m_fields[i] != info.controlCaller)
             continue;
+
+        // what a discrete edit's Begin, coming after its change, began from
+        m_changedIndex=i;
+        m_changedFrom=m_seen[i];
+        m_seen[i]=m_fields[i]->getNumber();
 
         event::Info changed(m_fields[i]);
 
@@ -381,25 +612,62 @@ void VectorField::onFieldChanged(event::Info info)
 void VectorField::onFieldEdit(event::Info info)
 {
     Base *field=info.controlCaller;
+    int index=-1;
+
+    for(int i=0; i < m_count; ++i)
+    {
+        if(m_fields[i] == field)
+            index=i;
+    }
 
     switch(static_cast<EditPhase>(info.integer))
     {
     case EditPhase::Begin:
+        m_linkStart=getValues();
+        // a discrete edit (a key step) has changed the value already
+        if((index >= 0) && m_fields[index]->asValueEditor()->inDiscrete() && (m_changedIndex == index))
+            m_linkStart[index]=m_changedFrom;
         m_edits.begin(field);
         break;
     case EditPhase::Update:
         // the edit may have given a mixed component its value
         syncMixed();
+        if(m_linked && !m_linking && (index >= 0))
+        {
+            const std::array<double, 4> values=linkedValues(m_linkStart, m_count, index,
+                m_fields[index]->getNumber());
+
+            m_linking=true;
+            for(int i=0; i < m_count; ++i)
+            {
+                if((i != index) && !isComponentMixed(i))
+                    m_fields[i]->setNumber(values[i]);
+            }
+            m_linking=false;
+        }
         m_edits.update(field);
         break;
     case EditPhase::Commit:
         syncMixed();
         m_edits.commit();
+        m_seen=getValues();
         break;
     case EditPhase::Cancel:
+        // the edited component is back: the ones it set go back too
+        if(m_linked && (index >= 0))
+        {
+            m_linking=true;
+            for(int i=0; i < m_count; ++i)
+            {
+                if((i != index) && !isComponentMixed(i))
+                    m_fields[i]->setNumber(m_linkStart[i]);
+            }
+            m_linking=false;
+        }
         // a cancelled drag puts the component's mixed state back
         syncMixed();
         m_edits.cancel();
+        m_seen=getValues();
         break;
     }
 }
@@ -414,7 +682,7 @@ void VectorField::calculateSize(skin::Base *skin, Dim dim)
     const int perComponent=MinFieldWidth+(m_tags?TagWidth:0);
     const Padding &padding=getPadding();
 
-    m_preferredSize.width=preferredFromContent(m_count*perComponent+Gap*(m_count-1)
+    m_preferredSize.width=preferredFromContent(linkRoom()+m_count*perComponent+Gap*(m_count-1)
         +padding.left+padding.right, Dim::X);
 }
 
@@ -423,15 +691,19 @@ void VectorField::layout(skin::Base *skin)
     ParentClass::layout(skin);
 
     const Padding &padding=getPadding();
-    const int width=getWidth()-padding.left-padding.right;
+    const int left=padding.left+linkRoom();
+    const int width=getWidth()-padding.right-left;
     const int height=std::max(0, getHeight()-padding.top-padding.bottom);
+
+    if(m_linkToggle)
+        placeChild(m_linkToggle, padding.left, padding.top, LinkWidth, height);
 
     for(int i=0; i < m_count; ++i)
     {
         int x, w;
 
         componentSpan(width, m_count, i, x, w);
-        x+=padding.left;
+        x+=left;
 
         int tagWidth=0;
 

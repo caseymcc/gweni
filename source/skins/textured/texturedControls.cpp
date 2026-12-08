@@ -7731,6 +7731,51 @@ void VectorFieldTag::update(renderer::Base *renderer, controls::Base *baseContro
 
 
 ///////////////////////////////////////////////////////////////////////////
+//VectorFieldLinkToggle
+void VectorFieldLinkToggle::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    if(m_primitives.size() < 3)
+        return;
+
+    if(!baseControl->visible())
+    {
+        for(size_t id:m_primitives)
+            renderer->hidePrimitive(id);
+        return;
+    }
+
+    controls::Button *button=static_cast<controls::Button *>(baseControl);
+    const bool linked=button->getToggleState();
+    const tokyonight::Surface *surface=&tokyonight::DragNumber;
+
+    if(button->isDisabled())
+        surface=&tokyonight::DragNumberDisabled;
+    else if(button->isDepressed())
+        surface=&tokyonight::DragNumberDown;
+    else if(linked)
+        surface=&tokyonight::ToolButtonOn;
+    else if(button->isHovered())
+        surface=&tokyonight::DragNumberHover;
+
+    const gweni::Rect r=baseControl->getRenderBounds();
+    const int z=baseControl->getZIndex();
+
+    renderer->drawRoundedRect(m_primitives[0], r, surface->radius, surface->borderWidth,
+        surface->top, surface->bottom, surface->border, z);
+
+    // two links one above the other, joined (overlapping) while linked
+    const int cx=r.x+r.w/2;
+    const int cy=r.y+r.h/2;
+    const gweni::Rect upper=linked?gweni::Rect(cx-3, cy-7, 6, 8):gweni::Rect(cx-3, cy-8, 6, 6);
+    const gweni::Rect lower=linked?gweni::Rect(cx-3, cy-1, 6, 8):gweni::Rect(cx-3, cy+2, 6, 6);
+    const gweni::Color ink=button->getTextColor();
+
+    renderer->drawRoundedRect(m_primitives[1], upper, 3.0f, 1.0f, surface->top, surface->top, ink, z+1);
+    renderer->drawRoundedRect(m_primitives[2], lower, 3.0f, 1.0f, surface->top, surface->top, ink, z+2);
+}
+
+
+///////////////////////////////////////////////////////////////////////////
 //Chip
 namespace
 {
@@ -9187,6 +9232,7 @@ template class ControlRegister<ColorButton>;
 template class ControlRegister<ColorHdrMark>;
 template class ControlRegister<DragNumber>;
 template class ControlRegister<VectorFieldTag>;
+template class ControlRegister<VectorFieldLinkToggle>;
 template class ControlRegister<Badge>;
 template class ControlRegister<Chip>;
 template class ControlRegister<Switch>;

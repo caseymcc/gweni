@@ -11,6 +11,7 @@
 #include <gweni/controls/base.h>
 #include <gweni/controls/valueEditor.h>
 #include <gweni/controls/label.h>
+#include <gweni/controls/button.h>
 
 #include <array>
 
@@ -47,6 +48,22 @@ private:
     int m_axis=0;
 };
 
+//! A VectorField's link toggle (VectorField::setShowLinkToggle()): a toggle
+//! Button before the fields, on while the components are linked, drawn as two
+//! chain links (joined while on, apart while off). Its click is the user's
+//! VectorField::setLinked(); it takes no keyboard input and no Tab.
+class GWENI_EXPORT VectorFieldLinkToggle: public Button
+{
+public:
+
+    GWENI_CONTROL(VectorFieldLinkToggle, Button);
+
+public:
+
+    //! The state without the toggle callers (the row's setLinked()).
+    void setLinkedQuietly(bool linked);
+};
+
 }//namespace internal
 
 //! A row of 2 to 4 DragNumbers editing a vector (imgui's DragFloat2/3/4,
@@ -78,6 +95,25 @@ private:
 //! component's DragNumber in info.control. Its value as text is the
 //! components' ValueEditor::numberText()s (empty for a mixed one) joined by
 //! ", ", parsed back (as many numbers as components) through setValues().
+//!
+//! Linked (setLinked(true), or the user's click on the link toggle that
+//! setShowLinkToggle(true) puts before the fields), a user's edit of one
+//! component (a drag, a key step, typed entry) sets the others from the
+//! values its Begin found, by linkedValues(): in proportion, a zero component
+//! staying 0, and every other component taking the edited one's value when
+//! it began at 0. The others are set through their fields (clamped and
+//! rounded as ever, onChanged firing for each), inside the edited component's
+//! lifecycle, so the row reports one edit; a cancelled edit puts them back.
+//! The app's sets (setValue(), setValues()) link nothing, and mixed
+//! components are left as they are.
+//!
+//! With a default (setDefault()), a right press on the row opens its context
+//! menu: "Reset X" (the component under the press, by its axis name) and
+//! "Reset all", each a discrete user edit (onEdit's Begin, Update and Commit
+//! at once, the component's field, or the row for Reset all, in
+//! info.control) giving the components their defaults, linking nothing; an
+//! item is disabled while what it resets is at its default, and both while
+//! the row is read-only.
 class GWENI_EXPORT VectorField: public Base
 {
 public:
@@ -97,6 +133,8 @@ public:
     static constexpr int TagWidth=14;
     //! The narrowest a field is in the row's preferred width.
     static constexpr int MinFieldWidth=48;
+    //! The link toggle's width.
+    static constexpr int LinkWidth=16;
 
     //! Where component \p index lies in a row \p width units wide holding
     //! \p count components: x from the row's left edge, and its width (the
@@ -153,6 +191,49 @@ public:
     void setComponentMixed(int index, bool mixed);
     bool isComponentMixed(int index) const;
 
+    //! The link arithmetic: \p start (the values an edit began from) with
+    //! component \p edited of the first \p count set to \p value and the
+    //! others following it: each scaled by value/start[edited], so a zero
+    //! stays 0, or, when start[edited] is 0, each taking \p value (and
+    //! keeping its start while \p value is 0 too, so an edit back to where it
+    //! began gives the start back). Components past \p count are kept.
+    static std::array<double, 4> linkedValues(const std::array<double, 4> &start, int count,
+        int edited, double value);
+
+    //! Whether a user's edit of one component sets the others (see above).
+    //! Fires nothing.
+    void setLinked(bool linked);
+    bool isLinked() const { return m_linked; }
+    //! The link toggle before the fields (LinkWidth units and a Gap).
+    void setShowLinkToggle(bool show);
+    bool showsLinkToggle() const { return m_linkToggle != nullptr; }
+    //! The toggle, null without one.
+    internal::VectorFieldLinkToggle *getLinkToggle() const { return m_linkToggle; }
+    //! The user's click on the link toggle: info.integer 1 linked, 0 not.
+    event::Caller onLinkedChanged;
+
+    //! The components' defaults (the first getComponentCount() of \p values),
+    //! what the context menu's resets give back. Fires nothing.
+    void setDefault(const std::array<double, 4> &values);
+    void clearDefault();
+    bool hasDefault() const { return m_hasDefault; }
+    std::array<double, 4> getDefault() const { return m_default; }
+    //! Whether component \p index shows its default (not mixed, its value the
+    //! default as its field rounds it); false without a default.
+    bool isAtDefault(int index) const;
+    //! The user's resets the context menu makes, each a discrete edit (see
+    //! above); false, firing nothing, when nothing changed, without a
+    //! default or while read-only.
+    bool resetComponent(int index);
+    bool resetAll();
+
+    //! The component under \p local (the row's own coordinates): the one
+    //! whose span holds its x, else the nearest.
+    int componentAt(const Point &local) const;
+
+    bool providesContextMenu() override { return m_hasDefault; }
+    void contextMenuOpening(const Point &at) override;
+
     //! Component \p index's DragNumber, null out of range.
     DragNumber *getField(int index) const;
     //! Component \p index's tag, null out of range or without tags.
@@ -181,6 +262,13 @@ protected:
     void onFieldEdit(event::Info info);
     //! The row's mixed flag from its components'.
     void syncMixed();
+    void onLinkToggled(event::Info info);
+    void onMenuReset(event::Info info);
+    void onMenuResetAll(event::Info info);
+    //! Component \p index given its default (no event); whether it changed.
+    bool applyDefault(int index);
+    //! The width the link toggle takes before the components.
+    int linkRoom() const { return m_linkToggle?LinkWidth+Gap:0; }
 
     int m_count=0;
     DragNumber *m_fields[MaxComponents]={nullptr, nullptr, nullptr, nullptr};
@@ -194,6 +282,23 @@ protected:
     String m_format;
     bool m_integer=false;
     bool m_syncingMixed=false;
+
+    bool m_linked=false;
+    internal::VectorFieldLinkToggle *m_linkToggle=nullptr;
+    //! The values the edit in progress began from (linked).
+    std::array<double, 4> m_linkStart={0.0, 0.0, 0.0, 0.0};
+    //! The values as onFieldChanged() last saw them, and the one before the
+    //! last change (a discrete edit's Begin comes after its change).
+    std::array<double, 4> m_seen={0.0, 0.0, 0.0, 0.0};
+    int m_changedIndex=-1;
+    double m_changedFrom=0.0;
+    //! Setting the other components from a linked edit.
+    bool m_linking=false;
+
+    bool m_hasDefault=false;
+    std::array<double, 4> m_default={0.0, 0.0, 0.0, 0.0};
+    //! The component the context menu opened over.
+    int m_menuComponent=0;
 
     ValueEditor m_edits{this};
 };
