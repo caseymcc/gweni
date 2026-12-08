@@ -32,6 +32,9 @@
  *  cancels it; the app's nodeChanged() re-sorting the edited node or an
  *  ancestor keeps it open on its node. A header sort click that ends an edit in source mode leaves
  *  the keyboard on the table, as one with no edit open does.
+ *  A Tab or Shift+Tab whose commit handler re-sorts the tree (a rename
+ *  applied with nodeChanged()) opens the cell it named before the commit,
+ *  found again by its node.
  *  In row mode a selection change moves the ring between the row it leaves
  *  and the one it reaches alone, and without editors no row has one.
  *  A click on another row commits the edit with the keyboard on the table.
@@ -1234,6 +1237,89 @@ TEST_CASE("DataTable cell edit: a TreeTable edit stays open as nodeChanged re-so
     // Begin, then the typed Update: no Cancel
     REQUIRE(phases.size() == 2);
     CHECK(phases[1].second == "xq");
+
+    input::onMouseClicked(canvas, 0, false);
+    HoveredControl=nullptr;
+    KeyboardFocus=nullptr;
+    MouseFocus=nullptr;
+    delete canvas;
+    platform::setTimeSource(nullptr);
+}
+
+TEST_CASE("DataTable cell edit: a TreeTable Tab whose commit re-sorts opens the cell it named")
+{
+    using NodeId=controls::TreeTable::NodeId;
+    test::StubRenderer renderer;
+    test::StubSkin skin{&renderer};
+    input::resetPointerState();
+    float clock=9500.0f;
+    platform::setTimeSource([&clock]() { return clock; });
+    controls::Canvas *canvas=new controls::Canvas(&skin);
+    canvas->setSize(600, 500);
+    controls::TreeTable *tree=canvas->newChild<controls::TreeTable>();
+    tree->setBounds(10, 10, 400, 300);
+    tree->setColumnCount(2);
+    std::map<NodeId, String> names{{1, "a"}, {2, "b"}, {3, "c"}};
+    tree->setNodeBinder([&](controls::DataTableRow *row, NodeId id, size_t) { row->setCellText(0, names[id]); row->setCellText(1, std::to_string(id)); });
+    tree->addNode(controls::TreeTable::Root, 1);
+    tree->addNode(controls::TreeTable::Root, 2);
+    tree->addNode(controls::TreeTable::Root, 3);
+    tree->setSortComparator(0, [&](NodeId a, NodeId b) { return names[a] < names[b]; });
+    tree->setSortColumn(0, controls::SortDirection::Ascending, false);
+    tree->setColumnEditor(0, [](controls::Base *parent) -> controls::Base * { return parent->newChild<controls::TextBox>(); });
+    bool two=true;
+    SUBCASE("Tab to the same node's next column") { two=true; }
+    SUBCASE("Tab to the next node") { two=false; }
+    if(two)
+        tree->setColumnEditor(1, [](controls::Base *parent) -> controls::Base * { return parent->newChild<controls::TextBox>(); });
+    struct Applier: public event::Handler
+    {
+        void apply(event::Info info)
+        {
+            if(info.integer != static_cast<size_t>(controls::EditPhase::Commit) || info.point.x != 0)
+                return;
+            const NodeId id=tree->nodeForItem(static_cast<size_t>(info.point.y));
+            (*names)[id]=info.string;
+            tree->nodeChanged(id);
+        }
+        controls::TreeTable *tree=nullptr;
+        std::map<NodeId, String> *names=nullptr;
+    } applier;
+    applier.tree=tree;
+    applier.names=&names;
+    tree->onCellEdit.add(&applier, &Applier::apply);
+    auto frame=[&]() { canvas->updateCanvas(); canvas->renderCanvas(); };
+    frame(); frame();
+    auto ids=[&]() { std::string s; for(auto &n : tree->getVisibleNodes()) s+=std::to_string(n.id)+" "; return s; };
+    REQUIRE(ids() == "1 2 3 ");
+
+    tree->setSelectedNode(1);
+    tree->focus();
+    frame();
+    input::onKeyEvent(canvas, keys::F2, true);
+    input::onKeyEvent(canvas, keys::F2, false);
+    frame();
+    REQUIRE(tree->isEditingCell());
+    REQUIRE(tree->getEditColumn() == 0);
+    input::onKeyEvent(canvas, keys::Backspace, true);
+    input::onKeyEvent(canvas, keys::Backspace, false);
+    canvas->inputCharacter('z');
+    frame();
+    input::onKeyEvent(canvas, keys::Tab, true);
+    input::onKeyEvent(canvas, keys::Tab, false);
+    frame(); frame();
+    CHECK(ids() == "2 3 1 ");
+    REQUIRE(tree->isEditingCell());
+    if(two)
+    {
+        CHECK(tree->nodeForItem(tree->getEditItem()) == 1);
+        CHECK(tree->getEditColumn() == 1);
+    }
+    else
+    {
+        CHECK(tree->nodeForItem(tree->getEditItem()) == 2);
+        CHECK(tree->getEditColumn() == 0);
+    }
 
     input::onMouseClicked(canvas, 0, false);
     HoveredControl=nullptr;

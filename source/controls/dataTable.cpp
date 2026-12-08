@@ -1351,10 +1351,17 @@ void DataTable::editorLeft(unsigned serial, bool tab, bool backwards)
         size_t item=NoItem;
         int column=-1;
         const bool next=nextEditableCell(backwards, item, column);
+        // named by its key: the commit's handler may reorder the items (a
+        // TreeTable rename re-sorted by nodeChanged())
+        const uint64_t key=next ? itemKey(item) : 0;
 
         endCellEdit(true, true);
         if(next)
-            editCell(item, column);
+        {
+            item=itemForKey(key);
+            if(item != NoItem)
+                editCell(item, column);
+        }
         return;
     }
 
