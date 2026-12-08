@@ -889,6 +889,56 @@ TEST_CASE("Editor states: the app's setText while mixed clears the undo history"
     CHECK(box->getText() == "abcdef");
 }
 
+TEST_CASE("Editor states: a mixed TextBox takes no undo or redo, its history kept beneath")
+{
+    Scene scene;
+    controls::TextBox *box=makeBox(scene);
+    ValueEditor *edits=box->asValueEditor();
+    Recorder recorder;
+
+    box->focus();
+    scene.frame();
+    // two steps: "abcdef" typed, then "abc" deleted; the app's same text
+    // keeps the history
+    scene.type("abcdef");
+    scene.key(keys::Home);
+    scene.key(keys::Delete);
+    scene.key(keys::Delete);
+    scene.key(keys::Delete);
+    scene.key(keys::Return);
+    REQUIRE(box->getText() == "def");
+    box->setText("def");
+    REQUIRE(box->getUndoStack().canUndo());
+    edits->onEdit.add(&recorder, &Recorder::edited);
+
+    edits->setMixed(true);
+    box->focus();
+    scene.frame();
+    REQUIRE(box->isFocussed());
+    scene.ctrl('z');
+    CHECK(edits->isMixed());
+    CHECK(box->getText().empty());
+    input::onKeyEvent(scene.canvas, keys::Control, true);
+    input::onKeyEvent(scene.canvas, keys::Shift, true);
+    scene.canvas->inputCharacter(static_cast<UnicodeChar>('z'));
+    input::onKeyEvent(scene.canvas, keys::Shift, false);
+    input::onKeyEvent(scene.canvas, keys::Control, false);
+    scene.frame();
+    scene.ctrl('y');
+    CHECK(edits->isMixed());
+    CHECK(box->getText().empty());
+    scene.key(keys::Return);
+    CHECK(phasesText(recorder.phases) == "(none)");
+
+    // the app's clear gives the text and its history back
+    edits->setMixed(false);
+    CHECK(box->getText() == "def");
+    box->focus();
+    scene.frame();
+    scene.ctrl('z');
+    CHECK(box->getText() == "abcdef");
+}
+
 TEST_CASE("Editor states: a paste into a mixed TextBox fires onTextChanged once, as unmixed")
 {
     Scene scene;
@@ -1243,6 +1293,71 @@ TEST_CASE("Editor states: a mixed free-text SearchComboBox takes a typed value a
             CHECK(edits->valueText() == way.text);
             CHECK(box->getField()->getText() == way.text);
         }
+    }
+}
+
+TEST_CASE("Editor states: a mixed multi-select SearchComboBox takes its custom pick typed again as the user's edit")
+{
+    using controls::SearchComboBox;
+
+    // Gamma, a custom pick beneath: by the Add row, Return with the list
+    // closed and a focus pass
+    for(const int how : {0, 1, 2})
+    {
+        CAPTURE(how);
+        Scene scene;
+        SearchComboBox *box=scene.canvas->newChild<SearchComboBox>();
+        controls::Button *other=scene.canvas->newChild<controls::Button>();
+        ValueEditor *edits=box->asValueEditor();
+        Recorder recorder;
+        Counter customs;
+
+        box->setBounds(20, 20, 200, 20);
+        other->setBounds(20, 260, 80, 20);
+        box->setAllowCustomValue(true);
+        box->addOption("Alpha");
+        box->addOption("Beta");
+        box->setMultiSelect(true);
+        scene.frame();
+        REQUIRE(box->getField() != nullptr);
+        box->getField()->focus();
+        scene.frame();
+        scene.type("Gamma");
+        other->focus();
+        scene.frame();
+        REQUIRE(box->getSelectedValues().size() == 1u);
+
+        edits->setMixed(true);
+        scene.frame();
+        box->getField()->focus();
+        scene.frame();
+        edits->onEdit.add(&recorder, &Recorder::edited);
+        box->onCustomValue.add(&customs, &Counter::changed);
+        scene.ctrl('a');
+        scene.type("Gamma");
+
+        if(how == 0)
+        {
+            REQUIRE(box->isAddRowHighlighted());
+            scene.key(keys::Return);
+        }
+        else if(how == 1)
+        {
+            box->closeList();
+            scene.key(keys::Return);
+        }
+        else
+        {
+            other->focus();
+            scene.frame();
+        }
+
+        CHECK(customs.count == 1);
+        CHECK_FALSE(edits->isMixed());
+        CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+        CHECK(box->getSelectedValues().size() == 1u);
+        REQUIRE(box->getChips().size() == 1u);
+        CHECK(box->getChips()[0]->visible());
     }
 }
 

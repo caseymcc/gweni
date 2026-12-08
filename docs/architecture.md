@@ -9703,7 +9703,9 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
   (`setEditedText`: typing, a delete, its own paste) clears it keeping what was typed, so typed entry
   starts empty, a `pasteValue()` (Ctrl+V on a composite's field) firing `onTextChanged` once as
   unmixed, even of the text beneath, and Escape cancelling that edit (`setEscapeCancelsEdit`) makes it mixed again with
-  the text beneath kept. `NumericUpDown` is one, its `getIntValue()` the value beneath, a button or
+  the text beneath kept. Mixed, the box takes no undo or redo (Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z do
+  nothing): the history is the text beneath's, which is not shown, and the app's clear gives the
+  text and its history back. `NumericUpDown` is one, its `getIntValue()` the value beneath, a button or
   key step starting from it. A `PasswordTextBox` keeps its mask: mixed's own text changes go through
   the virtual `setMixedShownText()`, and its `setText` sends the app's password beneath.
 - `ComboBox` shows the dash, `selectItem()` moving the selection beneath; a pick, or Up or Down (from
@@ -9715,7 +9717,7 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
   Return commits no "—" and Escape goes on to its parents. Typed text that is taken is the user's
   edit too, one discrete edit that clears mixed: an option's label (the option beneath included, as
   a pick of it) and an accepted custom value (the Add row, Return, a focus pass), which the box
-  then shows.
+  then shows, a multi-select's custom value picked beneath included.
 - `ColorEdit` gives its swatch a neutral fill (`ColorButton::setMixed`, the `ColorSwatchMixed`
   surface, its tooltip the dash) and every field the TextBox's mixed look; a user's edit of a field
   or the picker clears every part at its Begin, the colour beneath shown and the edit going on from

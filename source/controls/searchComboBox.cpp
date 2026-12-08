@@ -1439,7 +1439,9 @@ bool SearchComboBox::commitCustom(const String &text, bool &added)
 
         if(!picked)
             addPick(NoOption, text);
-        added=!picked;
+        // from mixed, a text picked beneath is the user's edit too, as
+        // pick() takes it: the caller's onSelectionChange clears mixed
+        added=!picked || m_edits.isMixed();
         return true;
     }
 

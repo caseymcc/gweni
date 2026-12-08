@@ -719,8 +719,9 @@ protected:
     //! A free-text box takes the field's text as the value (see the class).
     void resolveText();
     //! onCustomValue for \p text; whether it was taken. Multi-select, a
-    //! text not picked yet becomes a pick (\p added true), and the caller
-    //! fires onSelectionChange once its own work is done.
+    //! text not picked yet becomes a pick (\p added true; true too for one
+    //! picked beneath a mixed box), and the caller fires onSelectionChange
+    //! once its own work is done.
     bool commitCustom(const String &text, bool &added);
     //! Picks option \p index from the list: selects it and closes the list.
     void pick(int index, bool doEvents);

@@ -338,7 +338,9 @@ void TextBox::recordEdit(int start, const String &removed, const String &inserte
 // that differ as it does after any edit.
 bool TextBox::undo()
 {
-    if(!m_editable)
+    // mixed, the history is the text beneath's, which is not shown: none is
+    // taken (the app's clear gives the text and its history back)
+    if(!m_editable || m_edits.isMixed())
         return false;
 
     commitPendingComposition();
@@ -372,7 +374,9 @@ bool TextBox::historyLost()
 
 bool TextBox::redo()
 {
-    if(!m_editable)
+    // mixed, the history is the text beneath's, which is not shown: none is
+    // taken (the app's clear gives the text and its history back)
+    if(!m_editable || m_edits.isMixed())
         return false;
 
     commitPendingComposition();
