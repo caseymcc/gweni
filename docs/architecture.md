@@ -4832,7 +4832,13 @@ two programs and the draws. What follows describes both together:
   platform's API. ColorEditDemo's handler does the first with the controls' colours: it
   takes the next click or tap and replies with the colour of the `ColorButton` or
   `ColorDisplay` under it, Escape, a cancelled finger or a click elsewhere replying
-  nothing. `tests/unit/colorEdit.cpp` pins all of it; `--scenario color-edit` holds a
+  nothing. **The editor states (#998)** reach these parts: mixed, the EV field is mixed
+  too, and a pick (a swatch, a recent colour, a sample, `pickColor()`) shows its colour
+  and unmixes the ColorEdit as one discrete edit, even for the colour beneath; read-only
+  or disabled, the EV field is too, the Pick button is disabled and a pick, a reply
+  meanwhile included, changes nothing (the popup is closed then). A GradientEditor's
+  preset buttons are disabled while it is disabled or read-only.
+  `tests/unit/colorEdit.cpp` pins all of it; `--scenario color-edit` holds a
   swatch's and a recent colour's click to one discrete edit writing within the
   ColorEdit, the picker and the button, the intensity drag to one edit writing within
   its ColorEdit and no pixel outside it, the demo's eyedropper, by a click and by two

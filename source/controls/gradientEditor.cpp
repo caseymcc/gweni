@@ -821,7 +821,8 @@ bool GradientEditor::takesEdits()
 }
 
 // Read-only, the handles take the focus (selecting their stop) and Ctrl+C but
-// no drag, nudge, delete or add, and the colour and position fields no edit.
+// no drag, nudge, delete or add, the colour and position fields no edit, and
+// the presets are disabled.
 void GradientEditor::readOnlyChanged()
 {
     const bool readOnly=m_edits.isReadOnly();
@@ -830,6 +831,8 @@ void GradientEditor::readOnlyChanged()
         endDrag();
     m_colorEdit->asValueEditor()->setReadOnly(readOnly);
     m_position->asValueEditor()->setReadOnly(readOnly);
+    for(internal::GradientPresetButton *button : m_presetButtons)
+        button->setDisabled(!takesEdits());
 }
 
 void GradientEditor::setPresets(const std::vector<Gradient> &presets)
@@ -845,7 +848,7 @@ void GradientEditor::setPresets(const std::vector<Gradient> &presets)
         internal::GradientPresetButton *button=newChild<internal::GradientPresetButton>();
 
         button->setPlacement(Placement::Owner);
-        button->setDisabled(isDisabled());
+        button->setDisabled(!takesEdits());
         button->onPressCaller.add(this, &GradientEditor::onPresetPressed);
         m_presetButtons.push_back(button);
     }
@@ -926,7 +929,7 @@ void GradientEditor::setDisabled(bool active)
     m_colorEdit->setDisabled(active);
     m_position->setDisabled(active);
     for(internal::GradientPresetButton *button : m_presetButtons)
-        button->setDisabled(active);
+        button->setDisabled(!takesEdits());
     for(internal::GradientStopHandle *handle : m_handles)
     {
         // disabled, a handle takes no focus or Tab, and loses one it had

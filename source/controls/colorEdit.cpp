@@ -205,6 +205,8 @@ GWENI_CONTROL_CONSTRUCTOR(ColorEdit)
                 if(field)
                     field->asValueEditor()->setInherited(m_edits.isInherited());
             }
+            if(m_intensityField)
+                m_intensityField->asValueEditor()->setInherited(m_edits.isInherited());
         }
     });
     m_edits.onEdit.add(this, &ColorEdit::onOwnEdit);
@@ -220,10 +222,13 @@ void ColorEdit::showMixed()
         if(field)
             field->asValueEditor()->setMixed(mixed);
     }
+    if(m_intensityField)
+        m_intensityField->asValueEditor()->setMixed(mixed);
 }
 
 // Read-only: the fields take the focus, a selection and Ctrl+C but no typing,
-// and the swatch opens no picker (an open one closes).
+// the swatch opens no picker (an open one closes) and the eyedropper is
+// disabled (a reply meanwhile changes nothing, pickColor()).
 void ColorEdit::showReadOnly()
 {
     const bool readOnly=m_edits.isReadOnly();
@@ -235,6 +240,10 @@ void ColorEdit::showReadOnly()
         if(field)
             field->asValueEditor()->setReadOnly(readOnly);
     }
+    if(m_intensityField)
+        m_intensityField->asValueEditor()->setReadOnly(readOnly);
+    if(m_eyedropper)
+        m_eyedropper->setDisabled(!takesEdits());
 }
 
 void ColorEdit::setDisabled(bool active)
@@ -253,6 +262,32 @@ void ColorEdit::setDisabled(bool active)
         if(m_labels[i])
             m_labels[i]->setDisabled(active);
     }
+    if(m_intensityLabel)
+        m_intensityLabel->setDisabled(active);
+    if(m_intensityField)
+        m_intensityField->setDisabled(active);
+    if(m_eyedropper)
+        m_eyedropper->setDisabled(!takesEdits());
+}
+
+bool ColorEdit::takesEdits()
+{
+    return !isDisabled() && !m_edits.isReadOnly();
+}
+
+void ColorEdit::pickColor(const gweni::Color &color, Base *part)
+{
+    if(!takesEdits())
+        return;
+
+    // the colour picked shows, a mixed one's too, and is the user's edit
+    // once it is not the colour shown (as a part's edit that unmixes)
+    const bool wasMixed=m_edits.isMixed();
+    const bool changed=applyColor(color, nullptr, true);
+
+    m_edits.setMixed(false);
+    if(changed || wasMixed)
+        m_edits.discrete(part);
 }
 
 const std::vector<gweni::Color> &ColorEdit::recentColors()
@@ -310,9 +345,9 @@ void ColorEdit::onSwatchChosen(event::Info info)
 {
     ColorButton *button=gweni_cast<ColorButton>(info.control);
 
-    // a pick is the whole edit in one, once the colour has changed
-    if(button && applyColor(button->getColor(), nullptr, true))
-        m_edits.discrete(button);
+    // a pick is the whole edit in one
+    if(button)
+        pickColor(button->getColor(), button);
 }
 
 void ColorEdit::onPartEdit(event::Info info)
@@ -429,6 +464,7 @@ void ColorEdit::setSampleHandler(SampleHandler handler)
         m_eyedropper->setMargin(Margin(Gap, 0, 0, 0));
         m_eyedropper->setSize(EyedropperWidth, 20);
         m_eyedropper->onPressCaller.add(this, &ColorEdit::onEyedropperPressed);
+        m_eyedropper->setDisabled(!takesEdits());
     }
     if(m_eyedropper)
         m_eyedropper->setHidden(!m_sampleHandler);
@@ -441,7 +477,7 @@ void ColorEdit::onEyedropperPressed(event::Info)
 
 void ColorEdit::requestSample()
 {
-    if(!m_sampleHandler || isDisabled())
+    if(!m_sampleHandler || !takesEdits())
         return;
 
     // a new request supersedes one still pending
@@ -458,11 +494,10 @@ void ColorEdit::requestSample()
 
 void ColorEdit::takeSample(unsigned serial, gweni::Color color)
 {
-    if(serial == 0 || serial != m_sampleSerial || isDisabled())
+    if(serial == 0 || serial != m_sampleSerial)
         return;
     m_sampleSerial=0;
-    if(applyColor(color, nullptr, true))
-        m_edits.discrete(m_eyedropper);
+    pickColor(color, m_eyedropper);
 }
 
 void ColorEdit::buildIntensityField()
@@ -492,6 +527,11 @@ void ColorEdit::buildIntensityField()
     m_intensityField->setNumber(m_intensity, false);
     m_intensityField->onValueChanged.add(this, &ColorEdit::onIntensityChanged);
     m_intensityField->asValueEditor()->onEdit.add(this, &ColorEdit::onPartEdit);
+    m_intensityLabel->setDisabled(isDisabled());
+    m_intensityField->setDisabled(isDisabled());
+    m_intensityField->asValueEditor()->setMixed(m_edits.isMixed());
+    m_intensityField->asValueEditor()->setReadOnly(m_edits.isReadOnly());
+    m_intensityField->asValueEditor()->setInherited(m_edits.isInherited());
     keepEyedropperLast();
 }
 

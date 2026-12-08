@@ -78,6 +78,12 @@
  *  is one discrete edit (the button its part) and a recent colour; a second
  *  reply, a reply superseded by a later click, one for a deleted ColorEdit
  *  and one pending when the handler is taken away do nothing.
+ *
+ *  The editor states (#998) reach the new parts: mixed, the intensity field
+ *  is mixed too, and a swatch's pick (its colour the one beneath too) unmixes
+ *  the ColorEdit as one discrete edit; read-only or disabled, the eyedropper
+ *  is disabled, its click asks nothing and a reply meanwhile does nothing, the
+ *  intensity field is read-only or disabled, one made again too.
  */
 #include "headlessFixture.h"
 
@@ -1130,6 +1136,99 @@ TEST_CASE("ColorEdit's intensity drag is one edit of the ColorEdit, the field it
     CHECK(recorder.parts == std::vector<controls::Base *>(6, field));
     CHECK(edit->asValueEditor()->valueText() == "#FF9E64FF 1");
     ColorEdit::clearRecentColors();
+}
+
+TEST_CASE("ColorEdit's swatches, eyedropper and intensity field follow its mixed, read-only and disabled states")
+{
+    const test::IdBankCounts baseline=test::IdBankCounts::now();
+    {
+        using controls::EditPhase;
+        Scene scene;
+        ColorEdit::clearRecentColors();
+        ColorEdit *edit=scene.edit(Color(224, 175, 104, 255));
+        controls::ValueEditor *edits=edit->asValueEditor();
+        Counter counter;
+        EditRecorder recorder;
+        std::vector<ColorEdit::SampleReply> replies;
+
+        edit->setHdr(true);
+        edit->setSwatches({Color(247, 118, 142, 255), Color(158, 206, 106, 255)});
+        edit->setSampleHandler([&](ColorEdit *, ColorEdit::SampleReply reply) { replies.push_back(std::move(reply)); });
+        edit->onColorChanged.add(&counter, &Counter::changed);
+        edits->onEdit.add(&recorder, &EditRecorder::edited);
+        scene.frame();
+        controls::DragNumber *intensity=edit->getIntensityField();
+        controls::Button *pick=edit->getEyedropper();
+        REQUIRE(intensity != nullptr);
+        REQUIRE(pick != nullptr);
+
+        // mixed: the intensity field too; a swatch's pick unmixes it, one
+        // discrete edit
+        edits->setMixed(true);
+        CHECK(intensity->asValueEditor()->isMixed());
+        scene.clickOn(edit->getSwatch());
+        scene.frame();
+        REQUIRE(edit->isPickerOpen());
+        controls::ColorButton *red=edit->getSwatchRow()->getButton(0);
+        scene.clickOn(red);
+        CHECK(sameColor(edit->getColor(), Color(247, 118, 142, 255)));
+        CHECK_FALSE(edits->isMixed());
+        CHECK_FALSE(intensity->asValueEditor()->isMixed());
+        REQUIRE(recorder.phases.size() == 3);
+        CHECK(recorder.phases[0] == EditPhase::Begin);
+        CHECK(recorder.phases[2] == EditPhase::Commit);
+        CHECK(recorder.parts == std::vector<controls::Base *>(3, red));
+        // mixed over the very colour picked: still the edit that unmixes it
+        edits->setMixed(true);
+        scene.clickOn(red);
+        CHECK_FALSE(edits->isMixed());
+        CHECK(recorder.phases.size() == 6);
+        CHECK(counter.count == 1);
+        input::onKeyEvent(scene.canvas, keys::Escape, true);
+        input::onKeyEvent(scene.canvas, keys::Escape, false);
+        scene.frame();
+
+        // read-only: the eyedropper disabled, a pending reply dropped, the
+        // intensity field read-only
+        scene.clickOn(pick);
+        REQUIRE(replies.size() == 1);
+        edits->setReadOnly(true);
+        CHECK(pick->isDisabled());
+        CHECK(intensity->asValueEditor()->isReadOnly());
+        replies[0](Color(1, 2, 3, 255));
+        edit->requestSample();
+        CHECK(replies.size() == 1);
+        CHECK(sameColor(edit->getColor(), Color(247, 118, 142, 255)));
+        edits->setReadOnly(false);
+        CHECK_FALSE(pick->isDisabled());
+        CHECK_FALSE(intensity->asValueEditor()->isReadOnly());
+
+        // disabled: the same, the intensity field and its label disabled; a
+        // field made again (a mode change) is disabled too
+        scene.clickOn(pick);
+        REQUIRE(replies.size() == 2);
+        edit->setDisabled(true);
+        CHECK(pick->isDisabled());
+        CHECK(intensity->isDisabled());
+        edit->setMode(ColorEditMode::Hex);
+        CHECK(edit->getIntensityField()->isDisabled());
+        replies[1](Color(4, 5, 6, 255));
+        edit->requestSample();
+        CHECK(replies.size() == 2);
+        CHECK(sameColor(edit->getColor(), Color(247, 118, 142, 255)));
+        CHECK(counter.count == 1);
+        CHECK(recorder.phases.size() == 6);
+        edit->setDisabled(false);
+        CHECK_FALSE(pick->isDisabled());
+        CHECK_FALSE(edit->getIntensityField()->isDisabled());
+
+        delete edit;
+        scene.frame();
+    }
+    ColorEdit::clearRecentColors();
+    const test::IdBankCounts after=test::IdBankCounts::now();
+    CHECK(after.livePrimitives() == baseline.livePrimitives());
+    CHECK(after.liveTexts() == baseline.liveTexts());
 }
 
 TEST_CASE("ColorEdit's eyedropper asks the app's handler, and its reply, now or later, is one discrete edit")

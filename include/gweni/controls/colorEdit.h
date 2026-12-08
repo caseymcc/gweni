@@ -260,8 +260,10 @@ public:
     //! sets the colour and shows it.
     ValueEditor *asValueEditor() override { return &m_edits; }
 
-    //! Disabled, the swatch, the labels and the fields are too (no press,
-    //! no typing, no focus), the picker closes and opens no more (#724).
+    //! Disabled, the swatch, the labels, the fields, the intensity field and
+    //! the eyedropper are too (no press, no typing, no focus, a reply
+    //! meanwhile changing nothing), the picker closes and opens no more (#724). Read-only, the
+    //! eyedropper is disabled and the picker opens no more.
     void setDisabled(bool active) override;
 
 protected:
@@ -287,6 +289,12 @@ protected:
     void onOwnEdit(event::Info info);
     //! A swatch row's button pressed: a discrete edit to its colour.
     void onSwatchChosen(event::Info info);
+    //! Neither disabled nor read-only: a pick and the eyedropper act.
+    bool takesEdits();
+    //! A swatch's, a recent colour's or a sample's \p color: one discrete
+    //! edit by \p part, unmixing a mixed ColorEdit; nothing while disabled or
+    //! read-only.
+    void pickColor(const gweni::Color &color, Base *part);
 
     //! Takes \p color and shows it everywhere but in \p source (the field
     //! typed in, or the picker), firing onColorChanged with \p doEvents.

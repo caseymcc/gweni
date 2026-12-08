@@ -41,7 +41,8 @@
  *  the editor taller by it, each showing its preset in its inset bar; a click
  *  on one applies its stops and interpolation as one discrete edit (the
  *  button its part) firing onChanged once, the same preset again nothing, one
- *  differing only in interpolation a change, a disabled editor nothing; a
+ *  differing only in interpolation a change, a disabled or read-only editor
+ *  nothing (its preset buttons disabled, one made meanwhile too); a
  *  settled frame writes nothing; an empty list hides the row; the editor
  *  gives its ids back.
  */
@@ -904,7 +905,27 @@ TEST_CASE("GradientEditor: a click on a preset applies it, one discrete edit fir
         scene.release();
         CHECK((gradient == presets[1]));
         CHECK(changed.count == 2);
+        CHECK(first->isDisabled());
         editor->setDisabled(false);
+        CHECK_FALSE(first->isDisabled());
+
+        // read-only (#998), the presets are disabled and apply nothing; a
+        // preset made meanwhile is disabled too
+        editor->asValueEditor()->setReadOnly(true);
+        CHECK(first->isDisabled());
+        editor->setPresets({presets[0], presets[1], presets[0]});
+        scene.frame();
+        REQUIRE(editor->getPresetButton(2) != nullptr);
+        CHECK(editor->getPresetButton(2)->isDisabled());
+        scene.press(centreOf(first));
+        scene.release();
+        editor->applyPreset(0);
+        CHECK((gradient == presets[1]));
+        CHECK(changed.count == 2);
+        CHECK(recorder.phases.size() == 6);
+        editor->asValueEditor()->setReadOnly(false);
+        CHECK_FALSE(first->isDisabled());
+        CHECK_FALSE(editor->getPresetButton(2)->isDisabled());
 
         // the app's setPresets fires nothing; none hides the row
         editor->setPresets({});

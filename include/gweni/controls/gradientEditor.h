@@ -222,7 +222,8 @@ public:
     void gradientChanged();
 
     //! The presets the row under the fields offers, in order; none hides it.
-    //! The same list again changes nothing.
+    //! The same list again changes nothing. Disabled or read-only, the
+    //! preset buttons are disabled.
     void setPresets(const std::vector<Gradient> &presets);
     const std::vector<Gradient> &getPresets() const { return m_presets; }
     //! Preset \p index's button, null past them.
