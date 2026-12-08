@@ -22,7 +22,11 @@
  *  typed entry opens empty, committed untouched keeps it mixed and the value
  *  beneath, and a typed number clears it; a paste clears it, the value
  *  beneath pasted again included. The Knob draws no value arc while mixed and
- *  draws it again once cleared; the Slider's thumb is hidden. A VectorField
+ *  draws it again once cleared; the Slider's thumb is hidden and its typed
+ *  entry opens empty. A PropertySlider is mixed on both parts, a key step
+ *  or a drag of either clears the row's, and the field's typed entry
+ *  committed untouched leaves it mixed; read-only and inherited reach both
+ *  parts. A VectorField
  *  is mixed as a whole when every component is: the row's setMixed sets
  *  every component, a component's own edit clears that one alone, a row's
  *  paste clears them all, a component added to a mixed row is mixed, and
@@ -72,7 +76,8 @@
  *  DateEdit's too, typed text not yet read reverted and the value's edit
  *  cancelled as it is set; an open ComboBox list or ColorEdit picker closes; a
  *  DragNumber's drag in progress ends keeping its value and its cursor is
- *  the arrow while read-only.
+ *  the arrow while read-only; a read-only Slider's Ctrl+click opens no typed
+ *  entry.
  *
  *  Inherited, per editor family: the text of a DragNumber (a VectorField's
  *  components with it), a Knob's and a Slider's value text, a RangeSlider's
@@ -106,6 +111,7 @@
 #include <gweni/controls/comboBox.h>
 #include <gweni/controls/menuItem.h>
 #include <gweni/controls/numericUpDown.h>
+#include <gweni/controls/propertySlider.h>
 #include <gweni/controls/searchComboBox.h>
 #include <gweni/controls/textBox.h>
 #include <gweni/controls/dragNumber.h>
@@ -596,6 +602,115 @@ TEST_CASE("Editor states: a mixed Slider hides its thumb and shows the dash, and
     CHECK_FALSE(edits->isMixed());
     CHECK(slider->getFloatValue() > 51.0f);
     CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Editor states: a mixed Slider's typed entry opens empty, and a typed number clears it")
+{
+    Scene scene;
+    controls::HorizontalSlider *slider=scene.canvas->newChild<controls::HorizontalSlider>();
+    ValueEditor *edits=slider->asValueEditor();
+    Recorder recorder;
+
+    slider->setBounds(20, 20, 200, 20);
+    slider->setRange(0, 100);
+    slider->setFloatValue(50);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    edits->setMixed(true);
+    scene.frame();
+
+    // committed untouched, it stays mixed with the value beneath
+    slider->beginEdit();
+    scene.frame();
+    REQUIRE(slider->isEditing());
+    CHECK(slider->getEditBox()->getText().empty());
+    scene.key(keys::Return);
+    CHECK_FALSE(slider->isEditing());
+    CHECK(edits->isMixed());
+    CHECK(slider->getFloatValue() == doctest::Approx(50.0f));
+    CHECK(phasesText(recorder.phases) == "Begin Commit");
+
+    recorder.phases.clear();
+    slider->beginEdit();
+    scene.frame();
+    REQUIRE(slider->isEditing());
+    CHECK(slider->getEditBox()->getText().empty());
+    scene.type("30");
+    scene.key(keys::Return);
+    CHECK_FALSE(edits->isMixed());
+    CHECK(slider->getFloatValue() == doctest::Approx(30.0f));
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Editor states: a PropertySlider's states reach its slider and field")
+{
+    Scene scene;
+    controls::PropertySlider *row=scene.canvas->newChild<controls::PropertySlider>();
+    ValueEditor *edits=row->asValueEditor();
+    Recorder recorder;
+
+    row->setPos(20, 20);
+    row->setRange(0, 100);
+    row->setFormat("%.0f");
+    row->setFloatValue(40);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    // mixed: both parts show the dash, an app's set going beneath
+    edits->setMixed(true);
+    scene.frame();
+    CHECK(row->getSlider()->asValueEditor()->isMixed());
+    CHECK(row->getField()->asValueEditor()->isMixed());
+    CHECK(row->getField()->getText() == Dash);
+    CHECK(edits->valueText().empty());
+    row->setFloatValue(50);
+    scene.frame();
+    CHECK(edits->isMixed());
+    CHECK(row->getField()->getText() == Dash);
+
+    // a key step on the slider gives the row the value beneath, one edit
+    row->getSlider()->focus();
+    scene.frame();
+    scene.key(keys::Right);
+    CHECK_FALSE(edits->isMixed());
+    CHECK_FALSE(row->getSlider()->asValueEditor()->isMixed());
+    CHECK_FALSE(row->getField()->asValueEditor()->isMixed());
+    CHECK(row->getFloatValue() == doctest::Approx(51.0f));
+    CHECK(row->getField()->getText() == "51");
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+
+    // a drag of the field from mixed is one edit too
+    recorder.phases.clear();
+    edits->setMixed(true);
+    scene.frame();
+    scene.drag(Scene::centreOf(row->getField()), Point(3, 0), 3);
+    CHECK_FALSE(edits->isMixed());
+    CHECK_FALSE(row->getSlider()->asValueEditor()->isMixed());
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+
+    // the field's typed entry committed untouched leaves the row mixed
+    recorder.phases.clear();
+    edits->setMixed(true);
+    scene.frame();
+    row->getField()->beginEdit();
+    scene.frame();
+    scene.key(keys::Return);
+    CHECK(edits->isMixed());
+    CHECK(row->getSlider()->asValueEditor()->isMixed());
+    CHECK(row->getField()->asValueEditor()->isMixed());
+    CHECK(phasesText(recorder.phases) == "Begin Commit");
+    edits->setMixed(false);
+
+    // read-only and inherited reach both parts
+    edits->setReadOnly(true);
+    CHECK(row->getSlider()->asValueEditor()->isReadOnly());
+    CHECK(row->getField()->asValueEditor()->isReadOnly());
+    edits->setReadOnly(false);
+    CHECK_FALSE(row->getField()->asValueEditor()->isReadOnly());
+    edits->setInherited(true);
+    CHECK(row->getSlider()->asValueEditor()->isInherited());
+    CHECK(row->getField()->asValueEditor()->isInherited());
+    edits->setInherited(false);
+    CHECK_FALSE(row->getSlider()->asValueEditor()->isInherited());
 }
 
 TEST_CASE("Editor states: a VectorField is mixed when every component is, and a component's edit clears it alone")
@@ -1709,6 +1824,18 @@ TEST_CASE("Editor states: a read-only DragNumber, Knob and Slider take no drag, 
 
     checkReadOnly(scene, {knob, dialCentre, knob});
     checkReadOnly(scene, {slider, Scene::centreOf(slider), slider});
+
+    // nor a Ctrl+click's typed entry, on the thumb or the track
+    slider->asValueEditor()->setReadOnly(true);
+    scene.frame();
+    for(Point at : {Scene::centreOf(slider->getSliderBar()), Point(30, 210)})
+    {
+        input::onKeyEvent(scene.canvas, keys::Control, true);
+        scene.press(at);
+        scene.release();
+        input::onKeyEvent(scene.canvas, keys::Control, false);
+        CHECK_FALSE(slider->isEditing());
+    }
 }
 
 TEST_CASE("Editor states: a read-only DragNumber's cursor is the arrow and a drag it ends keeps its value")

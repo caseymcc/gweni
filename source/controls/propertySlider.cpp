@@ -38,6 +38,18 @@ GWENI_CONTROL_CONSTRUCTOR(PropertySlider)
             onValueChanged.call(this);
         return true;
     });
+    // its states are both parts': mixed but for the part whose edit unmixes
+    // the row, which gives itself its value
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state != ValueEditor::State::Mixed)
+        {
+            ValueEditor::setPartsState(this, state, m_edits.hasState(state));
+            return;
+        }
+        for(Base *part : {static_cast<Base *>(m_slider), static_cast<Base *>(m_field)})
+            if(part != m_unmixingPart)
+                part->asValueEditor()->setMixed(m_edits.isMixed());
+    });
 }
 
 void PropertySlider::synchronize()
@@ -160,7 +172,33 @@ void PropertySlider::onPartChanged(event::Info info)
 
 void PropertySlider::onPartEdit(event::Info info)
 {
+    const EditPhase phase=static_cast<EditPhase>(info.integer);
+
+    // a user's edit of a part gives a mixed row its value
+    if(phase == EditPhase::Begin)
+    {
+        m_editBeganMixed=m_edits.isMixed();
+        if(m_editBeganMixed)
+        {
+            m_unmixingPart=info.controlCaller;
+            m_edits.setMixed(false);
+            m_unmixingPart=nullptr;
+        }
+    }
+
     m_edits.forward(info, info.controlCaller);
+
+    // an edit that left its part mixed (cancelled, or typed entry committed
+    // untouched) makes the row mixed again
+    if(phase == EditPhase::Cancel || phase == EditPhase::Commit)
+    {
+        const bool remix=m_editBeganMixed && info.controlCaller
+            && info.controlCaller->asValueEditor()->isMixed();
+
+        m_editBeganMixed=false;
+        if(remix)
+            m_edits.setMixed(true);
+    }
 }
 
 void PropertySlider::setDisabled(bool active)

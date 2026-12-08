@@ -389,8 +389,9 @@ void Slider::beginEdit()
         invalidate();
     }
     m_editing=true;
-    // Full precision, without the display format's units or rounding.
-    m_editStartText=ValueEditor::numberText(getFloatValue());
+    // Full precision, without the display format's units or rounding; a
+    // mixed slider's entry starts empty.
+    m_editStartText=m_edits.isMixed()?String():ValueEditor::numberText(getFloatValue());
     m_editBox->setText(m_editStartText, false);
     m_editBox->getUndoStack().clear();
     m_editBox->bringToFrontKeepingLayout();
@@ -436,9 +437,14 @@ void Slider::endEdit(bool commit, EditFocus after)
         return;
     }
     const float before=m_number;
+    const bool unmixed=apply && m_edits.isMixed();
     if(apply)
+    {
         setFloatValue(float(typed));
-    if(m_number != before)
+        // a typed number gives a mixed slider its value
+        m_edits.setMixed(false);
+    }
+    if(m_number != before || unmixed)
         m_edits.update();
     m_edits.commit();
 }

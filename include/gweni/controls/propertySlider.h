@@ -76,6 +76,9 @@ protected:
     DragNumber *m_field=nullptr;
     float m_value=0;
     bool m_syncing=false;
+    //! The part whose edit is unmixing the row (it clears its own mixed).
+    Base *m_unmixingPart=nullptr;
+    bool m_editBeganMixed=false;
     String m_format="%.3f";
     String m_units;
     int m_column=MinFieldWidth;

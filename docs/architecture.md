@@ -9682,7 +9682,11 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
 - `DragNumber` (its old `setBlank` folded in; a CurveEditor's footer fields are mixed with no one
   key selected) and `Knob` show the dash, the Knob drawing no value arc or indicator.
 - `Slider` hides its thumb's slot (the thumb still takes the mouse) and shows the dash as its value
-  text.
+  text; its typed entry (a double-click or a Ctrl+click) opens empty.
+- `PropertySlider` is mixed on both its parts: an edit of either clears the row's (the other part
+  shown with the value beneath), and one that leaves its part mixed (cancelled, or the field's
+  typed entry committed untouched) makes the row mixed again; read-only and inherited reach both
+  parts.
 - `VectorField` is mixed as a whole when every component is: the row's `setMixed` sets every
   component (and one added later), `setComponentMixed(i, on)` one, a component's edit clears that
   one alone, and a paste into the row gives every component its value; with only some components
@@ -9737,8 +9741,9 @@ applied is cancelled, a TextBox's open typing step commits). Each editor guards 
 
 - `DragNumber`, `Knob` and `RangeSlider` (`takesEdits()`: neither disabled nor read-only) take no
   drag, step or typed entry, a DragNumber's and a Knob's cursor the arrow meanwhile; a `Slider`'s
-  thumb and track take no press (the press still focuses it) and its keys step nothing;
-  `VectorField`, `HSVColorPicker` and `ColorPicker` set it on their parts
+  thumb and track take no press (the press still focuses it), its keys step nothing and neither a
+  double-click nor a Ctrl+click opens its typed entry; `VectorField`, `PropertySlider`,
+  `HSVColorPicker` and `ColorPicker` set it on their parts
   (`ValueEditor::setPartsState`, every editor under the composite), a colour box or hue strip
   moving nothing on a press or a drag.
 - The `TextBox` family's read-only is `setEditable(false)`: either sets the other. `NumericUpDown`'s
