@@ -7,6 +7,8 @@
 
 #include <gweni/controls/dataTable.h>
 #include <gweni/controls/canvas.h>
+#include <gweni/controls/textBox.h>
+#include <gweni/controls/valueEditor.h>
 #include <gweni/dragAndDrop.h>
 #include <gweni/inputHandler.h>
 
@@ -28,6 +30,17 @@ void dropPart(Base *part)
 {
     part->setHidden(true);
     part->delayedDelete();
+}
+
+// Whether \p control is \p root or under it.
+bool within(const Base *control, const Base *root)
+{
+    for(; control; control=control->getParent())
+    {
+        if(control == root)
+            return true;
+    }
+    return false;
 }
 
 }//namespace
@@ -481,6 +494,47 @@ void DataTableRow::onPress(event::Info info)
     Button::onPress(info);
 }
 
+void DataTableRow::setFocusedCell(int column)
+{
+    if(m_focusedCell == column)
+        return;
+
+    m_focusedCell=column;
+    // the ring, this row only
+    addStateChange(StateChange_Background);
+}
+
+int DataTableRow::cellAtCanvas(int x, int y) const
+{
+    for(size_t i=0; i < m_cells.size(); ++i)
+    {
+        const Point local=m_cells[i]->canvasPosToLocal(Point(x, y));
+
+        if(local.x >= 0 && local.x < m_cells[i]->getWidth() && local.y >= 0 && local.y < m_cells[i]->getHeight())
+            return static_cast<int>(i);
+    }
+    return -1;
+}
+
+void DataTableRow::onMouseDoubleClickLeft(int x, int y)
+{
+    ParentClass::onMouseDoubleClickLeft(x, y);
+
+    if(m_table && !isDisabled())
+        m_table->rowDoubleClicked(this, x, y);
+}
+
+bool DataTableRow::onKeyReturn(bool down)
+{
+    if(m_table && KeyboardFocus == this && m_table->hasColumnEditor(m_table->getFocusedColumn()))
+    {
+        if(down)
+            m_table->editCell(m_table->itemOf(this), m_table->getFocusedColumn());
+        return true;
+    }
+    return ParentClass::onKeyReturn(down);
+}
+
 void DataTableRow::updateColors()
 {
     ParentClass::updateColors();
@@ -544,7 +598,14 @@ void DataTable::setColumnCount(int count)
     if(getColumnCount() == count)
         return;
 
+    // an editor of a column that goes is closed and deleted with it
+    if(m_editing && m_editColumn >= count)
+        endCellEdit(false, true);
+    for(int column=count; column < getColumnCount(); ++column)
+        setColumnEditor(column, nullptr);
+
     m_columns.resize(static_cast<size_t>(count));
+    m_columnEditors.resize(static_cast<size_t>(count));
 
     // the kept columns in their order, the new ones after them
     m_order.erase(std::remove_if(m_order.begin(), m_order.end(), [count](int column) { return column >= count; }),
@@ -718,6 +779,494 @@ bool DataTable::moveColumn(int from, int to)
     order.insert(order.begin()+to, column);
     setColumnOrder(order);
     return true;
+}
+
+///////////////////////////////////////////////////////////////////////////
+// Cell editing
+
+void DataTable::setColumnEditor(int column, CellEditorFactory factory)
+{
+    if(column < 0 || column >= getColumnCount())
+        return;
+
+    ColumnEditor &entry=m_columnEditors[static_cast<size_t>(column)];
+    const bool had=static_cast<bool>(entry.factory);
+
+    if(!factory && m_editing && m_editColumn == column)
+        endCellEdit(false, true);
+
+    if(!factory && entry.controlId)
+    {
+        if(Base *editor=Base::getControlById(entry.controlId))
+            dropPart(editor);
+        entry.controlId=0;
+    }
+
+    entry.factory=std::move(factory);
+
+    const bool has=static_cast<bool>(entry.factory);
+
+    if(had == has)
+        return;
+
+    m_cellEditorCount+=has ? 1 : -1;
+
+    // the cell focus starts on the first editable column displayed
+    if(!hasCellEditors())
+        m_focusColumn=-1;
+    else if(m_focusColumn < 0 || !hasColumnEditor(m_focusColumn))
+    {
+        m_focusColumn=-1;
+        for(int position=0; position < getColumnCount() && m_focusColumn < 0; ++position)
+        {
+            if(hasColumnEditor(getColumnAt(position)))
+                m_focusColumn=getColumnAt(position);
+        }
+    }
+
+    // the rows' renderer keeps a ring slot while there are editors
+    for(DataTableRow *row : bodyRows())
+        row->addStateChange(StateChange_Background);
+    syncCellFocus();
+}
+
+bool DataTable::hasColumnEditor(int column) const
+{
+    return column >= 0 && column < getColumnCount() && m_columnEditors[static_cast<size_t>(column)].factory;
+}
+
+Base *DataTable::getColumnEditor(int column) const
+{
+    if(column < 0 || column >= getColumnCount())
+        return nullptr;
+
+    const size_t id=m_columnEditors[static_cast<size_t>(column)].controlId;
+
+    return id ? Base::getControlById(id) : nullptr;
+}
+
+Base *DataTable::getCellEditor() const
+{
+    return getColumnEditor(m_editColumn);
+}
+
+void DataTable::setFocusedColumn(int column)
+{
+    if(!hasCellEditors() || column < 0 || column >= getColumnCount() || column == m_focusColumn)
+        return;
+
+    m_focusColumn=column;
+    syncCellFocus();
+}
+
+DataTableRow *DataTable::rowShowing(size_t item) const
+{
+    if(item == NoItem)
+        return nullptr;
+    if(m_virtualBody)
+        return rowForItem(item);
+    return item < m_rows.size() ? m_rows[item] : nullptr;
+}
+
+size_t DataTable::itemOf(const DataTableRow *row) const
+{
+    if(m_virtualBody)
+        return itemForRow(row);
+
+    const int index=getRowIndex(row);
+
+    return index < 0 ? NoItem : static_cast<size_t>(index);
+}
+
+// Source mode: the selection's item (the multi-selection's focus); row mode:
+// the focused row, else the selected one.
+size_t DataTable::focusItem() const
+{
+    if(m_virtualBody)
+        return cursorItem();
+
+    if(const DataTableRow *row=gweni_cast<DataTableRow>(KeyboardFocus))
+    {
+        if(row->m_table == this)
+            return itemOf(row);
+    }
+    if(const DataTableRow *row=gweni_cast<DataTableRow>(m_selection.getSelected()))
+        return itemOf(row);
+    return NoItem;
+}
+
+void DataTable::focusOnItem(size_t item)
+{
+    if(item == NoItem || item >= getItemCount())
+        return;
+
+    if(!m_virtualBody)
+    {
+        setSelectedRow(m_rows[item]);
+        syncCellFocus();
+        return;
+    }
+    if(!isMultiSelect())
+        setSelectedItem(item, true);
+    else if(itemSelectable(item) && cursorItem() != item)
+        selectionGesture(m_items.select(itemKey(item)));
+    scrollToItem(item);
+    syncCellFocus();
+}
+
+void DataTable::syncCellFocus()
+{
+    const size_t item=hasCellEditors() ? focusItem() : NoItem;
+
+    for(DataTableRow *row : bodyRows())
+    {
+        const size_t shown=itemOf(row);
+
+        row->setFocusedCell((item != NoItem && shown == item) ? m_focusColumn : -1);
+    }
+}
+
+bool DataTable::tableHoldsKeyboard() const
+{
+    if(KeyboardFocus == this)
+        return true;
+
+    const DataTableRow *row=gweni_cast<DataTableRow>(KeyboardFocus);
+
+    return row && row->m_table == this;
+}
+
+bool DataTable::cellFocusKey(int step, bool down)
+{
+    if(!hasCellEditors() || m_editing || !tableHoldsKeyboard() || m_focusColumn < 0)
+        return false;
+    if(!down)
+        return true;
+
+    const int position=getColumnPosition(m_focusColumn)+step;
+
+    if(position >= 0 && position < getColumnCount())
+        setFocusedColumn(getColumnAt(position));
+    return true;
+}
+
+bool DataTable::onKeyLeft(bool down)
+{
+    return cellFocusKey(-1, down) || ParentClass::onKeyLeft(down);
+}
+
+bool DataTable::onKeyRight(bool down)
+{
+    return cellFocusKey(1, down) || ParentClass::onKeyRight(down);
+}
+
+bool DataTable::onKeyF2(bool down)
+{
+    if(m_editing || !hasColumnEditor(m_focusColumn) || !tableHoldsKeyboard())
+        return false;
+    if(down)
+        editCell(focusItem(), m_focusColumn);
+    return true;
+}
+
+// Return commits an open editor (a single-line TextBox passes its press up
+// here); on the focused table it opens the focused cell's.
+bool DataTable::onKeyReturn(bool down)
+{
+    if(m_editing)
+    {
+        if(down)
+            commitCellEdit();
+        return true;
+    }
+    if(KeyboardFocus != this || !hasColumnEditor(m_focusColumn))
+        return ParentClass::onKeyReturn(down);
+    if(down)
+        editCell(focusItem(), m_focusColumn);
+    return true;
+}
+
+bool DataTable::onKeyEscape(bool down)
+{
+    if(!m_editing)
+        return ParentClass::onKeyEscape(down);
+    if(down)
+        cancelCellEdit();
+    return true;
+}
+
+void DataTable::rowDoubleClicked(DataTableRow *row, int x, int y)
+{
+    const int column=row->cellAtCanvas(x, y);
+
+    if(hasColumnEditor(column))
+        editCell(itemOf(row), column);
+}
+
+bool DataTable::editCell(size_t item, int column)
+{
+    if(!hasColumnEditor(column) || item == NoItem || item >= getItemCount())
+        return false;
+
+    if(m_editing)
+    {
+        if(item == m_editItem && column == m_editColumn)
+            return true;
+        commitCellEdit();
+    }
+
+    ColumnEditor &entry=m_columnEditors[static_cast<size_t>(column)];
+    Base *editor=getColumnEditor(column);
+
+    if(!editor)
+    {
+        editor=entry.factory(this);
+
+        if(!editor)
+            return false;
+        if(editor->getParent() != this)
+            editor->setParent(this);
+        if(!editor->asValueEditor())
+        {
+            dropPart(editor);
+            return false;
+        }
+        editor->setPlacement(Placement::Owner);
+        editor->setHidden(true);
+        editor->asValueEditor()->onEdit.add(this, &DataTable::editorEdited);
+        entry.controlId=editor->getControlId();
+    }
+
+    focusOnItem(item);
+    m_focusColumn=column;
+    syncCellFocus();
+
+    String text;
+
+    if(m_cellValueText)
+        text=m_cellValueText(item, column);
+    else if(DataTableRow *row=rowShowing(item))
+        text=row->getCellText(column);
+
+    m_editItem=item;
+    m_editColumn=column;
+    m_editing=true;
+    m_leavePosted=false;
+    ++m_editSerial;
+    m_editorClip=Rect();
+
+    editor->asValueEditor()->setValueText(text);
+    // a text editor's caret at the end, as F2 leaves a spreadsheet's
+    if(TextBox *box=gweni_cast<TextBox>(editor))
+        box->moveCaretToend();
+    editor->setHidden(false);
+    editor->bringToFront();
+    invalidate();
+    editor->focus();
+
+    event::Info info(this);
+
+    info.integer=static_cast<size_t>(EditPhase::Begin);
+    info.point=Point(column, static_cast<int>(item));
+    info.string=text;
+    info.control=editor;
+    onCellEdit.call(this, info);
+    return true;
+}
+
+void DataTable::editorEdited(event::Info info)
+{
+    if(!m_editing || m_closingEdit || info.integer != static_cast<size_t>(EditPhase::Update))
+        return;
+
+    Base *editor=getCellEditor();
+
+    if(!editor || info.controlCaller != editor)
+        return;
+
+    event::Info out(this);
+
+    out.integer=static_cast<size_t>(EditPhase::Update);
+    out.point=Point(m_editColumn, static_cast<int>(m_editItem));
+    out.string=editor->asValueEditor()->valueText();
+    out.control=editor;
+    onCellEdit.call(this, out);
+}
+
+void DataTable::commitCellEdit()
+{
+    endCellEdit(true, true);
+}
+
+void DataTable::cancelCellEdit()
+{
+    endCellEdit(false, true);
+}
+
+void DataTable::endCellEdit(bool commit, bool refocus)
+{
+    if(!m_editing)
+        return;
+
+    Base *editor=getCellEditor();
+    const String text=editor ? editor->asValueEditor()->valueText() : String();
+    const bool hadFocus=editor && within(KeyboardFocus, editor);
+
+    m_closingEdit=true;
+    m_editing=false;
+    ++m_editSerial;
+
+    if(refocus && hadFocus)
+    {
+        if(m_virtualBody)
+            focus();
+        else if(DataTableRow *row=rowShowing(m_editItem))
+            row->focus();
+        else
+            editor->unfocus();
+    }
+
+    if(editor)
+    {
+        if(inLayoutPass())
+        {
+            PlacementScope placement;
+            editor->setHidden(true);
+        }
+        else
+            editor->setHidden(true);
+    }
+    invalidate();
+    m_closingEdit=false;
+
+    event::Info info(this);
+
+    info.integer=static_cast<size_t>(commit ? EditPhase::Commit : EditPhase::Cancel);
+    info.point=Point(m_editColumn, static_cast<int>(m_editItem));
+    info.string=text;
+    info.control=editor;
+    onCellEdit.call(this, info);
+
+    // the cell stays named until the next edit opens, unless the handler
+    // opened one
+    if(!m_editing)
+    {
+        m_editItem=NoItem;
+        m_editColumn=-1;
+    }
+}
+
+bool DataTable::nextEditableCell(bool backwards, size_t &item, int &column) const
+{
+    const int count=getColumnCount();
+    const size_t items=getItemCount();
+    int position=getColumnPosition(m_editColumn);
+    size_t at=m_editItem;
+
+    for(size_t guard=0; guard <= static_cast<size_t>(count)*2; ++guard)
+    {
+        position+=backwards ? -1 : 1;
+        if(position >= count)
+        {
+            if(at+1 >= items)
+                return false;
+            ++at;
+            position=0;
+        }
+        else if(position < 0)
+        {
+            if(at == 0)
+                return false;
+            --at;
+            position=count-1;
+        }
+        if(hasColumnEditor(getColumnAt(position)))
+        {
+            item=at;
+            column=getColumnAt(position);
+            return true;
+        }
+    }
+    return false;
+}
+
+// The editor lost the keyboard: what follows is posted, so it never runs
+// inside the focus change (or the layout pass) that told of it.
+void DataTable::onDescendantInteraction(Base *control)
+{
+    ParentClass::onDescendantInteraction(control);
+
+    if(!m_editing || m_closingEdit)
+        return;
+
+    Base *editor=getCellEditor();
+
+    if(!editor || !within(control, editor))
+        return;
+    if(within(KeyboardFocus, editor))
+        return;
+
+    postEditorLeft(input::isKeyDown(keys::Tab), input::isShiftDown());
+}
+
+void DataTable::postEditorLeft(bool tab, bool backwards)
+{
+    Canvas *canvas=getCanvas();
+
+    if(m_leavePosted || !canvas)
+        return;
+
+    m_leavePosted=true;
+
+    const size_t id=getControlId();
+    const unsigned serial=m_editSerial;
+
+    canvas->post([id, serial, tab, backwards]()
+        {
+            if(DataTable *table=gweni_cast<DataTable>(Base::getControlById(id)))
+                table->editorLeft(serial, tab, backwards);
+        });
+}
+
+void DataTable::editorLeft(unsigned serial, bool tab, bool backwards)
+{
+    if(!m_editing || serial != m_editSerial)
+        return;
+
+    m_leavePosted=false;
+
+    Base *editor=getCellEditor();
+
+    // A Tab commits and opens the next (or previous) editable cell.
+    if(tab)
+    {
+        size_t item=NoItem;
+        int column=-1;
+        const bool next=nextEditableCell(backwards, item, column);
+
+        endCellEdit(true, true);
+        if(next)
+            editCell(item, column);
+        return;
+    }
+
+    // focused again meanwhile (a click back into it): it stays open, unless
+    // its row is out of view
+    const bool focused=editor && within(KeyboardFocus, editor);
+
+    if(focused && m_editorClip.w > 0 && m_editorClip.h > 0)
+        return;
+
+    // the focus went elsewhere and stays there; a row scrolled out gives it
+    // back to the table
+    endCellEdit(true, focused);
+}
+
+const Rect *DataTable::getChildClipRect(const Base *child) const
+{
+    if(m_editColumn >= 0 && child == getCellEditor())
+        return &m_editorClip;
+    return ParentClass::getChildClipRect(child);
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -1166,6 +1715,8 @@ void DataTable::setSelectedRow(DataTableRow *row)
 
 void DataTable::groupSelectionChanged(event::Info)
 {
+    syncCellFocus();
+
     event::Info info(this);
 
     info.control=getSelectedRow();
@@ -1270,6 +1821,7 @@ void DataTable::bindRow(Base *control, size_t item)
 
     row->setStriped(m_striped && ((item+m_sourceStripePhase)%2) == 1);
     row->setSelected(isItemSelected(item), false);
+    row->setFocusedCell((hasCellEditors() && item == focusItem()) ? m_focusColumn : -1);
 
     if(m_rowBinder)
         m_rowBinder(row, item);
@@ -1441,6 +1993,8 @@ void DataTable::setSelectedItem(size_t item, bool doEvents)
 
 void DataTable::selectedItemChanged(DataTableRow *row, size_t item, bool doEvents)
 {
+    syncCellFocus();
+
     if(!doEvents)
         return;
 
@@ -1747,6 +2301,7 @@ void DataTable::syncSelectionLooks()
         if(item != NoItem)
             row->setSelected(isItemSelected(item), false);
     }
+    syncCellFocus();
 }
 
 void DataTable::selectionGesture(bool changed)
@@ -1794,6 +2349,14 @@ void DataTable::calculateSize(skin::Base *skin, Dim dim)
 {
     m_header->doCalculateSize(skin, dim);
     m_body->doCalculateSize(skin, dim);
+
+    // the open editor is placed over its cell in arrange; its own subtree is
+    // measured here
+    if(Base *editor=getCellEditor())
+    {
+        if(!editor->hidden())
+            editor->doCalculateSize(skin, dim);
+    }
 
     const Size header=m_header->hidden()?Size(0, 0):m_header->getPreferredSize();
     const Size &body=m_body->getPreferredSize();
@@ -1856,6 +2419,46 @@ void DataTable::arrange(skin::Base *skin, Dim dim)
 
         m_header->doArrange(skin, Dim::X);
         m_header->doArrange(skin, Dim::Y);
+    }
+
+    // The open editor over its cell, clipped to the body's viewport. A row
+    // scrolled out of the viewport (or no longer pooled) leaves it with an
+    // empty clip, and the commit is posted: it is not fired inside the pass.
+    if(Base *editor=getCellEditor())
+    {
+        if(m_editing && !editor->hidden())
+        {
+            const Rect &viewport=m_body->getViewport();
+            const Rect view(m_body->getX()+viewport.x, m_body->getY()+viewport.y, viewport.w, viewport.h);
+            DataTableRow *row=rowShowing(m_editItem);
+            Label *cell=row ? row->getCell(m_editColumn) : nullptr;
+            Rect clip;
+
+            if(cell && !cell->hidden() && !row->hidden())
+            {
+                const Point at=canvasPosToLocal(cell->localPosToCanvas());
+                const Rect rect(at.x, at.y, cell->getWidth(), cell->getHeight());
+
+                placeChild(editor, rect);
+                editor->doArrange(skin, Dim::X);
+                editor->doArrange(skin, Dim::Y);
+
+                const int x0=std::max(rect.x, view.x), y0=std::max(rect.y, view.y);
+                const int x1=std::min(rect.x+rect.w, view.x+view.w), y1=std::min(rect.y+rect.h, view.y+view.h);
+
+                if(x1 > x0 && y1 > y0)
+                    clip=Rect(x0, y0, x1-x0, y1-y0);
+            }
+
+            if(!(clip == m_editorClip))
+            {
+                m_editorClip=clip;
+                editor->addStateChangeRecursive(StateChange_Geometry);
+            }
+
+            if(clip.w <= 0 || clip.h <= 0)
+                postEditorLeft(false, false);
+        }
     }
 
     postLayout(skin);

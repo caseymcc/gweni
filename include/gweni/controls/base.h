@@ -1083,6 +1083,8 @@ public:
     virtual bool onKeyPageDown(bool /*down*/) { return false; }
     //! F4, which opens a drop-down (DropDownButton, SplitButton) as Alt+Down does.
     virtual bool onKeyF4(bool /*down*/) { return false; }
+    //! F2, which opens an in-place editor (a DataTable's cell editor).
+    virtual bool onKeyF2(bool /*down*/) { return false; }
 
     //! The user-edit lifecycle and text value of a value editor (DragNumber,
     //! Slider, TextBox, Switch, ColorEdit, ...; docs/architecture.md -> "The

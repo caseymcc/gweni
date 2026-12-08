@@ -212,7 +212,8 @@ TEST_CASE("Raw keys: keys::, its translation and the script's old names are as t
     CHECK(keys::PageUp == 17);
     CHECK(keys::PageDown == 18);
     CHECK(keys::F4 == 19);
-    CHECK(keys::KeysCount == 20);
+    CHECK(keys::F2 == 20);
+    CHECK(keys::KeysCount == 21);
 
     // and its translation maps exactly the GLFW keys it mapped
     const std::vector<std::pair<int, int>> translated=
@@ -225,6 +226,7 @@ TEST_CASE("Raw keys: keys::, its translation and the script's old names are as t
         {GLFW_KEY_HOME, keys::Home}, {GLFW_KEY_END, keys::End},
         {GLFW_KEY_DELETE, keys::Delete}, {GLFW_KEY_PAGE_UP, keys::PageUp},
         {GLFW_KEY_PAGE_DOWN, keys::PageDown}, {GLFW_KEY_F4, keys::F4},
+        {GLFW_KEY_F2, keys::F2},
         {GLFW_KEY_LEFT_CONTROL, keys::Control}, {GLFW_KEY_RIGHT_CONTROL, keys::Control},
         {GLFW_KEY_LEFT_ALT, keys::Alt}, {GLFW_KEY_RIGHT_ALT, keys::Alt},
         {GLFW_KEY_LEFT_SHIFT, keys::Shift}, {GLFW_KEY_RIGHT_SHIFT, keys::Shift},

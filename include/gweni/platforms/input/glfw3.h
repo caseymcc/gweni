@@ -161,6 +161,9 @@ public:
         case GLFW_KEY_F4:
             return keys::F4;
 
+        case GLFW_KEY_F2:
+            return keys::F2;
+
         case GLFW_KEY_LEFT_CONTROL:
             return keys::Control;
 

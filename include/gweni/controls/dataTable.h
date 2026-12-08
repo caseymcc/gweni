@@ -246,6 +246,17 @@ public:
     //! the table, not the row's own selection, which only shows it); in row
     //! mode it is a Selectable's press.
     void onPress(event::Info info) override;
+    //! A double-click on a cell with a column editor opens it there
+    //! (DataTable::setColumnEditor).
+    void onMouseDoubleClickLeft(int x, int y) override;
+    //! In row mode, Return on the focused row opens the focused cell's editor
+    //! when its column has one, else presses the row as a Selectable.
+    bool onKeyReturn(bool down) override;
+
+    //! The model column whose cell shows the table's cell focus (a ring drawn
+    //! by the row's renderer), -1 for none. Set by the table on the row
+    //! showing its focus item while it has column editors.
+    int getFocusedCell() const { return m_focusedCell; }
 
 protected:
     void arrangeHorizontal(skin::Base *skin) override;
@@ -254,12 +265,17 @@ protected:
 private:
     friend class DataTable;
 
+    void setFocusedCell(int column);
+    //! The model column of the cell under a canvas point, -1 for none.
+    int cellAtCanvas(int x, int y) const;
+
     //! Makes or drops cells so there are `count`.
     void setCellCount(int count);
     void setStriped(bool striped);
 
     DataTable *m_table=nullptr;
     std::vector<Label *> m_cells;
+    int m_focusedCell=-1;
     bool m_striped=false;
 };
 
@@ -578,6 +594,72 @@ public:
     //! it has the keyboard focus; otherwise an app's fire as on any control.
     bool AccelOnlyFocus() override { return isMultiSelect(); }
 
+    //! In-place cell editing (docs/architecture.md -> "The data table").
+    //!
+    //! Makes the control a column's cells are edited with: called once, the
+    //! first time a cell of the column is edited, with the table as the
+    //! parent; the control must be a value editor (Base::asValueEditor(), a
+    //! TextBox, a TextBoxNumeric, a DragNumber...) and is kept, hidden while
+    //! no cell of the column is edited, and reused. A null factory takes the
+    //! column's editing off (its editor is deleted). A table with a column
+    //! editor shows a cell focus on its focus item (the selected item, the
+    //! multi-selection's focus, the focused or selected row), which Left and
+    //! Right move across the displayed columns while the table (or in row
+    //! mode a row) has the keyboard focus and no editor is open.
+    using CellEditorFactory=std::function<Base *(Base *parent)>;
+    void setColumnEditor(int column, CellEditorFactory factory);
+    bool hasColumnEditor(int column) const;
+    bool hasCellEditors() const { return m_cellEditorCount > 0; }
+    //! The text an opened editor is given (ValueEditor::setValueText) for an
+    //! item's cell (the item index in source mode, the row's place in row
+    //! mode); without one, the cell's text as shown.
+    using CellValueText=std::function<String(size_t item, int column)>;
+    void setCellValueText(CellValueText text) { m_cellValueText=std::move(text); }
+
+    //! The cell focus's model column (-1 with no column editor).
+    int getFocusedColumn() const { return m_focusColumn; }
+    void setFocusedColumn(int column);
+
+    //! Opens the column's editor over the item's cell (F2, Return on the
+    //! focused table or row, a double-click on the cell), the item scrolled
+    //! into view and made the focus item, the column the cell focus, and gives
+    //! it the keyboard focus. An open editor is committed first. False, doing
+    //! nothing, for a column with no editor or an item out of range.
+    bool editCell(size_t item, int column);
+    //! Closes the open editor: committing (Return, Tab and Shift+Tab, its
+    //! row scrolled out of view in source mode, the focus going elsewhere) or
+    //! cancelling (Escape). Nothing when no editor is open.
+    void commitCellEdit();
+    void cancelCellEdit();
+    bool isEditingCell() const { return m_editing; }
+    //! The open (or closing, inside onCellEdit) editor's item and model
+    //! column, NoItem and -1 for none; the editor control, null for none.
+    size_t getEditItem() const { return m_editItem; }
+    int getEditColumn() const { return m_editColumn; }
+    Base *getCellEditor() const;
+    //! The editor a column has made, null until its first edit.
+    Base *getColumnEditor(int column) const;
+
+    //! A cell edit's lifecycle (EditPhase in the info's `integer`): Begin as
+    //! the editor opens, an Update for each of the editor's own Updates, then
+    //! Commit or Cancel as it closes. The info's `point` is (model column,
+    //! item), its `string` the editor's valueText(), its `control` the
+    //! editor; getEditItem() and getEditColumn() hold the cell meanwhile. The
+    //! table applies nothing: the app sets its data on Commit and shows it
+    //! (rebindItem, or the row's cell text). No setter fires it.
+    gweni::event::Caller onCellEdit;
+
+    bool onKeyReturn(bool down) override;
+    bool onKeyEscape(bool down) override;
+    bool onKeyF2(bool down) override;
+    bool onKeyLeft(bool down) override;
+    bool onKeyRight(bool down) override;
+    void onDescendantInteraction(Base *control) override;
+
+    //! The open editor is clipped to the body's viewport.
+    const Rect *getChildClipRect(const Base *child) const override;
+    bool hasChildClipRects() const override { return hasCellEditors(); }
+
 protected:
     //! A model subclass remapped the VirtualList's items: update the selected
     //! item and pooled rows' selection/stripes without events or binding.
@@ -677,6 +759,52 @@ private:
     std::optional<uint64_t> m_unselectableKey;
     size_t m_sourceStripePhase=0;
     int m_rowHeight=DefaultRowHeight;
+
+    struct ColumnEditor
+    {
+        CellEditorFactory factory;
+        //! The control the factory made, by id (null until made).
+        size_t controlId=0;
+    };
+
+    //! The row showing an item (source or row mode), null for none.
+    DataTableRow *rowShowing(size_t item) const;
+    size_t itemOf(const DataTableRow *row) const;
+    //! The focus item (the cell focus's row), NoItem for none.
+    size_t focusItem() const;
+    //! Makes the item the focus item, as a click on its row does, and scrolls
+    //! it into view.
+    void focusOnItem(size_t item);
+    //! Every row's cell focus from the focus item and m_focusColumn (only a
+    //! row whose cell changed is marked).
+    void syncCellFocus();
+    //! Left and Right while the table or a row holds the keyboard focus.
+    bool cellFocusKey(int step, bool down);
+    bool tableHoldsKeyboard() const;
+    void editorEdited(event::Info info);
+    //! Closes the open editor and fires Commit or Cancel; \p refocus gives
+    //! the keyboard back to the table (or the row) when the editor had it.
+    void endCellEdit(bool commit, bool refocus);
+    //! The next (or previous) editable cell after the open one, in display
+    //! order then item order; false at the end.
+    bool nextEditableCell(bool backwards, size_t &item, int &column) const;
+    //! The posted follow-up of the editor losing the keyboard (a Tab, a click
+    //! elsewhere, its row scrolled out of view).
+    void editorLeft(unsigned serial, bool tab, bool backwards);
+    void postEditorLeft(bool tab, bool backwards);
+    void rowDoubleClicked(DataTableRow *row, int x, int y);
+
+    std::vector<ColumnEditor> m_columnEditors;
+    int m_cellEditorCount=0;
+    CellValueText m_cellValueText;
+    int m_focusColumn=-1;
+    bool m_editing=false;
+    bool m_closingEdit=false;
+    bool m_leavePosted=false;
+    unsigned m_editSerial=0;
+    size_t m_editItem=NoItem;
+    int m_editColumn=-1;
+    Rect m_editorClip;
 
     //! The gap the column drag's indicator is at, -1 with none shown.
     int columnGapAt(int headerX) const;

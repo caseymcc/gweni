@@ -2494,8 +2494,11 @@ void DataTableRow::update(renderer::Base *renderer, controls::Base *baseControl)
     const bool columnRules=table && table->hasColumnBorders();
     const int cells=row->getCellCount();
     const size_t rules=(columnRules && cells > 1)?size_t(cells-1):0;
+    // a table with cell editors keeps one more slot, its cell focus ring
+    const size_t ring=(table && table->hasCellEditors())?1:0;
+    const size_t first=2+ring;
 
-    resizePrimitives(renderer, 2+rules);
+    resizePrimitives(renderer, first+rules);
 
     const gweni::Rect bounds=baseControl->getRenderBounds();
 
@@ -2543,6 +2546,24 @@ void DataTableRow::update(renderer::Base *renderer, controls::Base *baseControl)
     else
         renderer->hidePrimitive(m_primitives[1]);
 
+    // the focused cell's ring, its border only, in front of the fill
+    if(ring)
+    {
+        const controls::Label *focused=row->getCell(row->getFocusedCell());
+
+        if(focused)
+        {
+            const gweni::Rect cell=focused->getBounds();
+            const tokyonight::Surface &focus=tokyonight::ButtonFocus;
+            const gweni::Color clear(0, 0, 0, 0);
+
+            renderer->drawRoundedRect(m_primitives[2], gweni::Rect(bounds.x+cell.x, bounds.y, cell.w, bounds.h),
+                0, focus.borderWidth, clear, clear, focus.border, z+1);
+        }
+        else
+            renderer->hidePrimitive(m_primitives[2]);
+    }
+
     for(size_t i=0; i < rules; ++i)
     {
         // the cells are placed in the row, in the table's display order (a
@@ -2552,14 +2573,14 @@ void DataTableRow::update(renderer::Base *renderer, controls::Base *baseControl)
 
         if(!label)
         {
-            renderer->hidePrimitive(m_primitives[2+i]);
+            renderer->hidePrimitive(m_primitives[first+i]);
             continue;
         }
 
         const gweni::Rect cell=label->getBounds();
         const int x=bounds.x+cell.x+cell.w-1;
 
-        renderer->drawIcon(m_primitives[2+i], gweni::Rect(x-1, bounds.y, 3, bounds.h), 6, 1, line, z+1);
+        renderer->drawIcon(m_primitives[first+i], gweni::Rect(x-1, bounds.y, 3, bounds.h), 6, 1, line, z+1);
     }
 }
 

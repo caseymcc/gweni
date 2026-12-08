@@ -38,6 +38,7 @@ enum: char
     PageUp=17,
     PageDown=18,
     F4=19,
+    F2=20,
     KeysCount //!< number of keys
 };
 

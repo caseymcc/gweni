@@ -4889,6 +4889,10 @@ bool Base::onKeyPress(int key, bool bPress)
         handled=onKeyF4(bPress);
         break;
 
+    case keys::F2:
+        handled=onKeyF2(bPress);
+        break;
+
     default:
         break;
     }
