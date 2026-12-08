@@ -126,6 +126,8 @@ set(GWENI_DEMO_SOURCES
     demo/gradientEditor.cpp
     demo/gradientEditor.h
     demo/vectorField.h
+    demo/transformEditor.cpp
+    demo/transformEditor.h
     demo/chipBadge.cpp
     demo/spinner.cpp
     demo/spinner.h

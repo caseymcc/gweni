@@ -1498,6 +1498,25 @@
  *                 expansion; settled frames write nothing and the demo gives
  *                 its ids back.
  *
+ *    transform-editor
+ *                 TransformEditorDemo, the clock frozen and its status label
+ *                 not following (transform-editor.png, -linked, -menu,
+ *                 -quaternion): the Scale row's X dragged 4 steps (linked,
+ *                 Y and Z following in proportion), Reset Y from Y's context
+ *                 menu, Reset all, the rotation mode switched to a
+ *                 quaternion and back, and the Position X of the
+ *                 PropertyGrid's transform row dragged. One line
+ *                   transform-editor settled_start=yes|no ...
+ *                 reports the checks: each drag frame writes the dragged
+ *                 field's slot and the fields' glyphs alone, lays nothing out
+ *                 and changes no pixel outside its row; each reset is one
+ *                 discrete edit within the row and its menu; each mode switch
+ *                 lays out once inside the editor, moving no other row, and
+ *                 the way back gives the ids back; the grid row's drag stays
+ *                 in the row and is one edit of the row on the grid's onEdit;
+ *                 settled frames write nothing and the demo gives its ids
+ *                 back.
+ *
  *    split-container
  *                 SplitContainerDemo, the clock frozen (split-container.png,
  *                 -dragged, -folded, -narrow): the nested editors' bar and
@@ -2609,6 +2628,10 @@
 #include <demo/sequencer.h>
 #include <gweni/controls/knob.h>
 #include <demo/vectorField.h>
+#include <demo/transformEditor.h>
+#include <gweni/controls/transformEditor.h>
+#include <gweni/controls/properties.h>
+#include <gweni/controls/propertyGrid.h>
 #include <demo/curveEditor.h>
 #include <demo/gradientEditor.h>
 #include <demo/zoomPanel.h>
@@ -2708,7 +2731,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(ButtonDemo) X(LabelDemo) X(LabelMultilineDemo) X(ProgressBarDemo) \
     X(GroupBoxDemo) X(ImagePanelDemo) X(StatusBarDemo) X(SeparatorDemo) X(PlotHistogramDemo) X(PlotLinesDemo) X(ChartTimeBarsDemo) X(ChartLinesDemo) X(ChartAreasDemo) X(TimelineDemo) X(ComboBoxDemo) X(SearchComboDemo) X(CommandPaletteDemo) \
     X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListSelectDemo) X(VirtualListVariableDemo) X(ThumbnailGridDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
-    X(CheckBoxDemo) X(SwitchDemo) X(MultiStateButtonDemo) X(KeyBindingDemo) X(FilePathDemo) X(SplitContainerDemo) X(DockSpaceDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(PropertySliderDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
+    X(CheckBoxDemo) X(SwitchDemo) X(MultiStateButtonDemo) X(KeyBindingDemo) X(FilePathDemo) X(SplitContainerDemo) X(DockSpaceDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(PropertySliderDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(TransformEditorDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
     X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(EditLifecycleDemo) X(EditorStatesDemo) X(TerminalDemo) \
     X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(PropertyGridDemo) X(OverlayPanelDemo) X(DrawerDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
     X(UnicodeTextDemo) X(TextSizesDemo) X(TextDemo) X(LayoutDemo) X(InspectorDemo) X(ThemeEditorDemo) \
@@ -2825,7 +2848,8 @@ static void printUsage(std::ostream &out)
          "                     | search-combo | command-palette | reorder | calendar | date-time\n"
          "                     | translucency | gradient-editor | color-edit | curve-editor | lazy-pages\n"
          "                     | split-container | property-slider | dock\n"
-         "                     | editor-states | multi-state-button | key-binding | property-grid;\n"
+         "                     | editor-states | multi-state-button | key-binding | property-grid\n"
+         "                     | transform-editor;\n"
          "                     resize prints listing_settled, mirror_settled,\n"
          "                     shrink_settled and fresh_matches, interaction one\n"
          "                     yes/no per repaint check, typing its keyboard\n"
@@ -3812,7 +3836,8 @@ enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typ
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, ThumbnailGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
-    OpacityRoundTrip, Opacity, HexView, GradientEditor, ColorEdit, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates, MultiStateButton, KeyBinding, FilePath, PropertyGrid };
+    OpacityRoundTrip, Opacity, HexView, GradientEditor, ColorEdit, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates, MultiStateButton, KeyBinding, FilePath, PropertyGrid,
+    TransformEditor };
 
 static bool parseScenario(const std::string &name, Scenario &scenario)
 {
@@ -3880,6 +3905,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "dock") scenario=Scenario::Dock;
     else if(name == "editor-states") scenario=Scenario::EditorStates;
     else if(name == "property-grid") scenario=Scenario::PropertyGrid;
+    else if(name == "transform-editor") scenario=Scenario::TransformEditor;
     else if(name == "collapsible-panel") scenario=Scenario::CollapsiblePanel;
     else if(name == "overlay-panel") scenario=Scenario::OverlayPanel;
     else if(name == "drawer") scenario=Scenario::Drawer;
@@ -21410,6 +21436,241 @@ static bool runPropertySliderScenario(Session &s, const std::string &shotDir, bo
 }
 
 //-----------------------------------------------------------------------------
+// --scenario transform-editor: TransformEditorDemo, the clock frozen and its
+// status label not following
+//
+// A linked drag of the Scale row's X writes the dragged field's slot and the
+// three fields' glyphs alone; a reset from a field's context menu and Reset
+// all are one discrete edit each, within the row and the menu; a rotation
+// mode switch lays out in one pass inside the editor and gives its ids back
+// on the way back; a drag in the PropertyGrid's transform row stays in the
+// row and reaches the grid's onEdit as one edit of the row.
+//-----------------------------------------------------------------------------
+
+namespace
+{
+struct TransformEditSink: gweni::event::Handler
+{
+    std::vector<gweni::controls::EditPhase> phases;
+    std::vector<gweni::controls::Base *> parts;
+    void edited(gweni::event::Info info)
+    {
+        phases.push_back(gweni::controls::EditPhase(info.integer));
+        parts.push_back(info.control);
+    }
+    //! Begin, \p updates Updates (any, when negative), then Commit, all on
+    //! \p part.
+    bool lifecycle(gweni::controls::Base *part, int updates) const
+    {
+        using gweni::controls::EditPhase;
+        const int seen=int(std::count(phases.begin(), phases.end(), EditPhase::Update));
+        return phases.size() >= 3 && phases.front() == EditPhase::Begin && phases.back() == EditPhase::Commit
+            && seen == int(phases.size())-2 && (updates < 0 || seen == updates)
+            && std::all_of(parts.begin(), parts.end(), [part](auto *p) { return p == part; });
+    }
+    void clear() { phases.clear(); parts.clear(); }
+};
+}
+
+static bool runTransformEditorScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    using gweni::controls::TransformEditor;
+    using gweni::controls::VectorField;
+    using Row=TransformEditor::Row;
+    s.freezeClock=true;
+    InteractionChecks checks;
+    checks.scenario="transform-editor";
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    auto *control=addControl(s, "TransformEditorDemo");
+    auto *demo=gweni::gweni_cast<gweni::TransformEditorDemo>(control);
+    if(!demo || !demo->m_editor || !demo->m_row)
+        return false;
+    demo->setFollowEdits(false);
+    s.label="transform-editor";
+    renderFrames(s, s.frames);
+    std::vector<uint8_t> rest;
+    size_t idleWork=settleCodeEditor(s, rest);
+    bool ok=shoot(s, shotDir+"/transform-editor.png");
+    checks.check("settled_start", idleWork == 0, "initial settled frames wrote or changed controls");
+
+    TransformEditor *editor=demo->m_editor;
+    VectorField *scale=editor->getRow(Row::Scale);
+    TransformEditSink edits;
+    editor->asValueEditor()->onEdit.add(&edits, &TransformEditSink::edited);
+    checks.check("scale_linked", scale->isLinked() && scale->showsLinkToggle(),
+        "the Scale row must be linked, its toggle shown");
+
+    // The linked drag: 5 units a frame at 0.1 a unit, the others following X.
+    gweni::controls::DragNumber *x=scale->getField(0);
+    std::set<size_t> xPrims, unused, fieldTexts;
+    subtreeIds(x, xPrims, unused);
+    for(int i=0; i < 3; ++i)
+        subtreeIds(scale->getField(i), unused, fieldTexts);
+    const gweni::Point from=centreOf(x);
+    moveMouse(s, from.x, from.y);
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, rest);
+    const std::array<double, 3> start=editor->getScale();
+    mouseDown(s, from.x, from.y, true);
+    renderFrames(s, 1);
+    bool values=true, slots=true, local=true;
+    for(int i=1; i <= 4; ++i)
+    {
+        moveMouse(s, from.x+5*i, from.y);
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        const double ratio=(start[0]+0.5*i)/start[0];
+        const std::array<double, 3> now=editor->getScale();
+        for(int c=0; c < 3; ++c)
+            values=values && std::abs(now[size_t(c)]-start[size_t(c)]*ratio) < 1e-9;
+        slots=slots && idsWithin(frame.primitives, xPrims) && idsWithin(frame.texts, fieldTexts)
+            && !frame.texts.empty();
+        local=local && frame.passes == 0
+            && differencesOutsideRects(s, rest, frame.pixels, {scale->getCanvasBounds()}) == 0;
+    }
+    mouseUp(s, from.x+20, from.y);
+    renderFrames(s, 1);
+    checks.check("linked_values", values, "the linked components must follow X in proportion");
+    checks.check("linked_drag_slots", slots,
+        "a linked drag frame must write the dragged field's slot and the fields' glyphs alone");
+    checks.check("linked_drag_local", local,
+        "a linked drag frame must lay nothing out and change no pixel outside the Scale row");
+    checks.check("linked_lifecycle", edits.lifecycle(scale, 4),
+        "the drag must be one Begin, 4 Updates, Commit on the editor, the Scale row its part");
+    ok=shoot(s, shotDir+"/transform-editor-linked.png") && ok;
+
+    // A reset from the context menu of a field, then Reset all: each one
+    // discrete edit, the frame within the row and the closing menu.
+    auto reset=[&](gweni::controls::DragNumber *field, const char *item, const std::string &name) {
+        forgetMouse(s);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, rest);
+        edits.clear();
+        rightClick(s, centreOf(field));
+        renderFrames(s, 1);
+        gweni::controls::Menu *menu=s.canvas->shownContextMenu();
+        gweni::controls::MenuItem *entry=menu?menuItemNamed(menu, item):nullptr;
+        checks.check(name+"_menu", entry && !entry->isDisabled(), std::string("no enabled \"")+item+"\" in the menu");
+        if(!entry)
+            return;
+        if(name == "reset_y")
+            ok=shoot(s, shotDir+"/transform-editor-menu.png") && ok;
+        std::set<size_t> prims, texts;
+        subtreeIds(scale, prims, texts);
+        subtreeIds(menu, prims, texts);
+        const gweni::Rect menuRect=menu->getCanvasBounds();
+        const gweni::Point at=centreOf(entry);
+        moveMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+        clickMouse(s, at.x, at.y);
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        checks.check(name+"_frame", idsWithin(frame.primitives, prims) && idsWithin(frame.texts, texts)
+            && differencesOutsideRects(s, rest, frame.pixels, {scale->getCanvasBounds(), menuRect}) == 0,
+            "the reset frame wrote or changed something outside the Scale row and its menu");
+        checks.check(name+"_edit", edits.lifecycle(scale, 1), "a reset must be one discrete edit of the Scale row");
+    };
+    const std::array<double, 3> dragged=editor->getScale();
+    reset(scale->getField(1), "Reset Y", "reset_y");
+    checks.check("reset_y_value", editor->getScale()[0] == dragged[0] && editor->getScale()[1] == 1.0
+        && editor->getScale()[2] == dragged[2], "Reset Y must give Y its default alone, linking nothing");
+    reset(scale->getField(0), "Reset all", "reset_all");
+    checks.check("reset_all_value", (editor->getScale() == std::array<double, 3>{1.0, 1.0, 1.0}),
+        "Reset all must give every component its default");
+
+    // The rotation mode switch and back: one pass inside the editor, no
+    // other row moved, the 4th component's ids given back.
+    forgetMouse(s);
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, rest);
+    const size_t idsEuler=livePrimitiveIds()+liveTextIds();
+    auto modeFrame=[&](TransformEditor *editor, TransformEditor::RotationMode mode, const std::string &name) {
+        const std::vector<uint8_t> before=rest;
+        const gweni::Rect bounds=editor->getBounds();
+        const gweni::Rect position=editor->getRow(Row::Position)->getBounds();
+        const gweni::Rect scaleBounds=editor->getRow(Row::Scale)->getBounds();
+        std::set<size_t> prims, texts;
+        // the ids it holds before (a removed component's slots are hidden as
+        // they go) and after
+        subtreeIds(editor, prims, texts);
+        editor->setRotationMode(mode);
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        subtreeIds(editor, prims, texts);
+        checks.check(name, frame.passes == 1 && frame.visited <= 4*(subtreeControls(editor)+splitDepth(editor))
+            && idsWithin(frame.primitives, prims) && idsWithin(frame.texts, texts)
+            && differencesOutsideRects(s, before, frame.pixels, {editor->getCanvasBounds()}) == 0
+            && editor->getBounds() == bounds && editor->getRow(Row::Position)->getBounds() == position
+            && editor->getRow(Row::Scale)->getBounds() == scaleBounds,
+            "passes="+std::to_string(frame.passes)+" visited="+std::to_string(frame.visited)
+                +": a mode switch must lay out once inside the editor and move no other row");
+        idleWork+=settleCodeEditor(s, rest);
+    };
+    modeFrame(editor, TransformEditor::RotationMode::Quaternion, "quaternion_switch");
+    checks.check("quaternion_shown", editor->getRow(Row::Rotation)->getComponentCount() == 4
+        && (editor->getRow(Row::Rotation)->getValues() == editor->getQuaternion()),
+        "the Rotation row must show the kept quaternion");
+    ok=shoot(s, shotDir+"/transform-editor-quaternion.png") && ok;
+    modeFrame(editor, TransformEditor::RotationMode::Euler, "euler_switch");
+    checks.check("euler_ids_back", livePrimitiveIds()+liveTextIds() == idsEuler,
+        "switching back must give the 4th component's ids back");
+
+    // The PropertyGrid's transform row: a drag of its Position X stays in the
+    // row and is one edit of the row on the grid's onEdit.
+    auto *rowEditor=gweni::gweni_cast<TransformEditor>(demo->m_row->getEditor());
+    checks.check("grid_row", rowEditor != nullptr, "the grid's transform row has no TransformEditor");
+    if(rowEditor)
+    {
+        TransformEditSink gridEdits;
+        demo->m_grid->onEdit.add(&gridEdits, &TransformEditSink::edited);
+        gweni::controls::DragNumber *px=rowEditor->getRow(Row::Position)->getField(0);
+        const gweni::Point at=centreOf(px);
+        moveMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, rest);
+        std::set<size_t> prims, texts;
+        subtreeIds(demo->m_row, prims, texts);
+        const double before=rowEditor->getPosition()[0];
+        mouseDown(s, at.x, at.y, true);
+        renderFrames(s, 1);
+        moveMouse(s, at.x+5, at.y);
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        mouseUp(s, at.x+5, at.y);
+        renderFrames(s, 1);
+        checks.check("grid_drag", std::abs(rowEditor->getPosition()[0]-(before+0.5)) < 1e-9
+            && idsWithin(frame.primitives, prims) && idsWithin(frame.texts, texts) && frame.passes == 0
+            && differencesOutsideRects(s, rest, frame.pixels, {demo->m_row->getCanvasBounds()}) == 0,
+            "a drag in the transform row must write and change nothing outside the row");
+        checks.check("grid_edit", gridEdits.lifecycle(demo->m_row, 1),
+            "the grid's onEdit must report one edit of the transform row");
+        demo->m_grid->onEdit.removeHandler(&gridEdits);
+
+        // the row's editor is as wide as its row gives it: its mode switch
+        // too stays inside it
+        forgetMouse(s);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, rest);
+        modeFrame(rowEditor, TransformEditor::RotationMode::Quaternion, "grid_quaternion_switch");
+        modeFrame(rowEditor, TransformEditor::RotationMode::Euler, "grid_euler_switch");
+    }
+
+    editor->asValueEditor()->onEdit.removeHandler(&edits);
+    forgetMouse(s);
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, rest);
+    const CodeEditorFrame idle=codeEditorFrame(s);
+    checks.check("settled", idleWork == 0 && idle.passes == 0 && idle.visited == 0 && idle.written == 0,
+        "settled frames must write, change and lay out nothing");
+    dropControl(s, control);
+    renderFrames(s, 1);
+    const size_t idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+    checks.check("ids_back", idsLeft == 0, std::to_string(idsLeft)+" ids not returned");
+    passed=checks.allPassed();
+    std::cout<<"transform-editor";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
+    std::cout<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
 // --scenario dock: DockSpaceDemo's workspace, the clock frozen
 //
 // The dock's every user operation, each frame held to what it may touch: a
@@ -37845,6 +38106,15 @@ int main(int argc, char *argv[])
             ok=runSplitContainerScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a split's drag, Escape, fold, keys or resize did more than its part
+            break;
+        }
+
+        case Scenario::TransformEditor:
+        {
+            bool passed=false;
+            ok=runTransformEditorScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a linked drag, a reset, a mode switch or the grid row did more than its part
             break;
         }
 

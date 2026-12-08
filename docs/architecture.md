@@ -5782,8 +5782,68 @@ two programs and the draws. What follows describes both together:
   `event::Info` as a DataTable's column does). A change goes through that component's
   `DragNumber` alone, so it marks that field and nothing else in the row. Adding a
   component or the tags takes their ids and removing them gives them back.
-  VectorFieldDemo has a float2, a tagged float3, a tagged integer vector of four and a
-  disabled one; ShowcaseInputDemo has a tagged float3.
+  **Linked components.** `setLinked(true)` (fires nothing) makes a user's edit of one
+  component set the others: the row's Begin (from the component's own lifecycle) keeps
+  the values it found, and each Update sets every other component through its field
+  (clamped and rounded as ever, `onChanged` firing for each) from
+  `VectorField::linkedValues(start, count, edited, value)`: scaled by
+  `value/start[edited]`, so a zero stays 0, or, when the edited one began at 0, every
+  other taking its value (and its start back once it is at 0 again). Working from the
+  Begin's values, a drag neither compounds the fields' rounding nor sticks at 0 after
+  passing it. A key step's Begin comes after its change, so the edited component's
+  start is the value `onFieldChanged` saw before it. A cancelled edit puts the others
+  back; the app's `setValue`/`setValues` link nothing, and mixed components are left as
+  they are. It all happens inside the edited component's lifecycle, so the row reports
+  one edit. `setShowLinkToggle(true)` adds an `internal::VectorFieldLinkToggle` (a
+  toggle Button, no Tab stop, no keys) `LinkWidth` (16) units wide and a `Gap` before
+  the components; its click is the user's link change, `onLinkedChanged` (`integer` 1 or
+  0). Its textured renderer draws three slots, the `DragNumber` surfaces (`ToolButtonOn`
+  while linked) and two chain links at z+1 and z+2, rings in the button's text colour
+  overlapping while linked and apart while not (`depthLayers()` 3), so it adds no theme
+  entry. **Reset.** `setDefault(values)` gives the row a context menu (its own, made on
+  the first right press, `providesContextMenu()` only while a default is set, and so
+  nearer than a PropertyRow's Copy/Paste): "Reset <axis>" for the component under the
+  press (`componentAt`) and "Reset all", each `resetComponent(i)`/`resetAll()`, a
+  discrete edit (the field, or the row for Reset all, its part) that clears a mixed
+  component and links nothing; an item is disabled while what it resets is at its
+  default (`isAtDefault`, the default rounded as the field would store it,
+  `DragNumber::constrainedNumber`) and both while read-only; `clearDefault()` deletes
+  the menu. VectorFieldDemo has a float2, a tagged float3, a tagged integer vector of
+  four, a disabled one and a linked float3 with its toggle and defaults of 1;
+  ShowcaseInputDemo has a tagged float3 (`tests/unit/vectorFieldLink.cpp`).
+- **The transform editor: three VectorFields and the app's spaces.**
+  `controls::TransformEditor` (`include/gweni/controls/transformEditor.h`, Unity's
+  Transform inspector) is a Position, a Rotation and a Scale row, each a `Label`
+  `LabelWidth` (60) wide and, `LabelGap` (4) after it, a VectorField with axis tags (its
+  size flags Elastic in X, `RowHeight` (20) high), `RowGap` (4) between rows, under a
+  `SegmentedButtons` of the app's coordinate spaces once it names them (`setSpaces`, a
+  segment per name, the existing segments renamed and the rest added or removed, the
+  selection kept by index; none deletes the row), all owner-placed by its `layout()`; it
+  draws nothing. Rotation is three Euler angles in degrees or a quaternion (x, y, z, w),
+  `setRotationMode`; the editor converts nothing: it keeps the last Euler angles and the
+  last quaternion it was given apart (`setEuler`/`getEuler`, `setQuaternion`/
+  `getQuaternion`, 0, 0, 0 and 0, 0, 0, 1 at first, the user's edits kept in the mode's
+  own), a switch giving the Rotation row the mode's component count and values, so an
+  app that converts sets the new mode's value with it (TransformEditorDemo's check box
+  does). Its preferred width counts the Rotation row at four components in either mode,
+  so a switch keeps the editor's size and lays out inside it alone, in one pass. The
+  Scale row is linked, its toggle shown. The setters fire nothing (they set the rows with
+  no events); a row's edit is the editor's `onEdit` with that row's VectorField as the
+  part (`rowOf()` names the row of any control in it), `onChanged` carries the row in
+  `integer` for each of the user's component changes, and `onSpaceChanged` (the
+  segments' discrete Commit, so `setSpace` fires nothing) the chosen space's index. Its
+  value as text is the rows' joined by `"; "`, set back only with each row's count of
+  numbers (a paste fires `onChanged`). The read-only and inherited states reach the rows
+  (read-only the spaces too), mixed every row, the editor mixed when every row is. It is
+  the PropertyGrid's `transform` type, the row as tall as the editor
+  (`tests/unit/transformEditor.cpp`). TransformEditorDemo (the shell's "Transform
+  editor") has one with World, Local and Parent spaces and defaults on every row, a
+  "Quaternion rotation" check box converting between the modes, a label naming the last
+  edit and a PropertyGrid with a `transform` row. `--scenario transform-editor` holds a
+  linked drag to the dragged field's slot and the fields' glyphs, each reset to the row
+  and its menu as one discrete edit, a mode switch (the demo's editor's and the grid
+  row's) to one pass inside the editor with the ids back on the way back, and the grid
+  row's drag to the row as one edit of it.
 - **The knob: a value on an arc, two `drawArc` slots.**
   `controls::Knob` (`include/gweni/controls/knob.h`, imgui-knobs, an audio plug-in's knob)
   is a dial of `setDiameter` units (48 by default) with an optional caption above it
@@ -9103,8 +9163,9 @@ CheckBoxWithLabel with its label hidden (a bare CheckBox would be stretched acro
 column); `vec2`..`vec4` a VectorField; `color` a ColorEdit (`alpha`); `enum` a
 SearchComboBox of `options`; `string` a TextBox whose Escape cancels its edit; `key` a
 KeyBindingEditor ("The key binding editor"; `captureMouse` for the mouse buttons too); `path`
-a FilePathEditor ("The path field"), its mode and exists-validator from the hints. The app's
-own types and replacements go through the same call (the `transform` type is a later task's).
+a FilePathEditor ("The path field"), its mode and exists-validator from the hints;
+`transform` a TransformEditor ("The transform editor"). The app's own types and
+replacements go through the same call.
 
 **Groups.** A `PropertyGroup` is a `CollapsiblePanel` whose content holds its rows and
 the groups nested in it, docked Top in the order they were added. `setRowBuilder` is the

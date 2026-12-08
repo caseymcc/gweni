@@ -6,9 +6,11 @@ namespace gweni
 {
 
 // VectorFields, each after a Label naming it: a float2, a float3 with X/Y/Z
-// tags, an integer vector of four with tags and a disabled float3. A drag
-// scrubs one component, a double-click or Ctrl+click types into it, Tab steps
-// to the next.
+// tags, an integer vector of four with tags, a disabled float3 and a linked
+// float3 with its link toggle and defaults of 1. A drag scrubs one component
+// (in the linked one, the others in proportion), a double-click or Ctrl+click
+// types into it, Tab steps to the next, and a right-click on the linked one
+// resets a component or all of them.
 GWENI_CONTROL_CONSTRUCTOR(VectorFieldDemo)
 {
     setDock(DockPosition::Center);
@@ -44,6 +46,13 @@ GWENI_CONTROL_CONSTRUCTOR(VectorFieldDemo)
     disabled->setAxisTags(true);
     disabled->setValues({0.0, 1.0, 0.0, 0.0});
     disabled->setDisabled(true);
+
+    m_linked=row("Linked, resettable", 130, 3);
+    m_linked->setAxisTags(true);
+    m_linked->setShowLinkToggle(true);
+    m_linked->setLinked(true);
+    m_linked->setDefault({1.0, 1.0, 1.0, 0.0});
+    m_linked->setValues({1.0, 2.0, 0.5, 0.0});
 }
 
 }//namespace gweni

@@ -91,6 +91,7 @@
 #include "demo/rangeSlider.h"
 #include "demo/sliderText.h"
 #include "demo/propertySlider.h"
+#include "demo/transformEditor.h"
 #include "demo/statusBar.h"
 #include "demo/tabClose.h"
 #include "demo/tabControl.h"
@@ -313,6 +314,7 @@ void Demo::init(const String &name)
         addDemo<KnobDemo>(cat, "KnobDemo", "Knob");
         addDemo<SequencerDemo>(cat, "SequencerDemo", "Sequencer");
         addDemo<VectorFieldDemo>(cat, "VectorFieldDemo", "Vector field");
+        addDemo<TransformEditorDemo>(cat, "TransformEditorDemo", "Transform editor");
         addDemo<HexViewDemo>(cat, "HexViewDemo", "Hex view");
         addDemo<GradientEditorDemo>(cat, "GradientEditorDemo", "Gradient editor");
         addDemo<CurveEditorDemo>(cat, "CurveEditorDemo", "Curve editor");

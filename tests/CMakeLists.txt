@@ -308,7 +308,8 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # captures, cancels, clears and conflicts, the data table's column
     # moves and cell edits, the property grid's edits, resets, pastes,
     # lazy expand and search, and the path fields' replies, validation and
-    # drop
+    # drop, and the transform editor's linked drags, resets and
+    # rotation mode switches
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch collapsible-panel spinner navigation-rail board field-validation segmented
@@ -316,17 +317,18 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
             gradient-editor color-edit curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer
             thumbnail-grid property-slider dock editor-states multi-state-button key-binding data-table-edit property-grid
-            file-path)
+            file-path transform-editor)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
             OR verify_scenario STREQUAL "sequencer" OR verify_scenario STREQUAL "lazy-pages"
-            OR verify_scenario STREQUAL "property-slider" OR verify_scenario STREQUAL "data-table-edit")
+            OR verify_scenario STREQUAL "property-slider" OR verify_scenario STREQUAL "data-table-edit"
+            OR verify_scenario STREQUAL "transform-editor")
             list(APPEND verify_flags --require-one-pass)
         endif()
         if(verify_scenario STREQUAL "markdown" OR verify_scenario STREQUAL "markdown-images"
             OR verify_scenario STREQUAL "dock" OR verify_scenario STREQUAL "property-grid"
-            OR verify_scenario STREQUAL "file-path")
+            OR verify_scenario STREQUAL "file-path" OR verify_scenario STREQUAL "transform-editor")
             list(APPEND verify_flags --size 865x545)
         endif()
         if(verify_scenario STREQUAL "toolbar")
@@ -1027,6 +1029,20 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     gweni_whole_app_test(controltest_property_slider 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario property-slider --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/property_slider@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # TransformEditorDemo at 865x545, the clock frozen and its status label
+    # not following: a linked drag of the Scale row's X writes the dragged
+    # field's slot and the fields' glyphs alone, Y and Z following in
+    # proportion; Reset Y from the field's context menu and Reset all are one
+    # discrete edit each, within the row and the menu; the rotation mode
+    # switch to a quaternion and back lays out once inside the editor and
+    # gives the ids back; a drag in the PropertyGrid's transform row stays in
+    # the row and is one edit of it; settled frames write nothing and the demo
+    # gives its ids back.
+    gweni_whole_app_test(controltest_transform_editor 60
+        COMMAND $<TARGET_FILE:ControlTest> --headless --size 865x545 --scenario transform-editor --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/transform_editor@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # PropertyGridDemo at 865x545, the clock frozen and its status label not

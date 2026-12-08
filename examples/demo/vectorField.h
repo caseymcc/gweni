@@ -18,9 +18,12 @@ public:
 public:
     //! The tagged float3, for a test to drag.
     controls::VectorField *taggedField() const { return m_tagged; }
+    //! The linked float3 with the link toggle and defaults.
+    controls::VectorField *linkedField() const { return m_linked; }
 
 private:
     controls::VectorField *m_tagged=nullptr;
+    controls::VectorField *m_linked=nullptr;
 };
 
 }//namespace gweni
