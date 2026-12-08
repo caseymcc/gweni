@@ -1344,6 +1344,9 @@ void SearchComboBox::resolveText()
         else
         {
             const bool add=!isPicked(option);
+            // from mixed, the option picked beneath is the user's edit too,
+            // as pick() takes it
+            const bool mixed=m_edits.isMixed();
 
             // past the limit, refused as a row's pick is: the text stays
             if(add && limitRefuses(static_cast<size_t>(option)))
@@ -1357,7 +1360,7 @@ void SearchComboBox::resolveText()
                 togglePick(option);
             clearQuery();
 
-            if(add)
+            if(add || mixed)
                 fireSelectionChange(option);
         }
         return;
@@ -1369,12 +1372,14 @@ void SearchComboBox::resolveText()
     // one's included (select() leaves an unchanged index alone)
     if(option != NoOption)
     {
+        // from mixed, the option beneath is the user's edit too (pick())
+        const bool mixed=m_edits.isMixed();
         const bool changed=select(option, false);
 
         if(!changed)
             showSelection();
 
-        if(changed)
+        if(changed || mixed)
             callEvent(onSelection, event::Info(this));
     }
     else if(text.empty())
@@ -1438,14 +1443,19 @@ bool SearchComboBox::commitCustom(const String &text, bool &added)
         return true;
     }
 
+    // an accepted value gives a mixed box its value (a pick, as pick()'s)
+    const bool mixed=m_edits.isMixed();
+
     m_selected=NoOption;
     m_held=false;
     m_hasCustom=true;
     m_custom=text;
+    if(mixed)
+        m_edits.setMixed(false);
     showSelection();
     // its width is in the box's (calculateSize)
     invalidate();
-    if(selectionState() != before)
+    if(mixed || (selectionState() != before))
         m_edits.discrete();
     return true;
 }

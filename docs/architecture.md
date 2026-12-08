@@ -9698,7 +9698,7 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
   turns it on and clears mixed, one discrete edit, the thumb sliding from the centre.
 - The `TextBox` family shows no text and the dash as its hint (shown focused too, the app's own
   hint kept beneath and back once cleared); the app's `setText` sets the text beneath (`getText()`
-  is "" meanwhile) and fires no `onTextChanged`, the shown text staying "" (the one change event a
+  is "" meanwhile), clearing the undo history when it changes it, as unmixed, and fires no `onTextChanged`, the shown text staying "" (the one change event a
   set beneath does not fire), the app's clear shows it again, the user's first change of the text
   (`setEditedText`: typing, a delete, its own paste) clears it keeping what was typed, so typed entry
   starts empty, a `pasteValue()` (Ctrl+V on a composite's field) firing `onTextChanged` once as
@@ -9712,7 +9712,10 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
   chips, which take no room; a user's pick clears it before its event (`callEvent`), one discrete
   edit even of the option beneath. The field holding what `showSelection()` gave it
   (`fieldValueText()`: the dash while mixed) is no typed text, so a free-text box's focus pass or
-  Return commits no "—" and Escape goes on to its parents.
+  Return commits no "—" and Escape goes on to its parents. Typed text that is taken is the user's
+  edit too, one discrete edit that clears mixed: an option's label (the option beneath included, as
+  a pick of it) and an accepted custom value (the Add row, Return, a focus pass), which the box
+  then shows.
 - `ColorEdit` gives its swatch a neutral fill (`ColorButton::setMixed`, the `ColorSwatchMixed`
   surface, its tooltip the dash) and every field the TextBox's mixed look; a user's edit of a field
   or the picker clears every part at its Begin, the colour beneath shown and the edit going on from
@@ -9734,7 +9737,9 @@ applied is cancelled, a TextBox's open typing step commits). Each editor guards 
   moving nothing on a press or a drag.
 - The `TextBox` family's read-only is `setEditable(false)`: either sets the other. `NumericUpDown`'s
   buttons and keys step nothing; a `DateEdit`'s and `TimeEdit`'s value editor (`SectionedEdit`'s
-  own) maps onto the same `setEditable`, so a DateEdit's calendar button is disabled too.
+  own) maps onto the same `setEditable`, so a DateEdit's calendar button is disabled too; typed text
+  not yet read when it is set is reverted and the value's edit cancelled, so a lost focus after it
+  takes nothing.
 - `CheckBox`, `CheckBoxWithLabel` (its box with it) and `Switch` take no toggle;
   `SegmentedButtons`' keys move the focus alone and a segment's press selects nothing.
 - `ComboBox` opens no list (an open one closes) and its keys pick nothing; `SearchComboBox` opens no

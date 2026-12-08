@@ -178,6 +178,13 @@ GWENI_CONTROL_CONSTRUCTOR(SectionedEdit)
 
 void SectionedEdit::setEditable(bool b)
 {
+    // typed text not yet read is no entry once read-only: the value comes
+    // back and the value's edit is cancelled
+    if(!b && m_editable)
+    {
+        revert();
+        m_valueEdits.cancel();
+    }
     ParentClass::setEditable(b);
     m_valueEdits.setReadOnly(!b);
 }

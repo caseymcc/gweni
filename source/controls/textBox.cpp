@@ -443,8 +443,12 @@ void TextBox::setText(const String &strArg, bool doEvents)
     if(m_edits.isMixed())
     {
         String converted;
+        const String &newText=normalizeText(strArg, converted)?converted:strArg;
 
-        m_mixedText=normalizeText(strArg, converted)?converted:strArg;
+        // a new text beneath is the app's set: the history goes, as unmixed
+        if(newText != m_mixedText)
+            textSetting();
+        m_mixedText=newText;
         return;
     }
 

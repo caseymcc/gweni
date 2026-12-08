@@ -38,7 +38,8 @@
  *  the app's clear puts the thumb back at the state's end.
  *
  *  A mixed TextBox shows no text and the dash as its hint, focused too, the
- *  app's setText going beneath and its own hint back once cleared; the app's
+ *  app's setText going beneath (clearing the undo history when it changes
+ *  the text, as unmixed) and its own hint back once cleared; the app's
  *  clear shows the text beneath, typing clears it keeping what was typed
  *  (Begin, Update, Commit with Return), and Escape cancelling that edit makes
  *  it mixed again with the text beneath kept; a paste into it fires
@@ -51,7 +52,9 @@
  *  dash, Down picks the next option from the one beneath, and a multi-select
  *  box hides its chips. A mixed free-text SearchComboBox (single and
  *  multi-select) takes its field's dash for no typed text: Return and a focus
- *  pass commit nothing, and Escape is left to its parents. A mixed ColorEdit has a neutral swatch (its tooltip
+ *  pass commit nothing, and Escape is left to its parents; typed text it takes
+ *  clears mixed in one Begin, Update, Commit: a custom value (the Add row,
+ *  Return, a focus pass), shown, and the label of the option beneath. A mixed ColorEdit has a neutral swatch (its tooltip
  *  the dash) and dashed fields, typing in a field clears every part, a drag
  *  in its picker Escape cancels makes it mixed again, and a
  *  disabled ColorEdit disables its swatch, labels and fields and opens no
@@ -66,7 +69,8 @@
  *  no onEdit, a press still focuses it (or its part) and Ctrl+C copies its
  *  value; writable again, the same attempts edit it. A composite's
  *  read-only reaches its parts; a TextBox's is setEditable(false), and a
- *  DateEdit's too; an open ComboBox list or ColorEdit picker closes; a
+ *  DateEdit's too, typed text not yet read reverted and the value's edit
+ *  cancelled as it is set; an open ComboBox list or ColorEdit picker closes; a
  *  DragNumber's drag in progress ends keeping its value and its cursor is
  *  the arrow while read-only.
  *
@@ -866,6 +870,25 @@ TEST_CASE("Editor states: a mixed TextBox shows the dash as its hint and keeps i
     CHECK_FALSE(box->isPlaceholderShown());
 }
 
+TEST_CASE("Editor states: the app's setText while mixed clears the undo history")
+{
+    Scene scene;
+    controls::TextBox *box=makeBox(scene);
+    ValueEditor *edits=box->asValueEditor();
+
+    box->focus();
+    scene.frame();
+    scene.type("abc");
+    edits->setMixed(true);
+    box->setText("abcdef");
+    edits->setMixed(false);
+    scene.frame();
+    CHECK(box->getText() == "abcdef");
+    CHECK_FALSE(box->getUndoStack().canUndo());
+    scene.ctrl('z');
+    CHECK(box->getText() == "abcdef");
+}
+
 TEST_CASE("Editor states: a paste into a mixed TextBox fires onTextChanged once, as unmixed")
 {
     Scene scene;
@@ -1148,6 +1171,78 @@ TEST_CASE("Editor states: a mixed free-text SearchComboBox takes its field's das
         scene.frame();
         CHECK_FALSE(box->onKeyEscape(true));
         CHECK(edits->isMixed());
+    }
+}
+
+TEST_CASE("Editor states: a mixed free-text SearchComboBox takes a typed value as the user's edit, clearing mixed")
+{
+    using controls::SearchComboBox;
+
+    // Gamma: a custom value, from the Add row, Return with the list closed
+    // and a focus pass; Alpha: the option beneath, by Return and a focus pass
+    struct Way { const char *text; bool multi; int how; };
+    const Way ways[]={
+        {"Gamma", false, 0}, {"Gamma", false, 1}, {"Gamma", false, 2},
+        {"Alpha", false, 1}, {"Alpha", false, 2}, {"Alpha", true, 2},
+    };
+
+    for(const Way &way : ways)
+    {
+        CAPTURE(way.text);
+        CAPTURE(way.multi);
+        CAPTURE(way.how);
+        Scene scene;
+        SearchComboBox *box=scene.canvas->newChild<SearchComboBox>();
+        controls::Button *other=scene.canvas->newChild<controls::Button>();
+        ValueEditor *edits=box->asValueEditor();
+        Recorder recorder;
+
+        box->setBounds(20, 20, 200, 20);
+        other->setBounds(20, 260, 80, 20);
+        box->setAllowCustomValue(true);
+        box->addOption("Alpha");
+        box->addOption("Beta");
+        box->setMultiSelect(way.multi);
+        if(way.multi)
+            box->setSelectedIndices({0});
+        else
+            box->setSelectedIndex(0);
+        scene.frame();
+
+        edits->setMixed(true);
+        scene.frame();
+        REQUIRE(box->getField() != nullptr);
+        box->getField()->focus();
+        scene.frame();
+        edits->onEdit.add(&recorder, &Recorder::edited);
+        scene.ctrl('a');
+        scene.type(way.text);
+
+        if(way.how == 0)
+        {
+            REQUIRE(box->isAddRowHighlighted());
+            scene.key(keys::Return);
+        }
+        else if(way.how == 1)
+        {
+            box->closeList();
+            scene.key(keys::Return);
+        }
+        else
+        {
+            other->focus();
+            scene.frame();
+        }
+
+        CHECK_FALSE(edits->isMixed());
+        CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+        if(way.multi)
+            CHECK(box->getSelectedValues().size() == 1u);
+        else
+        {
+            CHECK(edits->valueText() == way.text);
+            CHECK(box->getField()->getText() == way.text);
+        }
     }
 }
 
@@ -1523,6 +1618,49 @@ TEST_CASE("Editor states: a read-only DateEdit and TimeEdit take no typing or st
 
     checkReadOnly(scene, {date, Scene::centreOf(date), date, true});
     checkReadOnly(scene, {time, Scene::centreOf(time), time, true});
+}
+
+TEST_CASE("Editor states: a DateEdit and TimeEdit made read-only mid-entry give back the value, the entry cancelled")
+{
+    Scene scene;
+    controls::DateEdit *date=scene.canvas->newChild<controls::DateEdit>();
+    controls::TimeEdit *time=scene.canvas->newChild<controls::TimeEdit>();
+    controls::Button *other=scene.canvas->newChild<controls::Button>();
+
+    date->setBounds(20, 20, 140, 24);
+    date->setDate(Date(2026, 10, 15));
+    time->setBounds(20, 60, 100, 24);
+    time->setTime(TimeOfDay(14, 30));
+    other->setBounds(20, 100, 80, 20);
+    scene.frame();
+
+    struct Entry { controls::TextBox *box; const char *typed; };
+    for(const Entry &entry : {Entry{date, "2027-01-02"}, Entry{time, "09:15"}})
+    {
+        CAPTURE(entry.typed);
+        Recorder recorder;
+        Counter changes;
+        const String before=entry.box->getText();
+
+        entry.box->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+        if(entry.box == date)
+            date->onValueChanged.add(&changes, &Counter::changed);
+        else
+            time->onValueChanged.add(&changes, &Counter::changed);
+        entry.box->focus();
+        scene.frame();
+        scene.ctrl('a');
+        scene.type(entry.typed);
+        CHECK(phasesText(recorder.phases) == "Begin");
+
+        entry.box->asValueEditor()->setReadOnly(true);
+        other->focus();
+        scene.frame();
+        CHECK(entry.box->getText() == before);
+        CHECK(changes.count == 0);
+        CHECK(phasesText(recorder.phases) == "Begin Cancel");
+    }
+    CHECK((date->getDate() == Date(2026, 10, 15)));
 }
 
 TEST_CASE("Editor states: a read-only CheckBox, CheckBoxWithLabel and Switch take no toggle")
