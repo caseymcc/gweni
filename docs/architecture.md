@@ -5012,8 +5012,9 @@ two programs and the draws. What follows describes both together:
   it, `collapseAll`, a filter, `resetChildren` of an ancestor, a move of it) commits it
   first, before it reads any index, and its node's removal cancels it
   (`TreeTable::endEditUnder`). A Tab's next cell is named by its item's key (`itemKey`,
-  a TreeTable's node) before the commit and found again after it, so a commit handler
-  that re-sorts opens the cell the Tab named, not the index it had. A TreeTable keeps Left, Right and Return for its tree keys, so F2 and a double-click open
+  a TreeTable's node, or the app's `setItemKeys` key; the index without them, in row
+  mode too) before the commit and found again after it, so a commit handler that
+  re-sorts keyed items opens the cell the Tab named, not the index it had. A TreeTable keeps Left, Right and Return for its tree keys, so F2 and a double-click open
   its editors; Return on an open editor commits it there (`TreeTable::onKeyReturn` passes
   it to the table), a double-click that opened one toggles and activates nothing
   (`DataTableRow::doubleClickEdited()`), and an item that is no record (a placeholder

@@ -32,7 +32,7 @@
  *  cancels it; the app's nodeChanged() re-sorting the edited node or an
  *  ancestor keeps it open on its node. A header sort click that ends an edit in source mode leaves
  *  the keyboard on the table, as one with no edit open does.
- *  A Tab or Shift+Tab whose commit handler re-sorts the tree (a rename
+ *  A Tab whose commit handler re-sorts the tree (a rename
  *  applied with nodeChanged()) opens the cell it named before the commit,
  *  found again by its node.
  *  In row mode a selection change moves the ring between the row it leaves
