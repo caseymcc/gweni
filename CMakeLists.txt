@@ -182,6 +182,8 @@ set(GWENI_SOURCES
     source/hook.cpp
     include/gweni/inputHandler.h
     source/inputHandler.cpp
+    include/gweni/keyBinding.h
+    source/keyBinding.cpp
     include/gweni/utils/json.h
     include/gweni/objectIdBank.h
     include/gweni/imageHandle.h
