@@ -688,6 +688,14 @@ menu the canvas places (a ComboBox list, and a position asked for with
 that way (the Properties colour selector) now flips up near the bottom instead of
 running past it.
 
+**A menu made as it opens.** A control whose `Base::providesContextMenu()` is true is
+an owner for `contextMenuOwnerFor` (and the right-press walk in `input::onMouseClicked`)
+though `getContextMenu()` is null: `showContextMenu` calls `contextMenuOpening()` on the
+owner first, where it sets its menu. A `PropertyRow` does so with its split owner's one
+shared menu (`Properties::getRowMenu()`, a hidden canvas child made on the first right
+press, held by id and `delayedDelete()`d with the Properties), cleared and filled for
+that row each time, so a grid of hundreds of rows holds one Menu.
+
 **A MenuItem's menu is placed from its item** (#517). `MenuItem::openMenu` opens a strip
 item's menu below the item, 1 unit off it, and a submenu on its item's right, top to top,
 through `Menu::openNextTo(anchor, side, gap)`, which records the anchor instead of a
@@ -3564,10 +3572,9 @@ two programs and the draws. What follows describes both together:
   `TreeNodeText::updateColors`' (`Colors.Tree`). Hover and selection go through
   `redraw()`, so moving the selection marks the two labels and the newly selected
   `TreeNode` (its own `redraw()` in `setSelected`, whose lines are rewritten with the
-  same bytes), and writes the two labels' slots alone. A `PropertyTreeNode`'s
-  title takes the same renderer and is not selectable (`setSelectable(false)`): at rest
-  the category's `Properties.Border` band shows through, and a hover paints
-  `ListItemHover`, a little darker than the band.
+  same bytes), and writes the two labels' slots alone. (A `PropertyTree`'s categories
+  are `PropertyGroup`s now, "The property grid"; the `PropertyTreeNode` that took this
+  renderer is gone.)
 - **Menu rows.** A `Menu` is one rounded backdrop (the textured `Menu` renderer, the
   `Menu` surface) with flat rows on it; a `MenuStrip` has its own renderer, found
   before `Menu`'s by the type walk, painting the flat, square `MenuStrip` surface. A
@@ -5699,7 +5706,9 @@ two programs and the draws. What follows describes both together:
 - **The drag number: scrubbed by the mouse, typed into in a box made once.**
   `controls::DragNumber` (`include/gweni/controls/dragNumber.h`, imgui's DragFloat and
   DragInt) is a `Label` whose text is its value, centred in a field of the size asked for
-  (Fixed, as a TextBox). The value is a double, `setNumber`/`getNumber`: `Base` already
+  (Fixed, as a TextBox; its text keeps its layout when a new value's string has the
+  same size, `Text::setSameSizeKeepsLayout`, so a drag step that keeps the width lays
+  nothing out). The value is a double, `setNumber`/`getNumber`: `Base` already
   has a virtual `getValue()` returning a String, which here is the edit text. It is
   clamped to its hard limits and, `setInteger(true)`, rounded to whole
   numbers; `onValueChanged` fires once per real change, never for a value that stays.
@@ -8963,12 +8972,12 @@ set by its bare name and one with some of them as `Name.field` per missing field
 the shipped theme with `"strict": true` added):
 
 ```
-theme strict: 312 of 316 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
+theme strict: 313 of 317 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
 theme strict: 136 of 138 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
-(`theme strict: all 316 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 316 surfaces and 138 text colors set` when there are none at all). A
+(`theme strict: all 317 surfaces set` for a kind with no gaps, and a single
+`theme strict: all 317 surfaces and 138 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The
@@ -8977,16 +8986,121 @@ gaps are deliberate, so they are not a failure: `init` stays `true` and a captur
 `DefaultSkin.json` does not set it, and without it nothing changes. Like every theme
 value, it paints the process-global surfaces, which a later `init()` does not reset.
 
+## The property grid
+
+`controls::PropertyGrid` (`include/gweni/controls/propertyGrid.h`, with `PropertyGroup`;
+the rows and the split in `properties.h`, the editor registry in `propertyEditors.h`) is
+an inspector's grid: rows of typed editors, each a real control (decision 5 of #990: a
+grid of hundreds of rows is hundreds of controls, the groups not yet expanded holding
+none), in groups that fold, nest and build their rows lazily, under one draggable
+label/value split, scrolling vertically behind a permanent bar
+(`internal::PropertyGridScroll`, which counts that bar in its preferred width) with a
+search field above. The textured `PropertyGrid` renderer paints its panel (PanelDark, a
+tree's look).
+
+**Rows reach their editors only through `ValueEditor`.** `PropertyRow::setEditor(control)`
+takes any control whose `asValueEditor()` is not null and places it in the value column
+(Placement::Owner); a control that is none is refused with one stderr line. The row
+never names an editor type: `getValueText`/`setValueText` (a set fires the editor's own
+change event, never the grid's `onEdit`), the states (`getValueEditor()->setMixed`,
+`setReadOnly`, `setInherited`), Copy and Paste all go through it, and the editor's
+`onEdit` is re-fired as the row's (`PropertyRow::onEdit`, the row in `info.control`, the
+phase in `integer`, the value text in `string`). A legacy `property::Base` is a value
+editor too: its value is its text (`getPropertyValue`/`setPropertyValue(text, true)`), and
+`property::Base::onPartEdit` forwards its parts' edits (a Text's TextBox, a CheckBox's
+box, a ComboBox, a ColorSelector's picker) as its own (`ValueEditor::forward`), so a
+legacy row reports Begin, Update and Commit as a typed one does.
+
+**One split for every nesting level.** A row's split owner is the outermost
+`Properties` above it (`Properties::getSplitOwner()`; a grid's is its body,
+`internal::PropertyGridBody`). The row's label column ends at the owner's split less
+the row's x offset inside the owner (summed up the parents in the X arrange, where they
+are placed already), so a row indented by its groups' content padding has a shorter
+label and its value starts at the same x as every other row's. A nested `Properties`
+(a `PropertyTree` category's) places its own bar with no width. The owner's
+`setSplitWidth()` and a drag of its bar lay every row under it out again
+(`Properties::invalidateRows()`, a walk of the subtree); a row asks for the split and
+its value column whatever its indent, so a nested row's request plus its parents'
+padding is the owner's.
+
+**The editor registry.** `registerPropertyEditor(type, factory)` maps a type name to a
+factory `(parent, PropertyEditorHints) -> Base *`; `createPropertyEditor` makes one (null,
+making nothing, for an unknown type, and a factory's control that is no value editor is
+deleted). The built-ins: `float` and `int` a DragNumber (integer for int) or, with
+`PropertyEditorHints::range`, a PropertySlider over it (int: its field integer, `%.0f`,
+the track notched at each unit up to 100); `bool` a Switch, or with `checkBox` a
+CheckBoxWithLabel with its label hidden (a bare CheckBox would be stretched across the
+column); `vec2`..`vec4` a VectorField; `color` a ColorEdit (`alpha`); `enum` a
+SearchComboBox of `options`; `string` a TextBox whose Escape cancels its edit. The app's
+own types and replacements go through the same call (the `key`, `path` and `transform`
+types are later tasks').
+
+**Groups.** A `PropertyGroup` is a `CollapsiblePanel` whose content holds its rows and
+the groups nested in it, docked Top in the order they were added. `setRowBuilder` is the
+panel's LazyPage builder (the rows made on the first expand, in that frame);
+`setSearchLabels` names the rows it will make, for the search. `setEnableSwitch(true)`
+puts a Switch in the header's action row (`CollapsiblePanelHeader::addActionControl`,
+`actionRow()`): off (`setGroupEnabled(false)`, or the user's toggle, which alone fires
+`onEnabledChanged`), every row under the group, nested groups' included, is disabled
+through `PropertyRow::setDisabledByGroup`, kept apart from the row's own
+`setDisabled`, and the nested groups' switches are disabled with it. A collapsed group's
+rows still count in its width (measured in X as if it were expanded), as a closed
+TreeNode's do, so a grid at its preferred width keeps it as groups fold.
+
+**Row actions.** `setDefaultValueText` gives a row a reset, a flat ToolButton (`↺`) at
+its right; it keeps its `ResetWidth` room while the row has a default and is shown and
+unshown by its opacity (0, taking no mouse, while the value is the default;
+`isResetShown()`), never by its visibility, so the edit that moves a value off its
+default writes the reset's slots and lays nothing out. It is re-checked after every user
+edit and every set through the row (`valueChanged()` after a set made on the editor
+directly). Its click is `resetToDefault()`, the default set and a discrete edit
+(`ValueEditor::discrete`: Begin, Update, Commit), clearing a mixed state; refused at the
+default and on a read-only or disabled editor. `addAction(text, image)` adds the app's
+ToolButtons after it. `setOverridden(true)` makes the label bold and shows the textured
+`PropertyRow`'s fourth slot, a 2-unit bar down the row's left edge in the
+`PropertyOverride` surface (hidden otherwise). The context menu is the split owner's
+shared one ("A menu made as it opens"): Copy (`ValueEditor::copyValue`, disabled while
+mixed), Paste (`pasteValue`, a user edit; disabled while read-only or disabled) and,
+with a default, Reset to default.
+
+**Search.** `setFilter(query)` (the field's text changes call it; from the app it fires
+nothing) walks the body: a row shows while its path, its groups' titles and its label
+joined by " / ", holds the query with ASCII letters folded; a group shows while a row
+under it shows or its own path holds the query (then every row under it does), and a
+shown group is forced open. A lazy group not built yet is built to be searched
+(`LazyPage::build()`, even while the filter hides it) unless its search labels show
+that neither its path nor its path with one of them can match; a group the filter hides
+keeps its state. Hiding and showing is by control id: what the app hid stays hidden, and
+the filter shows only what it hid. When a filter begins every group's expansion is
+recorded, and clearing it gives each group that back. A keystroke hides and shows rows
+and groups, one layout pass.
+
+**What a frame costs.** An edit writes its row's slots alone: a DragNumber's same-size
+value text lays nothing out and the reset shows by opacity, so the `property-edit` bench
+scene (the last of N rows dragged) writes and lays out the same at any N; a row whose
+editor's size changes lays out the way up, and the body docks its groups, so that pass
+scans them. `--scenario property-grid` holds a drag, a reset, a typed edit, a paste, a
+lazy expand and a search to their rows; settled frames write nothing.
+
+**The legacy classes.** `PropertyTree` is a PropertyGrid: `add(text)` makes a
+PropertyGroup holding a `Properties` (whose rows share the grid's split and are searched
+in place), `find`, `findGroup`, `expandAll` and `collapseAll`. `PropertiesDemo` shows it;
+the textured `PropertyTreeNode` renderer and class are gone.
+
 ## The theme editor
 
 `gweni::tools::ThemeEditor` (`include/gweni/tools/themeEditor.h`,
 `source/tools/themeEditor.cpp`) edits the textured skin's theme live, as imgui's style
 editor does: a `WindowControl` an app opens on its canvas (`ThemeEditor::open`/`close`/
 `toggle`; the library binds no key, the examples bind F11 and save to and load from
-`gweni-theme.json` in the current directory). Its body is a `PropertyTree` of
-`ThemeEditorNode`s, one per `tokyonight::surfaceRegistry()` surface sorted by name, then
+`gweni-theme.json` in the current directory). Its body is a `PropertyGrid`
+(`ThemeEditor::grid()`, "The property grid") of `ThemeEditorNode`s, collapsed
+`PropertyGroup`s, one per `tokyonight::surfaceRegistry()` surface sorted by name, then
 one for the skin's text colours (`TexturedSkin::textColorRegistry()`). A node's rows are
-made when it is first opened, so the closed tree is one row per node: a surface's `top`,
+made by its row builder on its first expand, so the collapsed grid is one header per
+node, and its search labels are its rows' names, so the grid's search field finds a
+surface by its name and a row by its field or text colour name, building only the nodes
+the query can match (a query of a field name, `top`, builds them all): a surface's `top`,
 `bottom` and `border` (`ThemeColorProperty`, a `ColorEdit` in hex mode with alpha) and
 its `radius` and `borderWidth` (`ThemeNumberProperty`, a `DragNumber`, 0-32 in tenths),
 and one `ThemeColorProperty` per text colour. Above them are Revert, Load and Save, and
