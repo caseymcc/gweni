@@ -67,9 +67,17 @@
  *  ColorSwatchHdr's colour, hidden once HDR is off. A drag of the intensity
  *  field is one edit of the ColorEdit (Begin, an Update per change, Commit),
  *  the field its part, the colour kept.
+ *
+ *  The eyedropper (setSampleHandler()): a button after the fields (kept the
+ *  last as the mode and HDR make them again), shown only with a handler; a
+ *  click asks the handler and changes nothing; the reply, at once or later,
+ *  is one discrete edit (the button its part) and a recent colour; a second
+ *  reply, a reply superseded by a later click, one for a deleted ColorEdit
+ *  and one pending when the handler is taken away do nothing.
  */
 #include "headlessFixture.h"
 
+#include <gweni/controls/button.h>
 #include <gweni/controls/colorButton.h>
 #include <gweni/controls/colorControls.h>
 #include <gweni/controls/colorEdit.h>
@@ -1057,4 +1065,111 @@ TEST_CASE("ColorEdit's intensity drag is one edit of the ColorEdit, the field it
     CHECK(recorder.parts == std::vector<controls::Base *>(6, field));
     CHECK(edit->asValueEditor()->valueText() == "#FF9E64FF 1");
     ColorEdit::clearRecentColors();
+}
+
+TEST_CASE("ColorEdit's eyedropper asks the app's handler, and its reply, now or later, is one discrete edit")
+{
+    const test::IdBankCounts baseline=test::IdBankCounts::now();
+    {
+        Scene scene;
+        ColorEdit::clearRecentColors();
+        ColorEdit *edit=scene.edit(Color(224, 175, 104, 200));
+        Counter counter;
+        EditRecorder recorder;
+        edit->onColorChanged.add(&counter, &Counter::changed);
+        edit->asValueEditor()->onEdit.add(&recorder, &EditRecorder::edited);
+
+        // no handler, no button
+        CHECK(edit->getEyedropper() == nullptr);
+
+        std::vector<ColorEdit::SampleReply> replies;
+        std::vector<ColorEdit *> asked;
+        edit->setSampleHandler([&](ColorEdit *e, ColorEdit::SampleReply reply) {
+            asked.push_back(e);
+            replies.push_back(std::move(reply));
+        });
+        scene.frame();
+        controls::Button *pick=edit->getEyedropper();
+        REQUIRE(pick != nullptr);
+        CHECK(pick->visible());
+        // after the fields, the last of them
+        CHECK(pick->getX() > edit->getField(3)->getX());
+        edit->setHdr(true);
+        edit->setMode(ColorEditMode::Hex);
+        scene.frame();
+        CHECK(pick->getX() > edit->getIntensityField()->getX());
+        CHECK(edit->getIntensityField()->getX() > edit->getField(0)->getX());
+        edit->setHdr(false);
+        edit->setMode(ColorEditMode::Rgba);
+        edit->setIntensity(0.0f);
+        scene.frame();
+        CHECK(pick->getX() > edit->getField(3)->getX());
+
+        // a click asks the handler, and changes nothing until the reply
+        scene.clickOn(pick);
+        REQUIRE(replies.size() == 1);
+        CHECK(asked[0] == edit);
+        CHECK(counter.count == 0);
+        CHECK(recorder.phases.empty());
+
+        // the reply: one discrete edit, the button its part, a recent colour
+        replies[0](Color(10, 20, 30, 40));
+        CHECK(sameColor(edit->getColor(), Color(10, 20, 30, 40)));
+        CHECK(counter.count == 1);
+        REQUIRE(recorder.phases.size() == 3);
+        CHECK(recorder.phases[0] == controls::EditPhase::Begin);
+        CHECK(recorder.phases[2] == controls::EditPhase::Commit);
+        CHECK(recorder.parts == std::vector<controls::Base *>(3, pick));
+        CHECK(ColorEdit::recentColors().size() == 1);
+        // a second reply to the same request does nothing
+        replies[0](Color(50, 60, 70, 80));
+        CHECK(sameColor(edit->getColor(), Color(10, 20, 30, 40)));
+        CHECK(counter.count == 1);
+
+        // a later click supersedes the earlier request's reply
+        scene.clickOn(pick);
+        scene.clickOn(pick);
+        REQUIRE(replies.size() == 3);
+        replies[1](Color(1, 1, 1, 255));
+        CHECK(counter.count == 1);
+        replies[2](Color(2, 2, 2, 255));
+        CHECK(sameColor(edit->getColor(), Color(2, 2, 2, 255)));
+        CHECK(counter.count == 2);
+
+        // a handler replying at once
+        edit->setSampleHandler([](ColorEdit *, ColorEdit::SampleReply reply) { reply(Color(3, 3, 3, 255)); });
+        scene.clickOn(pick);
+        CHECK(sameColor(edit->getColor(), Color(3, 3, 3, 255)));
+        CHECK(counter.count == 3);
+
+        // a reply after the ColorEdit was deleted does nothing
+        recorder=EditRecorder();
+        replies.clear();
+        edit->setSampleHandler([&](ColorEdit *, ColorEdit::SampleReply reply) { replies.push_back(std::move(reply)); });
+        scene.clickOn(pick);
+        REQUIRE(replies.size() == 1);
+        delete edit;
+        scene.frame();
+        replies[0](Color(9, 9, 9, 255));
+        CHECK(counter.count == 3);
+        CHECK(recorder.phases.empty());
+
+        // a null handler hides the button and drops a pending reply
+        ColorEdit *other=scene.edit(Color(1, 2, 3, 255));
+        other->setSampleHandler([&](ColorEdit *, ColorEdit::SampleReply reply) { replies.push_back(std::move(reply)); });
+        scene.frame();
+        scene.clickOn(other->getEyedropper());
+        REQUIRE(replies.size() == 2);
+        other->setSampleHandler(nullptr);
+        scene.frame();
+        CHECK_FALSE(other->getEyedropper()->visible());
+        replies[1](Color(9, 9, 9, 255));
+        CHECK(sameColor(other->getColor(), Color(1, 2, 3, 255)));
+        delete other;
+        scene.frame();
+    }
+    ColorEdit::clearRecentColors();
+    const test::IdBankCounts after=test::IdBankCounts::now();
+    CHECK(after.livePrimitives() == baseline.livePrimitives());
+    CHECK(after.liveTexts() == baseline.liveTexts());
 }

@@ -7,6 +7,7 @@
 
 #include <gweni/gweni.h>
 #include <gweni/controls/colorEdit.h>
+#include <gweni/controls/button.h>
 #include <gweni/controls/canvas.h>
 #include <gweni/controls/colorButton.h>
 #include <gweni/controls/dragNumber.h>
@@ -31,6 +32,8 @@ constexpr int NumberWidth=34;
 constexpr int HexWidth=84;
 //! The intensity field's width: "-10.00" and the padding.
 constexpr int IntensityWidth=44;
+//! The eyedropper button's width.
+constexpr int EyedropperWidth=36;
 //! The units between the swatch, a label and the field it names.
 constexpr int Gap=4;
 //! The units between the picker and a swatch row, and between the rows.
@@ -410,6 +413,62 @@ void ColorEdit::buildFields()
     buildIntensityField();
 }
 
+void ColorEdit::keepEyedropperLast()
+{
+    if(m_eyedropper)
+        m_eyedropper->bringToFront();
+}
+
+void ColorEdit::setSampleHandler(SampleHandler handler)
+{
+    m_sampleHandler=std::move(handler);
+    // a reply asked for under the old handler is no longer wanted
+    m_sampleSerial=0;
+    if(!m_eyedropper && m_sampleHandler)
+    {
+        m_eyedropper=newChild<Button>();
+        m_eyedropper->setText("Pick");
+        m_eyedropper->setToolTipText("Sample a colour");
+        m_eyedropper->setDock(DockPosition::Left);
+        m_eyedropper->setMargin(Margin(Gap, 0, 0, 0));
+        m_eyedropper->setSize(EyedropperWidth, 20);
+        m_eyedropper->onPressCaller.add(this, &ColorEdit::onEyedropperPressed);
+    }
+    if(m_eyedropper)
+        m_eyedropper->setHidden(!m_sampleHandler);
+}
+
+void ColorEdit::onEyedropperPressed(event::Info)
+{
+    requestSample();
+}
+
+void ColorEdit::requestSample()
+{
+    if(!m_sampleHandler || isDisabled())
+        return;
+
+    // a new request supersedes one still pending
+    const unsigned serial=++m_lastSampleSerial;
+    const size_t id=getControlId();
+
+    m_sampleSerial=serial;
+    m_sampleHandler(this, [id, serial](const gweni::Color &color) {
+        // by id: a reply for a ColorEdit deleted meanwhile finds none
+        if(ColorEdit *edit=gweni_cast<ColorEdit>(Base::getControlById(id)))
+            edit->takeSample(serial, color);
+    });
+}
+
+void ColorEdit::takeSample(unsigned serial, gweni::Color color)
+{
+    if(serial == 0 || serial != m_sampleSerial || isDisabled())
+        return;
+    m_sampleSerial=0;
+    if(applyColor(color, nullptr, true))
+        m_edits.discrete(m_eyedropper);
+}
+
 void ColorEdit::buildIntensityField()
 {
     delete m_intensityLabel;
@@ -417,7 +476,10 @@ void ColorEdit::buildIntensityField()
     m_intensityLabel=nullptr;
     m_intensityField=nullptr;
     if(!m_hdr)
+    {
+        keepEyedropperLast();
         return;
+    }
 
     m_intensityLabel=newChild<Label>();
     m_intensityLabel->setText("EV");
@@ -434,6 +496,7 @@ void ColorEdit::buildIntensityField()
     m_intensityField->setNumber(m_intensity, false);
     m_intensityField->onValueChanged.add(this, &ColorEdit::onIntensityChanged);
     m_intensityField->asValueEditor()->onEdit.add(this, &ColorEdit::onPartEdit);
+    keepEyedropperLast();
 }
 
 void ColorEdit::setHdr(bool hdr)

@@ -11,6 +11,7 @@
 #include <gweni/controls/base.h>
 #include <gweni/controls/valueEditor.h>
 
+#include <functional>
 #include <vector>
 
 namespace gweni
@@ -18,6 +19,7 @@ namespace gweni
 namespace controls
 {
 
+class Button;
 class ColorButton;
 class DragNumber;
 class HSVColorPicker;
@@ -113,6 +115,24 @@ enum class ColorEditMode
 //! ColorEdit like any field's (the field its part), and fires
 //! onColorChanged, which fires for a change of either.
 //!
+//! The eyedropper (setSampleHandler()): a "Pick" button after the fields
+//! that asks the app for a colour. The app samples where it can (its own
+//! framebuffer, the screen, an image) and replies through the SampleReply it
+//! was given, at once or later; the reply is a discrete user edit to that
+//! colour (the button its part; its alpha only with alpha on, the intensity
+//! kept). The reply holds the ColorEdit's control id, not a pointer: one for
+//! a ColorEdit deleted meanwhile, a second reply and one superseded by a
+//! later click all do nothing.
+//!
+//! gweni has no eyedropper of its own, in the window or outside it: the
+//! library does not own the frame's target (the app clears, renders and
+//! presents it; after a swap a window's back buffer is undefined, and a HUD
+//! over an app's scene draws only part of it), so only the app knows which
+//! pixels a click is on and when they can be read. An app samples its own
+//! window by reading its target after a frame (SlotRenderer::readPixels(),
+//! what a capture does) at the point of the next click, which it takes with
+//! Canvas::setInputCapture().
+//!
 //! Below the picker, the popup can show two rows of ColorButtons
 //! (internal::ColorSwatchRow): the app's swatches (setSwatches()), and the
 //! recent colours (recentColors(): the last RecentCount colours a user's edit
@@ -173,6 +193,20 @@ public:
     float getIntensity() const { return m_intensity; }
     //! The intensity field, null without HDR.
     DragNumber *getIntensityField() const { return m_intensityField; }
+
+    //! Gives the sampled colour to the ColorEdit that asked (see the class
+    //! comment).
+    using SampleReply=std::function<void(const gweni::Color &color)>;
+    //! Asked by a click on the eyedropper button: \p edit is the ColorEdit,
+    //! \p reply the way back.
+    using SampleHandler=std::function<void(ColorEdit *edit, SampleReply reply)>;
+    //! Shows the eyedropper button (made on the first handler), or hides it
+    //! with a null \p handler; replies pending are dropped either way.
+    virtual void setSampleHandler(SampleHandler handler);
+    //! The eyedropper button, null until the first handler.
+    Button *getEyedropper() const { return m_eyedropper; }
+    //! What a click on the eyedropper does: asks the handler, if any.
+    virtual void requestSample();
 
     //! The colours of the popup's swatch row, in order; an empty list hides
     //! the row. Marks only what changed in an open popup.
@@ -241,6 +275,12 @@ protected:
     void onFieldLostFocus(event::Info info);
     void onPickerChanged(event::Info info);
     void onIntensityChanged(event::Info info);
+    void onEyedropperPressed(event::Info info);
+    //! A reply for request \p serial: a discrete edit to \p color.
+    void takeSample(unsigned serial, gweni::Color color);
+    //! Keeps the eyedropper after the fields it follows (docked Left in
+    //! child order) when they are made again.
+    void keepEyedropperLast();
     void onPartEdit(event::Info info);
     //! Its own onEdit: a commit after a change adds the colour to the recent
     //! colours.
@@ -283,6 +323,11 @@ protected:
     //! R, G, B, A in Rgba mode; the hex field in m_fields[0] in Hex mode.
     TextBox *m_fields[4]={nullptr, nullptr, nullptr, nullptr};
     Label *m_labels[4]={nullptr, nullptr, nullptr, nullptr};
+    SampleHandler m_sampleHandler;
+    //! The request a reply must name to be taken; 0 for none pending.
+    unsigned m_sampleSerial=0;
+    unsigned m_lastSampleSerial=0;
+    Button *m_eyedropper=nullptr;
     DragNumber *m_intensityField=nullptr;
     Label *m_intensityLabel=nullptr;
     Popup *m_popup=nullptr;
