@@ -129,7 +129,7 @@ const String &CollapsiblePanelHeader::getDescription() const
     return m_description?m_description->getText():none;
 }
 
-Button *CollapsiblePanelHeader::addAction(const String &text, const String &image)
+Base *CollapsiblePanelHeader::actionRow()
 {
     if(!m_actions)
     {
@@ -137,14 +137,25 @@ Button *CollapsiblePanelHeader::addAction(const String &text, const String &imag
         m_actions->setDock(DockPosition::Right);
         m_actions->setMargin(Margin(Gap, 0, 0, 0));
     }
+    return m_actions;
+}
 
-    Button *action=m_actions->newChild<CollapsiblePanelHeaderAction>();
+void CollapsiblePanelHeader::addActionControl(Base *control)
+{
+    control->setParent(actionRow());
+    control->setDock(DockPosition::Left);
+    if(m_actions->getChildren().front() != control)
+        control->setMargin(Margin(Gap, 0, 0, 0));
+}
 
-    action->setDock(DockPosition::Left);
+Button *CollapsiblePanelHeader::addAction(const String &text, const String &image)
+{
+    // made in the row, so its first colours see the header's disabled state
+    Button *action=actionRow()->newChild<CollapsiblePanelHeaderAction>();
+
     action->setSizeFlags({SizeFlag::Elastic, SizeFlag::Elastic});
     action->setSize(0, 0);
-    if(!m_actions->getChildren().empty() && (m_actions->getChildren().front() != action))
-        action->setMargin(Margin(Gap, 0, 0, 0));
+    addActionControl(action);
     if(image.empty())
     {
         action->setText(text);

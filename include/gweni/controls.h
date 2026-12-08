@@ -92,6 +92,7 @@
 #include <gweni/controls/progressBar.h>
 #include <gweni/controls/properties.h>
 #include <gweni/controls/propertyEditors.h>
+#include <gweni/controls/propertyGrid.h>
 #include <gweni/controls/property/baseProperty.h>
 #include <gweni/controls/property/checkBox.h>
 #include <gweni/controls/property/colorSelector.h>

@@ -83,6 +83,11 @@ public:
 
     virtual void clear();
 
+    //! Called on the split owner for each row Properties::add() and
+    //! PropertyGroup::addRow() make under it, once the row has its editor:
+    //! a PropertyGrid's hooks the row's onEdit. Nothing by default.
+    virtual void onRowAdded(PropertyRow *row) {}
+
 protected:
 
     virtual void onSplitterMoved(event::Info info);
@@ -136,6 +141,33 @@ public:
     //! split owner); null for a row in none.
     Properties *getSplitOwner();
 
+    //! The property type the row's editor was made for (createPropertyEditor()'s
+    //! type), empty for an editor given as a control.
+    const String &getType() const { return m_type; }
+    void setType(const String &type) { m_type=type; }
+
+    //! The editor's value as text (ValueEditor::valueText()), empty with no
+    //! editor.
+    String getValueText() const;
+    //! Sets it through the editor (ValueEditor::setValueText()): the
+    //! editor's own change event fires as for any set, onEdit never. False
+    //! for text that is no value.
+    bool setValueText(const String &text);
+
+    //! The row disabled: its label and its editor. A row is also disabled
+    //! while a PropertyGroup above it is (setDisabledByGroup()); the editor
+    //! is disabled while either is.
+    void setDisabled(bool disabled) override;
+    //! Whether a group above the row disables it (PropertyGroup's enable
+    //! switch off), kept apart from the row's own setDisabled().
+    void setDisabledByGroup(bool disabled);
+    bool isDisabledByGroup() const { return m_disabledByGroup; }
+
+    //! The user's edits of the editor (ValueEditor::onEdit) fired on the
+    //! row: the phase (EditPhase) in info.integer, the row in info.control,
+    //! the editor's valueText() in info.string. No setter fires it.
+    event::Caller onEdit;
+
     void calculateSize(gweni::skin::Base *skin, Dim dim) override;
     void arrange(gweni::skin::Base *skin, Dim dim) override;
 
@@ -163,6 +195,9 @@ public:
 protected:
 
     void onPropertyValueChanged(event::Info info);
+    void onEditorEdit(event::Info info);
+    //! The label and the editor disabled while the row or a group is.
+    void applyDisabled();
     //! Calls onEditingChanged() and onHoverChanged() for what changed since
     //! the last call, in the update phase, so a move that keeps the row's look
     //! (from its label to its property) repaints nothing.
@@ -176,6 +211,9 @@ protected:
     Label *m_label;
     property::Base *m_property;
     Base *m_editor;
+    String m_type;
+    bool m_disabledByGroup=false;
+    bool m_appliedDisabled=false;
 
     bool m_lastEditing;
     bool m_lastHover;

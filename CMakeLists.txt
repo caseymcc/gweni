@@ -407,6 +407,8 @@ set(GWENI_CONTROL_SOURCES
     source/controls/properties.cpp
     include/gweni/controls/propertyEditors.h
     source/controls/propertyEditors.cpp
+    include/gweni/controls/propertyGrid.h
+    source/controls/propertyGrid.cpp
     include/gweni/controls/propertyTree.h
     source/controls/propertyTree.cpp
     include/gweni/controls/radioButton.h

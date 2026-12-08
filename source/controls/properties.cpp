@@ -142,6 +142,7 @@ PropertyRow *Properties::add(const String &text, property::Base *prop, const Str
     row->setProperty(prop);
     prop->setPropertyValue(value, true);
     m_splitterBar->bringToFront();
+    getSplitOwner()->onRowAdded(row);
     return row;
 }
 
@@ -152,6 +153,7 @@ PropertyRow *Properties::add(const String &text, Base *editor)
     row->getLabel()->setText(text);
     row->setEditor(editor);
     m_splitterBar->bringToFront();
+    getSplitOwner()->onRowAdded(row);
     return row;
 }
 
@@ -161,7 +163,16 @@ PropertyRow *Properties::addEditor(const String &text, const String &type, const
 
     if(!editor)
         return nullptr;
-    return add(text, editor);
+
+    // the type first: onRowAdded() sees it
+    PropertyRow *row=newChild<PropertyRow>();
+    row->setDock(DockPosition::Top);
+    row->getLabel()->setText(text);
+    row->setType(type);
+    row->setEditor(editor);
+    m_splitterBar->bringToFront();
+    getSplitOwner()->onRowAdded(row);
+    return row;
 }
 
 PropertyRow *Properties::find(const String &text)
@@ -443,10 +454,75 @@ void PropertyRow::setEditor(Base *editor)
         return;
     }
 
+    if(m_editor && m_editor->asValueEditor())
+        m_editor->asValueEditor()->onEdit.removeHandler(this);
+
     m_editor=editor;
     m_editor->setPlacement(Placement::Owner);
     m_editor->setParent(this);
+    m_editor->asValueEditor()->onEdit.add(this, &PropertyRow::onEditorEdit);
+    // the new editor takes the row's disabled state
+    m_appliedDisabled=false;
+    if(isDisabled() || m_disabledByGroup)
+    {
+        m_appliedDisabled=true;
+        m_editor->setDisabled(true);
+    }
     invalidate();
+}
+
+void PropertyRow::onEditorEdit(event::Info info)
+{
+    event::Info edit(this);
+
+    edit.integer=info.integer;
+    edit.string=getValueText();
+    onEdit.call(this, edit);
+}
+
+String PropertyRow::getValueText() const
+{
+    ValueEditor *edits=getValueEditor();
+
+    return edits?edits->valueText():String();
+}
+
+bool PropertyRow::setValueText(const String &text)
+{
+    ValueEditor *edits=getValueEditor();
+
+    return edits && edits->setValueText(text);
+}
+
+void PropertyRow::setDisabled(bool disabled)
+{
+    ParentClass::setDisabled(disabled);
+    applyDisabled();
+}
+
+void PropertyRow::setDisabledByGroup(bool disabled)
+{
+    if(disabled == m_disabledByGroup)
+        return;
+
+    m_disabledByGroup=disabled;
+    applyDisabled();
+}
+
+// Only a change of the effective state reaches the label and the editor, so
+// an app's own setDisabled() on the editor stands while the row's does not
+// change.
+void PropertyRow::applyDisabled()
+{
+    const bool disabled=isDisabled() || m_disabledByGroup;
+
+    if(disabled == m_appliedDisabled)
+        return;
+
+    m_appliedDisabled=disabled;
+    m_label->setDisabled(disabled);
+    if(m_editor)
+        m_editor->setDisabled(disabled);
 }
 
 void PropertyRow::setProperty(property::Base *prop)

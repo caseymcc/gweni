@@ -83,6 +83,12 @@ public:
     //! its text, or with an image name its image (the text then its
     //! tooltip).
     Button *addAction(const String &text, const String &image=String());
+    //! Any control (a Switch) docked Left in the action row, after the
+    //! ones before it, as an action is: its input is its own and toggles
+    //! nothing.
+    void addActionControl(Base *control);
+    //! The action row, made on first use.
+    Base *actionRow();
 
     //! The chevron's rect in the header's own units: centred in the
     //! ChevronColumn and on the title's line.
