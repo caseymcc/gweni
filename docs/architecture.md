@@ -9038,8 +9038,9 @@ the hard limits and the thumb put there, at any range; its field integer, `%.0f`
 track notched at each unit up to 100); `bool` a Switch, or with `checkBox` a
 CheckBoxWithLabel with its label hidden (a bare CheckBox would be stretched across the
 column); `vec2`..`vec4` a VectorField; `color` a ColorEdit (`alpha`); `enum` a
-SearchComboBox of `options`; `string` a TextBox whose Escape cancels its edit. The app's
-own types and replacements go through the same call (the `key`, `path` and `transform`
+SearchComboBox of `options`; `string` a TextBox whose Escape cancels its edit; `key` a
+KeyBindingEditor ("The key binding editor"; `captureMouse` for the mouse buttons too). The
+app's own types and replacements go through the same call (the `path` and `transform`
 types are later tasks').
 
 **Groups.** A `PropertyGroup` is a `CollapsiblePanel` whose content holds its rows and
@@ -10271,6 +10272,96 @@ comparison. `controltest_raw_input` (and `_vulkan`) scripts it with `--key
 f1`, `ctrl+c`, `ctrl+shift+c`, `alt+x`, `insert`, `kp-5`, `--click-middle` and
 `--click-right` under `--verify-layout`, `--verify-idle` and
 `--require-one-pass`, and types into the TextBox as before.
+
+## The key binding editor
+
+`controls::KeyBindingEditor` (`include/gweni/controls/keyBindingEditor.h`, #1009) is the field
+an editor's preferences rebind a shortcut with. It is built on the raw key path above, and
+holds a plain value.
+
+**The value.** `gweni::KeyBinding` (`include/gweni/keyBinding.h`) is the modifiers
+(`rawkeys::Mod*` bits, `ModMask`'s four alone) with one raw key, or one mouse button
+(`KeyBinding::Mouse`: Left, Right, Middle), or nothing (None). `ofKey(key, mods)` refuses a
+modifier key, Unknown and a key out of range (None), so a capture can never bind Shift
+alone. One chord, never a sequence (Ctrl+K Ctrl+S). Its text is the modifiers in the order
+Ctrl, Shift, Alt, Super, whatever order they were held in, then the key as its
+`rawkeys::name()` with each `-`-separated word capitalised, or the button, joined by `+`:
+"Ctrl+Shift+P", "F5", "Alt+Left-Bracket", "Kp-Enter", "Ctrl+Left mouse", "None".
+`fromText()` reads it back in any case, spaces round the parts, with the aliases Control,
+Cmd, Command, Meta, Win, Enter and Esc and a key's raw name ("left-bracket"), and refuses
+empty text, an unknown key, a modifier as the key and a part before the last that is no
+modifier. A key's part is a name because `+` is always a joint: the key `+` is `Kp-Add`
+or `Equal` with Shift, as on a keyboard. `tests/unit/keyBinding.cpp` round-trips every key
+with each of the 16 modifier sets, and every button.
+
+**The field.** A TextBox made not editable in its constructor, so it has the validation
+line and the TextBox look and takes no typing, composition or platform keyboard. It
+draws no caret: `TextBox::showsCaret()` (true for every other box) is false, read by the
+textured renderer's caret slot and by `onKeyboardFocus()`, which starts no blink, so a
+focused field runs no animation and writes nothing while it waits. Its text is the
+binding's name, `ValueEditor::MixedText` while mixed, or `CaptureText` ("Press a key…")
+while it captures, set through `TextBox::setText(text, false)`.
+
+**A capture.** A left press, Return's press or Space's press starts one (`startCapture()`;
+not while read-only or disabled). While it lasts `wantsRawKeys()` is true, so every key
+comes to `onRawKey()` first: a modifier key is given back (the usual path keeps the held
+state), Escape cancels (so Escape alone is never bound), and any other press completes it
+as `KeyBinding::ofKey(key, event.mods)`; the press is taken, so it reaches no accelerator,
+and the character it would type is consumed by `onChar()`. Return's and Space's
+releases come the usual way (only a taken press is held raw) and are the field's, so
+Return's press starts a capture and does not reach a dialog's default button. A lost
+focus cancels too (`onLostKeyboardFocus()`). The app's tool keys come before the canvas
+altogether: OpenGLCore and ControlTest give F9..F12 to `capture::toolKey` (app::Window's
+`keyFirst`) before `input::GLFW3` sees them, so a capturing field never gets them
+(`controltest_key_binding`'s `tool_key_first` opens the stats overlay with F10 mid-capture).
+Outside a capture Backspace and Delete clear the binding to None. The keys a TextBox moves
+its caret with (Left, Right, Home, End) and Ctrl+A do nothing.
+
+**The mouse.** With `setCaptureMouse(true)` a capture is completed by the middle button,
+the right one, and the left one only with a modifier held (`input::heldRawModifiers()`,
+which the button event's own modifiers set); a plain left press keeps it capturing, so the
+click that started it, or the next one, binds nothing. `takesRightPress()` is true while
+it captures, so the canvas opens no context menu for the right press. The canvas asks it
+after the press has been delivered, when that press has already ended the capture, so the
+field also keeps taking the right press that completed one until its release
+(`m_rightPressTaken`).
+
+**Changes and conflicts.** `setBinding()` fires nothing and ends a capture under way. A
+user's change (a capture of another binding, a clear, a paste) fires `onBindingChanged`,
+then one discrete `onEdit` (Begin, Update, Commit); a capture of the binding it holds
+fires nothing. The conflict check (`setConflictCheck(binding -> message)`) is asked after
+every change of the binding, the app's or the user's, and when it is set; its message goes
+on the validation line (`setError`; empty clears it). The binding is kept whatever it
+says: what a conflict means is the app's (refuse it, swap the two, unbind the other).
+`checkConflict()` asks again, for a field whose conflict another field's change ended. A
+message set the first time reserves the line's room and grows the box, so a form of
+fields that can conflict calls `setReserveMessageLine(true)` on each, and a message then
+lays out the field alone.
+
+**Its value editor** is its own `ValueEditor`, not the box's: `valueText()` is `toText()`,
+the parser `fromText()` (a paste firing `onBindingChanged`, `ValueEditor::isPasting()`),
+Ctrl+C and Ctrl+V on the focused field (`AccelOnlyFocus()`). Its states: read-only takes
+the focus and Ctrl+C, starts no capture (one under way is cancelled) and clears nothing;
+mixed shows the dash, a cancelled capture leaving it mixed and a completed one or a clear
+giving it its value in that discrete edit (even the binding beneath); inherited sets the
+box's own editor's inherited state, its `TextBoxInheritedText` colour. The box's own
+editor stays read-only (not editable) throughout. `tests/unit/keyBindingEditor.cpp` holds
+the rules.
+
+**In a property grid** the registry's `key` type is a KeyBindingEditor
+(`PropertyEditorHints::captureMouse`), its row's value text the binding's name.
+
+**KeyBindingDemo** (ControlTest's `--list`, not the shell, `examples/demo/keyBinding.{h,cpp}`)
+has five commands' fields (Pan view's capturing the mouse) and a PropertyGrid's `key` row,
+conflict-checked against each other. A binding two of them hold is an error on the field
+that took it later ("Already bound to Save", each field stamped as it takes its binding),
+not on both, so showing or clearing a conflict writes that one field, and every field
+reserves its message line. `controltest_key_binding` (and `_vulkan`, and
+`controltest_verify_layout_key_binding`) runs `--scenario key-binding` on it: captures of
+Ctrl+Shift+P, F5 and the middle button, Escape, a lost focus, Backspace, a conflict shown
+and cleared and the grid's row, each input's frame writing the field's ids alone and
+changing no pixel outside it, and 3 s of a capturing field on a running clock writing
+nothing.
 
 ## Touch and the input method
 

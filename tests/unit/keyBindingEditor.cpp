@@ -32,7 +32,9 @@
  *  - read-only, a click, Return and Space start no capture and Backspace
  *    clears nothing, while Ctrl+C still copies; mixed, the field shows the
  *    dash and has no valueText(), a cancelled capture leaves it mixed and a
- *    completed one or a clear gives it its value in one discrete edit.
+ *    completed one or a clear gives it its value in one discrete edit;
+ *    inherited, the box's own editor is inherited (its TextBoxInheritedText
+ *    look).
  */
 #include "headlessFixture.h"
 
@@ -468,4 +470,16 @@ TEST_CASE("KeyBindingEditor: mixed shows the dash until a capture or a clear giv
     CHECK(!edits->isMixed());
     CHECK(scene.field->getText() == "None");
     CHECK(scene.recorder.phases == Discrete);
+}
+
+TEST_CASE("KeyBindingEditor: inherited is the box's inherited look")
+{
+    Scene scene;
+    controls::ValueEditor *box=scene.field->controls::TextBox::asValueEditor();
+
+    CHECK(!box->isInherited());
+    scene.field->asValueEditor()->setInherited(true);
+    CHECK(box->isInherited());
+    scene.field->asValueEditor()->setInherited(false);
+    CHECK(!box->isInherited());
 }
