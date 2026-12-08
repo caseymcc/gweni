@@ -283,7 +283,7 @@ TEST_CASE("FilePathEditor: a reply at once sets the path and commits it")
     CHECK(scene.events.textChanges == 0);
 }
 
-TEST_CASE("FilePathEditor: a later reply sets the path; a second, a superseded or an empty one does nothing")
+TEST_CASE("FilePathEditor: a later reply sets the path, and a second, a superseded or an empty one does nothing")
 {
     Scene scene;
     FilePathEditor *field=scene.field;
@@ -406,7 +406,7 @@ TEST_CASE("FilePathEditor: disabled or read-only, the button is disabled and a p
     CHECK(scene.events.phases.empty());
 }
 
-TEST_CASE("FilePathEditor: a reply while typing commits that edit; undo gives the text back")
+TEST_CASE("FilePathEditor: a reply while typing commits that edit, and undo gives the text back")
 {
     Scene scene;
     FilePathEditor *field=scene.field;

@@ -6532,6 +6532,60 @@ two programs and the draws. What follows describes both together:
   the steps, the parse, the reverts, the range, the filter, empty fields, both clocks,
   the minute step, the events and the popup headless; `--scenario date-time` holds the
   costs and pixels on DateTimeDemo.
+- **The path field: a TextBox, the app's browse action, a path package.**
+  `controls::FilePathEditor` (`include/gweni/controls/filePathEditor.h`) is a TextBox
+  whose text is a file or folder path, with an `internal::FilePathBrowseButton` docked
+  Right inside it (DateEdit's calendar button pattern: no keyboard input, no Tab stop,
+  drawn as three dots over the `DateEditButtonHover`/`Down` surfaces, so a press
+  leaves the focus on the field).
+  - *Browsing is the app's.* gweni's `platform::fileOpen`, `fileSave` and
+    `folderOpen` are stubs that return cancelled, so the field shows no dialog:
+    `setBrowseHandler((current, mode, filters, reply))` gives the app's, the button is
+    hidden without one, and a click (or `browse()`) calls it with the text,
+    `setMode(OpenFile|SaveFile|Folder)` and `setFilters` (a name and its patterns,
+    which gweni does not match: they are the dialog's). The reply, called at once or
+    later with the path chosen ("" for none), holds the field's control id and the
+    request's serial, as ColorEdit's eyedropper reply does: one for a field deleted
+    meanwhile finds none, and a second reply, one for a request a later `browse()` or
+    a new handler superseded, and one after the field was disabled or made read-only
+    (which drop the pending request) are not taken (`takeReply`).
+  - *A path taken is the user's pick.* A reply and a drop go through one `takePath`:
+    the whole text replaced as a paste (`setEditedText` and one Paste-kind undo step,
+    so Ctrl+Z gives the text before it back and a mixed field is given its value),
+    the validator run, and the edit committed, so `onEdit` is Begin, Update, Commit
+    (an edit being typed gets the Update and the Commit). The path already shown, an
+    empty one and a field that takes no edit change nothing and fire nothing. Typed
+    text commits as any TextBox's, on Return or a lost focus, and `valueText()` is the
+    path.
+  - *Validation.* TextBox's validator and message line, plus
+    `checkExists(path, mode)` through `GWENI_USE_FILESYSTEM` (`error_code` overloads,
+    so a path the system cannot stat is one that does not exist): OpenFile needs
+    something that exists and is no folder, Folder a folder, SaveFile no folder and
+    an existing parent folder if it names one; an empty path passes.
+    `setExistsValidation(true)` installs it for the mode read when it runs. The web
+    tree has no file system to ask (`existsCheckAvailable()` false): every path
+    passes there.
+  - *The path package.* An in-app drag whose `draganddrop::Package` is named
+    `FilePathEditor::PathPackageName` ("gweni.path") carries its path in
+    `Package::text` (`setPathPackage(source, path)` makes a control its source). An
+    enabled, editable field accepts one with a path, and while it is over the field
+    the field is drawn in the `TextBoxDropTarget` surface (`TextBox::isDropHighlighted()`,
+    false for every other box; the hover enter and leave `redraw()` the field alone,
+    one slot); the drop is a `takePath`, never a reparent of the source. OS file drops
+    are not in-app drags, and gweni has no input for them.
+  - *Text left of the button.* `Label::textClipRightInset()` (0 by default, so every
+    other Label is as before) cuts the field's Text left of the button whether it fits
+    or not, and TextBox's caret scroll keeps the caret and the text's end left of it,
+    so a long path scrolls under nothing.
+  - *In the property grid.* The registry's `"path"` type is a FilePathEditor whose
+    Escape cancels its edit, its mode (`PropertyEditorHints::pathMode`: "open",
+    "save", "folder") and exists-validator (`pathMustExist`) from the hints; its
+    filters and browse handler are set on the row's editor.
+  `tests/unit/filePathEditor.cpp` pins the button, the reply-by-id rule, the
+  validators and the drop headless; `--scenario file-path` holds the costs and pixels
+  on FilePathDemo (ControlTest's `--list`), whose handlers answer from a list at once
+  and on a canvas timer, beside a validated field, path package sources and a
+  PropertyGrid with a path row.
 - **The stepper.** `controls::Stepper` (`include/gweni/controls/stepper.h`) is a
   multi-step flow (Material's and MUI's Stepper, Qt's QWizard): numbered steps in a
   header and a page per step, one shown at a time. `addStep(title, subtitle)` returns
@@ -8972,12 +9026,12 @@ set by its bare name and one with some of them as `Name.field` per missing field
 the shipped theme with `"strict": true` added):
 
 ```
-theme strict: 313 of 317 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
+theme strict: 314 of 318 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
 theme strict: 136 of 138 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
-(`theme strict: all 317 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 317 surfaces and 138 text colors set` when there are none at all). A
+(`theme strict: all 318 surfaces set` for a kind with no gaps, and a single
+`theme strict: all 318 surfaces and 138 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The
@@ -9039,9 +9093,9 @@ track notched at each unit up to 100); `bool` a Switch, or with `checkBox` a
 CheckBoxWithLabel with its label hidden (a bare CheckBox would be stretched across the
 column); `vec2`..`vec4` a VectorField; `color` a ColorEdit (`alpha`); `enum` a
 SearchComboBox of `options`; `string` a TextBox whose Escape cancels its edit; `key` a
-KeyBindingEditor ("The key binding editor"; `captureMouse` for the mouse buttons too). The
-app's own types and replacements go through the same call (the `path` and `transform`
-types are later tasks').
+KeyBindingEditor ("The key binding editor"; `captureMouse` for the mouse buttons too); `path`
+a FilePathEditor ("The path field"), its mode and exists-validator from the hints. The app's
+own types and replacements go through the same call (the `transform` type is a later task's).
 
 **Groups.** A `PropertyGroup` is a `CollapsiblePanel` whose content holds its rows and
 the groups nested in it, docked Top in the order they were added. `setRowBuilder` is the

@@ -1449,6 +1449,31 @@
  *                 frames on a running clock write nothing; the demo gives
  *                 every id back. Exits non-zero if any check is no.
  *
+ *    file-path    FilePathDemo, the clock frozen and stepped by hand for the
+ *                 export field's timed reply (file-path.png, -reply, -error,
+ *                 -drop-hover, -dropped): the texture field's button (its
+ *                 dialog answers at once), the export field's (it answers
+ *                 FilePathDemo::ReplyDelay later), "a.txt" typed into the
+ *                 config field and its extension retyped as "json", a source
+ *                 button's path package dragged onto the config field and
+ *                 dropped, the property grid's path row's button, and the
+ *                 export field asking again and deleted before its answer.
+ *                 One line
+ *                   file-path settled_start=yes|no reply_at_once=yes|no
+ *                   reply_later=yes|no validator=yes|no drop=yes|no
+ *                   grid_row=yes|no late_reply=yes|no settled=yes|no
+ *                   ids_back=yes|no
+ *                 reports the checks: each reply sets the path and commits
+ *                 it (onEdit Begin, Update, Commit) in a frame writing the
+ *                 field's ids alone (the row's, in the grid) and changing no
+ *                 pixel outside it, the later one only once the timer fires;
+ *                 the validator's message is shown and cleared within the
+ *                 field; the drag over the field gives it the drop look in a
+ *                 frame writing its ids alone with no layout, and the drop
+ *                 sets the path; the late reply's frame writes and changes
+ *                 nothing; settled frames write nothing; the demo gives every
+ *                 id back. Exits non-zero if any check is no.
+ *
  *    property-grid
  *                 PropertyGridDemo at --size (865x545), the clock frozen and
  *                 its status label not following (property-grid.png,
@@ -2487,7 +2512,9 @@
 #include <demo/chipBadge.h>
 #include <demo/spinner.h>
 #include <demo/multiStateButton.h>
+#include <demo/filePath.h>
 #include <demo/keyBinding.h>
+#include <gweni/controls/filePathEditor.h>
 #include <demo/switch.h>
 #include <demo/splitContainer.h>
 #include <demo/dockSpace.h>
@@ -2677,7 +2704,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(ButtonDemo) X(LabelDemo) X(LabelMultilineDemo) X(ProgressBarDemo) \
     X(GroupBoxDemo) X(ImagePanelDemo) X(StatusBarDemo) X(SeparatorDemo) X(PlotHistogramDemo) X(PlotLinesDemo) X(ChartTimeBarsDemo) X(ChartLinesDemo) X(ChartAreasDemo) X(TimelineDemo) X(ComboBoxDemo) X(SearchComboDemo) X(CommandPaletteDemo) \
     X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListSelectDemo) X(VirtualListVariableDemo) X(ThumbnailGridDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
-    X(CheckBoxDemo) X(SwitchDemo) X(MultiStateButtonDemo) X(KeyBindingDemo) X(SplitContainerDemo) X(DockSpaceDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(PropertySliderDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
+    X(CheckBoxDemo) X(SwitchDemo) X(MultiStateButtonDemo) X(KeyBindingDemo) X(FilePathDemo) X(SplitContainerDemo) X(DockSpaceDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(PropertySliderDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
     X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(EditLifecycleDemo) X(EditorStatesDemo) X(TerminalDemo) \
     X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(PropertyGridDemo) X(OverlayPanelDemo) X(DrawerDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
     X(UnicodeTextDemo) X(TextSizesDemo) X(TextDemo) X(LayoutDemo) X(InspectorDemo) X(ThemeEditorDemo) \
@@ -3781,7 +3808,7 @@ enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typ
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, ThumbnailGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
-    OpacityRoundTrip, Opacity, HexView, GradientEditor, ColorEdit, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates, MultiStateButton, KeyBinding, PropertyGrid };
+    OpacityRoundTrip, Opacity, HexView, GradientEditor, ColorEdit, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates, MultiStateButton, KeyBinding, FilePath, PropertyGrid };
 
 static bool parseScenario(const std::string &name, Scenario &scenario)
 {
@@ -3843,6 +3870,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "switch") scenario=Scenario::Switch;
     else if(name == "multi-state-button") scenario=Scenario::MultiStateButton;
     else if(name == "key-binding") scenario=Scenario::KeyBinding;
+    else if(name == "file-path") scenario=Scenario::FilePath;
     else if(name == "split-container") scenario=Scenario::SplitContainer;
     else if(name == "property-slider") scenario=Scenario::PropertySlider;
     else if(name == "dock") scenario=Scenario::Dock;
@@ -18960,6 +18988,350 @@ static bool runKeyBindingScenario(Session &s, const std::string &shotDir, bool &
 
     passed=checks.allPassed();
     std::cout<<"key-binding";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
+    std::cout<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
+// --scenario file-path: FilePathDemo's fields, the clock frozen (stepped by
+// hand for the export field's timed reply)
+//
+// A browse reply at once and one later each set the path and commit it in a
+// frame that writes inside the field (and the field the focus left) alone; a
+// reply for a field deleted meanwhile changes nothing; the config field's
+// validator shows its message and clears it; a path package dragged from a
+// source button highlights the field it is over, in a frame writing that
+// field's ids alone, and its drop sets the path; the property grid's path
+// row browses as the fields do.
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+// onEdit's phases, in order.
+struct FilePathPhases: public gweni::event::Handler
+{
+    void edited(gweni::event::Info info) { phases.push_back(static_cast<int>(info.integer)); }
+
+    std::vector<int> phases;
+};
+
+const std::vector<int> g_filePathWholeEdit{
+    static_cast<int>(gweni::controls::EditPhase::Begin), static_cast<int>(gweni::controls::EditPhase::Update),
+    static_cast<int>(gweni::controls::EditPhase::Commit)};
+
+std::string filePathPhasesText(const std::vector<int> &phases)
+{
+    static const char *const names[]={"Begin", "Update", "Commit", "Cancel"};
+    std::string text;
+
+    for(int phase : phases)
+        text+=std::string(text.empty()?"":" ")+((phase >= 0 && phase < 4)?names[phase]:"?");
+    return text.empty()?"none":text;
+}
+
+std::set<size_t> filePathIds(std::initializer_list<gweni::controls::Base *> controls)
+{
+    std::set<size_t> ids;
+
+    for(gweni::controls::Base *control : controls)
+    {
+        std::set<size_t> prims, texts;
+
+        subtreeIds(control, prims, texts);
+        ids.insert(prims.begin(), prims.end());
+        ids.insert(texts.begin(), texts.end());
+    }
+    return ids;
+}
+
+bool filePathFrameWithin(const CodeEditorFrame &frame, const std::set<size_t> &ids)
+{
+    return idsWithin(frame.primitives, ids) && idsWithin(frame.texts, ids);
+}
+
+std::string filePathFrameText(const CodeEditorFrame &frame, const std::set<size_t> &ids)
+{
+    return std::to_string(frame.primitives.size())+" primitive and "+std::to_string(frame.texts.size())
+        +" text ids written ("+(filePathFrameWithin(frame, ids)?"":"not ")+"all inside the field), "
+        +std::to_string(frame.passes)+" layout passes";
+}
+
+}//namespace
+
+static bool runFilePathScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    using gweni::controls::FilePathEditor;
+
+    s.freezeClock=true;
+
+    InteractionChecks checks;
+    checks.scenario="file-path";
+
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    gweni::controls::Base *control=addControl(s, "FilePathDemo");
+    auto *demo=gweni::gweni_cast<gweni::FilePathDemo>(control);
+
+    if(!demo || !demo->textureField() || !demo->exportField() || !demo->configField() || !demo->gridField()
+        || demo->dragSources().empty())
+    {
+        std::cerr<<"ControlTest: file-path: FilePathDemo was not built\n";
+        return false;
+    }
+
+    s.label="file-path";
+    renderFrames(s, s.frames);
+
+    const gweni::Point off(s.size.x-4, s.size.y-4);
+    std::vector<uint8_t> first;
+    size_t idleWork=settleCodeEditor(s, first);
+    bool ok=shoot(s, shotDir+"/file-path.png");
+
+    checks.check("settled_start", idleWork == 0, "the demo's first settled frames wrote or changed "
+        +std::to_string(idleWork));
+
+    FilePathPhases recorder;
+    FilePathEditor *texture=demo->textureField();
+    FilePathEditor *exportField=demo->exportField();
+    FilePathEditor *config=demo->configField();
+
+    for(FilePathEditor *field : {texture, exportField, config, demo->gridField()})
+        field->asValueEditor()->onEdit.add(&recorder, &FilePathPhases::edited);
+
+    // (1) a reply at once: the click on the button sets the path and commits
+    // it in its own frame, the field taking the focus
+    {
+        std::vector<uint8_t> before;
+        const std::set<size_t> ids=filePathIds({texture});
+        const gweni::Point at=centreOf(texture->getButton());
+
+        recorder.phases.clear();
+        clickMouse(s, at.x, at.y);
+
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        const std::string want=gweni::FilePathDemo::texturePaths()[0];
+        const size_t outside=differencesOutsideRects(s, first, frame.pixels, {texture->getCanvasBounds()});
+
+        checks.check("reply_at_once", texture->getText() == want && recorder.phases == g_filePathWholeEdit
+            && demo->textureRequests() == 1 && !texture->isBrowsing() && filePathFrameWithin(frame, ids)
+            && frame.passes <= 1 && outside == 0,
+            "the text is \""+texture->getText()+"\" (wanted \""+want+"\"), onEdit "
+            +filePathPhasesText(recorder.phases)+", "+filePathFrameText(frame, ids)+", "
+            +std::to_string(outside)+" pixels changed outside the field");
+        ok=shoot(s, shotDir+"/file-path-reply.png") && ok;
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+    }
+
+    // (2) a reply later: the click asks, nothing changes until the demo's
+    // timer answers, and that frame sets the path inside the field alone
+    {
+        std::vector<uint8_t> before;
+        const gweni::Point at=centreOf(exportField->getButton());
+
+        recorder.phases.clear();
+        clickMouse(s, at.x, at.y);
+
+        const CodeEditorFrame asked=codeEditorFrame(s);
+        const bool waiting=exportField->isBrowsing() && exportField->getText().empty() && recorder.phases.empty()
+            && demo->exportReplies() == 0;
+
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+
+        const std::set<size_t> ids=filePathIds({exportField});
+
+        g_clockSteps+=int64_t(std::ceil(gweni::FilePathDemo::ReplyDelay/g_frameStep))+1;
+
+        const CodeEditorFrame replied=codeEditorFrame(s);
+        const std::string want=gweni::FilePathDemo::exportPaths()[0];
+        const size_t outside=differencesOutsideRects(s, before, replied.pixels, {exportField->getCanvasBounds()});
+
+        (void)asked;
+        checks.check("reply_later", waiting && exportField->getText() == want
+            && recorder.phases == g_filePathWholeEdit && demo->exportReplies() == 1 && !exportField->isBrowsing()
+            && filePathFrameWithin(replied, ids) && replied.passes <= 1 && outside == 0,
+            std::string("waiting before the timer: ")+(waiting?"yes":"no")+", the text is \""
+            +exportField->getText()+"\" (wanted \""+want+"\"), onEdit "+filePathPhasesText(recorder.phases)
+            +", "+filePathFrameText(replied, ids)+", "+std::to_string(outside)+" pixels changed outside the field");
+        idleWork+=settleCodeEditor(s, before);
+    }
+
+    // (3) the validator: a text that is no .json file shows its message, one
+    // that is clears it, each frame inside the field
+    {
+        std::vector<uint8_t> before;
+        const std::set<size_t> ids=filePathIds({config});
+        const gweni::Point at=centreOf(config);
+
+        clickMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+
+        typeText(s, "a.txt");
+
+        const CodeEditorFrame shown=codeEditorFrame(s);
+        const bool error=config->hasError() && config->getMessage() == "Not a .json file";
+        const size_t outsideShown=differencesOutsideRects(s, before, shown.pixels, {config->getCanvasBounds()});
+
+        ok=shoot(s, shotDir+"/file-path-error.png") && ok;
+
+        // the extension fixed: "a.json"
+        for(int i=0; i < 3; ++i)
+        {
+            glfwKey(s, GLFW_KEY_BACKSPACE, GLFW_PRESS, 0);
+            glfwKey(s, GLFW_KEY_BACKSPACE, GLFW_RELEASE, 0);
+        }
+        typeText(s, "json");
+
+        const CodeEditorFrame cleared=codeEditorFrame(s);
+        const bool clear=!config->hasError() && config->getText() == "a.json";
+        const size_t outsideCleared=differencesOutsideRects(s, before, cleared.pixels, {config->getCanvasBounds()});
+
+        checks.check("validator", error && clear && filePathFrameWithin(shown, ids)
+            && filePathFrameWithin(cleared, ids) && outsideShown == 0 && outsideCleared == 0
+            && shown.passes <= 1 && cleared.passes <= 1,
+            std::string("the message shown: ")+(error?"yes":"no")+", cleared: "+(clear?"yes":"no")+"; "
+            +filePathFrameText(shown, ids)+"; "+filePathFrameText(cleared, ids)+"; "
+            +std::to_string(outsideShown+outsideCleared)+" pixels changed outside the field");
+
+        // the edit committed as the focus leaves
+        config->unfocus();
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+    }
+
+    // (4) a path package dragged from a source button onto the config field:
+    // the field takes the drop look in a frame writing its ids alone, and
+    // the drop sets the path
+    {
+        std::vector<uint8_t> before;
+        gweni::controls::Button *source=demo->dragSources()[0];
+        const gweni::Point from=centreOf(source);
+        const gweni::Point onto=centreOf(config);
+        const std::set<size_t> ids=filePathIds({config});
+
+        recorder.phases.clear();
+        mouseDown(s, from.x, from.y, true);
+        renderFrames(s, 1);
+        moveMouse(s, from.x+6, from.y);
+        renderFrames(s, 1);
+        moveMouse(s, (from.x+onto.x)/2, (from.y+onto.y)/2);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+
+        moveMouse(s, onto.x, onto.y);
+
+        const CodeEditorFrame hover=codeEditorFrame(s);
+        const bool highlighted=config->isDropHighlighted() && gweni::draganddrop::isDragging();
+        const size_t outside=differencesOutsideRects(s, before, hover.pixels, {config->getCanvasBounds()});
+
+        ok=shoot(s, shotDir+"/file-path-drop-hover.png") && ok;
+
+        mouseUp(s, onto.x, onto.y);
+
+        const CodeEditorFrame dropped=codeEditorFrame(s);
+        const bool taken=config->getText() == "config/editor.json" && !config->isDropHighlighted()
+            && !config->hasError() && recorder.phases == g_filePathWholeEdit && !gweni::draganddrop::isDragging();
+
+        checks.check("drop", highlighted && !hover.primitives.empty() && filePathFrameWithin(hover, ids)
+            && hover.passes == 0 && outside == 0 && taken,
+            std::string("highlighted: ")+(highlighted?"yes":"no")+", the hover frame "
+            +filePathFrameText(hover, ids)+", "+std::to_string(outside)+" pixels changed outside the field; "
+            +"after the drop the text is \""+config->getText()+"\", onEdit "+filePathPhasesText(recorder.phases));
+        (void)dropped;
+        ok=shoot(s, shotDir+"/file-path-dropped.png") && ok;
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+    }
+
+    // (5) the property grid's path row: its button browses and the reply
+    // commits, inside the row
+    {
+        std::vector<uint8_t> before;
+        FilePathEditor *field=demo->gridField();
+        gweni::controls::Base *row=field;
+
+        while(row && !gweni::gweni_cast<gweni::controls::PropertyRow>(row))
+            row=row->getParent();
+
+        const std::set<size_t> ids=filePathIds({row?row:field});
+        const gweni::Point at=centreOf(field->getButton());
+        const gweni::Rect rect=(row?row:field)->getCanvasBounds();
+
+        idleWork+=settleCodeEditor(s, before);
+        recorder.phases.clear();
+        clickMouse(s, at.x, at.y);
+
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        const size_t outside=differencesOutsideRects(s, before, frame.pixels, {rect});
+
+        checks.check("grid_row", row != nullptr && field->getText() == "assets/meshes/lamp_hi.obj"
+            && recorder.phases == g_filePathWholeEdit && filePathFrameWithin(frame, ids) && outside == 0,
+            std::string("a PropertyRow: ")+(row?"yes":"no")+", the text \""+field->getText()+"\", onEdit "
+            +filePathPhasesText(recorder.phases)+", "+filePathFrameText(frame, ids)+", "
+            +std::to_string(outside)+" pixels changed outside the row");
+        moveMouse(s, off.x, off.y);
+        if(gweni::KeyboardFocus)
+            gweni::KeyboardFocus->unfocus();
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+    }
+
+    for(FilePathEditor *field : {texture, exportField, config, demo->gridField()})
+        field->asValueEditor()->onEdit.removeHandler(&recorder);
+
+    // (6) a late reply: the export field asks again and is deleted before the
+    // demo's timer answers; the reply finds no field and changes nothing
+    {
+        std::vector<uint8_t> before;
+        const gweni::Point at=centreOf(exportField->getButton());
+
+        clickMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+
+        const bool asked=exportField->isBrowsing() && demo->exportRequests() == 2;
+
+        moveMouse(s, off.x, off.y);
+        exportField->unfocus();
+        exportField->delayedDelete();
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+
+        g_clockSteps+=int64_t(std::ceil(gweni::FilePathDemo::ReplyDelay/g_frameStep))+1;
+
+        const CodeEditorFrame late=codeEditorFrame(s);
+
+        checks.check("late_reply", asked && demo->exportReplies() == 2 && late.written == 0 && late.changed == 0
+            && late.pixels == before,
+            std::string("asked: ")+(asked?"yes":"no")+", replies answered "+std::to_string(demo->exportReplies())
+            +", the reply's frame wrote "+std::to_string(late.written)+" slots and changed "
+            +std::to_string(late.changed)+" controls");
+        idleWork+=settleCodeEditor(s, before);
+    }
+
+    forgetMouse(s);
+    renderFrames(s, 1);
+
+    std::vector<uint8_t> last;
+
+    idleWork+=settleCodeEditor(s, last);
+    checks.check("settled", idleWork == 0, "settled frames wrote or changed "+std::to_string(idleWork));
+
+    dropControl(s, control);
+    renderFrames(s, 1);
+
+    const size_t idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+
+    checks.check("ids_back", idsLeft == 0, std::to_string(idsLeft)+" ids not given back");
+
+    passed=checks.allPassed();
+    std::cout<<"file-path";
     for(const auto &result : checks.results)
         std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
     std::cout<<"\n";
@@ -37378,6 +37750,15 @@ int main(int argc, char *argv[])
             ok=runKeyBindingScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a capture, a cancel, a clear or a conflict wrote past its field, or an event was wrong
+            break;
+        }
+
+        case Scenario::FilePath:
+        {
+            bool passed=false;
+            ok=runFilePathScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a reply, a validation or a drop wrote outside its field, or did not commit
             break;
         }
 

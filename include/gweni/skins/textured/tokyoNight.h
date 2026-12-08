@@ -115,7 +115,7 @@ inline Surface TextBoxError         { BgDark,                BgDark,            
 inline Surface TextBoxErrorFocus    { BgDark,                BgDark,                Red,   RadiusSm, 2.0f };
 inline Surface TextBoxErrorDisabled { Color(0x1f,0x22,0x33), Color(0x1f,0x22,0x33), Color((Red.r+0x1f)/2, (Red.g+0x22)/2, (Red.b+0x33)/2), RadiusSm, BorderW };
 // a FilePathEditor (TextBox::isDropHighlighted) while a path it takes is dragged over it
-inline Surface TextBoxDropTarget    { BgHighlight,           BgHighlight,           Blue,  RadiusSm, 2.0f };
+inline Surface TextBoxDropTarget    { Color(0x26,0x31,0x52), Color(0x26,0x31,0x52), Cyan,  RadiusSm, 2.0f };
 // The selection behind a TextBox's selected glyphs (Tokyo Night's visual-mode
 // background), drawn square and borderless by default.
 inline Surface TextSelection  { Color(0x28,0x34,0x57), Color(0x28,0x34,0x57), Color(0x28,0x34,0x57), 0.0f, 0.0f };

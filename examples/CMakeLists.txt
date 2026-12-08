@@ -133,6 +133,8 @@ set(GWENI_DEMO_SOURCES
     demo/switch.h
     demo/multiStateButton.cpp
     demo/multiStateButton.h
+    demo/filePath.cpp
+    demo/filePath.h
     demo/keyBinding.cpp
     demo/keyBinding.h
     demo/collapsiblePanel.cpp

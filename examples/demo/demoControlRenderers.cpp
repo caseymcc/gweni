@@ -97,6 +97,7 @@ GWENI_DEMO_TRANSPARENT(CurveEditorDemo)
 GWENI_DEMO_TRANSPARENT(ChipBadgeDemo)
 GWENI_DEMO_TRANSPARENT(SwitchDemo)
 GWENI_DEMO_TRANSPARENT(MultiStateButtonDemo)
+GWENI_DEMO_TRANSPARENT(FilePathDemo)
 GWENI_DEMO_TRANSPARENT(KeyBindingDemo)
 GWENI_DEMO_TRANSPARENT(CollapsiblePanelDemo)
 GWENI_DEMO_TRANSPARENT(PropertyGridDemo)
@@ -324,6 +325,7 @@ template class ControlRegister<CurveEditorDemo>;
 template class ControlRegister<ChipBadgeDemo>;
 template class ControlRegister<SwitchDemo>;
 template class ControlRegister<MultiStateButtonDemo>;
+template class ControlRegister<FilePathDemo>;
 template class ControlRegister<KeyBindingDemo>;
 template class ControlRegister<CollapsiblePanelDemo>;
 template class ControlRegister<PropertyGridDemo>;

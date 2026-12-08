@@ -306,15 +306,17 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # states set and cleared, read-only attempts and mixed editors' first
     # edits, the multi-state button's cycles, the key binding editor's
     # captures, cancels, clears and conflicts, the data table's column
-    # moves and cell edits, and the property grid's edits, resets, pastes,
-    # lazy expand and search
+    # moves and cell edits, the property grid's edits, resets, pastes,
+    # lazy expand and search, and the path fields' replies, validation and
+    # drop
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch collapsible-panel spinner navigation-rail board field-validation segmented
             tree-table tree-table-live tree-table-dnd tree-table-filter multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
             gradient-editor color-edit curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer
-            thumbnail-grid property-slider dock editor-states multi-state-button key-binding data-table-edit property-grid)
+            thumbnail-grid property-slider dock editor-states multi-state-button key-binding data-table-edit property-grid
+            file-path)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
@@ -323,7 +325,8 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
             list(APPEND verify_flags --require-one-pass)
         endif()
         if(verify_scenario STREQUAL "markdown" OR verify_scenario STREQUAL "markdown-images"
-            OR verify_scenario STREQUAL "dock" OR verify_scenario STREQUAL "property-grid")
+            OR verify_scenario STREQUAL "dock" OR verify_scenario STREQUAL "property-grid"
+            OR verify_scenario STREQUAL "file-path")
             list(APPEND verify_flags --size 865x545)
         endif()
         if(verify_scenario STREQUAL "toolbar")
@@ -1108,6 +1111,21 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     gweni_whole_app_test(controltest_key_binding 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario key-binding --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/key_binding@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # FilePathDemo at 865x545, the clock frozen and stepped by hand for the
+    # export field's timed reply: a browse reply at once and one later each
+    # set the path and commit it (onEdit Begin, Update, Commit) in a frame
+    # writing the field's ids alone and changing no pixel outside it; the
+    # config field's validator shows its message and clears it; a source
+    # button's path package dragged over the field gives it the drop look in
+    # a frame writing its ids alone, and the drop sets the path; the property
+    # grid's path row browses within the row; a reply for a field deleted
+    # meanwhile writes and changes nothing; settled frames write nothing and
+    # the demo gives its ids back
+    gweni_whole_app_test(controltest_file_path 60
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario file-path --require-one-pass
+            --size 865x545 --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/file_path@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # OverlayPanelDemo, the clock stepping: its Notifications panel placed at
