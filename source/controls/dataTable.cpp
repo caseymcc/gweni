@@ -1025,6 +1025,45 @@ void DataTable::rowDoubleClicked(DataTableRow *row, int x, int y)
 
 bool DataTable::editCell(size_t item, int column)
 {
+    return openCellEditor(item, column, 2);
+}
+
+void DataTable::scrollCellIntoView(size_t item, int column)
+{
+    if(!m_body || column < 0 || column >= getColumnCount())
+        return;
+
+    const Rect &viewport=m_body->getViewport();
+
+    if(!m_virtualBody && item < m_rows.size())
+    {
+        const DataTableRow *row=m_rows[item];
+        const int top=m_body->getVerticalScrollOffset();
+
+        if(row->getY() < top)
+            m_body->setVerticalScrollOffset(row->getY());
+        else if(row->getY()+row->getHeight() > top+viewport.h)
+            m_body->setVerticalScrollOffset(row->getY()+row->getHeight()-viewport.h);
+    }
+
+    std::vector<int> x, w;
+    const DataTableRow *row=rowShowing(item);
+    const int pad=row ? row->getPadding().left : 0;
+
+    columnSpans(contentWidth(), x, w);
+
+    const int left=pad+x[static_cast<size_t>(column)];
+    const int right=left+w[static_cast<size_t>(column)];
+    const int at=m_body->getHorizontalScrollOffset();
+
+    if(left < at)
+        m_body->setHorizontalScrollOffset(left);
+    else if(right > at+viewport.w)
+        m_body->setHorizontalScrollOffset(std::min(left, right-viewport.w));
+}
+
+bool DataTable::openCellEditor(size_t item, int column, int waits)
+{
     if(!hasColumnEditor(column) || item == NoItem || item >= getItemCount())
         return false;
 
@@ -1060,6 +1099,24 @@ bool DataTable::editCell(size_t item, int column)
     focusOnItem(item);
     m_focusColumn=column;
     syncCellFocus();
+    scrollCellIntoView(item, column);
+
+    // the cell's text is the row's: an item no row shows yet waits for the
+    // layout that binds it (scrollToItem above), and opens in the next update
+    if(waits > 0 && m_virtualBody && !m_cellValueText && !rowShowing(item))
+    {
+        if(Canvas *canvas=getCanvas())
+        {
+            const size_t id=getControlId();
+
+            canvas->post([id, item, column, waits]()
+                {
+                    if(DataTable *table=gweni_cast<DataTable>(Base::getControlById(id)))
+                        table->openCellEditor(item, column, waits-1);
+                });
+            return true;
+        }
+    }
 
     String text;
 

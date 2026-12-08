@@ -29,6 +29,9 @@
  *  In row mode a selection change moves the ring between the row it leaves
  *  and the one it reaches alone, and without editors no row has one.
  *  A click on another row commits the edit with the keyboard on the table.
+ *  editCell brings its cell into view, vertically in row mode and sideways
+ *  in both, so a Tab chain goes on past the viewport; in source mode with no
+ *  setCellValueText an unbound item opens once its row is bound, with its text.
  */
 #include "headlessFixture.h"
 
@@ -41,6 +44,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -730,4 +734,104 @@ TEST_CASE("DataTable cell edit: in row mode a click on another row commits with 
     CHECK(scene.recorder.edits[1].phase == controls::EditPhase::Commit);
     CHECK(scene.recorder.edits[1].item == 4);
     CHECK(KeyboardFocus == table->getRow(6));
+}
+
+namespace
+{
+
+//! The editor is open over the cell and that cell lies inside the body's
+//! viewport, on screen.
+void checkInView(Scene &scene, size_t item, int column)
+{
+    checkOver(scene, item, column);
+
+    controls::ScrollControl *body=scene.table->getBody();
+    const Rect cell=Scene::canvasBounds(scene.editor());
+    const Point origin=body->localPosToCanvas();
+    const Rect &viewport=body->getViewport();
+
+    CHECK(cell.x >= origin.x+viewport.x);
+    CHECK(cell.y >= origin.y+viewport.y);
+    CHECK(cell.x+cell.w <= origin.x+viewport.x+viewport.w);
+    CHECK(cell.y+cell.h <= origin.y+viewport.y+viewport.h);
+}
+
+}//namespace
+
+// editCell brings its cell into view: a Tab chain goes on past the viewport's
+// bottom (row mode scrolling down to the row) and past its right edge (both
+// modes scrolling sideways to the column); in source mode with no
+// setCellValueText, an item no row showed opens once its row is bound, with
+// that row's text.
+TEST_CASE("DataTable cell edit: the Tab chain scrolls each cell into view")
+{
+    SUBCASE("row mode, down past the viewport")
+    {
+        Scene scene(false);
+        controls::DataTable *table=scene.table;
+
+        table->setBounds(10, 10, 400, 100);
+        scene.frame();
+        REQUIRE(table->getRow(6)->getY() >= table->getBody()->getViewport().h);
+
+        CHECK(table->editCell(5, 2));
+        scene.frame();
+        scene.key(keys::Tab);
+        scene.frame();
+        scene.frame();
+        checkInView(scene, 6, 0);
+        CHECK(table->getBody()->getVerticalScrollOffset() > 0);
+    }
+    SUBCASE("source mode, sideways past the viewport")
+    {
+        Scene scene;
+        controls::DataTable *table=scene.table;
+
+        table->setBounds(10, 10, 150, 300);
+        table->setLastColumnStretch(false);
+        scene.frame();
+        scene.frame();
+
+        CHECK(table->editCell(3, 2));
+        scene.frame();
+        scene.frame();
+        checkInView(scene, 3, 2);
+        CHECK(table->getBody()->getHorizontalScrollOffset() > 0);
+
+        scene.key(keys::Tab);
+        scene.frame();
+        scene.frame();
+        checkInView(scene, 4, 0);
+        CHECK(table->getBody()->getHorizontalScrollOffset() == 0);
+    }
+    SUBCASE("source mode without setCellValueText, off the last pooled row")
+    {
+        Scene scene;
+        controls::DataTable *table=scene.table;
+
+        table->setCellValueText(nullptr);
+        size_t last=0;
+
+        for(controls::Base *control : table->getVirtualBody()->getRows())
+        {
+            const size_t item=table->getVirtualBody()->itemForRow(control);
+
+            if(item != controls::DataTable::NoItem)
+                last=std::max(last, item);
+        }
+        REQUIRE(last+1 < scene.data.size());
+
+        CHECK(table->editCell(last, 2));
+        scene.frame();
+        scene.key(keys::Tab);
+        scene.frame();
+        scene.frame();
+        scene.frame();
+        checkInView(scene, last+1, 0);
+        REQUIRE_FALSE(scene.recorder.edits.empty());
+        CHECK(scene.recorder.edits.back().phase == controls::EditPhase::Begin);
+        CHECK(scene.recorder.edits.back().item == static_cast<int>(last+1));
+        CHECK(scene.recorder.edits.back().text == "name "+std::to_string(last+1));
+        CHECK(scene.editor()->getText() == "name "+std::to_string(last+1));
+    }
 }

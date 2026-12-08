@@ -624,7 +624,10 @@ public:
     //! focused table or row, a double-click on the cell), the item scrolled
     //! into view and made the focus item, the column the cell focus, and gives
     //! it the keyboard focus. An open editor is committed first. False, doing
-    //! nothing, for a column with no editor or an item out of range.
+    //! nothing, for a column with no editor or an item out of range. In
+    //! source mode with no setCellValueText, an item no row shows yet opens
+    //! in the next update, once the layout has bound its row (its text the
+    //! cell's).
     bool editCell(size_t item, int column);
     //! Closes the open editor: committing (Return, Tab and Shift+Tab, its
     //! row scrolled out of view in source mode, the focus going elsewhere) or
@@ -779,6 +782,12 @@ private:
     //! Makes the item the focus item, as a click on its row does, and scrolls
     //! it into view.
     void focusOnItem(size_t item);
+    //! editCell(); an unbound source-mode item waits for its row up to
+    //! \p waits updates (a post from input runs before that update's layout).
+    bool openCellEditor(size_t item, int column, int waits);
+    //! Scrolls the body so the item's cell shows: vertically in row mode
+    //! (source mode's scrollToItem does it), horizontally in both.
+    void scrollCellIntoView(size_t item, int column);
     //! Every row's cell focus from the focus item and m_focusColumn (only a
     //! row whose cell changed is marked).
     void syncCellFocus();

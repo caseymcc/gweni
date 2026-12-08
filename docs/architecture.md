@@ -4976,7 +4976,10 @@ two programs and the draws. What follows describes both together:
   goes to the sorted pass) and Left and Right move while the table or a row holds the
   keyboard and no editor is open. F2 (`keys::F2`, new beside F4), Return on the focused
   table (a row's `onKeyReturn` in row mode) and a double-click on a cell open the
-  column's editor (`editCell`), which takes the keyboard. `onCellEdit` is the table's
+  column's editor (`editCell`), which takes the keyboard, its cell scrolled into view
+  (vertically in row mode, sideways in both; in source mode without `setCellValueText`
+  an item no row shows yet opens once the next layout has bound its row, so its text is
+  the cell's). `onCellEdit` is the table's
   own lifecycle of the edit, Begin as it opens, an Update for each of the editor's
   Updates, then Commit or Cancel as it closes; the editor's own Commit and Cancel are not
   passed on, and the table applies nothing: the app sets its data on Commit and shows it
