@@ -53,7 +53,11 @@
  *  with alpha off), the popup staying open, marking nothing outside the
  *  button, the ColorEdit and the picker; the same colour again is no edit; a
  *  settled frame with the popup open draws nothing; the same swatch list
- *  again marks nothing. The recent colours are the commits that changed a
+ *  again marks nothing. A row grown from 20 colours to 21 (the popup open,
+ *  and closed then opened again) places every button in its cell, the new
+ *  one too: a row of 16 children or more lays out only its changed children,
+ *  a walk that skips arrangeHorizontal and arrangeVertical, so the buttons
+ *  are placed in layout(). The recent colours are the commits that changed a
  *  colour (not a field focused and left, not setColor()), newest first, each
  *  once, at most RecentCount, shared by every ColorEdit, and the recent row
  *  shows them from the next open. The ColorEdit gives its ids back.
