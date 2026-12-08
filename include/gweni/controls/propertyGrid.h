@@ -20,6 +20,7 @@ namespace controls
 class PropertyGrid;
 class ScrollControl;
 class Switch;
+class TextBox;
 
 namespace internal
 {
@@ -132,6 +133,17 @@ private:
 //! grid knows nothing of particular editors. The user's edits of every row
 //! arrive through onEdit, with the row; the grid's setters, and the rows'
 //! (PropertyRow::setValueText()), fire nothing on it.
+//!
+//! Search: the field above the rows (getSearchField(), setSearchVisible())
+//! filters them as it is typed into (setFilter() does it from the app): a row
+//! shows while its path, its groups' titles and its label joined by " / "
+//! ("Transform / Pivot / Offset"), holds the query, ASCII letters folded; a
+//! group shows while a row under it shows or its own path holds the query,
+//! and every group is forced open, a lazy one building its rows, so it is
+//! searched. Clearing the query gives every group back the expansion it had
+//! when the filter began and shows what the filter hid; a row or group the
+//! app hid stays hidden whatever the query. A keystroke hides and shows rows
+//! and groups, one layout pass.
 class GWENI_EXPORT PropertyGrid: public Base
 {
 public:
@@ -166,14 +178,42 @@ public:
     //! the grid's.
     void rowAdded(PropertyRow *row);
 
+    //! The search: rows and groups not matching \p query hidden (see above);
+    //! empty clears it. Fires nothing, and sets the field's text.
+    void setFilter(const String &query);
+    const String &getFilter() const { return m_filter; }
+    void clearFilter() { setFilter(String()); }
+    bool isFiltering() const { return !m_filter.empty(); }
+    //! The rows the filter shows (every row while not filtering).
+    size_t getFilterMatchCount() const { return m_filterMatches; }
+    TextBox *getSearchField() const { return m_search; }
+    //! The search field shown (the default) or hidden.
+    void setSearchVisible(bool visible);
+    //! Whether \p text holds \p query, ASCII letters folded.
+    static bool filterMatches(const String &text, const String &query);
+
     //! The user's edits of every row: the phase (EditPhase) in info.integer,
     //! the row in info.control, its valueText() in info.string.
     event::Caller onEdit;
 
 protected:
     void onRowEdit(event::Info info);
+    void onSearchChanged(event::Info info);
+    //! The filter applied to every row and group under \p container: whether
+    //! any shows. \p path is the titles above it, joined.
+    bool applyFilter(Base *container, const String &path);
+    //! Shows \p control (hidden by the filter) or hides it, recording it.
+    void filterShow(Base *control, bool shown);
 
 private:
+    TextBox *m_search=nullptr;
+    String m_filter;
+    String m_foldedFilter;
+    size_t m_filterMatches=0;
+    //! The groups' expansion when the filter began, by control id.
+    std::vector<std::pair<size_t, bool>> m_savedExpansion;
+    //! The rows and groups the filter hid, by control id.
+    std::vector<size_t> m_filterHidden;
     ScrollControl *m_scroll=nullptr;
     internal::PropertyGridBody *m_body=nullptr;
 };

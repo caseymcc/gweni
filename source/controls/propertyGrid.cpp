@@ -7,6 +7,9 @@
 
 #include <gweni/controls/scrollControl.h>
 #include <gweni/controls/switch.h>
+#include <gweni/controls/textBox.h>
+
+#include <algorithm>
 
 namespace gweni
 {
@@ -250,6 +253,11 @@ PropertyGrid *PropertyGroup::getGrid()
 // rows') does not depend on how many rows show.
 GWENI_CONTROL_CONSTRUCTOR(PropertyGrid)
 {
+    m_search=newChild<TextBox>();
+    m_search->setDock(DockPosition::Top);
+    m_search->setMargin(Margin(0, 0, 0, 4));
+    m_search->setPlaceholder("Search");
+    m_search->onTextChangedCaller.add(this, &PropertyGrid::onSearchChanged);
     m_scroll=newChild<ScrollControl>();
     m_scroll->setDock(DockPosition::Center);
     m_scroll->setScroll(false, true);
@@ -325,6 +333,156 @@ std::vector<PropertyRow *> PropertyGrid::getRows() const
 
     walk(m_body);
     return rows;
+}
+
+void PropertyGrid::setSearchVisible(bool visible)
+{
+    m_search->setHidden(!visible);
+}
+
+namespace
+{
+String foldCase(const String &text)
+{
+    String folded(text);
+
+    for(char &c : folded)
+    {
+        if((c >= 'A') && (c <= 'Z'))
+            c=static_cast<char>(c-'A'+'a');
+    }
+    return folded;
+}
+}//namespace
+
+bool PropertyGrid::filterMatches(const String &text, const String &query)
+{
+    return foldCase(text).find(foldCase(query)) != String::npos;
+}
+
+void PropertyGrid::onSearchChanged(event::Info)
+{
+    setFilter(m_search->getText());
+}
+
+void PropertyGrid::filterShow(Base *control, bool shown)
+{
+    const size_t id=control->getControlId();
+    auto hidden=std::find(m_filterHidden.begin(), m_filterHidden.end(), id);
+
+    if(shown)
+    {
+        if(hidden == m_filterHidden.end())
+            return;
+        m_filterHidden.erase(hidden);
+        control->show();
+        return;
+    }
+    // hidden by the app: left as it is
+    if((hidden != m_filterHidden.end()) || control->hidden())
+        return;
+    m_filterHidden.push_back(id);
+    control->hide();
+}
+
+// Depth first, each group forced open (its rows built) before its content is
+// searched; a group shows while its own path matches or anything under it
+// shows.
+bool PropertyGrid::applyFilter(Base *container, const String &path)
+{
+    bool any=false;
+    std::vector<Base *> children(container->getChildren().begin(), container->getChildren().end());
+
+    for(Base *child : children)
+    {
+        if(PropertyRow *row=gweni_cast<PropertyRow>(child))
+        {
+            const String rowPath=path.empty()?row->getLabel()->getText():path+" / "+row->getLabel()->getText();
+            const bool match=m_foldedFilter.empty() || (foldCase(rowPath).find(m_foldedFilter) != String::npos);
+
+            filterShow(row, match);
+            if(match && !row->hidden())
+            {
+                ++m_filterMatches;
+                any=true;
+            }
+            continue;
+        }
+
+        PropertyGroup *group=gweni_cast<PropertyGroup>(child);
+
+        if(!group)
+            continue;
+
+        const String groupPath=path.empty()?group->getTitle():path+" / "+group->getTitle();
+
+        // forced open, its rows built now even while the filter hides it, so
+        // they are searched
+        if(!m_foldedFilter.empty())
+        {
+            group->setExpanded(true);
+            group->getContent()->build();
+        }
+
+        bool shown=applyFilter(group->getContent(), groupPath);
+
+        if(!m_foldedFilter.empty() && (foldCase(groupPath).find(m_foldedFilter) != String::npos))
+            shown=true;
+        filterShow(group, shown || m_foldedFilter.empty());
+        any=any || (shown && !group->hidden());
+    }
+    return any;
+}
+
+void PropertyGrid::setFilter(const String &query)
+{
+    if(query == m_filter)
+        return;
+
+    const bool began=m_filter.empty() && !query.empty();
+    const bool ended=!m_filter.empty() && query.empty();
+
+    // every group's expansion as it was, before the filter forces them open
+    if(began)
+    {
+        m_savedExpansion.clear();
+
+        std::vector<Base *> pending{m_body};
+
+        while(!pending.empty())
+        {
+            Base *control=pending.back();
+
+            pending.pop_back();
+            for(Base *child : control->getChildren())
+            {
+                if(PropertyGroup *group=gweni_cast<PropertyGroup>(child))
+                {
+                    m_savedExpansion.push_back({group->getControlId(), group->isExpanded()});
+                    pending.push_back(group->getContent());
+                }
+            }
+        }
+    }
+
+    m_filter=query;
+    m_foldedFilter=foldCase(query);
+    if(m_search->getText() != query)
+        m_search->setText(query, false);
+
+    m_filterMatches=0;
+    applyFilter(m_body, String());
+
+    if(ended)
+    {
+        for(const auto &saved : m_savedExpansion)
+        {
+            if(PropertyGroup *group=gweni_cast<PropertyGroup>(getControlById(saved.first)))
+                group->setExpanded(saved.second);
+        }
+        m_savedExpansion.clear();
+        m_filterHidden.clear();
+    }
 }
 
 void PropertyGrid::rowAdded(PropertyRow *row)
