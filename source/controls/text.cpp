@@ -35,9 +35,11 @@ struct SizeStrings
     int width=0;
 };
 
+// Never destroyed, like base.cpp's side maps: a Text deleted during static
+// destruction still erases its entry.
 std::unordered_map<const Text *, SizeStrings> &sizeStringsMap()
 {
-    static std::unordered_map<const Text *, SizeStrings> map;
+    static std::unordered_map<const Text *, SizeStrings> &map=*new std::unordered_map<const Text *, SizeStrings>;
 
     return map;
 }
