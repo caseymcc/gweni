@@ -4967,7 +4967,10 @@ two programs and the draws. What follows describes both together:
   The open editor is an owner-placed child of the table, measured in its
   `calculateSize` and placed in its Y arrange, after the body is laid out, at the cell's
   rect, clipped to the body's viewport (`getChildClipRect`), so opening and closing are
-  one pass inside the table and a scroll moves it with its row. `setCellValueText` gives
+  one pass inside the table and a scroll moves it with its row. Showing and hiding it hit-test
+  the hover again (`Canvas::hoverMayHaveMoved`, as DragNumber's box does), so a click
+  under a resting mouse after a double-click's open is the editor's, and after Return
+  the row's. `setCellValueText` gives
   it its text through `ValueEditor::setValueText` (a TextBox's caret put at the end),
   else the cell's. With a column editor the table keeps a cell focus: a model column
   (`getFocusedColumn`, the first editable displayed to start) on the focus item, which

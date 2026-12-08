@@ -45,6 +45,8 @@
  *  edits toggles nothing, and a placeholder row is not edited nor a Tab stop.
  *  A column move or resize marks the ringed row with no column rules too, and
  *  in row mode the ring follows the keyboard focus from row to row.
+ *  The editor shown or hidden under a resting mouse hit-tests the hover
+ *  again, so a click with no move after it is the editor's, or the row's.
  */
 #include "headlessFixture.h"
 
@@ -1327,4 +1329,49 @@ TEST_CASE("DataTable cell edit: a TreeTable Tab whose commit re-sorts opens the 
     MouseFocus=nullptr;
     delete canvas;
     platform::setTimeSource(nullptr);
+}
+
+TEST_CASE("DataTable cell edit: a click on the editor just opened under a resting mouse keeps the edit")
+{
+    Scene scene;
+    controls::DataTable *table=scene.table;
+
+    scene.frame();
+    const Point at=Scene::centre(table->rowForItem(2)->getCell(2));
+    scene.doubleClick(at);
+    scene.frame();
+    checkOver(scene, 2, 2);
+
+    // the mouse rests: a click with no move, a second later (no double-click)
+    scene.clock+=1.0f;
+    input::onMouseClicked(scene.canvas, 0, true);
+    input::onMouseClicked(scene.canvas, 0, false);
+    scene.frame();
+    scene.frame();
+    CHECK(table->isEditingCell());
+    CHECK(KeyboardFocus == scene.editor());
+}
+
+TEST_CASE("DataTable cell edit: after Return a click under the resting mouse reaches the row")
+{
+    Scene scene;
+    controls::DataTable *table=scene.table;
+
+    scene.frame();
+    const Point at=Scene::centre(table->rowForItem(2)->getCell(2));
+    scene.doubleClick(at);
+    scene.frame();
+    checkOver(scene, 2, 2);
+    scene.key(keys::Return);
+    scene.frame();
+    CHECK_FALSE(table->isEditingCell());
+    table->setSelectedItem(4, false);
+    scene.frame();
+    CHECK(table->getSelectedItem() == 4);
+    scene.clock+=1.0f;
+    input::onMouseClicked(scene.canvas, 0, true);
+    input::onMouseClicked(scene.canvas, 0, false);
+    scene.frame();
+    CHECK(table->getSelectedItem() == 2);
+    CHECK(KeyboardFocus == table);
 }

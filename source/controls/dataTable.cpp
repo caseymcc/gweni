@@ -1137,6 +1137,10 @@ bool DataTable::openCellEditor(size_t item, int column, int waits)
         box->moveCaretToend();
     editor->setHidden(false);
     editor->bringToFront();
+    // shown under a resting mouse: a click with no move after it is the
+    // editor's, not the row's under it
+    if(Canvas *canvas=getCanvas())
+        canvas->hoverMayHaveMoved();
     invalidate();
     editor->focus();
 
@@ -1235,6 +1239,9 @@ void DataTable::endCellEdit(bool commit, bool refocus)
         }
         else
             editor->setHidden(true);
+        // hidden under a resting mouse: the next click is the row's again
+        if(Canvas *canvas=getCanvas())
+            canvas->hoverMayHaveMoved();
     }
     invalidate();
     m_closingEdit=false;
