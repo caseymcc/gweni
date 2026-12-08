@@ -363,6 +363,11 @@ public:
     //! asValueEditor() sets the text beneath and shows it.
     ValueEditor *asValueEditor() override { return &m_edits; }
 
+    //! Whether the box is drawn in the drop target look (the skin's
+    //! TextBoxDropTarget): a drag it would take is over it (a
+    //! FilePathEditor's path package). False by default.
+    virtual bool isDropHighlighted() const { return false; }
+
     event::Caller onTextChangedCaller;
     event::Caller onReturnPressedCaller;
     //! Fired when the box loses the keyboard focus, after its caret stopped:

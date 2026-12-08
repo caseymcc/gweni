@@ -60,6 +60,9 @@ struct GWENI_EXPORT Package
     controls::Base *sourceList=nullptr;
     //! The dragged item's key in sourceList, stable across the list's changes
     uint64_t key=0;
+    //! A payload as text, the package's own copy (a path for a
+    //! FilePathEditor, FilePathEditor::setPathPackage); empty by default.
+    String text;
 };
 
 

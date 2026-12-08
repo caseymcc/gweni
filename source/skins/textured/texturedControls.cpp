@@ -8494,6 +8494,8 @@ void TextBox::update(renderer::Base *renderer, controls::Base *baseControl)
         const tokyonight::Surface *surface=error?&tokyonight::TextBoxError:&tokyonight::TextBox;
         if(box->isDisabled())
             surface=error?&tokyonight::TextBoxErrorDisabled:&tokyonight::TextBoxDisabled;
+        else if(box->isDropHighlighted())
+            surface=&tokyonight::TextBoxDropTarget;
         else if(box->isFocussed())
             surface=error?&tokyonight::TextBoxErrorFocus:&tokyonight::TextBoxFocus;
 

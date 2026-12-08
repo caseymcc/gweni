@@ -98,6 +98,11 @@ bool FilePathEditor::takeReply(unsigned serial, const String &path)
     // the request is answered, whatever the answer
     m_browseSerial=0;
 
+    return takePath(path);
+}
+
+bool FilePathEditor::takePath(const String &path)
+{
     if(path.empty() || isDisabled() || !m_editable)
         return false;
     commitPendingComposition();
@@ -129,6 +134,52 @@ bool FilePathEditor::takeReply(unsigned serial, const String &path)
         validate();
     m_edits.commit();
     return true;
+}
+
+void FilePathEditor::setPathPackage(Base *source, const String &path)
+{
+    if(!source)
+        return;
+
+    source->dragAndDrop_setPackage(true, PathPackageName);
+    if(draganddrop::Package *package=source->dragAndDrop_getPackage(0, 0))
+        package->text=path;
+}
+
+bool FilePathEditor::dragAndDrop_canAcceptPackage(draganddrop::Package *package)
+{
+    return package && (package->name == PathPackageName) && !package->text.empty()
+        && !isDisabled() && m_editable;
+}
+
+void FilePathEditor::dragAndDrop_hoverEnter(draganddrop::Package *, int, int)
+{
+    setDropHover(true);
+}
+
+void FilePathEditor::dragAndDrop_hoverLeave(draganddrop::Package *)
+{
+    setDropHover(false);
+}
+
+bool FilePathEditor::dragAndDrop_handleDrop(draganddrop::Package *package, int, int)
+{
+    // the drag core calls hoverLeave first; a direct call ends the look too
+    setDropHover(false);
+    if(!dragAndDrop_canAcceptPackage(package))
+        return false;
+    // taken whether or not the path changes the text (the drop landed here)
+    takePath(package->text);
+    return true;
+}
+
+// The look alone: the field's surface slot (redraw() marks Background).
+void FilePathEditor::setDropHover(bool hover)
+{
+    if(m_dropHover == hover)
+        return;
+    m_dropHover=hover;
+    redraw();
 }
 
 void FilePathEditor::onButtonPressed(event::Info)
@@ -236,7 +287,10 @@ void FilePathEditor::updateButton()
     const bool off=isDisabled() || !m_editable;
 
     if(off)
+    {
         m_browseSerial=0;
+        setDropHover(false);
+    }
     if(m_button->isDisabled() != off)
         m_button->setDisabled(off);
 }

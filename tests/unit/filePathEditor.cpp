@@ -22,12 +22,19 @@
  *  its message shown and cleared by the next; checkExists() in each mode on a
  *  scratch file and folder (natively; every path passes in the web tree), and
  *  setExistsValidation() following setMode() and showing and clearing its
- *  message on the focus leaving.
+ *  message on the focus leaving. Drag and drop through the input handler: a
+ *  path package (setPathPackage) over the field draws it in the drop target
+ *  look until the drag leaves it, and dropped on it sets the path and commits
+ *  it, the look gone; a package of another name, one with no text, and any
+ *  package over a disabled or read-only field are not taken (no look, no
+ *  drop, the text kept).
  */
 #include "headlessFixture.h"
 
+#include <gweni/controls/button.h>
 #include <gweni/controls/canvas.h>
 #include <gweni/controls/filePathEditor.h>
+#include <gweni/dragAndDrop.h>
 #include <gweni/inputHandler.h>
 #include <gweni/platforms/platform.h>
 #include <gweni/skins/textured/texturedSkin.h>
@@ -134,6 +141,36 @@ struct Scene
     {
         canvas->updateCanvas();
         canvas->renderCanvas();
+    }
+
+    //! \p control's centre on the canvas.
+    static Point centre(controls::Base *control)
+    {
+        return control->localPosToCanvas(Point(control->getWidth()/2, control->getHeight()/2));
+    }
+
+    void move(Point to)
+    {
+        canvas->inputMouseMoved(to.x, to.y, 0, 0);
+        frame();
+    }
+
+    //! Presses on \p source and moves 6 units right, past the 5 a drag needs.
+    void startDrag(controls::Base *source)
+    {
+        const Point from=centre(source);
+
+        clock+=1.0;
+        move(from);
+        input::onMouseClicked(canvas, 0, true);
+        frame();
+        move(Point(from.x+6, from.y));
+    }
+
+    void release()
+    {
+        input::onMouseClicked(canvas, 0, false);
+        frame();
     }
 
     void clickOn(controls::Base *control)
@@ -439,6 +476,96 @@ TEST_CASE("FilePathEditor: the validator runs on a reply, its message shown and 
     field->browse();
     scene.requests.back().reply("/a/b.png");
     CHECK_FALSE(field->hasError());
+}
+
+TEST_CASE("FilePathEditor: a path package dragged over the field highlights it, and its drop sets the path")
+{
+    Scene scene;
+    FilePathEditor *field=scene.field;
+    controls::Button *source=scene.canvas->newChild<controls::Button>();
+
+    source->setBounds(20, 200, 120, 24);
+    FilePathEditor::setPathPackage(source, "/dragged/texture.png");
+    field->setText("/before.png");
+    scene.frame();
+    scene.events.clear();
+
+    REQUIRE(source->dragAndDrop_draggable());
+
+    scene.startDrag(source);
+    REQUIRE(draganddrop::isDragging());
+    CHECK_FALSE(field->isDropHighlighted());
+
+    scene.move(Scene::centre(field));
+    CHECK((draganddrop::HoveredControl == field));
+    CHECK(field->isDropHighlighted());
+
+    // off it the look goes, back on it comes back
+    scene.move(Point(400, 400));
+    CHECK_FALSE(field->isDropHighlighted());
+    scene.move(Scene::centre(field));
+    CHECK(field->isDropHighlighted());
+    // hovering is no edit
+    CHECK(scene.events.phases.empty());
+
+    scene.release();
+    CHECK_FALSE(draganddrop::isDragging());
+    CHECK_FALSE(field->isDropHighlighted());
+    CHECK(field->getText() == "/dragged/texture.png");
+    CHECK(scene.events.phases == wholeEdit);
+    CHECK(scene.events.textChanges == 1);
+    // the source stays where it was: the field takes the path, not the control
+    CHECK((source->getParent() == scene.canvas));
+}
+
+TEST_CASE("FilePathEditor: another package, an empty path or a field taking no edit is no drop target")
+{
+    Scene scene;
+    FilePathEditor *field=scene.field;
+    controls::Button *source=scene.canvas->newChild<controls::Button>();
+
+    source->setBounds(20, 200, 120, 24);
+    field->setText("/kept.png");
+    scene.frame();
+    scene.events.clear();
+
+    auto tryDrop=[&]() {
+        scene.startDrag(source);
+        scene.move(Scene::centre(field));
+
+        const bool highlighted=field->isDropHighlighted();
+        const bool target=(draganddrop::HoveredControl == field);
+
+        scene.release();
+        return highlighted || target;
+    };
+
+    // another name
+    source->dragAndDrop_setPackage(true, "gweni.other");
+    source->dragAndDrop_getPackage(0, 0)->text="/other.png";
+    CHECK_FALSE(tryDrop());
+
+    // no path
+    FilePathEditor::setPathPackage(source, "");
+    CHECK_FALSE(tryDrop());
+
+    FilePathEditor::setPathPackage(source, "/new.png");
+    field->setDisabled(true);
+    scene.frame();
+    CHECK_FALSE(tryDrop());
+    field->setDisabled(false);
+
+    field->asValueEditor()->setReadOnly(true);
+    scene.frame();
+    CHECK_FALSE(tryDrop());
+    field->asValueEditor()->setReadOnly(false);
+
+    CHECK(field->getText() == "/kept.png");
+    CHECK(scene.events.phases.empty());
+
+    // and with nothing in the way, it is taken
+    CHECK(tryDrop());
+    CHECK(field->getText() == "/new.png");
 }
 
 #if !defined(__EMSCRIPTEN__)

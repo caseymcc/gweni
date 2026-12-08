@@ -65,6 +65,16 @@ public:
 //! field's mode as its validator. In the web tree there is no file system to
 //! ask (existsCheckAvailable() is false) and checkExists() takes every path.
 //!
+//! **Drag and drop.** The field takes an in-app drag of a path package: a
+//! draganddrop::Package named PathPackageName whose text is the path
+//! (setPathPackage() makes a control the source of one). While one is over
+//! it the field is drawn in the drop target look (isDropHighlighted(), the
+//! skin's TextBoxDropTarget), and a drop is the user's pick as a browse
+//! reply is (the text replaced, validated, committed). A disabled or
+//! read-only field takes none, and neither does it a package of another name
+//! or with no text. OS file drops are not in-app drags: gweni has no input
+//! for them.
+//!
 //! **Committing.** As a TextBox's: Return or a lost focus commits the edit
 //! (onEdit's Commit); valueText() is the path, for copy and paste.
 class GWENI_EXPORT FilePathEditor: public TextBox
@@ -152,6 +162,20 @@ public:
     //! checkExists().
     void setExistsValidation(bool on, ValidateOn when=ValidateOn::FocusLoss);
 
+    //! The name of a drag package that carries a path in its text.
+    static constexpr const char *PathPackageName="gweni.path";
+    //! Makes \p source draggable with a path package of \p path (its
+    //! dragAndDrop_setPackage, then the package's text).
+    static void setPathPackage(Base *source, const String &path);
+
+    //! Whether a path package is over the field now.
+    bool isDropHighlighted() const override { return m_dropHover; }
+
+    bool dragAndDrop_canAcceptPackage(draganddrop::Package *package) override;
+    void dragAndDrop_hoverEnter(draganddrop::Package *package, int x, int y) override;
+    void dragAndDrop_hoverLeave(draganddrop::Package *package) override;
+    bool dragAndDrop_handleDrop(draganddrop::Package *package, int x, int y) override;
+
     internal::FilePathBrowseButton *getButton() const { return m_button; }
 
     //! The button follows: disabled with the field and while it is
@@ -166,6 +190,11 @@ protected:
     int textClipRightInset() const override;
 
     void updateButton();
+    //! A browse reply's or a drop's path, taken as the user's pick (see the
+    //! class comment): false, changing nothing, when the field takes no edit
+    //! or the path is empty or the one shown.
+    bool takePath(const String &path);
+    void setDropHover(bool hover);
     void onButtonPressed(event::Info info);
 
     Mode m_mode=Mode::OpenFile;
@@ -176,6 +205,8 @@ protected:
     unsigned m_lastBrowseSerial=0;
 
     internal::FilePathBrowseButton *m_button=nullptr;
+    //! A path package is over the field.
+    bool m_dropHover=false;
 };
 
 }//namespace controls
