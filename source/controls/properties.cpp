@@ -10,6 +10,8 @@
 #include <gweni/controls/properties.h>
 #include <gweni/utility.h>
 
+#include <cstdio>
+
 namespace gweni
 {
 namespace controls
@@ -31,9 +33,13 @@ GWENI_CONTROL_CONSTRUCTOR(Properties)
 // bar runs down the split, its height this control's: it is this control's to
 // place (Placement::Owner), at the start of each axis's arrange, once the size
 // it is taken from is final.
+// A nested Properties shares its owner's split: its own bar is placed with no
+// width, so it draws and takes nothing.
 void Properties::arrange(gweni::skin::Base *skin, Dim dim)
 {
-    if(dim == Dim::X)
+    if(getSplitOwner() != this)
+        placeChild(m_splitterBar, 0, 0, 0, 0);
+    else if(dim == Dim::X)
         placeChild(m_splitterBar, getSplitWidth(), 0, SplitterBarWidth, m_splitterBar->getHeight());
     else
         placeChild(m_splitterBar, m_splitterBar->getX(), 0, SplitterBarWidth, getHeight());
@@ -44,7 +50,57 @@ void Properties::arrange(gweni::skin::Base *skin, Dim dim)
 void Properties::onSplitterMoved(event::Info)
 {
     m_splitWidth=m_splitterBar->getX();
+    invalidateRows();
+}
+
+// A row's label width depends on the split, which no row's own invalidation
+// follows: every row under this control, nested ones included, is laid out
+// again.
+void Properties::invalidateRows()
+{
+    invalidate();
     invalidateChildren();
+
+    std::vector<Base *> pending(getChildren().begin(), getChildren().end());
+
+    while(!pending.empty())
+    {
+        Base *control=pending.back();
+
+        pending.pop_back();
+        if(gweni_cast<PropertyRow>(control) || gweni_cast<Properties>(control))
+            control->invalidate();
+        for(Base *child : control->getChildren())
+            pending.push_back(child);
+    }
+}
+
+Properties *Properties::getSplitOwner()
+{
+    Properties *owner=this;
+
+    for(Base *control=getParent(); control; control=control->getParent())
+    {
+        if(Properties *properties=gweni_cast<Properties>(control))
+            owner=properties;
+    }
+    return owner;
+}
+
+void Properties::setSplitWidth(int width)
+{
+    Properties *owner=getSplitOwner();
+
+    if(owner != this)
+        return owner->setSplitWidth(width);
+
+    width=std::max(0, width);
+    if(width == m_splitWidth)
+        return;
+
+    m_splitWidth=width;
+    m_splitterBar->setPos(width, m_splitterBar->getY());
+    invalidateRows();
 }
 
 void Properties::setValueWidth(int width)
@@ -55,11 +111,16 @@ void Properties::setValueWidth(int width)
         return;
 
     m_valueWidth=width;
-    invalidateChildren();
+    invalidateRows();
 }
 
 int Properties::getSplitWidth()
 {
+    Properties *owner=getSplitOwner();
+
+    if(owner != this)
+        return owner->getSplitWidth();
+
     if(getWidth() > SplitterBarWidth)
         return std::max(0, std::min(m_splitWidth, getWidth()-SplitterBarWidth));
 
@@ -82,6 +143,25 @@ PropertyRow *Properties::add(const String &text, property::Base *prop, const Str
     prop->setPropertyValue(value, true);
     m_splitterBar->bringToFront();
     return row;
+}
+
+PropertyRow *Properties::add(const String &text, Base *editor)
+{
+    PropertyRow *row=newChild<PropertyRow>();
+    row->setDock(DockPosition::Top);
+    row->getLabel()->setText(text);
+    row->setEditor(editor);
+    m_splitterBar->bringToFront();
+    return row;
+}
+
+PropertyRow *Properties::addEditor(const String &text, const String &type, const PropertyEditorHints &hints)
+{
+    Base *editor=createPropertyEditor(this, type, hints);
+
+    if(!editor)
+        return nullptr;
+    return add(text, editor);
 }
 
 PropertyRow *Properties::find(const String &text)
@@ -151,6 +231,7 @@ protected:
 GWENI_CONTROL_CONSTRUCTOR(PropertyRow)
 {
     m_property=nullptr;
+    m_editor=nullptr;
     // pollInteraction() compares against these
     m_lastEditing=false;
     m_lastHover=false;
@@ -183,6 +264,19 @@ void PropertyRow::pollInteraction()
         m_lastHover=hovered;
         onHoverChanged();
     }
+}
+
+bool PropertyRow::isEditing()
+{
+    if(m_property)
+        return m_property->isEditing();
+
+    for(const Base *control=KeyboardFocus; control && m_editor; control=control->getParent())
+    {
+        if(control == m_editor)
+            return true;
+    }
+    return false;
 }
 
 bool PropertyRow::isHovered() const
@@ -236,15 +330,15 @@ void PropertyRow::calculateSize(gweni::skin::Base *skin, Dim dim)
 
     if(dim == Dim::X)
     {
-        Properties *parent=gweni_cast<Properties>(getParent());
+        Properties *owner=getSplitOwner();
         int width=m_padding.left+m_padding.right+labelMargin.left+labelMargin.right
-            +(parent?parent->getRequestedSplitWidth():m_label->getPreferredSize().width);
+            +(owner?owner->getRequestedSplitWidth():m_label->getPreferredSize().width);
 
-        int valueWidth=parent?parent->getValueWidth():0;
+        int valueWidth=owner?owner->getValueWidth():0;
 
-        if(m_property)
-            valueWidth=std::max(valueWidth, m_property->getPreferredSize().width
-                +m_property->getMargin().left+m_property->getMargin().right);
+        if(m_editor)
+            valueWidth=std::max(valueWidth, m_editor->getPreferredSize().width
+                +m_editor->getMargin().left+m_editor->getMargin().right);
 
         width+=valueWidth;
 
@@ -254,9 +348,9 @@ void PropertyRow::calculateSize(gweni::skin::Base *skin, Dim dim)
     {
         int height=m_label->getPreferredSize().height+labelMargin.top+labelMargin.bottom;
 
-        if(m_property)
-            height=std::max(height, m_property->getPreferredSize().height
-                +m_property->getMargin().top+m_property->getMargin().bottom);
+        if(m_editor)
+            height=std::max(height, m_editor->getPreferredSize().height
+                +m_editor->getMargin().top+m_editor->getMargin().bottom);
 
         m_preferredSize.height=preferredFromContent(height+m_padding.top+m_padding.bottom, Dim::Y);
     }
@@ -271,19 +365,18 @@ void PropertyRow::arrange(gweni::skin::Base *skin, Dim dim)
 
     if(dim == Dim::X)
     {
-        Properties *parent=gweni_cast<Properties>(getParent());
         const int labelX=m_padding.left+labelMargin.left;
-        const int labelWidth=parent?parent->getSplitWidth():m_label->getPreferredSize().width;
+        const int labelWidth=labelColumnWidth();
 
         placeChild(m_label, labelX, m_label->getY(), labelWidth, m_label->getHeight());
 
-        if(m_property)
+        if(m_editor)
         {
-            const Margin &margin=m_property->getMargin();
+            const Margin &margin=m_editor->getMargin();
             const int x=labelX+labelWidth+labelMargin.right+margin.left;
 
-            placeChild(m_property, x, m_property->getY(),
-                std::max(0, getWidth()-m_padding.right-margin.right-x), m_property->getHeight());
+            placeChild(m_editor, x, m_editor->getY(),
+                std::max(0, getWidth()-m_padding.right-margin.right-x), m_editor->getHeight());
         }
     }
     else
@@ -293,11 +386,11 @@ void PropertyRow::arrange(gweni::skin::Base *skin, Dim dim)
         placeChild(m_label, m_label->getX(), m_padding.top+labelMargin.top, m_label->getWidth(),
             std::max(0, innerHeight-labelMargin.top-labelMargin.bottom));
 
-        if(m_property)
+        if(m_editor)
         {
-            const Margin &margin=m_property->getMargin();
+            const Margin &margin=m_editor->getMargin();
 
-            placeChild(m_property, m_property->getX(), m_padding.top+margin.top, m_property->getWidth(),
+            placeChild(m_editor, m_editor->getX(), m_padding.top+margin.top, m_editor->getWidth(),
                 std::max(0, innerHeight-margin.top-margin.bottom));
         }
     }
@@ -305,11 +398,61 @@ void PropertyRow::arrange(gweni::skin::Base *skin, Dim dim)
     ParentClass::arrange(skin, dim);
 }
 
+// The split owner's split is in its own coordinates; the label column ends
+// there, so a row indented inside it (a nested group's) has a label column
+// short by its offset. The offset is read in the X arrange, where every
+// ancestor up to the owner has been placed in this pass.
+int PropertyRow::labelColumnWidth()
+{
+    Properties *owner=getSplitOwner();
+
+    if(!owner)
+        return m_label->getPreferredSize().width;
+
+    int offset=0;
+
+    for(Base *control=this; control && (control != owner); control=control->getParent())
+        offset+=control->getX();
+    return std::max(0, owner->getSplitWidth()-offset);
+}
+
+Properties *PropertyRow::getSplitOwner()
+{
+    for(Base *control=getParent(); control; control=control->getParent())
+    {
+        if(Properties *properties=gweni_cast<Properties>(control))
+            return properties->getSplitOwner();
+    }
+    return nullptr;
+}
+
+ValueEditor *PropertyRow::getValueEditor() const
+{
+    return m_editor?m_editor->asValueEditor():nullptr;
+}
+
+void PropertyRow::setEditor(Base *editor)
+{
+    if(!editor || (editor == m_editor))
+        return;
+
+    if(!editor->asValueEditor())
+    {
+        std::fprintf(stderr, "gweni: PropertyRow::setEditor: %s is no value editor\n",
+            editor->getTypeName());
+        return;
+    }
+
+    m_editor=editor;
+    m_editor->setPlacement(Placement::Owner);
+    m_editor->setParent(this);
+    invalidate();
+}
+
 void PropertyRow::setProperty(property::Base *prop)
 {
     m_property=prop;
-    m_property->setPlacement(Placement::Owner);
-    m_property->setParent(this);
+    setEditor(prop);
     // Its preferred width is its content's, which the row counts in its value
     // column; the row places it (Placement::Owner) at the rest of its width.
     m_property->setSizeFlags({SizeFlag::Elastic, SizeFlag::Elastic});

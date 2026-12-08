@@ -9,6 +9,7 @@
 #define _gweni_controls_property_baseproperty_h_
 
 #include <gweni/controls/base.h>
+#include <gweni/controls/valueEditor.h>
 #include <gweni/gweni.h>
 #include <gweni/skin.h>
 #include <gweni/utility.h>
@@ -42,6 +43,12 @@ public:
 
     virtual bool isEditing() { return false; }
 
+    //! A property is a value editor whose value is its text: valueText() is
+    //! getPropertyValue(), setValueText() a setPropertyValue() firing the
+    //! change events, so a PropertyRow reaches a legacy property as it reaches
+    //! any typed editor (docs/architecture.md -> "The property grid").
+    ValueEditor *asValueEditor() override { return &m_edits; }
+
     virtual void doChanged()
     {
         event::Info info(this);
@@ -56,6 +63,12 @@ public:
     }
 
     event::Caller onChange;
+
+protected:
+    ValueEditor m_edits{this, [this]() { return getPropertyValue(); }, [this](const String &text) {
+        setPropertyValue(text, true);
+        return true;
+    }};
 };
 
 
