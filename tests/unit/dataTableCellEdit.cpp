@@ -24,8 +24,12 @@
  *  elsewhere commits it and stays where it went. In row mode F2 and Return on
  *  a focused row edit its cell. The editor follows its cell after a column
  *  move. A reorder of the table's own (a sort click, setRowOrder, a removal
- *  above it, a TreeTable's expand, collapse or expandAll) commits an open edit
- *  first, at the item it was opened on; its row removed cancels it.
+ *  above it) commits an open edit first, at the item it was opened on; its
+ *  row removed cancels it. In a TreeTable the edit follows its node through
+ *  an expand, a collapse or expandAll (no app code runs mid-splice, so a
+ *  rename applied with nodeChanged() from the commit keeps the shown rows a
+ *  preorder); a collapse hiding it commits it first and its node's removal
+ *  cancels it.
  *  In row mode a selection change moves the ring between the row it leaves
  *  and the one it reaches alone, and without editors no row has one.
  *  A click on another row commits the edit with the keyboard on the table.
@@ -49,6 +53,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -572,7 +577,7 @@ TEST_CASE("DataTable cell edit: setRowOrder and a removal above commit the open 
     CHECK(scene.recorder.edits[6].item == 3);
 }
 
-TEST_CASE("DataTable cell edit: a TreeTable's expand commits the open edit to the node it was on")
+TEST_CASE("DataTable cell edit: a TreeTable's open edit follows its node, and a collapse hiding it commits it first")
 {
     test::StubRenderer renderer;
     test::StubSkin skin{&renderer};
@@ -614,29 +619,89 @@ TEST_CASE("DataTable cell edit: a TreeTable's expand commits the open edit to th
     canvas->updateCanvas();
     canvas->renderCanvas();
 
-    // node 3 is item 2; expanding node 1 shows its children above it
+    std::vector<controls::TreeTable::NodeId> cancelled;
+    struct CancelRecorder: public event::Handler
+    {
+        void record(event::Info info)
+        {
+            if(info.integer == static_cast<size_t>(controls::EditPhase::Cancel))
+                nodes->push_back(tree->nodeForItem(static_cast<size_t>(info.point.y)));
+        }
+        controls::TreeTable *tree=nullptr;
+        std::vector<controls::TreeTable::NodeId> *nodes=nullptr;
+    } cancelRecorder;
+
+    cancelRecorder.tree=tree;
+    cancelRecorder.nodes=&cancelled;
+    tree->onCellEdit.add(&cancelRecorder, &CancelRecorder::record);
+    auto frame=[&]()
+        {
+            canvas->updateCanvas();
+            canvas->renderCanvas();
+        };
+    // the editor over the row of the node, after a layout
+    auto overNode=[&](controls::TreeTable::NodeId id)
+        {
+            controls::DataTableRow *row=tree->rowForItem(tree->itemForNode(id));
+            controls::Base *editor=tree->getCellEditor();
+
+            return row && editor && !editor->hidden()
+                && editor->localPosToCanvas().y == row->getCell(0)->localPosToCanvas().y;
+        };
+
+    // node 3 is item 2; expanding node 1 shows its children above it: the
+    // edit stays open, on node 3 (item 6 now)
     REQUIRE(tree->nodeForItem(2) == 3);
     CHECK(tree->editCell(2, 0));
-    canvas->updateCanvas();
-    canvas->renderCanvas();
+    frame();
     tree->setExpanded(1, true);
-    CHECK_FALSE(tree->isEditingCell());
+    CHECK(tree->isEditingCell());
+    CHECK(committed.empty());
+    CHECK(tree->getEditItem() == 6);
+    frame();
+    CHECK(overNode(3));
+
+    // collapsing it again moves it back to item 2, still open
+    tree->setExpanded(1, false);
+    CHECK(tree->isEditingCell());
+    CHECK(tree->getEditItem() == 2);
+    frame();
+    CHECK(overNode(3));
+    tree->commitCellEdit();
     REQUIRE(committed.size() == 1);
     CHECK(committed[0] == 3);
 
-    // collapsing it again: the edit on node 3 (item 6 now) commits as node 3
-    REQUIRE(tree->nodeForItem(6) == 3);
-    CHECK(tree->editCell(6, 0));
-    tree->setExpanded(1, false);
+    // expandAll builds the shown rows again in one go: the same
+    CHECK(tree->editCell(2, 0));
+    REQUIRE(tree->isEditingCell());
+    tree->expandAll();
+    CHECK(tree->isEditingCell());
+    CHECK(tree->nodeForItem(tree->getEditItem()) == 3);
+    tree->commitCellEdit();
     REQUIRE(committed.size() == 2);
     CHECK(committed[1] == 3);
 
-    // expandAll builds the shown rows again in one go: the same
-    REQUIRE(tree->nodeForItem(2) == 3);
+    // a collapse that hides the edited node commits it first, while it is
+    // still shown (node 11, item 2)
+    frame();
+    REQUIRE(tree->nodeForItem(2) == 11);
     CHECK(tree->editCell(2, 0));
-    tree->expandAll();
+    REQUIRE(tree->isEditingCell());
+    tree->setExpanded(1, false);
+    CHECK_FALSE(tree->isEditingCell());
     REQUIRE(committed.size() == 3);
-    CHECK(committed[2] == 3);
+    CHECK(committed[2] == 11);
+
+    // a removal of the edited node cancels it, before it goes
+    frame();
+    REQUIRE(tree->nodeForItem(3) == 4);
+    CHECK(tree->editCell(3, 0));
+    REQUIRE(tree->isEditingCell());
+    tree->removeNode(4);
+    CHECK_FALSE(tree->isEditingCell());
+    REQUIRE(cancelled.size() == 1);
+    CHECK(cancelled[0] == 4);
+    CHECK(committed.size() == 3);
 
     input::onMouseClicked(canvas, 0, false);
     HoveredControl=nullptr;
@@ -983,4 +1048,84 @@ TEST_CASE("DataTable cell edit: the ring follows moved cells without borders and
         CHECK(table->getRow(2)->getFocusedCell() == 0);
         CHECK(table->getRow(5)->getFocusedCell() == -1);
     }
+}
+
+// A commit applied by the app with nodeChanged() (a rename that re-sorts)
+// runs before any splice reads an index: the shown rows stay a preorder.
+TEST_CASE("DataTable cell edit: a TreeTable rename committed by an expander click keeps the shown rows a preorder")
+{
+    using NodeId=controls::TreeTable::NodeId;
+    test::StubRenderer renderer;
+    test::StubSkin skin{&renderer};
+    input::resetPointerState();
+    float clock=9000.0f;
+    platform::setTimeSource([&clock]() { return clock; });
+    controls::Canvas *canvas=new controls::Canvas(&skin);
+    canvas->setSize(600, 500);
+    controls::TreeTable *tree=canvas->newChild<controls::TreeTable>();
+    tree->setBounds(10, 10, 400, 300);
+    tree->setColumnCount(1);
+    std::map<NodeId, String> names{{2, "f"}, {30, "a"}, {31, "m"}, {310, "m1"}, {311, "m2"}, {32, "z"}};
+    tree->setNodeBinder([&](controls::DataTableRow *row, NodeId id, size_t) { row->setCellText(0, names[id]); });
+    tree->addNode(controls::TreeTable::Root, 2);
+    tree->addNode(2, 30);
+    tree->addNode(2, 31);
+    tree->addNode(31, 310);
+    tree->addNode(31, 311);
+    tree->addNode(2, 32);
+    tree->setSortComparator(0, [&](NodeId a, NodeId b) { return names[a] < names[b]; });
+    tree->setSortColumn(0, controls::SortDirection::Ascending, false);
+    tree->setColumnEditor(0, [](controls::Base *parent) -> controls::Base * { return parent->newChild<controls::TextBox>(); });
+    struct Applier: public event::Handler
+    {
+        void apply(event::Info info)
+        {
+            if(info.integer != static_cast<size_t>(controls::EditPhase::Commit))
+                return;
+            const NodeId id=tree->nodeForItem(static_cast<size_t>(info.point.y));
+            (*names)[id]=info.string;
+            tree->nodeChanged(id);
+        }
+        controls::TreeTable *tree=nullptr;
+        std::map<NodeId, String> *names=nullptr;
+    } applier;
+    applier.tree=tree;
+    applier.names=&names;
+    tree->onCellEdit.add(&applier, &Applier::apply);
+    tree->setExpanded(2, true);
+    auto frame=[&]() { canvas->updateCanvas(); canvas->renderCanvas(); };
+    frame(); frame();
+    auto ids=[&]() { std::string s; for(auto &n : tree->getVisibleNodes()) s+=std::to_string(n.id)+"/"+std::to_string(n.depth)+" "; return s; };
+
+    // F2 on node 30 ("a"), retype it "y": its sorted place is after folder 31 ("m")
+    tree->setSelectedNode(30);
+    tree->focus();
+    frame();
+    input::onKeyEvent(canvas, keys::F2, true);
+    input::onKeyEvent(canvas, keys::F2, false);
+    frame();
+    REQUIRE(tree->isEditingCell());
+    input::onKeyEvent(canvas, keys::Backspace, true);
+    input::onKeyEvent(canvas, keys::Backspace, false);
+    canvas->inputCharacter('y');
+    frame();
+    // click folder 31's expander with the edit open
+    controls::DataTableRow *row=tree->rowForItem(tree->itemForNode(31));
+    REQUIRE(row != nullptr);
+    controls::Base *exp=static_cast<controls::TreeTableRow *>(row)->getExpander();
+    const Point at=exp->localPosToCanvas();
+    clock+=1.0f;
+    canvas->inputMouseMoved(at.x+exp->getWidth()/2, at.y+exp->getHeight()/2, 0, 0);
+    input::onMouseClicked(canvas, 0, true);
+    input::onMouseClicked(canvas, 0, false);
+    frame(); frame();
+    // 30 ("y") after folder 31 ("m") and its children
+    CHECK(ids() == "2/0 31/1 310/2 311/2 30/1 32/1 ");
+
+    input::onMouseClicked(canvas, 0, false);
+    HoveredControl=nullptr;
+    KeyboardFocus=nullptr;
+    MouseFocus=nullptr;
+    delete canvas;
+    platform::setTimeSource(nullptr);
 }

@@ -1175,6 +1175,16 @@ void DataTable::itemsReordering()
         commitCellEdit();
 }
 
+void DataTable::editItemMoved(size_t item)
+{
+    if(!m_editing || item == m_editItem)
+        return;
+    m_editItem=item;
+    // placed over its new row in the next layout (none: an empty clip, and
+    // the cancel posted from there)
+    invalidate();
+}
+
 void DataTable::commitCellEdit()
 {
     endCellEdit(true, true);
@@ -1193,6 +1203,10 @@ void DataTable::endCellEdit(bool commit, bool refocus)
     Base *editor=getCellEditor();
     const String text=editor ? editor->asValueEditor()->valueText() : String();
     const bool hadFocus=editor && within(KeyboardFocus, editor);
+
+    // an edit whose record is no longer shown has no cell to commit to
+    if(m_editItem == NoItem)
+        commit=false;
 
     m_closingEdit=true;
     m_editing=false;
@@ -1780,6 +1794,10 @@ void DataTable::setRowOrder(const std::vector<DataTableRow *> &rows)
 {
     if(isSourceMode() || rows.size() != m_rows.size() || rows == m_rows)
         return;
+    // the commit's handler may edit the rows: they are checked after it
+    itemsReordering();
+    if(rows.size() != m_rows.size() || rows == m_rows)
+        return;
 
     std::vector<DataTableRow *> mine=m_rows;
     std::vector<DataTableRow *> given=rows;
@@ -1790,7 +1808,6 @@ void DataTable::setRowOrder(const std::vector<DataTableRow *> &rows)
     if(mine != given)
         return;
 
-    itemsReordering();
     for(DataTableRow *row : rows)
         row->bringToFront();
 

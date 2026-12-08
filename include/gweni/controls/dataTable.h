@@ -688,9 +688,14 @@ protected:
     //! it. Nothing by default: the table leaves the order to the app.
     virtual void sortOrderChanged() {}
     //! The items are about to take other indexes (a sort, setRowOrder,
-    //! rebind(), a TreeTable's splice): an open edit, which names its item by
+    //! rebind()): an open edit, which names its item by
     //! index, is committed first, so it lands on the item it was opened on.
     void itemsReordering();
+    //! The open edit's item took another index (a subclass that keeps its
+    //! edit on its record through a change of order, a TreeTable's splice):
+    //! the editor follows it. NoItem, the record no longer shown, cancels the
+    //! edit in the next update, as its row scrolled out would commit it.
+    void editItemMoved(size_t item);
     //! Source mode: selects the item with events and scrolls it into view, as
     //! a row key does.
     void moveSelectionTo(size_t item);

@@ -555,6 +555,8 @@ bool TreeTable::isInSubtree(NodeId id, NodeId ancestor) const
 
 bool TreeTable::removeNode(NodeId id)
 {
+    endEditUnder(id, true, false);
+
     const Node *node=getNode(id);
 
     if(!node)
@@ -740,6 +742,8 @@ size_t TreeTable::endLoading(Node &node, bool empty)
 // away; then the records go, as a removeNode of each child would drop them.
 void TreeTable::resetChildren(NodeId id)
 {
+    endEditUnder(id, false, true);
+
     const auto found=m_nodeIndex.find(id);
 
     if(found == m_nodeIndex.end())
@@ -785,6 +789,9 @@ void TreeTable::resetChildren(NodeId id)
 
 bool TreeTable::moveNode(NodeId id, NodeId newParent, size_t index)
 {
+    if(getNode(id) && (newParent == Root || getNode(newParent)) && !isInSubtree(newParent, id))
+        endEditUnder(id, true, true);
+
     const Node *node=getNode(id);
 
     if(!node || (newParent != Root && !getNode(newParent)) || isInSubtree(newParent, id))
@@ -1204,6 +1211,7 @@ void TreeTable::resortGroup(NodeId parent)
         return;
 
     std::optional<AnchorScope> anchor(std::in_place, *this);
+    const EditFollowScope editFollow(*this);
     std::vector<size_t> changed;
 
     for(Base *control : getVirtualBody()->getRows())
@@ -1253,7 +1261,7 @@ void TreeTable::applySort()
     if(first == visible.size() && first == m_visible.size())
         return;
 
-    itemsReordering();
+    const EditFollowScope editFollow(*this);
     m_visible.swap(visible);
 
     bool rebound=false;
@@ -1328,7 +1336,7 @@ void TreeTable::spliceVisible(size_t at, size_t removed, const VisibleNode *adde
     if(m_filter && m_filterEditDepth > 0)
         return;
 
-    itemsReordering();
+    const EditFollowScope editFollow(*this);
     sourceScrollOffset();
     VirtualList *body=getVirtualBody();
     const size_t top=body->firstVisibleItem();
@@ -1442,6 +1450,9 @@ void TreeTable::expansionEvent(NodeId id, bool expanded)
 
 void TreeTable::setExpanded(NodeId id, bool expanded)
 {
+    if(!expanded)
+        endEditUnder(id, false, true);
+
     const auto found=m_nodeIndex.find(id);
 
     if(found == m_nodeIndex.end())
@@ -1521,6 +1532,9 @@ void TreeTable::setExpanded(NodeId id, bool expanded)
 // instead of performing one vector insert and one invalidation per parent.
 void TreeTable::setAllExpanded(bool expanded)
 {
+    if(!expanded)
+        endEditUnder(Root, false, true);
+
     std::vector<NodeId> changed;
     std::vector<NodeId> requests;
 
@@ -1556,7 +1570,7 @@ void TreeTable::setAllExpanded(bool expanded)
 
     if(first < visible.size() || first < m_visible.size())
     {
-        itemsReordering();
+        const EditFollowScope editFollow(*this);
         m_visible.swap(visible);
         visibleChanged(first, shown);
     }
@@ -2408,6 +2422,40 @@ bool TreeTableReorder::reportDrop(Reorderable *source, size_t /*sourceIndex*/, s
 }
 
 ///////////////////////////////////////////////////////////////////////////
+// An open cell edit
+
+TreeTable::EditFollowScope::EditFollowScope(TreeTable &table):
+    m_table(table),
+    m_node(table.editNode())
+{
+}
+
+TreeTable::EditFollowScope::~EditFollowScope()
+{
+    if(m_node != NoNode && m_table.isEditingCell())
+        m_table.editItemMoved(m_table.itemForNode(m_node));
+}
+
+TreeTable::NodeId TreeTable::editNode() const
+{
+    return isEditingCell()?nodeForItem(getEditItem()):NoNode;
+}
+
+void TreeTable::endEditUnder(NodeId ancestor, bool self, bool commit)
+{
+    const NodeId node=editNode();
+
+    if(node == NoNode || (node == ancestor && !self))
+        return;
+    if(ancestor != Root && !isInSubtree(node, ancestor))
+        return;
+    if(commit)
+        commitCellEdit();
+    else
+        cancelCellEdit();
+}
+
+///////////////////////////////////////////////////////////////////////////
 // The filter
 
 TreeTable::FilterEditScope::FilterEditScope(TreeTable &table):
@@ -2512,6 +2560,10 @@ size_t TreeTable::filterMatchCount() const
 // kept node is expanded, every other node collapsed in the filtered view
 void TreeTable::applyFilter(std::unique_ptr<FilterState> filter)
 {
+    // the filtered view hides most rows: the edit is committed first
+    if(filter || m_filter)
+        endEditUnder(Root, false, true);
+
     if(!filter)
     {
         if(!m_filter)

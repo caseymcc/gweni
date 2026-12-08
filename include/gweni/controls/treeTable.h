@@ -516,6 +516,30 @@ private:
     private:
         TreeTable &m_table;
     };
+    //! An open cell edit names its item by index: a change of the shown rows
+    //! moves it to its node's new index (no app code runs inside a splice:
+    //! the commit, which calls the app, comes only before a public edit reads
+    //! anything). The node no longer shown (pathological: a commit handler
+    //! that opened another edit) cancels it in the next update.
+    class EditFollowScope
+    {
+    public:
+        explicit EditFollowScope(TreeTable &table);
+        ~EditFollowScope();
+        EditFollowScope(const EditFollowScope &)=delete;
+        EditFollowScope &operator=(const EditFollowScope &)=delete;
+
+    private:
+        TreeTable &m_table;
+        NodeId m_node;
+    };
+    //! The node an open edit is on, NoNode for none.
+    NodeId editNode() const;
+    //! Before a public edit that hides the subtree under `ancestor` (its own
+    //! row too with `self`) reads any index: an open edit on a node there is
+    //! committed (or cancelled, for a removal), the app's handler running
+    //! with every index as it was.
+    void endEditUnder(NodeId ancestor, bool self, bool commit);
     void applyFilter(std::unique_ptr<FilterState> filter);
     bool nodeMatches(const FilterState &filter, NodeId id) const;
     bool keptChild(NodeId id) const;
