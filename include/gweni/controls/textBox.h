@@ -203,6 +203,9 @@ public:
     const gweni::Rect &getSelectionBounds() const { return m_rectSelectionBounds; }
     //! The caret's blink phase: whether it is lit, when the box has the focus.
     bool isCaretVisible() const { return m_caretBlink.visible(); }
+    //! Whether the box draws a caret while it has the focus (true): a
+    //! KeyBindingEditor, which takes no typing, draws none and runs no blink.
+    virtual bool showsCaret() const { return true; }
     //! The z of the glyphs' run: a rect drawn at it is behind every glyph.
     int getTextZIndex() const { return m_text->getZIndex(); }
 

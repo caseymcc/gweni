@@ -8401,7 +8401,7 @@ static void paintTextBoxMarks(renderer::Base *renderer, std::vector<size_t> &pri
 
     const Rect caret=inBox(box->getCaretBounds(), bounds);
 
-    if(!focused || !box->isCaretVisible() || caret.w <= 0 || caret.h <= 0)
+    if(!focused || !box->showsCaret() || !box->isCaretVisible() || caret.w <= 0 || caret.h <= 0)
     {
         renderer->hidePrimitive(primitives[2]);
         return;

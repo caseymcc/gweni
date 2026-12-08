@@ -831,7 +831,8 @@ void TextBox::onKeyboardFocus()
 {
     ParentClass::onKeyboardFocus();
     keepCaretLit();
-    m_caretBlink.start(this);
+    if(showsCaret())
+        m_caretBlink.start(this);
     reportTextInput();
 }
 

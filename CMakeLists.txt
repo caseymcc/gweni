@@ -345,6 +345,8 @@ set(GWENI_CONTROL_SOURCES
     source/controls/imagePanel.cpp
     include/gweni/controls/itemSelection.h
     source/controls/itemSelection.cpp
+    include/gweni/controls/keyBindingEditor.h
+    source/controls/keyBindingEditor.cpp
     include/gweni/controls/knob.h
     source/controls/knob.cpp
     include/gweni/controls/label.h
