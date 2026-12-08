@@ -1904,7 +1904,7 @@ Base *Canvas::contextMenuOwnerFor(Base *hovered)
 
     for(Base *control=hovered; control; control=control->getParent())
     {
-        if(!control->getContextMenu())
+        if(!control->getContextMenu() && !control->providesContextMenu())
             continue;
 
         if(!control->visible() || control->isDisabled())

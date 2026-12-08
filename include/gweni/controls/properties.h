@@ -9,6 +9,7 @@
 #define _gweni_controls_properties_h_
 
 #include <gweni/controls/base.h>
+#include <gweni/controls/button.h>
 #include <gweni/controls/label.h>
 #include <gweni/controls/property/baseProperty.h>
 #include <gweni/controls/property/text.h>
@@ -41,6 +42,7 @@ public:
     GWENI_CONTROL(Properties, Base);
 
 public:
+    ~Properties() override;
     GWENI_DRAWS_NOTHING
 
     void arrange(gweni::skin::Base *skin, Dim dim) override;
@@ -88,6 +90,12 @@ public:
     //! a PropertyGrid's hooks the row's onEdit. Nothing by default.
     virtual void onRowAdded(PropertyRow *row) {}
 
+    //! The context menu every row under this split owner shares (Copy,
+    //! Paste and, for a row with a default, Reset), made on a canvas child
+    //! on the first right press on a row; each row fills it as it opens.
+    //! Null off a canvas. Deleted with this control.
+    Menu *getRowMenu();
+
 protected:
 
     virtual void onSplitterMoved(event::Info info);
@@ -103,6 +111,8 @@ protected:
     // pass against a not-yet-sized parent must not be able to lose it.
     int m_splitWidth;
     int m_valueWidth;
+    //! getRowMenu()'s, by id: the canvas may delete it first.
+    size_t m_rowMenuId=size_t(-1);
 
 };
 
@@ -163,6 +173,53 @@ public:
     void setDisabledByGroup(bool disabled);
     bool isDisabledByGroup() const { return m_disabledByGroup; }
 
+    //! The value the row's reset gives back (as valueText()): a reset
+    //! action shows at the row's right while the value differs from it, its
+    //! room kept while the row has a default, so showing it lays out the
+    //! row alone. The row compares after each user edit and each set through
+    //! setValueText(); after a set made on the editor directly, call
+    //! valueChanged().
+    void setDefaultValueText(const String &text);
+    void clearDefaultValue();
+    bool hasDefaultValue() const { return m_hasDefault; }
+    const String &getDefaultValueText() const { return m_default; }
+    //! Whether the value is the default (true with no default). A mixed
+    //! value is not.
+    bool isAtDefault() const;
+    //! Gives the default back as the user's edit (a discrete edit: Begin,
+    //! Update and Commit through onEdit), clearing a mixed state; false,
+    //! changing nothing, with no default, at the default, or with the editor
+    //! disabled or read-only.
+    bool resetToDefault();
+    //! The reset action shown or hidden for the value now.
+    void valueChanged();
+    //! The reset action (null until a default is set).
+    Button *getResetAction() const { return m_reset; }
+
+    //! An action at the row's right, after the reset action and the ones
+    //! before it: a flat ToolButton showing \p text, or with \p image that
+    //! image, \p text its tooltip. Its click is its own (onPressCaller).
+    Button *addAction(const String &text, const String &image=String());
+    const std::vector<Button *> &getActions() const { return m_actions; }
+
+    //! The override indicator: the value is set here, overriding what it
+    //! would inherit (a prefab's): a marker at the row's left edge and the
+    //! label bold. Fires nothing.
+    void setOverridden(bool overridden);
+    bool isOverridden() const { return m_overridden; }
+
+    //! Units between the editor and the actions, and between actions.
+    static constexpr int ActionGap=2;
+    //! The reset action's width, kept while it is hidden.
+    static constexpr int ResetWidth=18;
+
+    //! The row's context menu, the split owner's shared one, filled for this
+    //! row as it opens: Copy (the value's text to the clipboard,
+    //! ValueEditor::copyValue()), Paste (ValueEditor::pasteValue(), a user
+    //! edit) and, with a default, Reset.
+    bool providesContextMenu() override;
+    void contextMenuOpening(const Point &at) override;
+
     //! The user's edits of the editor (ValueEditor::onEdit) fired on the
     //! row: the phase (EditPhase) in info.integer, the row in info.control,
     //! the editor's valueText() in info.string. No setter fires it.
@@ -196,6 +253,13 @@ protected:
 
     void onPropertyValueChanged(event::Info info);
     void onEditorEdit(event::Info info);
+    void onResetPressed(event::Info info);
+    void onMenuCopy(event::Info info);
+    void onMenuPaste(event::Info info);
+    void onMenuReset(event::Info info);
+    //! The actions' column: the shown and reserved actions' widths and gaps,
+    //! with the gap before them; 0 with none.
+    int actionsWidth();
     //! The label and the editor disabled while the row or a group is.
     void applyDisabled();
     //! Calls onEditingChanged() and onHoverChanged() for what changed since
@@ -214,6 +278,11 @@ protected:
     String m_type;
     bool m_disabledByGroup=false;
     bool m_appliedDisabled=false;
+    String m_default;
+    bool m_hasDefault=false;
+    bool m_overridden=false;
+    Button *m_reset=nullptr;
+    std::vector<Button *> m_actions;
 
     bool m_lastEditing;
     bool m_lastHover;

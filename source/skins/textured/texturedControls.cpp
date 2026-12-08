@@ -2310,7 +2310,7 @@ void TreeNodeText::update(renderer::Base *renderer, controls::Base *baseControl)
 //PropertyRow
 void PropertyRow::update(renderer::Base *renderer, controls::Base *baseControl)
 {
-    if(m_primitives.size() < 3)
+    if(m_primitives.size() < 4)
         return;
 
     controls::PropertyRow *row=dynamic_cast<controls::PropertyRow *>(baseControl);
@@ -2358,6 +2358,16 @@ void PropertyRow::update(renderer::Base *renderer, controls::Base *baseControl)
         renderer->hidePrimitive(m_primitives[1]);
 
     renderer->drawIcon(m_primitives[2], gweni::Rect(bounds.x, bounds.y+bounds.h-2, bounds.w, 3), 6, 0, line, z+1);
+
+    if(row->isOverridden())
+    {
+        const tokyonight::Surface &marker=tokyonight::PropertyOverride;
+
+        renderer->drawRoundedRect(m_primitives[3], gweni::Rect(bounds.x, bounds.y, 2, bounds.h-1),
+            marker.radius, marker.borderWidth, marker.top, marker.bottom, marker.border, z+1);
+    }
+    else
+        renderer->hidePrimitive(m_primitives[3]);
 }
 
 ///////////////////////////////////////////////////////////////////////////

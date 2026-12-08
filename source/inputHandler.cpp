@@ -531,7 +531,7 @@ bool onMouseClicked(controls::Base *canvas, int iMouseButton, bool down)
                 target=nullptr;
                 break;
             }
-            if(control->getContextMenu())
+            if(control->getContextMenu() || control->providesContextMenu())
                 break;
         }
 

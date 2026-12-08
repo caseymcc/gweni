@@ -1221,6 +1221,12 @@ public:
     //! control's: it is deleted with it, or when another menu (or nullptr) is
     //! set.
     virtual void setContextMenu(Menu *menu);
+    //! Whether this control makes its context menu as it opens: true makes
+    //! a right press on it (or a descendant with none) open one though
+    //! getContextMenu() is null, the control setting it in
+    //! contextMenuOpening() (a PropertyRow's, a menu shared by its rows).
+    //! False by default.
+    virtual bool providesContextMenu() { return false; }
     Menu *getContextMenu() const { return m_contextMenu; }
     //! A new empty, hidden Menu on this control's canvas, set as its context
     //! menu and owned by this control (see above); null when the control is

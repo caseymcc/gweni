@@ -9,6 +9,9 @@
 #include <gweni/skin.h>
 #include <gweni/controls/properties.h>
 #include <gweni/utility.h>
+#include <gweni/controls/canvas.h>
+#include <gweni/controls/menu.h>
+#include <gweni/controls/toolBar.h>
 
 #include <cstdio>
 
@@ -45,6 +48,42 @@ void Properties::arrange(gweni::skin::Base *skin, Dim dim)
         placeChild(m_splitterBar, m_splitterBar->getX(), 0, SplitterBarWidth, getHeight());
 
     ParentClass::arrange(skin, dim);
+}
+
+Properties::~Properties()
+{
+    // as Base::dropContextMenu deletes a menu it owns: delayed, it may be
+    // deleting from one of its items' events
+    if(m_rowMenuId != size_t(-1))
+    {
+        if(Base *menu=getControlById(m_rowMenuId))
+            menu->delayedDelete();
+    }
+}
+
+Menu *Properties::getRowMenu()
+{
+    Properties *owner=getSplitOwner();
+
+    if(owner != this)
+        return owner->getRowMenu();
+
+    if(m_rowMenuId != size_t(-1))
+    {
+        if(Menu *menu=gweni_cast<Menu>(getControlById(m_rowMenuId)))
+            return menu;
+    }
+
+    Canvas *canvas=getCanvas();
+
+    if(!canvas)
+        return nullptr;
+
+    Menu *menu=canvas->newChild<Menu>();
+
+    menu->setHidden(true);
+    m_rowMenuId=menu->getControlId();
+    return menu;
 }
 
 void Properties::onSplitterMoved(event::Info)
@@ -351,7 +390,7 @@ void PropertyRow::calculateSize(gweni::skin::Base *skin, Dim dim)
             valueWidth=std::max(valueWidth, m_editor->getPreferredSize().width
                 +m_editor->getMargin().left+m_editor->getMargin().right);
 
-        width+=valueWidth;
+        width+=valueWidth+actionsWidth();
 
         m_preferredSize.width=preferredFromContent(width, Dim::X);
     }
@@ -362,6 +401,9 @@ void PropertyRow::calculateSize(gweni::skin::Base *skin, Dim dim)
         if(m_editor)
             height=std::max(height, m_editor->getPreferredSize().height
                 +m_editor->getMargin().top+m_editor->getMargin().bottom);
+
+        for(Button *action : m_actions)
+            height=std::max(height, action->getPreferredSize().height);
 
         m_preferredSize.height=preferredFromContent(height+m_padding.top+m_padding.bottom, Dim::Y);
     }
@@ -387,7 +429,24 @@ void PropertyRow::arrange(gweni::skin::Base *skin, Dim dim)
             const int x=labelX+labelWidth+labelMargin.right+margin.left;
 
             placeChild(m_editor, x, m_editor->getY(),
-                std::max(0, getWidth()-m_padding.right-margin.right-x), m_editor->getHeight());
+                std::max(0, getWidth()-m_padding.right-margin.right-x-actionsWidth()), m_editor->getHeight());
+        }
+
+        // the actions from the right padding leftwards, the reset first:
+        // a hidden reset keeps its room
+        int right=getWidth()-m_padding.right;
+
+        for(auto it=m_actions.rbegin(); it != m_actions.rend(); ++it)
+        {
+            const int width=(*it)->getPreferredSize().width;
+
+            right-=width;
+            placeChild(*it, right, (*it)->getY(), width, (*it)->getHeight());
+            right-=ActionGap;
+        }
+        if(m_hasDefault && m_reset)
+        {
+            placeChild(m_reset, right-ResetWidth, m_reset->getY(), ResetWidth, m_reset->getHeight());
         }
     }
     else
@@ -404,6 +463,11 @@ void PropertyRow::arrange(gweni::skin::Base *skin, Dim dim)
             placeChild(m_editor, m_editor->getX(), m_padding.top+margin.top, m_editor->getWidth(),
                 std::max(0, innerHeight-margin.top-margin.bottom));
         }
+
+        for(Button *action : m_actions)
+            placeChild(action, action->getX(), m_padding.top, action->getWidth(), std::max(0, innerHeight));
+        if(m_reset)
+            placeChild(m_reset, m_reset->getX(), m_padding.top, m_reset->getWidth(), std::max(0, innerHeight));
     }
 
     ParentClass::arrange(skin, dim);
@@ -473,6 +537,8 @@ void PropertyRow::setEditor(Base *editor)
 
 void PropertyRow::onEditorEdit(event::Info info)
 {
+    valueChanged();
+
     event::Info edit(this);
 
     edit.integer=info.integer;
@@ -491,7 +557,203 @@ bool PropertyRow::setValueText(const String &text)
 {
     ValueEditor *edits=getValueEditor();
 
-    return edits && edits->setValueText(text);
+    if(!edits || !edits->setValueText(text))
+        return false;
+    valueChanged();
+    return true;
+}
+
+int PropertyRow::actionsWidth()
+{
+    int width=0;
+    bool any=false;
+
+    auto count=[&](Button *action) {
+        width+=action->getPreferredSize().width+ActionGap;
+        any=true;
+    };
+    // the reset's room is kept while it is hidden, which no pass measures
+    if(m_reset && m_hasDefault)
+    {
+        width+=ResetWidth+ActionGap;
+        any=true;
+    }
+    for(Button *action : m_actions)
+        count(action);
+    return any?width:0;
+}
+
+// A flat tool button showing a back arrow (U+21BA, from the glyph fallback
+// chain where the face has none).
+void PropertyRow::setDefaultValueText(const String &text)
+{
+    if(!m_reset)
+    {
+        m_reset=newChild<ToolButton>();
+        m_reset->setPlacement(Placement::Owner);
+        m_reset->setText("\xE2\x86\xBA");
+        m_reset->setToolTipText("Reset to default");
+        m_reset->setTabable(false);
+        m_reset->onPressCaller.add(this, &PropertyRow::onResetPressed);
+    }
+
+    const bool had=m_hasDefault;
+
+    m_default=text;
+    m_hasDefault=true;
+    if(!had)
+        invalidate();
+    valueChanged();
+}
+
+void PropertyRow::clearDefaultValue()
+{
+    if(!m_hasDefault)
+        return;
+
+    m_hasDefault=false;
+    m_default.clear();
+    m_reset->hide();
+    invalidate();
+}
+
+bool PropertyRow::isAtDefault() const
+{
+    ValueEditor *edits=getValueEditor();
+
+    if(!m_hasDefault)
+        return true;
+    if(!edits || edits->isMixed())
+        return false;
+    return edits->valueText() == m_default;
+}
+
+void PropertyRow::valueChanged()
+{
+    if(!m_reset)
+        return;
+
+    const bool shown=m_hasDefault && !isAtDefault();
+
+    if(shown == !m_reset->hidden())
+        return;
+    m_reset->setHidden(!shown);
+}
+
+bool PropertyRow::resetToDefault()
+{
+    ValueEditor *edits=getValueEditor();
+
+    if(!edits || !m_hasDefault || isAtDefault() || edits->isReadOnly()
+        || isDisabled() || m_disabledByGroup || m_editor->isDisabled())
+        return false;
+
+    const bool mixed=edits->isMixed();
+
+    if(!edits->setValueText(m_default))
+        return false;
+    if(mixed)
+        edits->setMixed(false);
+    // the user's edit: the row's onEdit (and valueChanged()) from the editor's
+    edits->discrete();
+    valueChanged();
+    return true;
+}
+
+void PropertyRow::onResetPressed(event::Info)
+{
+    resetToDefault();
+}
+
+Button *PropertyRow::addAction(const String &text, const String &image)
+{
+    ToolButton *action=newChild<ToolButton>();
+
+    action->setPlacement(Placement::Owner);
+    action->setTabable(false);
+    if(image.empty())
+        action->setText(text);
+    else
+    {
+        action->setImage(image, true);
+        action->setDisplay(ToolBarDisplay::IconOnly);
+        action->setToolTipText(text);
+    }
+    if(m_appliedDisabled)
+        action->setDisabled(true);
+    m_actions.push_back(action);
+    invalidate();
+    return action;
+}
+
+void PropertyRow::setOverridden(bool overridden)
+{
+    if(overridden == m_overridden)
+        return;
+
+    m_overridden=overridden;
+
+    const Font &font=m_label->getFont();
+
+    m_label->setFont(font.facename, font.size, overridden);
+    // the marker
+    redraw();
+}
+
+bool PropertyRow::providesContextMenu()
+{
+    return getValueEditor() != nullptr;
+}
+
+void PropertyRow::contextMenuOpening(const Point &)
+{
+    Properties *owner=getSplitOwner();
+    Menu *menu=owner?owner->getRowMenu():nullptr;
+    ValueEditor *edits=getValueEditor();
+
+    if(!menu || !edits)
+        return;
+
+    const bool editable=!edits->isReadOnly() && !m_editor->isDisabled();
+
+    menu->clearItems();
+
+    MenuItem *copy=menu->addItem("Copy");
+
+    copy->setDisabled(edits->isMixed());
+    copy->onMenuItemSelected.add(this, &PropertyRow::onMenuCopy);
+
+    MenuItem *paste=menu->addItem("Paste");
+
+    paste->setDisabled(!editable);
+    paste->onMenuItemSelected.add(this, &PropertyRow::onMenuPaste);
+    if(m_hasDefault)
+    {
+        menu->addDivider();
+
+        MenuItem *reset=menu->addItem("Reset to default");
+
+        reset->setDisabled(!editable || isAtDefault());
+        reset->onMenuItemSelected.add(this, &PropertyRow::onMenuReset);
+    }
+    setContextMenu(menu);
+}
+
+void PropertyRow::onMenuCopy(event::Info)
+{
+    if(ValueEditor *edits=getValueEditor())
+        edits->copyValue();
+}
+
+void PropertyRow::onMenuPaste(event::Info)
+{
+    if(ValueEditor *edits=getValueEditor())
+        edits->pasteValue();
+}
+
+void PropertyRow::onMenuReset(event::Info)
+{
+    resetToDefault();
 }
 
 void PropertyRow::setDisabled(bool disabled)
@@ -523,6 +785,10 @@ void PropertyRow::applyDisabled()
     m_label->setDisabled(disabled);
     if(m_editor)
         m_editor->setDisabled(disabled);
+    if(m_reset)
+        m_reset->setDisabled(disabled);
+    for(Button *action : m_actions)
+        action->setDisabled(disabled);
 }
 
 void PropertyRow::setProperty(property::Base *prop)

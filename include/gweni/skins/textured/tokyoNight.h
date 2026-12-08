@@ -381,6 +381,9 @@ inline Surface CalendarCellDisabled      { BgStorm,               Color(0x1f,0x2
 inline Surface PropertyColumn       { Color(0x1d,0x20,0x31), Color(0x1d,0x20,0x31), BgHighlight, 0.0f, 0.0f };
 inline Surface PropertyColumnHover  { BgStorm,               BgStorm,               BgHighlight, 0.0f, 0.0f };
 inline Surface PropertyColumnEditing{ Color(0x26,0x31,0x55), Color(0x26,0x31,0x55), BgHighlight, 0.0f, 0.0f };
+// A PropertyRow's override marker: a bar down the row's left edge while its
+// value is overridden (PropertyRow::setOverridden), flat (top is read).
+inline Surface PropertyOverride     { Blue,                  Blue,                  Blue,        0.0f, 0.0f };
 
 // A DataTable: its header strip (a gradient like a tab strip's, its rule along
 // the bottom is the Separator's), a header cell's hover and press (flat, over
@@ -766,6 +769,7 @@ inline std::unordered_map<std::string, Surface*>& surfaceRegistry()
         {"CalendarCellDisabled",&CalendarCellDisabled},
         {"PropertyColumn",&PropertyColumn},{"PropertyColumnHover",&PropertyColumnHover},
         {"PropertyColumnEditing",&PropertyColumnEditing},
+        {"PropertyOverride",&PropertyOverride},
         {"DataTableHeader",&DataTableHeader},{"DataTableHeaderHover",&DataTableHeaderHover},
         {"DataTableHeaderDown",&DataTableHeaderDown},{"DataTableStripe",&DataTableStripe},
         {"TreeTableExpanderHover",&TreeTableExpanderHover},{"TreeTableExpanderDown",&TreeTableExpanderDown},

@@ -4,10 +4,14 @@
  *  MIT License, see LICENSE
  *
  *  A PropertyRow gets the textured skin's PropertyRow renderer (not the Base
- *  one, which draws nothing) and draws only into its own three slots: the label
- *  column's fill (a rounded rect at the row's z, in tokyonight::PropertyColumn)
- *  and two lines (icons of kind 6 at its z+1, the separator vertical and the
- *  bottom line horizontal, in Colors.Properties.Line_Normal).
+ *  one, which draws nothing) and draws only into its own four slots: the label
+ *  column's fill (a rounded rect at the row's z, in tokyonight::PropertyColumn),
+ *  two lines (icons of kind 6 at its z+1, the separator vertical and the
+ *  bottom line horizontal, in Colors.Properties.Line_Normal) and the override
+ *  marker, hidden until setOverridden(true) draws it (a 2-unit bar down the
+ *  row's left edge at its z+1, in tokyonight::PropertyOverride, the label
+ *  bold), a frame writing that slot and the label's glyphs alone, and false
+ *  hiding it again.
  *
  *  Its look follows the row's subtree, raised in the update phase (marked after
  *  updateCanvas(), before renderCanvas()): the mouse onto the value's TextBox,
@@ -208,7 +212,7 @@ struct RowScene
     {
         const std::vector<size_t> &own=ids(row);
 
-        REQUIRE(own.size() == 3);
+        REQUIRE(own.size() == 4);
         const RowRecorder::Fill *drawnFill=renderer.lastFill(own[0]);
         REQUIRE(drawnFill != nullptr);
         CHECK((drawnFill->top == fill.top));
@@ -224,7 +228,7 @@ struct RowScene
 
 }//namespace
 
-TEST_CASE("a PropertyRow gets the textured PropertyRow renderer: a column fill and two lines in three slots")
+TEST_CASE("a PropertyRow gets the textured PropertyRow renderer: a column fill and two lines in three slots, and a hidden marker")
 {
     const test::IdBankCounts baseline=test::IdBankCounts::now();
     {
@@ -237,7 +241,9 @@ TEST_CASE("a PropertyRow gets the textured PropertyRow renderer: a column fill a
         scene.frame();
 
         const std::vector<size_t> &own=RowScene::ids(row);
-        REQUIRE(own.size() == 3);
+        REQUIRE(own.size() == 4);
+        CHECK(std::count(scene.renderer.shown.begin(), scene.renderer.shown.end(), own[3]) == 1);
+        CHECK(scene.renderer.lastFill(own[3]) == nullptr);
         CHECK(own[0] != own[1]);
         CHECK(own[1] != own[2]);
         CHECK(own[0] != own[2]);
@@ -428,4 +434,38 @@ TEST_CASE("a PropertyRow's editor hidden while focused gives the row its Normal 
     CHECK_FALSE(scene.first->isEditing());
     CHECK(RowScene::marked(scene.first));
     CHECK(RowScene::marked(scene.first->getLabel()));
+}
+
+TEST_CASE("an overridden PropertyRow draws its marker bar and a bold label, and false hides the marker")
+{
+    RowScene scene;
+    controls::PropertyRow *row=scene.first;
+    const std::vector<size_t> own=RowScene::ids(row);
+
+    REQUIRE(own.size() == 4);
+    scene.frame();
+    CHECK_FALSE(row->getLabel()->getFont().bold);
+
+    row->setOverridden(true);
+    CHECK(row->isOverridden());
+    CHECK(row->getLabel()->getFont().bold);
+    scene.frame();
+
+    const RowRecorder::Fill *marker=scene.renderer.lastFill(own[3]);
+    REQUIRE(marker != nullptr);
+    CHECK((marker->top == tokyonight::PropertyOverride.top));
+    CHECK(marker->zIndex == row->getZIndex()+1);
+
+    // only the row's own slots are written
+    for(size_t id : scene.renderer.touched())
+        CHECK(std::find(own.begin(), own.end(), id) != own.end());
+
+    scene.frame();
+    CHECK(scene.renderer.touched().empty());
+
+    row->setOverridden(false);
+    CHECK_FALSE(row->getLabel()->getFont().bold);
+    scene.frame();
+    CHECK(std::count(scene.renderer.shown.begin(), scene.renderer.shown.end(), own[3]) == 1);
+    CHECK(scene.renderer.lastFill(own[3]) == nullptr);
 }

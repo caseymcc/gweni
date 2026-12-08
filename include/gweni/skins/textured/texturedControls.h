@@ -2038,8 +2038,10 @@ class PropertyRow:public textured::ControlRegister<PropertyRow>
 public:
     static void staticInit(TexturedSkin *) { m_staticInit=true; }
 
-    size_t requiredPrimitives() override { return 3; }
-    // the lines are drawn at getZIndex()+1, over the fill
+    // [3] the override marker (PropertyOverride), hidden while the row is
+    // not overridden
+    size_t requiredPrimitives() override { return 4; }
+    // the lines and the marker are drawn at getZIndex()+1, over the fill
     size_t depthLayers() override { return 2; }
 
     void update(renderer::Base *renderer, controls::Base *baseControl) override;
