@@ -419,6 +419,10 @@ protected:
     virtual int displayPos(int realPos) const { return realPos; }
     virtual int realPos(int displayPos) const { return displayPos; }
 
+    //! Mixed's own text change (mixedChanged()): \p text becomes getText()
+    //! with no event, the history kept. A PasswordTextBox shows its mask.
+    virtual void setMixedShownText(const String &text) { ParentClass::setText(text, false); }
+
     //! Holds the mouse for the press under way (MouseFocus) to its release,
     //! keeping the selection: its moves and its release move no caret. For a
     //! press that selected the text (a select-all box's first one, a
@@ -660,6 +664,7 @@ protected:
     //! is one codepoint here too.
     int displayPos(int realPos) const override;
     int realPos(int displayPos) const override;
+    void setMixedShownText(const String &text) override;
 
     //! Shows the mask for m_realText, one m_passwordChar per codepoint.
     void updateMask();

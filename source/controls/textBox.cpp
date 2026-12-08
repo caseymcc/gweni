@@ -90,14 +90,14 @@ void TextBox::mixedChanged()
         m_mixedPlaceholder=m_placeholder?m_placeholder->getText():String();
         if(m_composition)
             cancelComposition();
-        ParentClass::setText(String(), false);
+        setMixedShownText(String());
         moveCaretToStart();
         showPlaceholderText(ValueEditor::MixedText);
         return;
     }
 
     if(!m_typingUnmixes)
-        ParentClass::setText(m_mixedText, false);
+        setMixedShownText(m_mixedText);
     moveCaretToend();
     showPlaceholderText(m_mixedPlaceholder);
 }
@@ -1935,6 +1935,13 @@ GWENI_CONTROL_CONSTRUCTOR(PasswordTextBox)
 
 void PasswordTextBox::setText(const String &strIn, bool doEvents)
 {
+    // mixed, the app's password goes beneath, unshown (TextBox::setText)
+    if(m_edits.isMixed())
+    {
+        TextBox::setText(strIn, doEvents);
+        return;
+    }
+
     String converted;
     const String &str=normalizeText(strIn, converted)?converted:strIn;
 
@@ -1952,6 +1959,12 @@ void PasswordTextBox::setText(const String &strIn, bool doEvents)
 
     if(doEvents)
         onTextChanged();
+}
+
+void PasswordTextBox::setMixedShownText(const String &text)
+{
+    m_realText=text;
+    updateMask();
 }
 
 void PasswordTextBox::updateMask()

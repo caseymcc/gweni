@@ -42,12 +42,16 @@
  *  clear shows the text beneath, typing clears it keeping what was typed
  *  (Begin, Update, Commit with Return), and Escape cancelling that edit makes
  *  it mixed again with the text beneath kept; a paste into it fires
- *  onTextChanged once, as unmixed, the text beneath pasted included. A mixed NumericUpDown's value
+ *  onTextChanged once, as unmixed, the text beneath pasted included. A mixed PasswordTextBox shows no mask, the
+ *  app's set going beneath, and its clear shows the set's mask, never the
+ *  password in plain text. A mixed NumericUpDown's value
  *  is the one beneath and a key step starts from it. A mixed ComboBox shows
  *  the dash, selectItem() moving the selection beneath, and Down from the
  *  last item gives it that item, one edit; a mixed SearchComboBox shows the
  *  dash, Down picks the next option from the one beneath, and a multi-select
- *  box hides its chips. A mixed ColorEdit has a neutral swatch (its tooltip
+ *  box hides its chips. A mixed free-text SearchComboBox (single and
+ *  multi-select) takes its field's dash for no typed text: Return and a focus
+ *  pass commit nothing, and Escape is left to its parents. A mixed ColorEdit has a neutral swatch (its tooltip
  *  the dash) and dashed fields, typing in a field clears every part, a drag
  *  in its picker Escape cancels makes it mixed again, and a
  *  disabled ColorEdit disables its swatch, labels and fields and opens no
@@ -897,6 +901,37 @@ TEST_CASE("Editor states: a paste into a mixed TextBox fires onTextChanged once,
     CHECK(phasesText(recorder.phases) == "Begin Update Commit");
 }
 
+TEST_CASE("Editor states: a mixed PasswordTextBox keeps its mask and the app's set beneath")
+{
+    Scene scene;
+    controls::PasswordTextBox *box=scene.canvas->newChild<controls::PasswordTextBox>();
+    ValueEditor *edits=box->asValueEditor();
+
+    box->setBounds(20, 20, 150, 20);
+    box->setText("hunter2");
+    scene.frame();
+    CHECK(box->getTextControl()->getText() == "*******");
+
+    edits->setMixed(true);
+    scene.frame();
+    CHECK(box->getText().empty());
+    CHECK(box->getTextControl()->getText().empty());
+    REQUIRE(box->getPlaceholderText() != nullptr);
+    CHECK(box->getPlaceholderText()->getText() == Dash);
+    CHECK(box->isPlaceholderShown());
+
+    // the app's set goes beneath, unshown
+    box->setText("secret");
+    CHECK(box->getText().empty());
+    CHECK(box->getTextControl()->getText().empty());
+
+    // the clear shows the set's mask, never the password
+    edits->setMixed(false);
+    scene.frame();
+    CHECK(box->getText() == "secret");
+    CHECK(box->getTextControl()->getText() == "******");
+}
+
 TEST_CASE("Editor states: typing into a mixed TextBox clears it keeping the typed text, Escape makes it mixed again")
 {
     Scene scene;
@@ -1061,6 +1096,59 @@ TEST_CASE("Editor states: a mixed multi-select SearchComboBox hides its chips")
     scene.frame();
     CHECK(box->getChips()[0]->visible());
     CHECK(box->getText().empty());
+}
+
+TEST_CASE("Editor states: a mixed free-text SearchComboBox takes its field's dash for no typed text")
+{
+    using controls::SearchComboBox;
+
+    for(const bool multi : {false, true})
+    {
+        CAPTURE(multi);
+        Scene scene;
+        SearchComboBox *box=scene.canvas->newChild<SearchComboBox>();
+        controls::Button *other=scene.canvas->newChild<controls::Button>();
+        ValueEditor *edits=box->asValueEditor();
+        Recorder recorder;
+        Counter customs;
+
+        box->setBounds(20, 20, 200, 20);
+        other->setBounds(20, 60, 80, 20);
+        box->setAllowCustomValue(true);
+        box->addOption("Alpha");
+        box->addOption("Beta");
+        box->setMultiSelect(multi);
+        if(multi)
+            box->setSelectedIndices({0});
+        else
+            box->setSelectedIndex(0);
+        edits->onEdit.add(&recorder, &Recorder::edited);
+        box->onCustomValue.add(&customs, &Counter::changed);
+        scene.frame();
+
+        edits->setMixed(true);
+        scene.frame();
+        REQUIRE(box->getField() != nullptr);
+        box->getField()->focus();
+        scene.frame();
+
+        // Return with the list closed and a focus pass commit nothing
+        if(!multi)
+            CHECK_FALSE(box->onKeyReturn(true));
+        other->focus();
+        scene.frame();
+        CHECK(edits->isMixed());
+        CHECK(customs.count == 0);
+        CHECK(phasesText(recorder.phases) == "(none)");
+        CHECK_FALSE(box->hasCustomValue());
+        CHECK(box->getSelectedValues().size() == (multi?1u:0u));
+
+        // Escape is left to the box's parents
+        box->getField()->focus();
+        scene.frame();
+        CHECK_FALSE(box->onKeyEscape(true));
+        CHECK(edits->isMixed());
+    }
 }
 
 TEST_CASE("Editor states: a mixed ColorEdit shows a neutral swatch and dashed fields, typing clears every part")

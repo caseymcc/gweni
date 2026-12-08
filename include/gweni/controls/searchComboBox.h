@@ -707,6 +707,9 @@ protected:
     void pickPosition(size_t position);
     //! The value's text: the free-text value, or the selection's label.
     String shownValueText() const;
+    //! The text showSelection() gives the field: the dash while mixed, none
+    //! multi-select, else shownValueText(). The field holding it is no edit.
+    String fieldValueText() const;
     //! The selected option, held or not, or null.
     const Option *selectedOption() const;
     //! The field's refused colour on or off.

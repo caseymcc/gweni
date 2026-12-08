@@ -904,10 +904,17 @@ String SearchComboBox::shownValueText() const
 }
 
 // Multi-select, the chips are the value: the box shows no text, and the
-// field is empty for the next query.
+// field is empty for the next query. Mixed, the dash.
+String SearchComboBox::fieldValueText() const
+{
+    if(m_edits.isMixed())
+        return ValueEditor::MixedText;
+    return m_multi?String():shownValueText();
+}
+
 void SearchComboBox::showSelection()
 {
-    const String text=m_edits.isMixed()?String(ValueEditor::MixedText):(m_multi?String():shownValueText());
+    const String text=fieldValueText();
 
     // the edit, if any, is over
     m_fieldEdited=false;
@@ -1306,6 +1313,13 @@ void SearchComboBox::resolveText()
     if(m_refused)
         return;
 
+    // the text showSelection() gave the field (a mixed box's dash): no edit
+    if(text == fieldValueText())
+    {
+        m_fieldEdited=false;
+        return;
+    }
+
     // multi-select: an option's label picks it (if it is not), anything else
     // is a free-text pick
     if(m_multi)
@@ -1346,13 +1360,6 @@ void SearchComboBox::resolveText()
             if(add)
                 fireSelectionChange(option);
         }
-        return;
-    }
-
-    // the value's own text: the edit is over
-    if(text == shownValueText())
-    {
-        m_fieldEdited=false;
         return;
     }
 
@@ -1763,7 +1770,7 @@ bool SearchComboBox::onKeyReturn(bool down)
 
     if(!isListOpen())
     {
-        if(!m_allowCustom || (m_field->getText() == shownValueText()))
+        if(!m_allowCustom || (m_field->getText() == fieldValueText()))
             return false;
 
         if(down)
@@ -1794,7 +1801,7 @@ bool SearchComboBox::onKeyBackspace(bool down)
 // back too.
 bool SearchComboBox::onKeyEscape(bool down)
 {
-    const bool edited=m_filterable && (m_field->getText() != shownValueText());
+    const bool edited=m_filterable && (m_field->getText() != fieldValueText());
 
     if(!isListOpen() && !edited)
         return false;
