@@ -47,6 +47,8 @@
  *  in row mode the ring follows the keyboard focus from row to row.
  *  The editor shown or hidden under a resting mouse hit-tests the hover
  *  again, so a click with no move after it is the editor's, or the row's.
+ *  A single-select TreeTable's ring follows its selection, by a key or by
+ *  setSelectedNode.
  */
 #include "headlessFixture.h"
 
@@ -1374,4 +1376,51 @@ TEST_CASE("DataTable cell edit: after Return a click under the resting mouse rea
     scene.frame();
     CHECK(table->getSelectedItem() == 2);
     CHECK(KeyboardFocus == table);
+}
+
+TEST_CASE("DataTable cell edit: a single-select TreeTable's focus ring follows its selection")
+{
+    test::StubRenderer renderer;
+    test::StubSkin skin{&renderer};
+    input::resetPointerState();
+    controls::Canvas *canvas=new controls::Canvas(&skin);
+    canvas->setSize(600, 500);
+
+    controls::TreeTable *tree=canvas->newChild<controls::TreeTable>();
+    tree->setBounds(10, 10, 400, 300);
+    tree->setColumnCount(2);
+    tree->setNodeBinder([](controls::DataTableRow *row, controls::TreeTable::NodeId id, size_t)
+        {
+            row->setCellText(0, "node "+std::to_string(id));
+            row->setCellText(1, "info "+std::to_string(id));
+        });
+    tree->addNode(controls::TreeTable::Root, 1);
+    tree->addNode(controls::TreeTable::Root, 2);
+    tree->addNode(controls::TreeTable::Root, 3);
+    tree->setColumnEditor(1, [](controls::Base *parent) -> controls::Base *
+        {
+            return parent->newChild<controls::TextBox>();
+        });
+    auto frame=[&]() { canvas->updateCanvas(); canvas->renderCanvas(); };
+    frame();
+    frame();
+    tree->setSelectedNode(1);
+    tree->focus();
+    frame();
+    CHECK(tree->rowForItem(0)->getFocusedCell() == 1);
+    input::onKeyEvent(canvas, keys::Down, true);
+    input::onKeyEvent(canvas, keys::Down, false);
+    frame();
+    CHECK(tree->getSelectedNode() == 2);
+    CHECK(tree->rowForItem(0)->getFocusedCell() == -1);
+    CHECK(tree->rowForItem(1)->getFocusedCell() == 1);
+    tree->setSelectedNode(3);
+    frame();
+    CHECK(tree->rowForItem(1)->getFocusedCell() == -1);
+    CHECK(tree->rowForItem(2)->getFocusedCell() == 1);
+
+    KeyboardFocus=nullptr;
+    HoveredControl=nullptr;
+    MouseFocus=nullptr;
+    delete canvas;
 }

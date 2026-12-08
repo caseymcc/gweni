@@ -1761,8 +1761,10 @@ bool TreeTable::setSelectedNode(NodeId id)
 }
 
 // The item is the visible index: the node it shows is the selection.
-void TreeTable::selectedItemChanged(DataTableRow * /*row*/, size_t item, bool doEvents)
+void TreeTable::selectedItemChanged(DataTableRow *row, size_t item, bool doEvents)
 {
+    // the cell focus ring follows the selection; the events are this one's
+    DataTable::selectedItemChanged(row, item, false);
     // the set is DataTable's, placeholders already left out
     if(isMultiSelect())
     {
