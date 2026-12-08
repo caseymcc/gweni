@@ -34,6 +34,8 @@
  *  setCellValueText an unbound item opens once its row is bound, with its text.
  *  In a TreeTable Return on the open editor commits it, a double-click that
  *  edits toggles nothing, and a placeholder row is not edited nor a Tab stop.
+ *  A column move or resize marks the ringed row with no column rules too, and
+ *  in row mode the ring follows the keyboard focus from row to row.
  */
 #include "headlessFixture.h"
 
@@ -931,4 +933,54 @@ TEST_CASE("DataTable cell edit: in a TreeTable Return commits, a double-click ed
     MouseFocus=nullptr;
     delete canvas;
     platform::setTimeSource(nullptr);
+}
+
+// The ring is the row's look: a column move or resize in a table with no
+// column rules still marks the row that draws it, and in row mode it follows
+// the keyboard focus from row to row, not only the selection.
+TEST_CASE("DataTable cell edit: the ring follows moved cells without borders and the row-mode keyboard focus")
+{
+    SUBCASE("a column move without borders marks the ringed row")
+    {
+        Scene scene;
+        controls::DataTable *table=scene.table;
+
+        table->setBorders(controls::DataTableBorders::None);
+        scene.focusItem(3);
+        scene.frame();
+        controls::DataTableRow *ringed=table->rowForItem(3);
+        controls::DataTableRow *other=table->rowForItem(4);
+        REQUIRE(ringed->getFocusedCell() == 0);
+
+        table->moveColumn(0, 2);
+        scene.canvas->updateCanvas();
+        CHECK((ringed->getStateChange() & controls::StateChange_Background) != 0);
+        // a row with no ring and no rules has nothing drawn at the cells' edges
+        CHECK((other->getStateChange() & controls::StateChange_Background) == 0);
+        scene.canvas->renderCanvas();
+
+        table->setColumnWidth(1, 140);
+        scene.canvas->updateCanvas();
+        CHECK((ringed->getStateChange() & controls::StateChange_Background) != 0);
+        scene.canvas->renderCanvas();
+    }
+    SUBCASE("row mode: the ring goes with the focused row")
+    {
+        Scene scene(false);
+        controls::DataTable *table=scene.table;
+
+        table->setSelectedRow(table->getRow(2));
+        table->getRow(2)->focus();
+        scene.frame();
+        CHECK(table->getRow(2)->getFocusedCell() == 0);
+
+        table->getRow(5)->focus();
+        CHECK(table->getRow(5)->getFocusedCell() == 0);
+        CHECK(table->getRow(2)->getFocusedCell() == -1);
+
+        // the focus leaving the rows gives the ring back to the selection
+        scene.other->focus();
+        CHECK(table->getRow(2)->getFocusedCell() == 0);
+        CHECK(table->getRow(5)->getFocusedCell() == -1);
+    }
 }

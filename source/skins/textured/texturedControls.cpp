@@ -2562,11 +2562,14 @@ void DataTableRow::update(renderer::Base *renderer, controls::Base *baseControl)
             const int h=bounds.h;
 
             // as the column rules: each quad reaches one unit past its line
-            // on both sides across it, the stroke drawn through its middle
-            renderer->drawIcon(m_primitives[2], gweni::Rect(x, y-1+1, w, 3), 6, 0, colour, z+1);
-            renderer->drawIcon(m_primitives[3], gweni::Rect(x, y+h-2, w, 3), 6, 0, colour, z+1);
-            renderer->drawIcon(m_primitives[4], gweni::Rect(x-1+1, y, 3, h), 6, 1, colour, z+1);
-            renderer->drawIcon(m_primitives[5], gweni::Rect(x+w-2, y, 3, h), 6, 1, colour, z+1);
+            // on both sides across it, the stroke drawn through its middle.
+            // Every side is one unit inside the cell, so none lies on the
+            // row's border rule or a column rule (drawn at the same z from
+            // another slot, which would win where they meet)
+            renderer->drawIcon(m_primitives[2], gweni::Rect(x, y, w, 3), 6, 0, colour, z+1);
+            renderer->drawIcon(m_primitives[3], gweni::Rect(x, y+h-3, w, 3), 6, 0, colour, z+1);
+            renderer->drawIcon(m_primitives[4], gweni::Rect(x, y, 3, h), 6, 1, colour, z+1);
+            renderer->drawIcon(m_primitives[5], gweni::Rect(x+w-3, y, 3, h), 6, 1, colour, z+1);
         }
         else
         {

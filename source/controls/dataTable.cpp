@@ -464,8 +464,8 @@ void DataTableRow::arrangeHorizontal(skin::Base *skin)
             moved=true;
     }
 
-    // the column rules are drawn at the cells' edges
-    if(moved && m_table->hasColumnBorders())
+    // the column rules and the cell focus ring are drawn at the cells' edges
+    if(moved && (m_table->hasColumnBorders() || m_focusedCell >= 0))
         addStateChange(StateChange_Background);
 }
 
@@ -1277,6 +1277,11 @@ bool DataTable::nextEditableCell(bool backwards, size_t &item, int &column) cons
 void DataTable::onDescendantInteraction(Base *control)
 {
     ParentClass::onDescendantInteraction(control);
+
+    // row mode: the focus item is the focused row, so the ring follows the
+    // keyboard focus from row to row (each holder tells its table)
+    if(!m_virtualBody && hasCellEditors() && gweni_cast<DataTableRow>(control))
+        syncCellFocus();
 
     if(!m_editing || m_closingEdit)
         return;
