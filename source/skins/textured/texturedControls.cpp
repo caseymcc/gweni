@@ -10,6 +10,7 @@
 #include "gweni/controls/codeEditor.h"
 #include "gweni/controls/logView.h"
 #include "gweni/controls/scrollBarButton.h"
+#include "gweni/controls/iconButton.h"
 #include "gweni/controls/scrollBarBar.h"
 #include "gweni/controls/statusBar.h"
 #include "gweni/controls/tabControl.h"
@@ -8182,6 +8183,55 @@ void WindowMinimizeButton::update(renderer::Base *renderer, controls::Base *base
 }
 
 ///////////////////////////////////////////////////////////////////////////
+//IconButton
+void IconButton::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    if(m_primitives.size() < 2)
+        return;
+
+    controls::IconButton *button=static_cast<controls::IconButton *>(baseControl);
+    const auto &colors=baseControl->getSkin()->Colors.Button;
+    const bool on=button->isToggle() && button->getToggleState();
+    const tokyonight::Surface *surface=nullptr;
+    gweni::Color glyph=on ? tokyonight::ButtonOn.border : colors.Normal;
+
+    if(button->isDisabled())
+        glyph=colors.Disabled;
+    else if(button->isDepressed())
+        surface=&tokyonight::ButtonDown;
+    else if(button->isHovered())
+    {
+        surface=on ? &tokyonight::ButtonOnHover : &tokyonight::ButtonHover;
+        if(!on)
+            glyph=colors.Hover;
+    }
+    else if(on)
+        surface=&tokyonight::ButtonOn;
+
+    const bool visible=baseControl->visible();
+    const gweni::Rect bounds=baseControl->getRenderBounds();
+
+    if(visible && surface)
+        renderer->drawRoundedRect(m_primitives[0], bounds, surface->radius, surface->borderWidth,
+            surface->top, surface->bottom, surface->border, baseControl->getZIndex());
+    else
+        renderer->hidePrimitive(m_primitives[0]);
+
+    if(visible)
+    {
+        const int shorter=std::min(bounds.w, bounds.h);
+        const int pad=std::max(3, shorter/5);
+        const int side=std::max(1, shorter-2*pad);
+        const gweni::Rect glyphRect(bounds.x+(bounds.w-side)/2, bounds.y+(bounds.h-side)/2, side, side);
+
+        renderer->drawIcon(m_primitives[1], glyphRect, button->icon(), button->iconDirection(), glyph,
+            baseControl->getZIndex()+1);
+    }
+    else
+        renderer->hidePrimitive(m_primitives[1]);
+}
+
+///////////////////////////////////////////////////////////////////////////
 //OpenToggleButton
 void OpenToggleButton::update(renderer::Base *renderer, controls::Base *baseControl)
 {
@@ -8353,6 +8403,7 @@ template class ControlRegister<Window>;
 template class ControlRegister<WindowCloseButton>;
 template class ControlRegister<WindowMaximizeButton>;
 template class ControlRegister<WindowMinimizeButton>;
+template class ControlRegister<IconButton>;
 template class ControlRegister<OpenToggleButton>;
 template class ControlRegister<TreeNode>;
 template class ControlRegister<PropertyTreeNode>;

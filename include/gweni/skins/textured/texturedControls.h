@@ -2460,6 +2460,21 @@ public:
         const tokyonight::Surface &down, const gweni::Color &activeGlyph, int kind);
 };
 
+// controls::IconButton: [0] its surface (none at rest, the hover / press
+// surface, ButtonOn while toggled on), [1] its glyph at getZIndex()+1.
+class IconButton:public textured::ControlRegister<IconButton>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+
+    size_t requiredPrimitives() override { return 2; }
+    size_t depthLayers() override { return 2; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="IconButton";
+};
+
 class WindowCloseButton:public textured::ControlRegister<WindowCloseButton>
 {
 public:

@@ -30,6 +30,7 @@
  */
 #include "headlessFixture.h"
 
+#include <gweni/controls/iconButton.h>
 #include <gweni/controls/windowButtons.h>
 #include <gweni/controls/windowControl.h>
 #include <gweni/inputHandler.h>
@@ -456,4 +457,57 @@ TEST_CASE("WindowControl::setClosable(false) hides the close button's surface an
     scene.frame();
     REQUIRE(scene.renderer.lastIcon(ids[1]) != nullptr);
     CHECK(scene.renderer.lastIcon(ids[1])->kind == 2);
+}
+
+// controls::IconButton: its own renderer (not Button's), two slots; at rest no
+// surface and its icon kind and direction in the button text colour, centred
+// in the button, in its render bounds (its shorter side less a fifth on each
+// side); hovered the
+// ButtonHover surface; toggled on the ButtonOn surface and the glyph in
+// ButtonOn's border colour; disabled the disabled text colour; setIcon redraws
+// with the new kind, the same glyph again marks nothing.
+TEST_CASE("an IconButton draws its drawIcon glyph, centred, and its surface by state")
+{
+    WindowScene scene;
+    controls::IconButton *button=scene.canvas->newChild<controls::IconButton>();
+
+    button->setBounds(400, 100, 28, 28);
+    button->setIcon(13, 0);
+    scene.frame();
+
+    const std::vector<size_t> &ids=WindowScene::ids(button);
+
+    REQUIRE(ids.size() == 2);
+    REQUIRE(scene.renderer.lastIcon(ids[1]) != nullptr);
+    CHECK(scene.renderer.lastIcon(ids[1])->kind == 13);
+    CHECK((scene.renderer.lastIcon(ids[1])->color == scene.skin.Colors.Button.Normal));
+    CHECK((scene.renderer.lastIcon(ids[1])->rect == Rect(5, 5, 18, 18)));
+    CHECK(scene.renderer.lastIcon(ids[1])->zIndex == button->getZIndex()+1);
+    CHECK(!scene.renderer.drewInto(ids[0]));
+
+    scene.moveOnto(button);
+    CHECK(scene.renderer.drewInto(ids[0], skin::textured::tokyonight::ButtonHover.top));
+    scene.moveTo(5, 470);
+
+    button->setIsToggle(true);
+    button->setToggleState(true);
+    scene.frame();
+    CHECK(scene.renderer.drewInto(ids[0], skin::textured::tokyonight::ButtonOn.top));
+    REQUIRE(scene.renderer.lastIcon(ids[1]) != nullptr);
+    CHECK((scene.renderer.lastIcon(ids[1])->color == skin::textured::tokyonight::ButtonOn.border));
+
+    button->setToggleState(false);
+    button->setDisabled(true);
+    scene.frame();
+    REQUIRE(scene.renderer.lastIcon(ids[1]) != nullptr);
+    CHECK((scene.renderer.lastIcon(ids[1])->color == scene.skin.Colors.Button.Disabled));
+
+    button->setIcon(10, 0);
+    scene.frame();
+    REQUIRE(scene.renderer.lastIcon(ids[1]) != nullptr);
+    CHECK(scene.renderer.lastIcon(ids[1])->kind == 10);
+    scene.frame();
+    button->setIcon(10, 0);
+    scene.frame();
+    CHECK(scene.renderer.lastIcon(ids[1]) == nullptr);
 }

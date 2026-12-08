@@ -464,6 +464,7 @@ set(GWENI_CONTROL_SOURCES
     include/gweni/controls/zoomPanel.h
     source/controls/zoomPanel.cpp
     include/gweni/controls/windowButtons.h
+    include/gweni/controls/iconButton.h
     include/gweni/controls/windowCanvas.h
     source/controls/windowCanvas.cpp
     include/gweni/controls/windowControl.h
