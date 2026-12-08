@@ -3850,7 +3850,9 @@ two programs and the draws. What follows describes both together:
   no title bar), closable with it. A press on its title bar drags the window
   (`beginWindowDrag`): a pure move kept inside the canvas, the layout's rect written
   on the release, or over a target of the space its root group docked there and the
-  window gone; Escape puts it back. A window's group takes a dragged tab and a tab
+  window gone; no target shows or is dropped on until the mouse has moved
+  `DragThreshold` from the press, so a click on the title docks nothing; Escape puts
+  it back. A window's group takes a dragged tab and a tab
   dragged out of it docks in the main tree; its resize writes its rect, its close
   button closes its panel; a window the app deletes deletes its panels with it. A window made
   before the space has a skin (in a parent's constructor) is skinned as it is synced.

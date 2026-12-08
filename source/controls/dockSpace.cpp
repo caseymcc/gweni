@@ -1170,6 +1170,10 @@ void DockSpace::panelDeleted(DockPanel *panel)
         tab->setParent(this);
         retire(tab);
     }
+    // out of its group before the sync: off a canvas a group the sync
+    // retires is deleted at once, and would delete the dying panel with it
+    if(!tearingDown() && panel->getParent() && (panel->getParent() != this))
+        panel->setParent(this);
     if(m_layout.remove(panel->m_id) && !tearingDown())
         sync();
 }
@@ -1550,10 +1554,13 @@ void DockSpace::beginDrag(DockPanel *panel, DockLayout::NodeId group, const Poin
     {
         m_overlay=canvas->newChild<internal::DockDragOverlay>();
         m_overlay->m_space=this;
+        m_overlay->setHidden(true);
         canvas->addOverlay(m_overlay);
     }
     m_overlay->setBounds(0, 0, canvas->getWidth(), canvas->getHeight());
-    m_overlay->setHidden(false);
+    // a window's drag shows it once it has moved past the threshold
+    if(!m_windowArmed)
+        m_overlay->setHidden(false);
 
     m_capture.space=this;
     m_captureCanvas=canvas;
@@ -1572,9 +1579,14 @@ void DockSpace::beginWindowDrag(internal::DockFloatWindow *window, const Point &
     m_pressSource=nullptr;
     m_windowStart=window->getBounds();
     m_windowHold=Point(at.x-m_windowStart.x, at.y-m_windowStart.y);
+    m_windowPress=at;
+    m_windowArmed=true;
     beginDrag(nullptr, DockLayout::NoNode, at);
     if(!m_dragging)
+    {
+        m_windowArmed=false;
         return;
+    }
     m_dragWindow=window->getFloat();
     // the edges, worked out again for the window's group
     for(int k=1; k < 5; ++k)
@@ -1600,6 +1612,17 @@ void DockSpace::dragMoved(const Point &at)
         if(internal::DockFloatWindow *window=getWindow(m_dragWindow))
             window->moveTo(at.x-m_windowHold.x, at.y-m_windowHold.y);
     }
+    if(m_windowArmed)
+    {
+        const int dx=at.x-m_windowPress.x;
+        const int dy=at.y-m_windowPress.y;
+
+        if(dx*dx+dy*dy < DragThreshold*DragThreshold)
+            return;
+        m_windowArmed=false;
+        if(m_overlay)
+            m_overlay->setHidden(false);
+    }
     m_target=targetAt(at);
     showTargets(m_compassGroup, m_target);
 }
@@ -1609,6 +1632,7 @@ void DockSpace::endDrag()
     if(!m_dragging)
         return;
     m_dragging=false;
+    m_windowArmed=false;
     m_target=DropTarget();
     m_compassGroup=DockLayout::NoNode;
     if(m_captureCanvas && (m_captureCanvas->inputCapture() == &m_capture))

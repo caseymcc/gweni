@@ -440,7 +440,9 @@ public:
     //! and the preview (and moves a dragged window), a release drops, Escape
     //! cancels with nothing changed (a dragged window back where it was). A
     //! panel or group dropped on nothing floats there when floatable (every
-    //! panel of the group), and a window stays where it was moved to.
+    //! panel of the group), and a window stays where it was moved to. A
+    //! window's title drag shows and takes targets only once the mouse has
+    //! moved DragThreshold from the press.
     bool isDragging() const { return m_dragging; }
     //! The tab, title or strip a press is held on that has not moved
     //! DragThreshold yet (a drag once it does), null with none.
@@ -631,6 +633,11 @@ private:
     //! A dragged window's rect at the press, and the press's offset in it.
     Rect m_windowStart;
     Point m_windowHold;
+    //! A window's drag whose mouse has not moved DragThreshold from the press
+    //! yet: the window follows it, but no target shows or is dropped on (a
+    //! click on a title docks nothing).
+    bool m_windowArmed=false;
+    Point m_windowPress;
     //! The drag's last mouse position (canvas coordinates).
     Point m_dragAt;
     DropTarget m_target;

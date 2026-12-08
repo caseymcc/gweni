@@ -565,3 +565,74 @@ TEST_CASE("DockSpace float: off a canvas a restore that drops a split inside a s
     }
     CHECK(controls::liveControlCount() == before);
 }
+
+TEST_CASE("DockSpace float: off a canvas a group's last panel deleted is deleted once")
+{
+    test::StubRenderer renderer;
+    test::StubSkin skin{&renderer};
+    const size_t before=controls::liveControlCount();
+    {
+        DockSpace *owned=controls::newControl<DockSpace>();
+        DockSpace &space=*owned;
+        space.setSkin(&skin);
+        DockPanel *a=space.newPanel("a", "Alpha");
+        DockPanel *b=space.newPanel("b", "Beta");
+
+        REQUIRE(space.dock(a, nullptr, DockArea::Center));
+        REQUIRE(space.dock(b, a, DockArea::Right));
+        const DockLayout::NodeId bGroup=space.getLayout().groupOf("b");
+        REQUIRE(space.getGroup(b));
+        // b's group goes with it: deleted at once off a canvas, b not with it
+        delete b;
+        CHECK(space.findPanel("b") == nullptr);
+        CHECK(space.getLayout().node(bGroup) == nullptr);
+        CHECK(space.findPanel("a") == a);
+        CHECK(space.isDocked(a));
+        delete owned;
+    }
+    CHECK(controls::liveControlCount() == before);
+}
+
+TEST_CASE("DockSpace float: a click on a window's title over a target docks nothing and shows no target")
+{
+    Scene scene;
+    Window *window=nullptr;
+    const auto contains=[](const Rect &r, const Point &p) {
+        return (p.x >= r.x) && (p.y >= r.y) && (p.x < r.x+r.w) && (p.y < r.y+r.h);
+    };
+
+    SUBCASE("the Top edge target")
+    {
+        REQUIRE(scene.space->dock(scene.f, scene.a, DockArea::Center));
+        REQUIRE(scene.space->floatPanel(scene.f, Rect(220, 0, 240, 180)));
+        scene.settle();
+        window=scene.window();
+        const Rect top=scene.space->edgeTargetRect(DockArea::Top);
+        const Point at(top.x+top.w/2, top.y+top.h*3/8);
+        REQUIRE(contains(window->getTitleBar()->getCanvasBounds(), at));
+        scene.press(at);
+    }
+    SUBCASE("b's compass Center target")
+    {
+        const DockLayout::NodeId bGroup=scene.space->getLayout().groupOf("b");
+        const Point target=centre(scene.space->compassTargetRect(bGroup, DockArea::Center));
+        const Point title=scene.titleAt();
+        const Rect was=scene.window()->getBounds();
+        REQUIRE(scene.space->dock(scene.f, scene.a, DockArea::Center));
+        REQUIRE(scene.space->floatPanel(scene.f, Rect(target.x-was.w+60, was.y+target.y-title.y, was.w, was.h)));
+        scene.settle();
+        window=scene.window();
+        REQUIRE(contains(window->getTitleBar()->getCanvasBounds(), target));
+        scene.press(target);
+    }
+    REQUIRE(window);
+    const std::string moved=scene.space->getLayout().toJson();
+    // pressed, not moved: no target and no overlay
+    CHECK(scene.space->getDropTarget().kind == DockSpace::DropTarget::Kind::None);
+    CHECK((scene.space->getDragOverlay() == nullptr || scene.space->getDragOverlay()->hidden()));
+    scene.release();
+    CHECK_FALSE(scene.space->isDragging());
+    CHECK(scene.space->getWindow(scene.f) == window);
+    CHECK(scene.space->getLayout().toJson() == moved);
+    CHECK(scene.changes.count == 0);
+}
