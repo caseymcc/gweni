@@ -7,8 +7,9 @@
  *
  *  The reset action shows only while the row's value differs from its
  *  default (setDefaultValueText()), after a set and after a user edit alike;
- *  its room is kept while the row has a default, so the editor keeps its
- *  width whether it shows or not. A click on it gives the default back as
+ *  it keeps its place while the row has a default, unshown at opacity 0 and
+ *  taking no mouse, so the editor keeps its width and showing it lays nothing
+ *  out. A click on it gives the default back as
  *  the user's edit (Begin, Update, Commit through the grid's onEdit, the row
  *  in info.control) and hides it; resetToDefault() changes nothing at the
  *  default or on a read-only editor. An app's action (addAction()) sits at
@@ -144,14 +145,22 @@ TEST_CASE("a row's reset shows only while the value differs from its default, an
     REQUIRE(row->getResetAction() != nullptr);
     CHECK(row->isAtDefault());
     scene.frame();
-    CHECK(row->getResetAction()->hidden());
+    CHECK_FALSE(row->isResetShown());
+    // unshown, it keeps its place: drawn at opacity 0, taking no mouse
+    CHECK_FALSE(row->getResetAction()->hidden());
+    CHECK(row->getResetAction()->effectiveSurfaceOpacity() == 0.0f);
+    CHECK_FALSE(row->getResetAction()->getMouseInputEnabled());
 
     const int editorWidth=row->getEditor()->getWidth();
 
     CHECK(row->setValueText("3"));
     CHECK_FALSE(row->isAtDefault());
-    CHECK_FALSE(row->getResetAction()->hidden());
+    CHECK(row->isResetShown());
     scene.frame();
+    // shown by its opacity: the frame laid nothing out
+    CHECK(scene.canvas->getLayoutStats().passes == 0);
+    CHECK(row->getResetAction()->effectiveSurfaceOpacity() == 1.0f);
+    CHECK(row->getResetAction()->getMouseInputEnabled());
     // its room was kept: the editor's width did not change
     CHECK(row->getEditor()->getWidth() == editorWidth);
     const Rect reset=row->getResetAction()->getBounds();
@@ -161,7 +170,7 @@ TEST_CASE("a row's reset shows only while the value differs from its default, an
 
     scene.click(row->getResetAction());
     CHECK(row->getValueText() == "1");
-    CHECK(row->getResetAction()->hidden());
+    CHECK_FALSE(row->isResetShown());
     REQUIRE(log.entries.size() == 3);
     CHECK((log.entries[0].first == row));
     CHECK(log.entries[0].second == size_t(controls::EditPhase::Begin));
@@ -178,16 +187,16 @@ TEST_CASE("a row's reset shows only while the value differs from its default, an
     // a user edit away from the default shows it again
     log.entries.clear();
     row->setValueText("1");
-    CHECK(row->getResetAction()->hidden());
+    CHECK_FALSE(row->isResetShown());
     row->getEditor()->focus();
     input::onKeyEvent(scene.canvas, keys::Up, true);
     input::onKeyEvent(scene.canvas, keys::Up, false);
     scene.frame();
     CHECK(log.entries.size() == 3);
-    CHECK_FALSE(row->getResetAction()->hidden());
+    CHECK(row->isResetShown());
 
     row->clearDefaultValue();
-    CHECK(row->getResetAction()->hidden());
+    CHECK_FALSE(row->isResetShown());
     CHECK(row->isAtDefault());
 }
 
@@ -245,7 +254,7 @@ TEST_CASE("a row's context menu copies one row's value and pastes it into anothe
         REQUIRE(log.entries.size() == 3);
         CHECK((log.entries[0].first == to));
         CHECK(log.entries[2].second == size_t(controls::EditPhase::Commit));
-        CHECK_FALSE(to->getResetAction()->hidden());
+        CHECK(to->isResetShown());
         CHECK(from->getValueText() == "2.5");
 
         // one menu for both rows

@@ -595,6 +595,9 @@ void PropertyRow::setDefaultValueText(const String &text)
         m_reset->setToolTipText("Reset to default");
         m_reset->setTabable(false);
         m_reset->onPressCaller.add(this, &PropertyRow::onResetPressed);
+        // made unshown: valueChanged() shows it
+        m_reset->setOpacity(0);
+        m_reset->setMouseInputEnabled(false);
     }
 
     const bool had=m_hasDefault;
@@ -602,7 +605,10 @@ void PropertyRow::setDefaultValueText(const String &text)
     m_default=text;
     m_hasDefault=true;
     if(!had)
+    {
+        m_reset->show();
         invalidate();
+    }
     valueChanged();
 }
 
@@ -613,6 +619,9 @@ void PropertyRow::clearDefaultValue()
 
     m_hasDefault=false;
     m_default.clear();
+    m_resetShown=false;
+    m_reset->setOpacity(0);
+    m_reset->setMouseInputEnabled(false);
     m_reset->hide();
     invalidate();
 }
@@ -635,9 +644,17 @@ void PropertyRow::valueChanged()
 
     const bool shown=m_hasDefault && !isAtDefault();
 
-    if(shown == !m_reset->hidden())
+    if(shown == m_resetShown)
         return;
-    m_reset->setHidden(!shown);
+    // shown and unshown by its opacity, not its visibility, so the row lays
+    // nothing out: an edit away from the default writes the reset's slots and
+    // nothing else; unshown it takes no mouse
+    m_resetShown=shown;
+    if(shown)
+        m_reset->clearOpacity();
+    else
+        m_reset->setOpacity(0);
+    m_reset->setMouseInputEnabled(shown);
 }
 
 bool PropertyRow::resetToDefault()

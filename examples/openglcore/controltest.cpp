@@ -20275,7 +20275,7 @@ static bool runPropertyGridScenario(Session &s, const std::string &shotDir, bool
 
         checks.check("drag_edit", good && edited, why+(edited?"":"the drag was not one edit of the Layer row: "
             +std::to_string(log.entries.size())+" onEdit, value "+layer->getValueText()));
-        checks.check("reset_shown", layer->getResetAction() && !layer->getResetAction()->hidden(),
+        checks.check("reset_shown", layer->isResetShown(),
             "the Layer row's reset is hidden though its value differs from its default");
     }
 
@@ -20294,9 +20294,9 @@ static bool runPropertyGridScenario(Session &s, const std::string &shotDir, bool
 
         const bool good=rowFrameGood(s, codeEditorFrame(s), layer, before, why, "reset");
 
-        checks.check("reset", good && log.oneEdit(layer) && layer->getValueText() == "0" && reset->hidden(),
+        checks.check("reset", good && log.oneEdit(layer) && layer->getValueText() == "0" && !layer->isResetShown(),
             why+"value "+layer->getValueText()+", "+std::to_string(log.entries.size())+" onEdit, reset "
-            +(reset->hidden()?"hidden":"shown"));
+            +(layer->isResetShown()?"shown":"hidden"));
     }
 
     // (3) a typed edit of the Name row's TextBox, Return committing

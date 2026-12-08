@@ -25,6 +25,7 @@
 #include <gweni/controls/nodeGraph.h>
 #include <gweni/controls/overlayPanel.h>
 #include <gweni/controls/progressBar.h>
+#include <gweni/controls/propertyGrid.h>
 #include <gweni/controls/propertySlider.h>
 #include <gweni/controls/reorderable.h>
 #include <gweni/controls/scrollControl.h>
@@ -2819,6 +2820,72 @@ private:
 };
 
 //-----------------------------------------------------------------------------
+// property-edit: a PropertyGrid filling the canvas, N int rows (DragNumbers)
+// in expanded groups of 20, scrolled to its end in the first warm-up frame and
+// its last row dragged: pressed in the last warm-up frame, then moved 3 units
+// a frame, 10 frames right and 10 left (the value 100..130, so its text keeps
+// its width), released in the last measured one. A frame writes the row's
+// slots (the number's glyphs, its reset once it differs from its default),
+// lays nothing out and reaches the grid's onEdit, the same at any N: the rows
+// are real controls, but the edit stays in its row. The last row, so the
+// release's hover hit test finds it in the body's last group first.
+//-----------------------------------------------------------------------------
+class PropertyEditScene: public Scene
+{
+public:
+    static constexpr int GroupRows=20;
+
+    void build(SceneContext &ctx) override
+    {
+        m_grid=ctx.canvas->newChild<controls::PropertyGrid>();
+        m_grid->setDock(DockPosition::Center);
+
+        const int n=std::max(ctx.n, 1);
+        controls::PropertyGroup *group=nullptr;
+
+        for(int i=0; i < n; ++i)
+        {
+            if(i%GroupRows == 0)
+                group=m_grid->addGroup("Group "+std::to_string(i/GroupRows));
+
+            controls::PropertyRow *row=m_grid->addRow(group, "Value "+std::to_string(i), "int");
+
+            row->setValueText("100");
+            row->setDefaultValueText("100");
+            m_row=row;
+        }
+    }
+    void step(SceneContext &ctx, int frame) override
+    {
+        if(frame == -3)
+        {
+            m_grid->getScroll()->scrollToBottom();
+            return;
+        }
+        if(frame < -1)
+            return;
+        if(!m_pressed)
+        {
+            controls::Base *editor=m_row->getEditor();
+
+            moveMouse(ctx, m_mouse, editor->localPosToCanvas(Point(editor->getWidth()/2, editor->getHeight()/2)));
+            ctx.canvas->inputMouseButton(0, true);
+            m_pressed=true;
+        }
+        if(frame < 0)
+            return;
+        moveMouse(ctx, m_mouse, m_mouse+Point((frame/10)%2 == 0?3:-3, 0));
+        if(frame == ctx.frames-1)
+            ctx.canvas->inputMouseButton(0, false);
+    }
+private:
+    controls::PropertyGrid *m_grid=nullptr;
+    controls::PropertyRow *m_row=nullptr;
+    bool m_pressed=false;
+    Point m_mouse{-1, -1};
+};
+
+//-----------------------------------------------------------------------------
 // dock-preview: a DockSpace filling the canvas, four leaves (left, right, top
 // and bottom of the middle) holding N Labels between them, and a "drag" panel
 // of its own in the middle whose tab is pressed and dragged past the threshold
@@ -2923,6 +2990,9 @@ const std::vector<SceneInfo> &scenes()
         {"property-slider-drag", "drag the first logarithmic PropertySlider among N real rows",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new PropertySliderScene(false)); }},
+        {"property-edit", "drag the first DragNumber row of a PropertyGrid of N rows in groups of 20",
+            true, 1000, 3, 20, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new PropertyEditScene()); }},
         {"property-slider-entry", "open and cancel typed entry in the first PropertySlider among N real rows",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new PropertySliderScene(true)); }},

@@ -193,8 +193,12 @@ public:
     bool resetToDefault();
     //! The reset action shown or hidden for the value now.
     void valueChanged();
-    //! The reset action (null until a default is set).
+    //! The reset action (null until a default is set): while the row has a
+    //! default it keeps its place, drawn at opacity 0 and taking no mouse
+    //! while the value is the default.
     Button *getResetAction() const { return m_reset; }
+    //! Whether the reset action shows (the value differs from the default).
+    bool isResetShown() const { return m_resetShown; }
 
     //! An action at the row's right, after the reset action and the ones
     //! before it: a flat ToolButton showing \p text, or with \p image that
@@ -280,6 +284,7 @@ protected:
     bool m_appliedDisabled=false;
     String m_default;
     bool m_hasDefault=false;
+    bool m_resetShown=false;
     bool m_overridden=false;
     Button *m_reset=nullptr;
     std::vector<Button *> m_actions;

@@ -58,6 +58,8 @@ GWENI_CONTROL_CONSTRUCTOR(DragNumber)
     setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
     setPadding(Padding(4, 2, 4, 2));
     setDefaultTextAlignment(Alignment::Center);
+    // a new value of the same width (a drag's step) lays nothing out
+    m_text->setSameSizeKeepsLayout(true);
     setMouseInputEnabled(true);
     setKeyboardInputEnabled(true);
     setTabable(true);
