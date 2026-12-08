@@ -609,6 +609,13 @@ void MenuStrip::update(renderer::Base *renderer, controls::Base *baseControl)
     if(m_primitives.empty())
         return;
 
+    // a strip whose surface is off (setShouldDrawBackground(false): it sits on
+    // a bar that draws its own) hides its primitive
+    if(!baseControl->shouldDrawBackground())
+    {
+        renderer->hidePrimitive(m_primitives[0]);
+        return;
+    }
     tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::MenuStrip);
 }
 

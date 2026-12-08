@@ -37,6 +37,7 @@
 #include <gweni/skins/textured/texturedControls.h>
 #include <gweni/skins/textured/texturedSkin.h>
 
+#include <gweni/controls/menuStrip.h>
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -456,6 +457,28 @@ TEST_CASE("a WindowControl with setShouldDrawBackground(false) draws no body, an
     CHECK_FALSE(scene.renderer.drewInto(ids[0]));
 
     scene.window->setShouldDrawBackground(true);
+    scene.frame();
+    CHECK(scene.renderer.drewInto(ids[0]));
+}
+
+TEST_CASE("a MenuStrip with setShouldDrawBackground(false) draws no surface, and draws it again when it is back on")
+{
+    // a strip on a bar that draws its own (desire's translucent top bar) would stack its surface over the bar's
+    WindowScene scene;
+    controls::MenuStrip *strip=scene.canvas->newChild<controls::MenuStrip>();
+    strip->addItem("File");
+    scene.frame();
+
+    const std::vector<size_t> ids=strip->getSkinControl()->getPrimitives();
+    REQUIRE_FALSE(ids.empty());
+    CHECK(scene.renderer.drewInto(ids[0]));
+
+    strip->setShouldDrawBackground(false);
+    scene.frame();
+    CHECK(scene.renderer.hid(ids[0]));
+    CHECK_FALSE(scene.renderer.drewInto(ids[0]));
+
+    strip->setShouldDrawBackground(true);
     scene.frame();
     CHECK(scene.renderer.drewInto(ids[0]));
 }
