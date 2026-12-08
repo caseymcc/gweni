@@ -5004,7 +5004,9 @@ two programs and the draws. What follows describes both together:
   a sort column set, `setRowOrder`, `rebind()`, a row removed above it); its row removed
   or its item past a new count cancels it. A TreeTable's edit follows its node instead:
   a splice, a re-sort or rows built again move it to the node's new index
-  (`TreeTable::EditFollowScope`, `DataTable::editItemMoved()`) and run no app code, since
+  (`TreeTable::EditFollowScope`, `DataTable::editItemMoved()`; one scope round a move's
+  two splices, as `keepSorted`'s for the app's `nodeChanged()` of the node or an ancestor,
+  since the first takes the node out) and run no app code, since
   a commit handler that applies a rename with `nodeChanged()` re-sorts and would leave
   the outer splice's indexes stale; a public edit that hides the node (a collapse above
   it, `collapseAll`, a filter, `resetChildren` of an ancestor, a move of it) commits it

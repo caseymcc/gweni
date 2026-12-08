@@ -29,7 +29,8 @@
  *  an expand, a collapse or expandAll (no app code runs mid-splice, so a
  *  rename applied with nodeChanged() from the commit keeps the shown rows a
  *  preorder); a collapse hiding it commits it first and its node's removal
- *  cancels it. A header sort click that ends an edit in source mode leaves
+ *  cancels it; the app's nodeChanged() re-sorting the edited node or an
+ *  ancestor keeps it open on its node. A header sort click that ends an edit in source mode leaves
  *  the keyboard on the table, as one with no edit open does.
  *  In row mode a selection change moves the ring between the row it leaves
  *  and the one it reaches alone, and without editors no row has one.
@@ -1155,4 +1156,89 @@ TEST_CASE("DataTable cell edit: a header sort click that ends the edit leaves th
     CHECK(KeyboardFocus == table);
     scene.key(keys::Down);
     CHECK(table->getSelectedItem() == 3);
+}
+
+TEST_CASE("DataTable cell edit: a TreeTable edit stays open as nodeChanged re-sorts its node or an ancestor")
+{
+    using NodeId=controls::TreeTable::NodeId;
+    test::StubRenderer renderer;
+    test::StubSkin skin{&renderer};
+    input::resetPointerState();
+    float clock=9000.0f;
+    platform::setTimeSource([&clock]() { return clock; });
+    controls::Canvas *canvas=new controls::Canvas(&skin);
+    canvas->setSize(600, 500);
+    controls::TreeTable *tree=canvas->newChild<controls::TreeTable>();
+    tree->setBounds(10, 10, 400, 300);
+    tree->setColumnCount(1);
+    std::map<NodeId, String> names{{1, "b"}, {2, "c"}, {20, "x"}, {21, "y"}};
+    tree->setNodeBinder([&](controls::DataTableRow *row, NodeId id, size_t) { row->setCellText(0, names[id]); });
+    tree->addNode(controls::TreeTable::Root, 1);
+    tree->addNode(controls::TreeTable::Root, 2);
+    tree->addNode(2, 20);
+    tree->addNode(2, 21);
+    tree->setSortComparator(0, [&](NodeId a, NodeId b) { return names[a] < names[b]; });
+    tree->setSortColumn(0, controls::SortDirection::Ascending, false);
+    tree->setColumnEditor(0, [](controls::Base *parent) -> controls::Base * { return parent->newChild<controls::TextBox>(); });
+    std::vector<std::pair<size_t, String>> phases;
+    struct Rec: public event::Handler
+    {
+        void rec(event::Info info) { out->push_back({info.integer, info.string}); }
+        std::vector<std::pair<size_t, String>> *out=nullptr;
+    } rec;
+    rec.out=&phases;
+    tree->onCellEdit.add(&rec, &Rec::rec);
+    tree->setExpanded(2, true);
+    auto frame=[&]() { canvas->updateCanvas(); canvas->renderCanvas(); };
+    auto ids=[&]()
+    {
+        std::string s;
+        for(auto &n : tree->getVisibleNodes())
+            s+=std::to_string(n.id)+" ";
+        return s;
+    };
+    frame();
+    frame();
+    REQUIRE(ids() == "1 2 20 21 ");
+
+    tree->setSelectedNode(20);
+    tree->focus();
+    frame();
+    input::onKeyEvent(canvas, keys::F2, true);
+    input::onKeyEvent(canvas, keys::F2, false);
+    frame();
+    REQUIRE(tree->isEditingCell());
+    canvas->inputCharacter('q');
+    frame();
+
+    std::string expected;
+    SUBCASE("an ancestor re-sorted")
+    {
+        names[2]="a";
+        tree->nodeChanged(2);
+        expected="2 20 21 1 ";
+    }
+    SUBCASE("the edited node re-sorted")
+    {
+        names[20]="z";
+        tree->nodeChanged(20);
+        expected="1 2 21 20 ";
+    }
+    CHECK(ids() == expected);
+    REQUIRE(tree->isEditingCell());
+    CHECK(tree->nodeForItem(tree->getEditItem()) == 20);
+    frame();
+    frame();
+    CHECK(tree->isEditingCell());
+    CHECK(tree->nodeForItem(tree->getEditItem()) == 20);
+    // Begin, then the typed Update: no Cancel
+    REQUIRE(phases.size() == 2);
+    CHECK(phases[1].second == "xq");
+
+    input::onMouseClicked(canvas, 0, false);
+    HoveredControl=nullptr;
+    KeyboardFocus=nullptr;
+    MouseFocus=nullptr;
+    delete canvas;
+    platform::setTimeSource(nullptr);
 }

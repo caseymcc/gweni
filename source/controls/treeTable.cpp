@@ -1175,6 +1175,9 @@ void TreeTable::keepSorted(NodeId id, bool verify)
         return;
 
     const AnchorScope anchor(*this);
+    // One scope round both splices: the first takes the edited node out
+    // and only the second puts it back.
+    const EditFollowScope editFollow(*this);
     const size_t end=subtreeEnd(item);
     const std::vector<VisibleNode> moved(m_visible.begin()+item, m_visible.begin()+end);
 
