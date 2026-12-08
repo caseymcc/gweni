@@ -148,12 +148,28 @@ void ColorEdit::setDisabled(bool active)
 
 void ColorEdit::onPartEdit(event::Info info)
 {
+    const EditPhase phase=static_cast<EditPhase>(info.integer);
+
     // a user's edit of a part gives a mixed ColorEdit its colour
-    if(m_edits.isMixed() && static_cast<EditPhase>(info.integer) == EditPhase::Begin)
-        m_edits.setMixed(false);
+    if(phase == EditPhase::Begin)
+    {
+        m_editBeganMixed=m_edits.isMixed();
+        if(m_editBeganMixed)
+            m_edits.setMixed(false);
+    }
 
     // a field, or the picker (whose own parts' edits are the picker's)
     m_edits.forward(info, info.controlCaller);
+
+    // its Cancel, the colour beneath back, makes it mixed again
+    if(phase == EditPhase::Cancel || phase == EditPhase::Commit)
+    {
+        const bool remix=(phase == EditPhase::Cancel) && m_editBeganMixed;
+
+        m_editBeganMixed=false;
+        if(remix)
+            m_edits.setMixed(true);
+    }
 }
 
 void ColorEdit::buildFields()

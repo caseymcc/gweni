@@ -46,6 +46,16 @@ void ValueEditor::setState(State state, bool &flag, bool on)
 
 void ValueEditor::setMixed(bool mixed)
 {
+    // a partly mixed composite's clear reaches the parts that are
+    const bool partly=m_partlyMixed;
+
+    m_partlyMixed=false;
+    if(!mixed && !m_mixed && partly)
+    {
+        if(m_stateHandler)
+            m_stateHandler(State::Mixed);
+        return;
+    }
     setState(State::Mixed, m_mixed, mixed);
 }
 

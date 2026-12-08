@@ -178,13 +178,21 @@ public:
     //! Mixed: the values the editor stands for differ, so it shows MixedText
     //! (or an indeterminate look) and no value: valueText() is empty and
     //! copyValue() copies nothing. The value the app sets meanwhile is kept
-    //! beneath it, unshown. A user's edit gives it a value and clears it, in
-    //! that edit's own lifecycle (one Begin, Update and Commit): a drag or a
-    //! key step from the value beneath (the editor's value, which starts in
-    //! its range), typed entry from an empty box, a paste from the pasted
-    //! value; an edit cancelled puts the mixed state back with the value.
+    //! beneath it, unshown (its change event firing as ever, but a TextBox's
+    //! setText, whose shown text stays empty, fires no onTextChanged). A
+    //! user's edit gives it a value and clears it, in that edit's own
+    //! lifecycle (one Begin, Update and Commit): a drag or a key step from
+    //! the value beneath (the editor's value, which starts in its range),
+    //! typed entry from an empty box, a paste from the pasted value; an edit
+    //! cancelled puts the mixed state back with the value.
     void setMixed(bool mixed);
     bool isMixed() const { return m_mixed; }
+    //! A composite some of whose parts are mixed (not all, so it is not
+    //! mixed itself; VectorField's components): setMixed(false) then still
+    //! calls the state handler, which clears those parts. The composite
+    //! keeps it; setMixed() clears it.
+    void setPartlyMixed(bool partly) { m_partlyMixed=partly; }
+    bool isPartlyMixed() const { return m_partlyMixed; }
     //! Read-only: the editor shows its value and takes the focus, a selection
     //! and Ctrl+C, but no drag, key step, typed entry, pick, toggle or paste
     //! (pasteValue() takes nothing), so it fires no onEdit; an edit in
@@ -238,6 +246,7 @@ private:
     bool m_discrete=false;
     bool m_pasting=false;
     bool m_mixed=false;
+    bool m_partlyMixed=false;
     bool m_readOnly=false;
     bool m_inherited=false;
     StateHandler m_stateHandler;

@@ -561,9 +561,11 @@ protected:
     //! Whether the edit in progress cleared mixed.
     bool m_editBeganMixed=false;
 
+    //! The value's parser (setValueText(), a paste).
+    bool parseValueText(const String &text);
+
     ValueEditor m_edits{this, [this]() { return getText(); }, [this](const String &text) {
-        setText(text);
-        return true;
+        return parseValueText(text);
     }};
 };
 

@@ -9673,7 +9673,7 @@ it onto the editor's own look.
 
 **Mixed** shows `ValueEditor::MixedText` (an em dash) or an indeterminate look, and no value:
 `valueText()` is empty and `copyValue()` copies nothing. The app's sets meanwhile keep it and set
-the value beneath (its change event fires as ever). A user's edit gives it a value and clears it in
+the value beneath (its change event fires as ever, but for the `TextBox` family's, below). A user's edit gives it a value and clears it in
 that edit's own lifecycle, with an Update even when the value beneath stays (the shown value
 changed): a drag or a key step starts at the value beneath (the editor's value, which starts in its
 range), typed entry opens empty (committed untouched, it stays mixed), and a paste clears it after
@@ -9685,7 +9685,9 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
   text.
 - `VectorField` is mixed as a whole when every component is: the row's `setMixed` sets every
   component (and one added later), `setComponentMixed(i, on)` one, a component's edit clears that
-  one alone, and a paste into the row gives every component its value.
+  one alone, and a paste into the row gives every component its value; with only some components
+  mixed the row is not, but is `isPartlyMixed()` (`ValueEditor::setPartlyMixed`), so its
+  `setMixed(false)` still clears them.
 - `CheckBox` draws a dash (a 2-unit bar half the box wide, the `CheckMixed` surface, `Muted`
   while disabled) in the tick's slot, whatever it holds beneath; a click (on the box, its row's
   label, Space) checks it and clears mixed, one discrete edit even when it was checked beneath. A
@@ -9696,9 +9698,11 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
   turns it on and clears mixed, one discrete edit, the thumb sliding from the centre.
 - The `TextBox` family shows no text and the dash as its hint (shown focused too, the app's own
   hint kept beneath and back once cleared); the app's `setText` sets the text beneath (`getText()`
-  is "" meanwhile), the app's clear shows it again, the user's first change of the text
+  is "" meanwhile) and fires no `onTextChanged`, the shown text staying "" (the one change event a
+  set beneath does not fire), the app's clear shows it again, the user's first change of the text
   (`setEditedText`: typing, a delete, its own paste) clears it keeping what was typed, so typed entry
-  starts empty, and Escape cancelling that edit (`setEscapeCancelsEdit`) makes it mixed again with
+  starts empty, a `pasteValue()` (Ctrl+V on a composite's field) firing `onTextChanged` once as
+  unmixed, even of the text beneath, and Escape cancelling that edit (`setEscapeCancelsEdit`) makes it mixed again with
   the text beneath kept. `NumericUpDown` is one, its `getIntValue()` the value beneath, a button or
   key step starting from it.
 - `ComboBox` shows the dash, `selectItem()` moving the selection beneath; a pick, or Up or Down (from
@@ -9709,7 +9713,7 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
 - `ColorEdit` gives its swatch a neutral fill (`ColorButton::setMixed`, the `ColorSwatchMixed`
   surface, its tooltip the dash) and every field the TextBox's mixed look; a user's edit of a field
   or the picker clears every part at its Begin, the colour beneath shown and the edit going on from
-  there.
+  there, and its Cancel makes it mixed again with the colour beneath.
 
 `ColorEdit::setDisabled` disables its swatch, labels and fields (#724), those of a new mode too; the
 picker closes with its disabled anchor and opens on none (the popup's rule).

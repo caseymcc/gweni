@@ -25,7 +25,8 @@
  *  draws it again once cleared; the Slider's thumb is hidden. A VectorField
  *  is mixed as a whole when every component is: the row's setMixed sets
  *  every component, a component's own edit clears that one alone, a row's
- *  paste clears them all, and a component added to a mixed row is mixed.
+ *  paste clears them all, a component added to a mixed row is mixed, and
+ *  the row's setMixed(false) clears the components with only some mixed.
  *
  *  A mixed CheckBox draws a dash in place of its tick (a second rounded
  *  rect, the tick an icon) whatever it holds beneath, and a click checks it
@@ -40,13 +41,15 @@
  *  app's setText going beneath and its own hint back once cleared; the app's
  *  clear shows the text beneath, typing clears it keeping what was typed
  *  (Begin, Update, Commit with Return), and Escape cancelling that edit makes
- *  it mixed again with the text beneath kept. A mixed NumericUpDown's value
+ *  it mixed again with the text beneath kept; a paste into it fires
+ *  onTextChanged once, as unmixed, the text beneath pasted included. A mixed NumericUpDown's value
  *  is the one beneath and a key step starts from it. A mixed ComboBox shows
  *  the dash, selectItem() moving the selection beneath, and Down from the
  *  last item gives it that item, one edit; a mixed SearchComboBox shows the
  *  dash, Down picks the next option from the one beneath, and a multi-select
  *  box hides its chips. A mixed ColorEdit has a neutral swatch (its tooltip
- *  the dash) and dashed fields, typing in a field clears every part, and a
+ *  the dash) and dashed fields, typing in a field clears every part, a drag
+ *  in its picker Escape cancels makes it mixed again, and a
  *  disabled ColorEdit disables its swatch, labels and fields and opens no
  *  picker (#724).
  *
@@ -649,6 +652,13 @@ TEST_CASE("Editor states: a VectorField is mixed when every component is, and a 
     CHECK_FALSE(row->isComponentMixed(1));
     CHECK_FALSE(row->isComponentMixed(2));
     CHECK(edits->valueText() == "1, 3, 0");
+
+    // and so does it with only some components mixed (the row itself not)
+    row->setComponentMixed(1, true);
+    REQUIRE_FALSE(edits->isMixed());
+    edits->setMixed(false);
+    CHECK_FALSE(row->isComponentMixed(1));
+    CHECK(edits->valueText() == "1, 3, 0");
 }
 
 TEST_CASE("Editor states: a paste into a mixed VectorField gives every component its value")
@@ -850,6 +860,41 @@ TEST_CASE("Editor states: a mixed TextBox shows the dash as its hint and keeps i
     CHECK(box->getText() == "second");
     CHECK(box->getPlaceholderText()->getText() == "Name");
     CHECK_FALSE(box->isPlaceholderShown());
+}
+
+TEST_CASE("Editor states: a paste into a mixed TextBox fires onTextChanged once, as unmixed")
+{
+    Scene scene;
+    controls::TextBox *box=makeBox(scene);
+    ValueEditor *edits=box->asValueEditor();
+    Recorder recorder;
+    Counter changes;
+
+    box->setText("beneath");
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    box->onTextChangedCaller.add(&changes, &Counter::changed);
+    scene.frame();
+
+    edits->setMixed(true);
+    platform::setClipboardText("pasted");
+    edits->pasteValue();
+    CHECK_FALSE(edits->isMixed());
+    CHECK(box->getText() == "pasted");
+    CHECK(changes.count == 1);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+
+    // the text beneath pasted: still a change of the shown text
+    changes.count=0;
+    recorder.phases.clear();
+    box->setText("same");
+    changes.count=0;
+    edits->setMixed(true);
+    platform::setClipboardText("same");
+    edits->pasteValue();
+    CHECK_FALSE(edits->isMixed());
+    CHECK(box->getText() == "same");
+    CHECK(changes.count == 1);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
 }
 
 TEST_CASE("Editor states: typing into a mixed TextBox clears it keeping the typed text, Escape makes it mixed again")
@@ -1056,6 +1101,44 @@ TEST_CASE("Editor states: a mixed ColorEdit shows a neutral swatch and dashed fi
     CHECK(phasesText(recorder.phases) == "Begin Update");
     scene.key(keys::Return);
     CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
+TEST_CASE("Editor states: a mixed ColorEdit's picker drag Escape cancels puts the mixed state back")
+{
+    Scene scene;
+    controls::ColorEdit *edit=scene.canvas->newChild<controls::ColorEdit>();
+    ValueEditor *edits=edit->asValueEditor();
+    Recorder recorder;
+
+    edit->setPos(20, 20);
+    edit->setColor(Color(10, 20, 30, 255), false);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+    edits->setMixed(true);
+    scene.frame();
+
+    scene.press(Scene::centreOf(edit->getSwatch()));
+    scene.release();
+    REQUIRE(edit->isPickerOpen());
+    controls::ColorLerpBox *box=nullptr;
+    test::forEachControl(edit->getPicker(), [&](Base *control) {
+        if(!box)
+            box=gweni_cast<controls::ColorLerpBox>(control);
+    });
+    REQUIRE(box != nullptr);
+    scene.drag(Scene::centreOf(box), Point(-8, 8), 2, true);
+    CHECK(phasesText(recorder.phases) == "Begin Update Cancel");
+    CHECK((edit->getColor() == Color(10, 20, 30, 255)));
+    CHECK(edits->isMixed());
+    CHECK(edit->getSwatch()->isMixed());
+    CHECK(edit->getField(0)->getText().empty());
+
+    // kept, the drag commits and the colour shows
+    recorder.phases.clear();
+    scene.drag(Scene::centreOf(box), Point(-8, 8), 2);
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    CHECK_FALSE(edits->isMixed());
+    CHECK_FALSE(edit->getSwatch()->isMixed());
 }
 
 TEST_CASE("Editor states: a disabled ColorEdit disables its swatch, labels and fields and opens no picker (#724)")

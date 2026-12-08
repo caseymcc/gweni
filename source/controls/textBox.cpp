@@ -422,6 +422,21 @@ void TextBox::updateCaretBlink()
     m_caretBlink.step(this);
 }
 
+// A paste into a mixed box is the user's change of the text it shows (none):
+// mixed is cleared keeping that, so the pasted text is a change and fires
+// onTextChanged as it does unmixed, even when it is the text beneath.
+bool TextBox::parseValueText(const String &text)
+{
+    if(m_edits.isPasting() && m_edits.isMixed())
+    {
+        m_typingUnmixes=true;
+        m_edits.setMixed(false);
+        m_typingUnmixes=false;
+    }
+    setText(text);
+    return true;
+}
+
 void TextBox::setText(const String &strArg, bool doEvents)
 {
     // mixed, the app's text goes beneath, unshown

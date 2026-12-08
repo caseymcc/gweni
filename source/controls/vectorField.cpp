@@ -210,13 +210,21 @@ bool VectorField::isComponentMixed(int index) const
 void VectorField::syncMixed()
 {
     bool all=(m_count > 0);
+    bool any=false;
 
     for(int i=0; i < m_count; ++i)
-        all=all && m_fields[i]->asValueEditor()->isMixed();
+    {
+        const bool mixed=m_fields[i]->asValueEditor()->isMixed();
+
+        all=all && mixed;
+        any=any || mixed;
+    }
 
     m_syncingMixed=true;
     m_edits.setMixed(all);
     m_syncingMixed=false;
+    // some components alone: the row's setMixed(false) still clears them
+    m_edits.setPartlyMixed(any && !all);
 }
 
 void VectorField::setValue(int index, double value, bool doEvents)

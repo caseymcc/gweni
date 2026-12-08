@@ -153,6 +153,9 @@ protected:
     bool m_alpha=true;
     //! Set while it gives the picker a colour, whose onColorChanged it ignores.
     bool m_settingPicker=false;
+    //! Whether the part's edit in progress cleared mixed (its Cancel puts it
+    //! back).
+    bool m_editBeganMixed=false;
 
     ColorButton *m_swatch=nullptr;
     //! R, G, B, A in Rgba mode; the hex field in m_fields[0] in Hex mode.
