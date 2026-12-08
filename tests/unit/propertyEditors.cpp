@@ -10,7 +10,8 @@
  *  range, a track press and a paste rounded; bool a
  *  Switch, or a CheckBoxWithLabel with no label when asked; vec2..4 a VectorField of that many
  *  components; color a ColorEdit; enum a SearchComboBox of the options; string
- *  a TextBox whose Escape cancels; key a KeyBindingEditor), each a value editor whose setValueText()
+ *  a TextBox whose Escape cancels; key a KeyBindingEditor; path a FilePathEditor whose Escape cancels,
+ *  its mode and exists-validator from the hints), each a value editor whose setValueText()
  *  and valueText() round-trip its value. registerPropertyEditor() adds an
  *  app's type, replaces a built-in one and, with no factory, removes one; an
  *  unknown type, or a factory making no value editor, gives null and leaves
@@ -29,6 +30,7 @@
 #include <gweni/controls/checkBox.h>
 #include <gweni/controls/colorEdit.h>
 #include <gweni/controls/dragNumber.h>
+#include <gweni/controls/filePathEditor.h>
 #include <gweni/controls/keyBindingEditor.h>
 #include <gweni/controls/properties.h>
 #include <gweni/controls/propertyEditors.h>
@@ -143,6 +145,11 @@ TEST_CASE("the built-in property types make their editors, each a value editor t
             auto *field=gweni_cast<controls::KeyBindingEditor>(e);
             return field && !field->getCaptureMouse();
         }},
+        {"path", {}, "/data/scene.json", "/data/scene.json", [](controls::Base *e) {
+            auto *field=gweni_cast<controls::FilePathEditor>(e);
+            return field && field->getEscapeCancelsEdit() && (field->getMode() == controls::FilePathEditor::Mode::OpenFile)
+                && !field->hasValidator();
+        }},
     };
 
     for(const Case &c : cases)
@@ -158,6 +165,31 @@ TEST_CASE("the built-in property types make their editors, each a value editor t
         CHECK(editor->asValueEditor()->valueText() == c.expected);
         delete editor;
     }
+}
+
+TEST_CASE("a path property takes its mode and exists-validator from the hints")
+{
+    Scene scene;
+    controls::PropertyEditorHints hints;
+
+    hints.pathMode="folder";
+    hints.pathMustExist=true;
+
+    std::unique_ptr<controls::Base> folder(controls::createPropertyEditor(scene.canvas, "path", hints));
+    auto *field=gweni_cast<controls::FilePathEditor>(folder.get());
+
+    REQUIRE(field != nullptr);
+    CHECK((field->getMode() == controls::FilePathEditor::Mode::Folder));
+    CHECK(field->hasValidator());
+
+    hints.pathMode="save";
+    hints.pathMustExist=false;
+
+    std::unique_ptr<controls::Base> save(controls::createPropertyEditor(scene.canvas, "path", hints));
+    field=gweni_cast<controls::FilePathEditor>(save.get());
+    REQUIRE(field != nullptr);
+    CHECK((field->getMode() == controls::FilePathEditor::Mode::SaveFile));
+    CHECK_FALSE(field->hasValidator());
 }
 
 TEST_CASE("a bool property with checkBox hints is a CheckBoxWithLabel, and an int slider's value is whole")

@@ -9,6 +9,7 @@
 #include <gweni/controls/checkBox.h>
 #include <gweni/controls/colorEdit.h>
 #include <gweni/controls/dragNumber.h>
+#include <gweni/controls/filePathEditor.h>
 #include <gweni/controls/keyBindingEditor.h>
 #include <gweni/controls/propertySlider.h>
 #include <gweni/controls/searchComboBox.h>
@@ -128,6 +129,17 @@ std::map<String, PropertyEditorFactory> &registry()
 
             box->setEscapeCancelsEdit(true);
             return box;
+        }},
+        {"path", [](Base *parent, const PropertyEditorHints &hints) -> Base * {
+            FilePathEditor *field=parent->newChild<FilePathEditor>();
+
+            if(hints.pathMode == "save")
+                field->setMode(FilePathEditor::Mode::SaveFile);
+            else if(hints.pathMode == "folder")
+                field->setMode(FilePathEditor::Mode::Folder);
+            field->setExistsValidation(hints.pathMustExist);
+            field->setEscapeCancelsEdit(true);
+            return field;
         }},
     };
 

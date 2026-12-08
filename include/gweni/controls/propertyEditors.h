@@ -46,6 +46,11 @@ struct GWENI_EXPORT PropertyEditorHints
     //! A key row's capture of the mouse buttons too
     //! (KeyBindingEditor::setCaptureMouse).
     bool captureMouse=false;
+    //! A path row's FilePathEditor::Mode: "open" (OpenFile, also for any other
+    //! text), "save" or "folder"; with pathMustExist its exists-validator on.
+    //! Its filters and browse handler are the app's, set on the row's editor.
+    String pathMode;
+    bool pathMustExist=false;
 
     //! The range as hints, for an addRow() call.
     static PropertyEditorHints range(double min, double max)
@@ -79,7 +84,9 @@ using PropertyEditorFactory=std::function<Base *(Base *parent, const PropertyEdi
 //! - "enum": a SearchComboBox of PropertyEditorHints::options;
 //! - "string": a TextBox whose Escape cancels its edit;
 //! - "key": a KeyBindingEditor (capturing the mouse buttons too with
-//!   PropertyEditorHints::captureMouse).
+//!   PropertyEditorHints::captureMouse);
+//! - "path": a FilePathEditor (PropertyEditorHints::pathMode and
+//!   pathMustExist), its Escape cancelling its edit too.
 //!
 //! Registers \p factory for \p type, an app's own or in place of a built-in
 //! one; a null factory removes the type. Returns whether a factory was there
