@@ -8378,8 +8378,9 @@ own or else its editor's). The same list again changes nothing, a new list keeps
 buttons (a new count lays out, new gradients mark the bars) and hides the ones past it.
 A click (`applyPreset`) copies the preset's stops and interpolation into the gradient:
 `gradientChanged()`, `onChanged` once and one discrete edit (the button its part); the
-gradient that preset already is, and a disabled editor, do nothing. `--scenario
-gradient-editor` clicks the opaque editor's second preset: one discrete edit, one
+gradient that preset already is, and a disabled or read-only editor (its preset
+buttons disabled then, #998), do nothing. `--scenario gradient-editor` clicks the
+opaque editor's second preset: one discrete edit, one
 `onChanged`, no slot written outside that editor, its preview strip and the button, and
 the same preset again nothing.
 

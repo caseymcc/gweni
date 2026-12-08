@@ -262,8 +262,9 @@ public:
 
     //! Disabled, the swatch, the labels, the fields, the intensity field and
     //! the eyedropper are too (no press, no typing, no focus, a reply
-    //! meanwhile changing nothing), the picker closes and opens no more (#724). Read-only, the
-    //! eyedropper is disabled and the picker opens no more.
+    //! meanwhile changing nothing), the picker closes and opens no more
+    //! (#724). Read-only, the eyedropper is disabled and the picker opens no
+    //! more.
     void setDisabled(bool active) override;
 
 protected:
