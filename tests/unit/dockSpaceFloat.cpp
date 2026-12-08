@@ -534,3 +534,34 @@ TEST_CASE("DockSpace float: off a canvas a group that goes is deleted once, and 
     }
     CHECK(controls::liveControlCount() == before);
 }
+
+TEST_CASE("DockSpace float: off a canvas a restore that drops a split inside a split deletes each once")
+{
+    test::StubRenderer renderer;
+    test::StubSkin skin{&renderer};
+    const size_t before=controls::liveControlCount();
+    {
+        DockSpace *owned=controls::newControl<DockSpace>();
+        DockSpace &space=*owned;
+        space.setSkin(&skin);
+        DockPanel *a=space.newPanel("a", "Alpha");
+        DockPanel *b=space.newPanel("b", "Beta");
+        DockPanel *c=space.newPanel("c", "Gamma");
+
+        REQUIRE(space.dock(a, nullptr, DockArea::Center));
+        REQUIRE(space.dock(b, a, DockArea::Center));
+        REQUIRE(space.dock(c, a, DockArea::Center));
+        const String tabbed=space.saveLayout();
+        // a split holding a split, the outer one made last: both go in the one
+        // restore
+        REQUIRE(space.dock(b, a, DockArea::Left));
+        REQUIRE(space.dock(c, nullptr, DockArea::Bottom));
+        REQUIRE(space.getSplit(space.getLayout().node(space.getLayout().node(space.getLayout().groupOf("b"))->parent)->parent));
+        REQUIRE(space.restoreLayout(tabbed));
+        CHECK(space.getGroup(a) == space.getGroup(b));
+        CHECK(space.getGroup(a) == space.getGroup(c));
+        CHECK(space.saveLayout() == tabbed);
+        delete owned;
+    }
+    CHECK(controls::liveControlCount() == before);
+}

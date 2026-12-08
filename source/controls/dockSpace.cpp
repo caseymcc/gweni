@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <unordered_set>
+#include <vector>
 
 namespace gweni
 {
@@ -1101,12 +1102,17 @@ void DockSpace::sync()
             ++it;
     }
 
-    // the controls of the nodes gone
+    // the controls of the nodes gone, out of the maps first and each one the
+    // space's own child, so retiring one deletes no other gone one inside it
+    // (off a canvas a delayedDelete() deletes at once)
+    std::vector<Base *> gone;
+
     for(auto it=m_groups.begin(); it != m_groups.end();)
     {
         if(!m_layout.node(it->first))
         {
-            retire(it->second);
+            it->second->m_space=nullptr;
+            gone.push_back(it->second);
             it=m_groups.erase(it);
         }
         else
@@ -1116,12 +1122,20 @@ void DockSpace::sync()
     {
         if(!m_layout.node(it->first))
         {
-            retire(it->second);
+            it->second->m_space=nullptr;
+            gone.push_back(it->second);
             it=m_splits.erase(it);
         }
         else
             ++it;
     }
+    for(Base *control:gone)
+    {
+        if(control->getParent() != this)
+            control->setParent(this);
+    }
+    for(Base *control:gone)
+        retire(control);
 
     m_syncing=false;
 }
