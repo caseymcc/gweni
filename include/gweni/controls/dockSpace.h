@@ -148,6 +148,10 @@ public:
     void onMouseClickLeft(int x, int y, bool down) override;
     void onMouseMoved(int x, int y, int deltaX, int deltaY) override;
 
+    //! Its space, null once the space let go of it (retired, or the space
+    //! deleted).
+    DockSpace *getSpace() const { return m_space; }
+
 private:
     friend class gweni::controls::DockSpace;
     DockSpace *m_space=nullptr;
@@ -280,6 +284,9 @@ public:
     ~DockSplit() override;
 
     DockLayout::NodeId getNode() const { return m_node; }
+    //! Its space, null once the space let go of it (retired, or the space
+    //! deleted).
+    DockSpace *getSpace() const { return m_space; }
 
     void layout(skin::Base *skin) override;
 
@@ -323,7 +330,7 @@ private:
 
     void onTitlePress(event::Info info);
     void onResizeEnd(event::Info info);
-    void onClosed(event::Info info);
+    void onClosePressed(event::Info info);
     //! Lets go of the title bar's press, so it moves nothing itself.
     void releaseTitle();
 
@@ -391,8 +398,8 @@ public:
 
     //! Takes \p panel (docked or not) out into a floating window at \p rect
     //! (canvas coordinates), whatever its floatable flag (which only the
-    //! user's drop honours). False when the layout refuses: it is a window's
-    //! only panel already.
+    //! user's drop honours). False when the layout refuses (it is a window's
+    //! only panel already) and off a canvas, which has no window to make.
     bool floatPanel(DockPanel *panel, const Rect &rect);
     //! The floating window holding \p panel, null when it is in the main tree
     //! or not docked.
@@ -435,6 +442,9 @@ public:
     //! panel or group dropped on nothing floats there when floatable (every
     //! panel of the group), and a window stays where it was moved to.
     bool isDragging() const { return m_dragging; }
+    //! The tab, title or strip a press is held on that has not moved
+    //! DragThreshold yet (a drag once it does), null with none.
+    Base *getPressSource() const { return m_pressSource; }
     DockPanel *getDraggedPanel() const { return m_dragging?m_dragPanel:nullptr; }
     DockLayout::NodeId getDraggedGroup() const { return m_dragging?m_dragGroup:DockLayout::NoNode; }
     DockLayout::FloatId getDraggedWindow() const { return m_dragging?m_dragWindow:DockLayout::NoFloat; }
@@ -475,7 +485,7 @@ public:
     //! one. saveWorkspace() keeps the layout under \p name and makes it the
     //! current one; switchWorkspace() keeps the layout under the current name
     //! first, then restores \p name's (false, nothing changed, for a name not
-    //! kept). The app keeps them (workspacesJson(), loadWorkspaces()), or
+    //! kept), so a switch to the current name changes nothing. The app keeps them (workspacesJson(), loadWorkspaces()), or
     //! the platform's storage does (setWorkspaceStorageKey()). None fires
     //! onLayoutChanged.
     bool saveWorkspace(const String &name);

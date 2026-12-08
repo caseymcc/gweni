@@ -414,3 +414,123 @@ TEST_CASE("DockSpace float: a window made in a parent's constructor is skinned w
     CHECK(host->label->getSkinControl() != nullptr);
     CHECK(host->floating->getSkinControl() != nullptr);
 }
+
+TEST_CASE("DockSpace float: the space deleted lets go of its windows' groups, splits and tabs")
+{
+    Scene scene;
+    DockPanel *c=scene.space->newPanel("c", "Gamma");
+
+    REQUIRE(scene.space->dock(c, scene.f, DockArea::Right));
+    scene.settle();
+    controls::internal::DockGroup *group=scene.space->getGroup(scene.f);
+    controls::internal::DockSplit *split=scene.space->getSplit(scene.space->getLayout().node(group->getNode())->parent);
+    auto *tab=gweni_cast<controls::internal::DockTab>(scene.f->getTabButton());
+    REQUIRE(group);
+    REQUIRE(split);
+    REQUIRE(tab);
+    REQUIRE(inside(group, scene.window()));
+    REQUIRE(group->getSpace() == scene.space);
+
+    // the windows wait for their delayed delete: what they hold must not
+    // reach back into the space gone
+    delete scene.space;
+    CHECK(group->getSpace() == nullptr);
+    CHECK(split->getSpace() == nullptr);
+    CHECK(tab->getSpace() == nullptr);
+    scene.settle();
+}
+
+TEST_CASE("DockSpace float: a window deleted ends a drag or a press held inside it")
+{
+    SUBCASE("a drag of one of its tabs")
+    {
+        Scene scene;
+        DockPanel *c=scene.space->newPanel("c", "Gamma");
+
+        REQUIRE(scene.space->dock(c, scene.f, DockArea::Center));
+        scene.settle();
+        scene.startDrag(c->getTabButton(), Point(0, 40));
+        REQUIRE(scene.space->getDraggedPanel() == c);
+        delete scene.window();
+        CHECK_FALSE(scene.space->isDragging());
+        CHECK(scene.space->getDraggedPanel() == nullptr);
+        CHECK(scene.canvas->inputCapture() == nullptr);
+        scene.move(Point(100, 100));
+        scene.release();
+        scene.settle();
+    }
+    SUBCASE("a press held on one of its tabs")
+    {
+        Scene scene;
+        DockPanel *c=scene.space->newPanel("c", "Gamma");
+
+        REQUIRE(scene.space->dock(c, scene.f, DockArea::Center));
+        scene.settle();
+        scene.press(centre(c->getTabButton()->getCanvasBounds()));
+        REQUIRE(scene.space->getPressSource() == c->getTabButton());
+        delete scene.window();
+        CHECK(scene.space->getPressSource() == nullptr);
+        scene.release();
+        scene.settle();
+    }
+}
+
+TEST_CASE("DockSpace float: a window's close button with two tabs closes the shown one, the window and the other stay")
+{
+    Scene scene;
+    DockPanel *c=scene.space->newPanel("c", "Gamma");
+
+    scene.f->setClosable(true);
+    c->setClosable(true);
+    REQUIRE(scene.space->dock(c, scene.f, DockArea::Center));
+    scene.settle();
+    REQUIRE(scene.space->getLayout().shownPanel(scene.space->getLayout().groupOf("c")) == "c");
+    Window *window=scene.window();
+    controls::Base *close=window->findChildByName("closeButton", true);
+    REQUIRE(close);
+    REQUIRE_FALSE(close->hidden());
+    scene.move(centre(close->getCanvasBounds()));
+    scene.canvas->inputMouseButton(0, true);
+    scene.release();
+    scene.settle();
+    CHECK(scene.closes.count == 1);
+    CHECK_FALSE(scene.space->isDocked(c));
+    CHECK(scene.space->isDocked(scene.f));
+    CHECK(scene.space->getWindow(scene.f) == window);
+    CHECK_FALSE(window->hidden());
+    CHECK(scene.f->visible());
+}
+
+TEST_CASE("DockSpace float: off a canvas a group that goes is deleted once, and nothing floats")
+{
+    test::StubRenderer renderer;
+    test::StubSkin skin{&renderer};
+    const size_t before=controls::liveControlCount();
+    {
+        DockSpace *owned=controls::newControl<DockSpace>();
+        DockSpace &space=*owned;
+        space.setSkin(&skin);
+        DockPanel *a=space.newPanel("a", "Alpha");
+        DockPanel *b=space.newPanel("b", "Beta");
+
+        REQUIRE(space.dock(a, nullptr, DockArea::Center));
+        REQUIRE(space.dock(b, a, DockArea::Right));
+        // b's group goes: deleted at once off a canvas, its entry taken out
+        // once
+        REQUIRE(space.dock(b, a, DockArea::Center));
+        CHECK(space.findPanel("b") == b);
+        CHECK(space.getGroup(a) == space.getGroup(b));
+        // no window to make: refused, a kept
+        CHECK_FALSE(space.floatPanel(a, Rect(10, 10, 200, 150)));
+        CHECK(space.findPanel("a") == a);
+        CHECK(space.isDocked(a));
+        b->setClosable(true);
+        REQUIRE(space.close(b));
+        a->setClosable(true);
+        REQUIRE(space.close(a));
+        CHECK(space.findPanel("a") == a);
+        CHECK(a->getParent() == &space);
+        delete owned;
+    }
+    CHECK(controls::liveControlCount() == before);
+}

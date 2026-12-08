@@ -448,3 +448,26 @@ TEST_CASE("DockSpace: a deleted panel leaves the layout, and the space gives its
     }
     CHECK(controls::liveControlCount() == controlsBefore);
 }
+
+TEST_CASE("DockSpace: after the user's close the hover is what is under the resting mouse")
+{
+    Scene scene;
+    DockPanel *a=scene.space->newPanel("a", "Alpha");
+    DockPanel *b=scene.space->newPanel("b", "Beta");
+
+    scene.space->dock(a, nullptr, DockArea::Center);
+    scene.space->dock(b, a, DockArea::Right);
+    b->setClosable(true);
+    scene.settle();
+    controls::Base *close=scene.space->getGroup(b)->getTitleBar()->getCloseButton();
+    REQUIRE_FALSE(close->hidden());
+
+    // a takes the whole width: its title bar is under the mouse now
+    scene.click(close);
+    scene.settle();
+    REQUIRE_FALSE(scene.space->isDocked(b));
+    controls::Base *title=scene.space->getGroup(a)->getTitleBar();
+    const Point at=input::getMousePosition();
+    REQUIRE(scene.canvas->getControlAt(at.x, at.y) == title);
+    CHECK(HoveredControl == title);
+}

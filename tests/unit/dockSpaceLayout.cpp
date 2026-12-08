@@ -250,6 +250,16 @@ TEST_CASE("DockSpace layout: a workspace switch and a switch back give the first
     REQUIRE(scene.space->switchWorkspace("Debugging"));
     CHECK(scene.listing() == changed);
 
+    // a switch to the current one changes nothing, shown or kept
+    scene.space->hide(scene.panel("console"));
+    const std::string live=scene.listing();
+    const String liveLayout=scene.space->saveLayout();
+    REQUIRE(scene.space->switchWorkspace("Debugging"));
+    CHECK(scene.listing() == live);
+    CHECK(scene.space->workspaceLayout("Debugging") == std::optional<String>(liveLayout));
+    scene.space->show(scene.panel("console"));
+    CHECK(scene.listing() == changed);
+
     CHECK_FALSE(scene.space->switchWorkspace("Nowhere"));
     CHECK(scene.listing() == changed);
     CHECK(scene.changes.count == 0);

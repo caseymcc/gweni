@@ -358,7 +358,10 @@ GWENI_CONTROL_CONSTRUCTOR(DockFloatWindow)
         if(internal::Resizer *resizer=getResizer(i))
             resizer->onDragEnd.add(this, &DockFloatWindow::onResizeEnd);
     }
-    onWindowClosed.add(this, &DockFloatWindow::onClosed);
+    // the close button closes the shown panel; the window stays while panels
+    // are left in it (WindowControl's own handler would hide it with them)
+    m_closeButton->onPressCaller.removeHandler(this);
+    m_closeButton->onPressCaller.add(this, &DockFloatWindow::onClosePressed);
 }
 
 DockFloatWindow::~DockFloatWindow()
@@ -386,10 +389,12 @@ void DockFloatWindow::onResizeEnd(event::Info /*info*/)
         m_space->userResizedWindow(this);
 }
 
-void DockFloatWindow::onClosed(event::Info /*info*/)
+void DockFloatWindow::onClosePressed(event::Info info)
 {
     if(m_space)
         m_space->userClosedWindow(this);
+    else
+        closeButtonPressed(info);
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -485,8 +490,18 @@ DockSpace::~DockSpace()
             window->delayedDelete();
     }
     m_windows.clear();
-    for(auto &entry:m_panels)
+    // the controls of its trees outlive it inside the windows (and those
+    // waiting for a delayed delete): none reaches back into it
+    for(auto &entry:m_groups)
         entry.second->m_space=nullptr;
+    for(auto &entry:m_splits)
+        entry.second->m_space=nullptr;
+    for(auto &entry:m_panels)
+    {
+        entry.second->m_space=nullptr;
+        if(auto *tab=gweni_cast<internal::DockTab>(entry.second->m_tab))
+            tab->m_space=nullptr;
+    }
 }
 
 DockPanel *DockSpace::newPanel(const String &id, const String &title)
@@ -678,6 +693,30 @@ void DockSpace::retire(Base *control)
             break;
         }
     }
+    // a panel still inside it is placed nowhere else: back in the space
+    // first, so it is not deleted with it (off a canvas a delayedDelete()
+    // deletes at once)
+    for(auto &entry:m_panels)
+    {
+        for(Base *at=entry.second->getParent(); at; at=at->getParent())
+        {
+            if(at == control)
+            {
+                park(entry.second);
+                break;
+            }
+        }
+    }
+    // it is no longer the space's: its destructor, now or later, tells the
+    // space nothing (the caller takes its entry out of the space's maps)
+    if(auto *group=gweni_cast<internal::DockGroup>(control))
+        group->m_space=nullptr;
+    else if(auto *split=gweni_cast<internal::DockSplit>(control))
+        split->m_space=nullptr;
+    else if(auto *tab=gweni_cast<internal::DockTab>(control))
+        tab->m_space=nullptr;
+    else if(auto *window=gweni_cast<internal::DockFloatWindow>(control))
+        window->m_space=nullptr;
     control->setHidden(true);
     control->delayedDelete();
 }
@@ -1123,6 +1162,10 @@ void DockSpace::panelDeleted(DockPanel *panel)
 
 void DockSpace::layoutChangedByUser()
 {
+    // what the user's change moved, showed or hid may be under the resting
+    // mouse now
+    if(Canvas *canvas=getCanvas())
+        canvas->hoverMayHaveMoved();
     onLayoutChanged.call(this);
 }
 
@@ -1691,7 +1734,9 @@ void DockSpace::dragReleased()
 
 bool DockSpace::floatPanel(DockPanel *panel, const Rect &rect)
 {
-    if(!panel || (panel->m_space != this) || (m_layout.floatPanel(panel->m_id, rect) == DockLayout::NoFloat))
+    // a floating window is the canvas's: off a canvas there is none to make
+    if(!panel || (panel->m_space != this) || !getCanvas() ||
+        (m_layout.floatPanel(panel->m_id, rect) == DockLayout::NoFloat))
         return false;
     sync();
     return true;
@@ -1736,8 +1781,31 @@ void DockSpace::windowDeleted(internal::DockFloatWindow *window)
     if((found == m_windows.end()) || (found->second != window))
         return;
     m_windows.erase(found);
-    if(m_dragging && (m_dragWindow == window->getFloat()))
-        endDrag();
+    // a press held or a drag begun inside it ends: its tab, group or panel
+    // goes with it
+    for(Base *at=m_pressSource; at; at=at->getParent())
+    {
+        if(at == window)
+        {
+            m_pressSource=nullptr;
+            break;
+        }
+    }
+    if(m_dragging)
+    {
+        const DockLayout::FloatId own=window->getFloat();
+        const bool inside=(m_dragWindow == own) ||
+            (m_dragPanel && (m_layout.floatingOf(m_layout.groupOf(m_dragPanel->m_id)) == own)) ||
+            (!m_dragPanel && (m_dragGroup != DockLayout::NoNode) && (m_layout.floatingOf(m_dragGroup) == own));
+
+        if(inside)
+        {
+            endDrag();
+            m_dragPanel=nullptr;
+            m_dragGroup=DockLayout::NoNode;
+            m_dragWindow=DockLayout::NoFloat;
+        }
+    }
     // its tree's controls go with it
     for(auto it=m_groups.begin(); it != m_groups.end();)
     {
@@ -1855,15 +1923,14 @@ bool DockSpace::saveWorkspace(const String &name)
 
 bool DockSpace::switchWorkspace(const String &name)
 {
-    const auto found=m_workspaces.find(name);
-
-    if(found == m_workspaces.end())
+    if(!m_workspaces.count(name))
         return false;
-
-    const String layout=found->second;
-
+    // the current one kept first, so a switch to it restores what shows
     if(!m_currentWorkspace.empty())
         m_workspaces[m_currentWorkspace]=saveLayout();
+
+    const String layout=m_workspaces[name];
+
     if(!restoreLayout(layout))
         return false;
     m_currentWorkspace=name;
