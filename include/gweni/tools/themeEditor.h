@@ -8,7 +8,7 @@
 
 #include <gweni/controls/canvas.h>
 #include <gweni/controls/label.h>
-#include <gweni/controls/propertyTree.h>
+#include <gweni/controls/propertyGrid.h>
 #include <gweni/controls/property/baseProperty.h>
 #include <gweni/controls/windowControl.h>
 #include <gweni/skins/textured/texturedSkin.h>
@@ -96,25 +96,30 @@ private:
     ThemeSurfaceField m_field=ThemeSurfaceField::Radius;
 };
 
-//! A node of the ThemeEditor's tree: one surface (its top, bottom, border,
-//! radius and border width) or the text colours (one row each). Its rows are
-//! made when it is first opened, so a closed node holds an empty Properties.
-class GWENI_EXPORT ThemeEditorNode: public controls::PropertyTreeNode
+//! A group of the ThemeEditor's grid: one surface (its top, bottom, border,
+//! radius and border width) or the text colours (one row each). Collapsed at
+//! first, its rows are made on its first expand (its row builder), so a
+//! closed node holds an empty Properties; its search labels are its rows'
+//! names, so a search builds only the nodes it can match.
+class GWENI_EXPORT ThemeEditorNode: public controls::PropertyGroup
 {
 public:
-    GWENI_CONTROL(ThemeEditorNode, controls::PropertyTreeNode);
+    GWENI_CONTROL(ThemeEditorNode, controls::PropertyGroup);
 public:
+    //! Its header and rows draw.
+    GWENI_DRAWS_NOTHING
 
     //! The surface's name, or "Text colours".
     const String &name() const { return m_name; }
     bool isTextColors() const { return m_textColors; }
-    //! Its rows are made (it was opened once).
-    bool populated() const { return m_populated; }
+    //! Its rows are made (it was opened once, or a search built it).
+    bool populated() const { return getContent()->isBuilt(); }
     controls::Properties *properties() const { return m_properties; }
     //! The rows, in order (none until populated()).
     std::vector<controls::PropertyRow *> rows() const;
 
-    void open() override;
+    //! Expanded, its rows made.
+    void open();
 
 private:
     friend class ThemeEditor;
@@ -123,11 +128,10 @@ private:
     controls::Properties *m_properties=nullptr;
     String m_name;
     bool m_textColors=false;
-    bool m_populated=false;
 };
 
 //! A window editing the textured skin's theme live (imgui's style editor;
-//! docs/architecture.md, "The theme editor"): a PropertyTree of a node per
+//! docs/architecture.md, "The theme editor"): a PropertyGrid of a group per
 //! tokyonight surface, sorted by name, each with rows for its top, bottom and
 //! border colours (a ColorEdit each, hex with alpha) and its radius and
 //! border width (a DragNumber each), then a node of the skin's text colours
@@ -204,7 +208,9 @@ public:
     //! The values it was opened with, which revert() gives back.
     const skin::textured::TexturedSkin::ThemeValues &openedWith() const { return m_openedWith; }
 
-    controls::TreeControl *tree() const { return m_tree; }
+    //! The grid its nodes are in: its search field finds a surface by name
+    //! and a row by its field or text colour name.
+    controls::PropertyGrid *grid() const { return m_grid; }
     //! Its nodes: the surfaces sorted by name, then the text colours.
     const std::vector<ThemeEditorNode *> &nodes() const { return m_nodes; }
     ThemeEditorNode *surfaceNode(const String &surface) const;
@@ -242,7 +248,7 @@ private:
 
     skin::textured::TexturedSkin *m_skin=nullptr;
     skin::textured::TexturedSkin::ThemeValues m_openedWith;
-    controls::TreeControl *m_tree=nullptr;
+    controls::PropertyGrid *m_grid=nullptr;
     std::vector<ThemeEditorNode *> m_nodes;
     ThemeEditorNode *m_textColorsNode=nullptr;
     controls::Button *m_revert=nullptr;

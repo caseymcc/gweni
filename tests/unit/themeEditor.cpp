@@ -255,13 +255,13 @@ TEST_CASE("ThemeEditor has a node per surface sorted by name then the text colou
     {
         INFO("node ", i);
         CHECK(nodes[i]->name() == names[i]);
-        CHECK(nodes[i]->getText() == names[i]);
+        CHECK(nodes[i]->getTitle() == names[i]);
         CHECK_FALSE(nodes[i]->isTextColors());
         CHECK(scene.editor->surfaceNode(names[i]) == nodes[i]);
     }
     CHECK(nodes.back() == scene.editor->textColorsNode());
     CHECK(nodes.back()->isTextColors());
-    CHECK(nodes.back()->getText() == ThemeEditor::TextColorsCaption);
+    CHECK(nodes.back()->getTitle() == ThemeEditor::TextColorsCaption);
 
     // no rows until a node is opened
     for(ThemeEditorNode *node : nodes)
@@ -694,4 +694,53 @@ TEST_CASE("A Text follows the skin's label colour until it is given its own")
     scene.skin.Colors.Label.Bright=Color(7, 7, 7);
     ThemeEditor::applyToCanvas(scene.canvas);
     CHECK((label->getTextColor() == Color(7, 7, 7)));
+}
+
+TEST_CASE("ThemeEditor's search finds a surface by name and builds only the nodes it can match")
+{
+    Scene scene;
+    controls::PropertyGrid *grid=scene.editor->grid();
+
+    REQUIRE(grid != nullptr);
+    grid->setFilter("buttonnormal");
+    scene.frame();
+
+    auto folded=[](std::string text) {
+        for(char &c : text)
+            c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+
+    ThemeEditorNode *button=scene.editor->surfaceNode("ButtonNormal");
+    REQUIRE(button != nullptr);
+    CHECK_FALSE(button->hidden());
+    CHECK(button->isExpanded());
+    REQUIRE(button->rows().size() == 5);
+    for(controls::PropertyRow *row : button->rows())
+        CHECK_FALSE(row->hidden());
+
+    // a node whose name and rows cannot match stays hidden and unbuilt
+    for(ThemeEditorNode *node : scene.editor->nodes())
+    {
+        if(node->isTextColors())
+            continue;
+        INFO(node->name());
+        const bool matches=folded(node->name()).find("buttonnormal") != std::string::npos;
+        CHECK(node->hidden() == !matches);
+        CHECK(node->populated() == matches);
+    }
+
+    // a field name: every surface's row of it
+    grid->setFilter("borderwidth");
+    scene.frame();
+    CHECK(grid->getFilterMatchCount() == scene.editor->nodes().size()-1);
+
+    // cleared: the nodes collapsed again, every one shown
+    grid->clearFilter();
+    scene.frame();
+    for(ThemeEditorNode *node : scene.editor->nodes())
+    {
+        CHECK_FALSE(node->hidden());
+        CHECK_FALSE(node->isExpanded());
+    }
 }

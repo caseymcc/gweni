@@ -143,7 +143,7 @@ TEST_CASE("clearing the PropertyGrid search restores each group's expansion and 
     Scene s;
 
     s.rotation->hide();
-    s.grid->setFilter("o");
+    s.grid->setFilter("i");
     CHECK(s.light->isExpanded());
     CHECK(s.physics->isExpanded());
     CHECK(s.rotation->hidden());
@@ -222,4 +222,36 @@ TEST_CASE("a lazy group added under a group the PropertyGrid search hid is built
     CHECK_FALSE(shadow->hidden());
     REQUIRE(shadow->findRow("Bias") != nullptr);
     CHECK_FALSE(shadow->findRow("Bias")->hidden());
+}
+
+TEST_CASE("a lazy group's search labels keep it unbuilt for a query none of them matches")
+{
+    Scene s;
+    controls::PropertyGroup *audio=s.grid->addGroup("Audio");
+    int builds=0;
+
+    audio->setExpanded(false);
+    audio->setRowBuilder([&builds](controls::PropertyGroup *group) {
+        ++builds;
+        group->addRow("Volume", "float");
+        group->addRow("Pitch", "float");
+    });
+    audio->setSearchLabels({"Volume", "Pitch"});
+    REQUIRE(audio->hasSearchLabels());
+
+    s.grid->setFilter("pos");
+    CHECK(builds == 0);
+    CHECK(audio->hidden());
+    CHECK_FALSE(audio->isExpanded());
+
+    s.grid->setFilter("pitch");
+    CHECK(builds == 1);
+    CHECK_FALSE(audio->hidden());
+    CHECK(audio->isExpanded());
+    REQUIRE(audio->findRow("Pitch") != nullptr);
+    CHECK_FALSE(audio->findRow("Pitch")->hidden());
+    CHECK(audio->findRow("Volume")->hidden());
+
+    s.grid->clearFilter();
+    CHECK_FALSE(audio->isExpanded());
 }

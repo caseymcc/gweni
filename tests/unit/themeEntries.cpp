@@ -227,7 +227,7 @@ TEST_CASE("Theme entries: the ThemeEditor lists an app surface and text colour")
     tools::ThemeEditorNode *node=editor->surfaceNode("ThemeEntryEditorSurface");
 
     REQUIRE(node != nullptr);
-    CHECK(node->getText() == "ThemeEntryEditorSurface");
+    CHECK(node->getTitle() == "ThemeEntryEditorSurface");
 
     tools::ThemeEditorNode *text=editor->textColorsNode();
 

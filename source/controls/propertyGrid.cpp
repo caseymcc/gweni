@@ -107,6 +107,12 @@ void PropertyGroup::calculateSize(skin::Base *skin, Dim dim)
     }
 }
 
+void PropertyGroup::setSearchLabels(std::vector<String> labels)
+{
+    m_searchLabels=std::move(labels);
+    m_hasSearchLabels=true;
+}
+
 PropertyGroup *PropertyGroup::addGroup(const String &title)
 {
     PropertyGroup *group=getContent()->newChild<PropertyGroup>();
@@ -458,18 +464,32 @@ bool PropertyGrid::applyFilter(Base *container, const String &path)
 
         const String groupPath=path.empty()?group->getTitle():path+" / "+group->getTitle();
 
-        // forced open, its rows built now even while the filter hides it, so
-        // they are searched
-        if(!m_foldedFilter.empty())
+        const bool titleMatch=!m_foldedFilter.empty()
+            && (foldCase(groupPath).find(m_foldedFilter) != String::npos);
+
+        // a lazy group not built yet: built now (even while the filter hides
+        // it) so its rows are searched, unless the labels it says it will make
+        // (setSearchLabels()) show none of them would match
+        if(!m_foldedFilter.empty() && group->getContent()->hasBuilder() && !group->getContent()->isBuilt())
         {
-            group->setExpanded(true);
-            group->getContent()->build();
+            bool mayMatch=titleMatch || !group->hasSearchLabels();
+
+            for(const String &label : group->getSearchLabels())
+            {
+                if(mayMatch)
+                    break;
+                mayMatch=foldCase(groupPath+" / "+label).find(m_foldedFilter) != String::npos;
+            }
+            if(mayMatch)
+                group->getContent()->build();
         }
 
-        bool shown=applyFilter(group->getContent(), groupPath);
+        const bool shown=applyFilter(group->getContent(), groupPath) || titleMatch;
 
-        if(!m_foldedFilter.empty() && (foldCase(groupPath).find(m_foldedFilter) != String::npos))
-            shown=true;
+        // a group shown while filtering is forced open; one the filter hides
+        // keeps its state (opening it would build it to no purpose)
+        if(shown && !m_foldedFilter.empty())
+            group->setExpanded(true);
         filterShow(group, shown || m_foldedFilter.empty());
         any=any || (shown && !group->hidden());
     }

@@ -188,8 +188,13 @@ void ThemeNumberProperty::onNumberChanged(event::Info)
 
 GWENI_CONTROL_CONSTRUCTOR(ThemeEditorNode)
 {
-    m_properties=newChild<controls::Properties>();
+    m_properties=getContent()->newChild<controls::Properties>();
     m_properties->setDock(DockPosition::Top);
+    setExpanded(false);
+    setRowBuilder([this](controls::PropertyGroup *) {
+        if(m_editor)
+            m_editor->populate(this);
+    });
 }
 
 std::vector<controls::PropertyRow *> ThemeEditorNode::rows() const
@@ -206,12 +211,8 @@ std::vector<controls::PropertyRow *> ThemeEditorNode::rows() const
 
 void ThemeEditorNode::open()
 {
-    if(!m_populated && m_editor)
-    {
-        m_populated=true;
-        m_editor->populate(this);
-    }
-    ParentClass::open();
+    setExpanded(true);
+    getContent()->build();
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -251,8 +252,8 @@ GWENI_CONTROL_CONSTRUCTOR(ThemeEditor)
     m_status->setMargin(Margin(0, 4, 0, 0));
     m_status->setText(" ");
 
-    m_tree=newChild<controls::TreeControl>();
-    m_tree->setDock(DockPosition::Center);
+    m_grid=newChild<controls::PropertyGrid>();
+    m_grid->setDock(DockPosition::Center);
 
     if(!m_skin)
     {
@@ -265,13 +266,26 @@ GWENI_CONTROL_CONSTRUCTOR(ThemeEditor)
     // the surfaces sorted by name (m_openedWith's map), then the text colours
     auto addNode=[&](const String &caption, bool textColors)
     {
-        ThemeEditorNode *node=m_tree->newChild<ThemeEditorNode>();
+        ThemeEditorNode *node=m_grid->getBody()->newChild<ThemeEditorNode>();
 
-        node->setText(caption);
-        node->setDock(DockPosition::Top);
+        node->setTitle(caption);
         node->m_editor=this;
         node->m_name=caption;
         node->m_textColors=textColors;
+
+        std::vector<String> labels;
+
+        if(textColors)
+        {
+            for(const auto &entry : m_openedWith.textColors)
+                labels.push_back(entry.first);
+        }
+        else
+        {
+            for(ThemeSurfaceField field : SurfaceFields)
+                labels.push_back(fieldName(field));
+        }
+        node->setSearchLabels(std::move(labels));
         m_nodes.push_back(node);
         return node;
     };

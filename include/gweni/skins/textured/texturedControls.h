@@ -822,21 +822,6 @@ public:
     inline static const std::string_view name="TreeNode";
 };
 
-// A PropertyTree's category: no tree lines, but its rail in the skin's
-// Properties.Border colour, [0] the column down its left, as wide as its
-// properties are indented, [1] the band behind its title, right of the column.
-class PropertyTreeNode:public textured::ControlRegister<PropertyTreeNode>
-{
-public:
-    static void staticInit(TexturedSkin *) { m_staticInit=true; }
-
-    size_t requiredPrimitives() override { return 2; }
-
-    void update(renderer::Base *renderer, controls::Base *baseControl) override;
-
-    inline static const std::string_view name="PropertyTreeNode";
-};
-
 // A PlotHistogram: [0] its frame (PlotFrame, over the render bounds), then one
 // slot per bar (PlotBar, PlotBarHover for the hovered one), each at
 // getZIndex()+1, in front of the frame. update() resizes the slot list to the

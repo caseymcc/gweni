@@ -21,21 +21,6 @@ namespace gweni
 {
 namespace controls
 {
-//! A tree node whose title is a category's (the ThemeEditor's nodes until it
-//! moves onto PropertyGrid): a PropertyTree's categories are PropertyGroups.
-class PropertyTreeNode: public TreeNode
-{
-public:
-
-    GWENI_CONTROL_INLINE(PropertyTreeNode, TreeNode)
-    {
-        m_title->setTextColorOverride(getSkin()->Colors.Properties.Title);
-        // a category's selection means nothing: its title only hovers
-        setSelectable(false);
-    }
-};
-
-
 //! GWEN's PropertyTree on the PropertyGrid: each category (add()) is a
 //! PropertyGroup holding a Properties, whose rows share the grid's one split
 //! (a nested Properties' split owner is the grid's body), are searched by the

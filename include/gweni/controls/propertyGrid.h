@@ -116,6 +116,14 @@ public:
     //! The grid the group is in, or null.
     PropertyGrid *getGrid();
 
+    //! The labels the row builder will make, for the grid's search: while
+    //! the group is not built, a query that neither its path nor its path
+    //! with one of them holds leaves it unbuilt (and hidden). Without them a
+    //! search builds the group to search its rows.
+    void setSearchLabels(std::vector<String> labels);
+    const std::vector<String> &getSearchLabels() const { return m_searchLabels; }
+    bool hasSearchLabels() const { return m_hasSearchLabels; }
+
     //! Collapsed, its rows still count in its width (measured as if it were
     //! expanded; only the height leaves them out), so a grid at its preferred
     //! width keeps it as a group folds, as a TreeNode does.
@@ -134,6 +142,8 @@ protected:
 
 private:
     Switch *m_switch=nullptr;
+    std::vector<String> m_searchLabels;
+    bool m_hasSearchLabels=false;
     bool m_enabled=true;
     bool m_settingSwitch=false;
 };
@@ -156,8 +166,9 @@ private:
 //! shows while its path, its groups' titles and its label joined by " / "
 //! ("Transform / Pivot / Offset"), holds the query, ASCII letters folded; a
 //! group shows while a row under it shows or its own path holds the query,
-//! and every group is forced open, a lazy one building its rows, so it is
-//! searched. Clearing the query gives every group back the expansion it had
+//! and every group shown is forced open. A lazy group not built yet is built
+//! to be searched, unless its search labels (PropertyGroup::setSearchLabels())
+//! say none of its rows could match. Clearing the query gives every group back the expansion it had
 //! when the filter began and shows what the filter hid; a row or group the
 //! app hid stays hidden whatever the query. A keystroke hides and shows rows
 //! and groups, one layout pass.

@@ -3,11 +3,10 @@
  *  Copyright (c) 2010 Facepunch Studios
  *  MIT License, see LICENSE
  *
- *  The textured skin's tree connectors and property-tree rail (#219), through
- *  the real TexturedSkin lookup:
- *  - A TreeNode gets skin::textured::TreeNode, a PropertyTreeNode its own
- *    PropertyTreeNode renderer and a TreeControl the Tree panel, never the
- *    TreeNode renderer it would find through its parent type.
+ *  The textured skin's tree connectors (#219), through the real TexturedSkin
+ *  lookup:
+ *  - A TreeNode gets skin::textured::TreeNode and a TreeControl the Tree
+ *    panel, never the TreeNode renderer it would find through its parent type.
  *  - A TreeNode's two slots are icons of kind 6 (a rule) in Tree.Lines at the
  *    node's z: [0] the stub, hidden on a root, from the parent's line to one
  *    unit short of the toggle's chevron (of the title on a node without a
@@ -18,16 +17,12 @@
  *    not the last makes the parent's line longer (the parent grows, which marks
  *    it), collapsing hides it, a node added below an open node makes its line
  *    longer, and a leaf's first child shortens its stub to its new toggle.
- *  - A PropertyTreeNode draws no lines but its rail, two filled rects in
- *    Properties.Border: the column down its left as wide as its properties are
- *    indented, and the band behind its title, as high as its title and margin.
  *  A node a TreeControl holds without addNode() (so not marked a root) is drawn
  *  as one. A frame with one node dirty touches its slots only, a settled frame
  *  none.
  */
 #include "headlessFixture.h"
 
-#include <gweni/controls/propertyTree.h>
 #include <gweni/controls/treeControl.h>
 #include <gweni/inputHandler.h>
 #include <gweni/skins/textured/texturedControls.h>
@@ -249,36 +244,19 @@ struct TreeScene: Scene
 
 }//namespace
 
-TEST_CASE("the textured skin gives TreeNode and PropertyTreeNode renderers of their own, and TreeControl keeps its panel")
+TEST_CASE("the textured skin gives TreeNode a renderer of its own, and TreeControl keeps its panel")
 {
     const test::IdBankCounts baseline=test::IdBankCounts::now();
     {
         TreeScene scene;
-        // a PropertyTreeNode in a TreeControl, as the ThemeEditor's nodes are
-        // (a PropertyTree's categories are PropertyGroups)
-        controls::TreeControl *properties=scene.canvas->newChild<controls::TreeControl>();
-        properties->setBounds(320, 10, 300, 400);
-        properties->newChild<controls::PropertyTreeNode>()->setText("Category");
-        controls::Base *category=properties->GetChildNodes().front();
-
         REQUIRE(scene.a->getSkinControl() != nullptr);
         CHECK(dynamic_cast<const skin::textured::TreeNode *>(scene.a->getSkinControl()) != nullptr);
         CHECK(dynamic_cast<const skin::textured::TreeNode *>(scene.a1->getSkinControl()) != nullptr);
 
-        REQUIRE(category->getSkinControl() != nullptr);
-        CHECK(category->getTypeName() == std::string("PropertyTreeNode"));
-        CHECK(dynamic_cast<const skin::textured::PropertyTreeNode *>(category->getSkinControl()) != nullptr);
-        CHECK(dynamic_cast<const skin::textured::TreeNode *>(category->getSkinControl()) == nullptr);
-
-        for(controls::Base *control : {static_cast<controls::Base *>(scene.tree), static_cast<controls::Base *>(properties)})
-        {
-            REQUIRE(control->getSkinControl() != nullptr);
-            CHECK(dynamic_cast<const skin::textured::Tree *>(control->getSkinControl()) != nullptr);
-            CHECK(dynamic_cast<const skin::textured::TreeNode *>(control->getSkinControl()) == nullptr);
-        }
-
-        for(controls::Base *control : {static_cast<controls::Base *>(scene.a), category})
-            CHECK(dynamic_cast<const skin::textured::Base *>(control->getSkinControl()) == nullptr);
+        REQUIRE(scene.tree->getSkinControl() != nullptr);
+        CHECK(dynamic_cast<const skin::textured::Tree *>(scene.tree->getSkinControl()) != nullptr);
+        CHECK(dynamic_cast<const skin::textured::TreeNode *>(scene.tree->getSkinControl()) == nullptr);
+        CHECK(dynamic_cast<const skin::textured::Base *>(scene.a->getSkinControl()) == nullptr);
     }
 
     CHECK(test::IdBankCounts::now().livePrimitives() == baseline.livePrimitives());
@@ -424,67 +402,6 @@ TEST_CASE("a TreeNode's line follows an expand, a collapse and an added node in 
         CHECK(scene.drawOf(scene.a1, 0)->rect.w < width);
         CHECK(scene.renderer.hid(Scene::ids(scene.a1)[1]));
     }
-}
-
-TEST_CASE("a PropertyTreeNode draws its rail in Properties.Border and no tree lines")
-{
-    const test::IdBankCounts baseline=test::IdBankCounts::now();
-    {
-        Scene scene;
-        controls::TreeControl *properties=scene.canvas->newChild<controls::TreeControl>();
-        properties->setBounds(10, 10, 300, 400);
-        for(const char *title : {"First", "Second"})
-        {
-            controls::TreeNode *node=properties->newChild<controls::PropertyTreeNode>();
-            node->setText(title);
-            controls::Properties *rows=node->newChild<controls::Properties>();
-            rows->setDock(DockPosition::Top);
-            rows->add(title == std::string("First")?"Name":"Other");
-        }
-        properties->expandAll();
-        scene.frame();
-
-        for(controls::Base *control : properties->GetChildNodes())
-        {
-            controls::TreeNode *category=gweni_cast<controls::TreeNode>(control);
-            REQUIRE(category != nullptr);
-            REQUIRE(Scene::ids(category).size() == 2);
-
-            const Color border=scene.skin.Colors.Properties.Border;
-            const SlotRecorder::Draw *column=scene.drawOf(category, 0);
-            const SlotRecorder::Draw *band=scene.drawOf(category, 1);
-            REQUIRE(column != nullptr);
-            REQUIRE(band != nullptr);
-
-            for(const SlotRecorder::Draw *rail : {column, band})
-            {
-                CHECK(rail->kind == -1);
-                CHECK((rail->color == border));
-                CHECK(rail->zIndex == category->getZIndex());
-            }
-
-            // the column: the node's left, as wide as its properties' indent,
-            // its whole height
-            CHECK(column->rect.x == category->getX());
-            CHECK(column->rect.y == category->getY());
-            CHECK(column->rect.w == category->childIndent());
-            CHECK(column->rect.w > 0);
-            CHECK(column->rect.h == category->getHeight());
-            // the band: right of the column, behind the title and its margin
-            CHECK(band->rect.x == category->getX()+column->rect.w);
-            CHECK(band->rect.y == category->getY());
-            CHECK(band->rect.w == category->getWidth()-column->rect.w);
-            CHECK(band->rect.h == category->childPanelY());
-            CHECK(band->rect.h >= category->getTitleBounds().h);
-        }
-
-        // settled: nothing drawn
-        scene.frame();
-        CHECK(scene.renderer.touched().empty());
-    }
-
-    CHECK(test::IdBankCounts::now().livePrimitives() == baseline.livePrimitives());
-    CHECK(test::IdBankCounts::now().liveTexts() == baseline.liveTexts());
 }
 
 TEST_CASE("a TreeNode placed in a TreeControl without addNode() draws no stub, as a root")

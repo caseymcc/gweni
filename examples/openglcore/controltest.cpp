@@ -6693,6 +6693,32 @@ static bool runThemeScenario(Session &s, const std::string &shotDir, bool &passe
     dropControl(s, control);
     renderFrames(s, 1);
 
+    // the ThemeEditor's search (its PropertyGrid's field), typed into: the
+    // surface's node shows with its five rows, forced open, in one pass, and
+    // a node whose name and rows cannot match stays hidden and unbuilt
+    bool searchFinds=false;
+    bool searchOnePass=false;
+    bool searchSettles=false;
+    bool searchLeavesOthers=true;
+    {
+        ThemeEditor *editor=ThemeEditor::open(s.canvas);
+
+        renderFrames(s, settleFrames);
+        editor->grid()->getSearchField()->setText("ButtonNormal");
+        renderFrames(s, 1);
+        searchOnePass=s.canvas->getLayoutStats().passes <= 1;
+
+        gweni::tools::ThemeEditorNode *node=editor->surfaceNode("ButtonNormal");
+
+        searchFinds=node && !node->hidden() && node->isExpanded() && (node->rows().size() == 5);
+        if(gweni::tools::ThemeEditorNode *other=editor->surfaceNode("WindowButton"))
+            searchLeavesOthers=other->hidden() && !other->populated();
+        renderFrames(s, 1);
+        searchSettles=(gpu.primitiveSlotsWritten+gpu.textSlotsWritten) == 0;
+        ThemeEditor::close(s.canvas);
+        renderFrames(s, 1);
+    }
+
     auto same=[](const std::vector<unsigned char> &a, const std::vector<unsigned char> &b,
         const char *what)
     {
@@ -6727,7 +6753,8 @@ static bool runThemeScenario(Session &s, const std::string &shotDir, bool &passe
         && curveLayout == 0 && curveIdle == 0;
 
     passed=editShows && liveMatchesFresh && revertMatches && loadMatches && settles
-        && saved && loadedFile && valuesBack && defaultsBack && timelineOk && curveOk;
+        && saved && loadedFile && valuesBack && defaultsBack && timelineOk && curveOk
+        && searchFinds && searchOnePass && searchSettles && searchLeavesOthers;
 
     std::cout<<"theme edit_prim_slots="<<editPrim<<" edit_text_slots="<<editText
              <<" settled_slots="<<settledSlots<<" edit_shows="<<(editShows?"yes":"no")
@@ -6741,7 +6768,10 @@ static bool runThemeScenario(Session &s, const std::string &shotDir, bool &passe
              <<" timeline_back="<<(timelineBackMatches?"yes":"no")
              <<" curve_matches_fresh="<<(curveMatches?"yes":"no")
              <<" curve_back="<<(curveBackMatches?"yes":"no")
-             <<" curve_layout="<<curveLayout<<" curve_idle="<<curveIdle<<"\n";
+             <<" curve_layout="<<curveLayout<<" curve_idle="<<curveIdle
+             <<" search_finds="<<(searchFinds?"yes":"no")<<" search_one_pass="<<(searchOnePass?"yes":"no")
+             <<" search_settles="<<(searchSettles?"yes":"no")
+             <<" search_leaves_others="<<(searchLeavesOthers?"yes":"no")<<"\n";
     if(!passed)
         std::cerr<<"ControlTest: theme: "
                  <<(!editShows ? "the changed theme drew nothing new"
@@ -6751,6 +6781,10 @@ static bool runThemeScenario(Session &s, const std::string &shotDir, bool &passe
                      : !loadedFile ? "the saved theme could not be loaded"
                      : !valuesBack ? "the loaded theme's values are not the saved ones"
                      : !defaultsBack ? "the defaults did not come back"
+                     : !searchFinds ? "the ThemeEditor's search did not show the ButtonNormal node and its rows"
+                     : !searchLeavesOthers ? "the ThemeEditor's search built or showed a node it cannot match"
+                     : !searchOnePass ? "the ThemeEditor's search keystroke took more than one layout pass"
+                     : !searchSettles ? "the frame after the ThemeEditor's search still wrote slots"
                      : "a capture did not match (above)")<<"\n";
     return shot;
 }

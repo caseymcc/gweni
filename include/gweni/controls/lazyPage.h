@@ -100,6 +100,8 @@ public:
 
     //! Whether its builder has run since it was made or last released.
     bool isBuilt() const { return m_built; }
+    //! Whether it has a builder (setBuilder()).
+    bool hasBuilder() const { return static_cast<bool>(m_builder); }
     //! How many times the builder has run.
     int getBuildCount() const { return m_buildCount; }
     //! How many releases it has made.

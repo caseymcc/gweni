@@ -8636,41 +8636,7 @@ void TreeNode::update(renderer::Base *renderer, controls::Base *baseControl)
         renderer->hidePrimitive(m_primitives[1]);
 }
 
-///////////////////////////////////////////////////////////////////////////
-//PropertyTreeNode
-void PropertyTreeNode::update(renderer::Base *renderer, controls::Base *baseControl)
-{
-    if(m_primitives.size() < 2)
-        return;
-
-    const controls::TreeNode *node=dynamic_cast<const controls::TreeNode *>(baseControl);
-    const gweni::Rect bounds=baseControl->getRenderBounds();
-
-    if(!node || !baseControl->visible() || bounds.w <= 0 || bounds.h <= 0)
-    {
-        for(size_t primitive : m_primitives)
-            renderer->hidePrimitive(primitive);
-        return;
-    }
-
-    const int column=std::min(node->childIndent(), bounds.w);
-    const int band=std::min(node->childPanelY(), bounds.h);
-    const int z=baseControl->getZIndex();
-
-    renderer->setDrawColor(baseControl->getSkin()->Colors.Properties.Border);
-
-    if(column > 0)
-        renderer->drawFilledRect(m_primitives[0], gweni::Rect(bounds.x, bounds.y, column, bounds.h), z);
-    else
-        renderer->hidePrimitive(m_primitives[0]);
-
-    if(band > 0 && bounds.w > column)
-        renderer->drawFilledRect(m_primitives[1], gweni::Rect(bounds.x+column, bounds.y, bounds.w-column, band), z);
-    else
-        renderer->hidePrimitive(m_primitives[1]);
-}
-
-///////////////////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 //SpinBox
 size_t SpinBox::UpNormal;
 size_t SpinBox::UpHover;
@@ -9191,7 +9157,6 @@ template class ControlRegister<WindowMaximizeButton>;
 template class ControlRegister<WindowMinimizeButton>;
 template class ControlRegister<OpenToggleButton>;
 template class ControlRegister<TreeNode>;
-template class ControlRegister<PropertyTreeNode>;
 template class ControlRegister<PropertyRow>;
 template class ControlRegister<PropertyGrid>;
 template class ControlRegister<DataTable>;
