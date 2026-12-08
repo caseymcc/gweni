@@ -9019,7 +9019,12 @@ are placed already), so a row indented by its groups' content padding has a shor
 label and its value starts at the same x as every other row's. A nested `Properties`
 (a `PropertyTree` category's) places its own bar with no width. The owner's
 `setSplitWidth()` and a drag of its bar lay every row under it out again
-(`Properties::invalidateRows()`, a walk of the subtree); a row asks for the split and
+(`Properties::invalidateRows()`, a walk of the subtree), and a row whose label moves or
+changes width marks `StateChange_Background` in that arrange, since its renderer ends
+the label column's fill at the label and the row's own bounds stay as they were. The
+groups are the owner's children after its bar and would cover it in the hit test, which
+walks the children from the last: `Properties::getControlAt` tries the bar first, so it
+takes a press over a row of any nesting level. A row asks for the split and
 its value column whatever its indent, so a nested row's request plus its parents'
 padding is the owner's.
 

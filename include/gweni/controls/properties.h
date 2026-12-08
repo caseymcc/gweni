@@ -33,7 +33,7 @@ class PropertyRow;
 //! column starts there, so the values of nested rows line up. A Properties
 //! nested inside another (a group's, a tree node's) shares the outer one's
 //! split and draws no bar of its own; the outer one's bar is dragged as
-//! ever, and every row under it follows (docs/architecture.md -> "The
+//! ever, from over any row (getControlAt()), and every row under it follows (docs/architecture.md -> "The
 //! property grid").
 class GWENI_EXPORT Properties: public Base
 {
@@ -46,6 +46,10 @@ public:
     GWENI_DRAWS_NOTHING
 
     void arrange(gweni::skin::Base *skin, Dim dim) override;
+    //! The bar first: a point on it is the bar's whatever lies over it in
+    //! child order (a PropertyGroup added after it, holding rows), so the
+    //! split is dragged from a row of any nesting level.
+    Base *getControlAt(int x, int y, bool bOnlyIfMouseEnabled=true) override;
 
     PropertyRow *add(const String &text, const String &value="");
     PropertyRow *add(const String &text, property::Base *prop,

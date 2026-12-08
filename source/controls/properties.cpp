@@ -50,6 +50,26 @@ void Properties::arrange(gweni::skin::Base *skin, Dim dim)
     ParentClass::arrange(skin, dim);
 }
 
+// A group (PropertyGrid::addGroup(), a PropertyTree's category, a
+// ThemeEditor node) is a child after the bar, and covers it in the walk,
+// which goes from the last child back: the bar is tried first. A nested
+// Properties' bar has no width, so nothing is found on it.
+Base *Properties::getControlAt(int x, int y, bool bOnlyIfMouseEnabled)
+{
+    countHitTestVisit();
+    if(hidden() || x < 0 || y < 0 || x >= getWidth() || y >= getHeight())
+        return nullptr;
+
+    const Rect bar=m_splitterBar->getBounds();
+
+    if(x >= bar.x && y >= bar.y && x < bar.x+bar.w && y < bar.y+bar.h)
+    {
+        if(Base *found=m_splitterBar->getControlAt(x-bar.x, y-bar.y, bOnlyIfMouseEnabled))
+            return found;
+    }
+    return getControlAtWalk(x, y, bOnlyIfMouseEnabled);
+}
+
 Properties::~Properties()
 {
     // as Base::dropContextMenu deletes a menu it owns: delayed, it may be
@@ -421,6 +441,11 @@ void PropertyRow::arrange(gweni::skin::Base *skin, Dim dim)
         const int labelX=m_padding.left+labelMargin.left;
         const int labelWidth=labelColumnWidth();
 
+        // the row's renderer ends its label column's fill at the label: a
+        // new split (a drag of the bar) leaves the row's own bounds as they
+        // were, so it is drawn again here
+        if(labelX != m_label->getX() || labelWidth != m_label->getWidth())
+            addStateChange(StateChange_Background);
         placeChild(m_label, labelX, m_label->getY(), labelWidth, m_label->getHeight());
 
         if(m_editor)

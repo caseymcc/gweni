@@ -15,7 +15,8 @@
  *  that follows the skin's label colour takes the new one, a Button's text
  *  takes its new colour from updateColors(), and a Label given a colour of its
  *  own keeps it; an edit that changes nothing redraws nothing, and the frame
- *  after the redraw draws nothing. Revert gives back every value the editor
+ *  after the redraw draws nothing. The grid's split bar takes a press over a
+ *  node's row and its drag moves every row's value. Revert gives back every value the editor
  *  was opened with, and shows them in the rows.
  *
  *  Save writes the whole theme: TexturedSkin::loadTheme() of the written JSON,
@@ -42,6 +43,7 @@
 #include <gweni/controls/label.h>
 #include <gweni/skins/textured/texturedSkin.h>
 #include <gweni/skins/textured/tokyoNight.h>
+#include <gweni/inputHandler.h>
 #include <gweni/tools/themeEditor.h>
 #include <gweni/utils/filesystem.h>
 
@@ -743,4 +745,35 @@ TEST_CASE("ThemeEditor's search finds a surface by name and builds only the node
         CHECK_FALSE(node->hidden());
         CHECK_FALSE(node->isExpanded());
     }
+}
+
+TEST_CASE("ThemeEditor's split is dragged from a point over it on a node's row, every row following")
+{
+    Scene scene;
+    controls::PropertyGrid *grid=scene.editor->grid();
+    ThemeEditorNode *node=scene.editor->surfaceNode("ButtonNormal");
+
+    REQUIRE(grid != nullptr);
+    REQUIRE(node != nullptr);
+    controls::PropertyRow *top=scene.row(node, "top");
+    controls::PropertyRow *border=scene.row(node, "border");
+    REQUIRE(top != nullptr);
+    REQUIRE(border != nullptr);
+    scene.frame();
+
+    const int split=grid->getSplitWidth();
+    const int x=top->getEditor()->localPosToCanvas(Point(0, 0)).x;
+    const Point at(grid->getBody()->localPosToCanvas(Point(0, 0)).x+split+1,
+                   top->localPosToCanvas(Point(0, top->getHeight()/2)).y);
+
+    CHECK(gweni_cast<controls::SplitterBar>(scene.canvas->getControlAt(at.x, at.y)) != nullptr);
+    input::resetPointerState();
+    scene.canvas->inputMouseMoved(at.x, at.y, 0, 0);
+    scene.canvas->inputMouseButton(0, true);
+    scene.canvas->inputMouseMoved(at.x+30, at.y, 30, 0);
+    scene.canvas->inputMouseButton(0, false);
+    scene.frame();
+    CHECK(grid->getSplitWidth() == split+30);
+    CHECK(top->getEditor()->localPosToCanvas(Point(0, 0)).x == x+30);
+    CHECK(border->getEditor()->localPosToCanvas(Point(0, 0)).x == x+30);
 }

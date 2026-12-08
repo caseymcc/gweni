@@ -7,7 +7,10 @@
  *
  *  A grid's top-level rows, a group's rows and a nested group's rows share
  *  the grid's one split: every value starts at the same x, the grid's
- *  setSplitWidth() moving them all. The user's edit of any row (a key step
+ *  setSplitWidth() moving them all, and so does a drag of its bar from any
+ *  row, a nested group's included (the bar takes the press in front of the
+ *  groups), each row drawn again (its label column fill ends at its
+ *  label). The user's edit of any row (a key step
  *  on a focused DragNumber row, a whole Begin, Update, Commit) arrives
  *  through the grid's onEdit with the row in info.control and its value in
  *  info.string; the row's own setValueText() fires nothing there. A group
@@ -79,6 +82,17 @@ struct Scene
 
         canvas->inputMouseMoved(at.x, at.y, 0, 0);
         canvas->inputMouseButton(0, true);
+        canvas->inputMouseButton(0, false);
+        frame();
+    }
+
+    //! A left drag from \p from to \p to, in canvas units.
+    void drag(Point from, Point to)
+    {
+        input::resetPointerState();
+        canvas->inputMouseMoved(from.x, from.y, 0, 0);
+        canvas->inputMouseButton(0, true);
+        canvas->inputMouseMoved(to.x, to.y, to.x-from.x, to.y-from.y);
         canvas->inputMouseButton(0, false);
         frame();
     }
@@ -154,6 +168,46 @@ TEST_CASE("PropertyGrid rows at the top level, in a group and in a nested group 
     CHECK(canvasX(top->getEditor()) == valueX+80);
     CHECK(canvasX(inGroup->getEditor()) == valueX+80);
     CHECK(canvasX(inNested->getEditor()) == valueX+80);
+}
+
+TEST_CASE("the grid's split is dragged from a point over it on a nested group's row, every row following")
+{
+    Scene scene;
+
+    controls::PropertyRow *top=scene.grid->addRow(nullptr, "Top", "float");
+    controls::PropertyGroup *group=scene.grid->addGroup("Transform");
+    controls::PropertyRow *inGroup=scene.grid->addRow(group, "Position", "vec3");
+    controls::PropertyGroup *nested=scene.grid->addGroup("Pivot", group);
+    controls::PropertyRow *inNested=scene.grid->addRow(nested, "Offset", "float");
+
+    scene.frame();
+
+    const int split=scene.grid->getSplitWidth();
+    const int valueX=canvasX(top->getEditor());
+    const Point at(canvasX(scene.grid->getBody())+split+1,
+                   inNested->localPosToCanvas(Point(0, inNested->getHeight()/2)).y);
+
+    // the bar is in front of the groups: the point over the nested row is its
+    CHECK(gweni_cast<controls::SplitterBar>(scene.canvas->getControlAt(at.x, at.y)) != nullptr);
+
+    scene.drag(at, Point(at.x+40, at.y));
+    CHECK(scene.grid->getSplitWidth() == split+40);
+
+    // each row's label column fill ends at its label: drawn again
+    input::resetPointerState();
+    scene.canvas->inputMouseMoved(at.x+40, at.y, 0, 0);
+    scene.canvas->inputMouseButton(0, true);
+    scene.canvas->inputMouseMoved(at.x+60, at.y, 20, 0);
+    scene.canvas->inputMouseButton(0, false);
+    scene.canvas->updateCanvas();
+    for(controls::PropertyRow *row : {top, inGroup, inNested})
+        CHECK((row->getStateChange()&controls::StateChange_Background) != 0);
+    scene.canvas->renderCanvas();
+    scene.drag(Point(at.x+60, at.y), Point(at.x+40, at.y));
+    CHECK(scene.grid->getSplitWidth() == split+40);
+    CHECK(canvasX(top->getEditor()) == valueX+40);
+    CHECK(canvasX(inGroup->getEditor()) == valueX+40);
+    CHECK(canvasX(inNested->getEditor()) == valueX+40);
 }
 
 TEST_CASE("a user's edit of a row arrives through the grid's onEdit with the row, and a set fires nothing")

@@ -10,7 +10,8 @@
  *  Properties add() returns: find() and findGroup() give them back by title,
  *  expandAll() and collapseAll() fold them, every category's rows share the
  *  tree's one split (their values start at one x, setSplitWidth() moving
- *  them all), and the tree's search finds a category's row by its label or
+ *  them all, as does a drag of the tree's bar over a category's row), and
+ *  the tree's search finds a category's row by its label or
  *  the category's title. A legacy property reports the user's edits as a
  *  typed editor does: typing into a property::Text row is a Begin, Updates
  *  and a Commit on its focus leaving, and a click on a property::CheckBox's
@@ -73,6 +74,17 @@ struct Scene
         canvas->inputMouseButton(0, false);
         frame();
     }
+
+    //! A left drag from \p from to \p to, in canvas units.
+    void drag(Point from, Point to)
+    {
+        input::resetPointerState();
+        canvas->inputMouseMoved(from.x, from.y, 0, 0);
+        canvas->inputMouseButton(0, true);
+        canvas->inputMouseMoved(to.x, to.y, to.x-from.x, to.y-from.y);
+        canvas->inputMouseButton(0, false);
+        frame();
+    }
 };
 
 struct EditLog: event::Handler
@@ -130,6 +142,28 @@ TEST_CASE("a PropertyTree's categories are PropertyGroups whose rows share the t
     CHECK(colour->hidden());
     s.tree->clearFilter();
     CHECK_FALSE(colour->hidden());
+}
+
+TEST_CASE("a PropertyTree's split is dragged from a point over it on a category's row")
+{
+    Scene s;
+    controls::Properties *one=s.tree->add("Item One");
+    controls::PropertyRow *name=one->add("Name");
+    controls::Properties *two=s.tree->add("Item Two");
+    controls::PropertyRow *colour=two->add("Colour");
+
+    s.frame();
+
+    const int split=s.tree->getSplitWidth();
+    const int x=canvasX(name->getEditor());
+    const Point at(canvasX(s.tree->getBody())+split+1,
+                   name->localPosToCanvas(Point(0, name->getHeight()/2)).y);
+
+    CHECK(gweni_cast<controls::SplitterBar>(s.canvas->getControlAt(at.x, at.y)) != nullptr);
+    s.drag(at, Point(at.x+50, at.y));
+    CHECK(s.tree->getSplitWidth() == split+50);
+    CHECK(canvasX(name->getEditor()) == x+50);
+    CHECK(canvasX(colour->getEditor()) == x+50);
 }
 
 TEST_CASE("a legacy property row reports the user's edits through the tree's onEdit, and setPropertyValue none")
