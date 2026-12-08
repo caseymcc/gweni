@@ -21,7 +21,8 @@
  *
  *  Then one table, a row per value editor (DragNumber, HorizontalSlider,
  *  VerticalSlider, RangeSlider, Knob, VectorField, NumericUpDown, TextBox,
- *  TextBoxMultiline, TextBoxNumeric, PasswordTextBox, Switch, CheckBox,
+ *  TextBoxMultiline, TextBoxNumeric, PasswordTextBox, Switch, MultiStateButton,
+ *  CheckBox,
  *  CheckBoxWithLabel, SegmentedButtons, ComboBox, SearchComboBox, ColorEdit,
  *  HSVColorPicker, ColorPicker, GradientEditor, CurveEditor, DateEdit,
  *  TimeEdit). Each row's scripts are what a user does to it (a press with no
@@ -147,6 +148,7 @@
 #include <gweni/controls/rangeSlider.h>
 #include <gweni/controls/searchComboBox.h>
 #include <gweni/controls/segmentedButtons.h>
+#include <gweni/controls/multiStateButton.h>
 #include <gweni/controls/switch.h>
 #include <gweni/controls/textBox.h>
 #include <gweni/controls/timeEdit.h>
@@ -1027,6 +1029,51 @@ Row switchRow()
         {"setOn", [](Base *e) { as<Switch>(e)->setOn(true); }, 1},
         {"setOn without events", [](Base *e) { as<Switch>(e)->setOn(false, false); }, 0},
         {"setValueText", [](Base *e) { CHECK(setText(e, "1")); }, 1},
+    };
+    return row;
+}
+
+Row multiStateRow()
+{
+    using controls::MultiStateButton;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        MultiStateButton *control=scene.canvas->newChild<MultiStateButton>();
+
+        control->addState({"Shown", "", "", ""});
+        control->addState({"Hidden", "", "", ""});
+        control->addState({"Locked", "", "", ""});
+        control->setPos(20, 20);
+        return control;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<MultiStateButton>(e)->onStateChanged; };
+    auto state=[](Base *e) { return as<MultiStateButton>(e)->getState(); };
+    row.scripts={
+        {"a click", [](Scene &s, Base *e) { s.click(Scene::centreOf(e)); }, Discrete, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(state(e) == 1); }},
+        {"a Shift+click", [](Scene &s, Base *e) {
+                s.hold(keys::Shift, true);
+                s.click(Scene::centreOf(e));
+                s.hold(keys::Shift, false);
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(state(e) == 2); }},
+        {"Space", [](Scene &s, Base *e) { focusAndKey(s, e, keys::Space); }, Discrete, Outcome::Changed, false,
+            nullptr, [=](Base *e) { CHECK(state(e) == 1); }},
+    };
+    row.pastes={
+        {"a paste", [](Scene &s, Base *e) {
+                e->focus();
+                s.paste("Locked");
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(state(e) == 2); }},
+        {"a paste of no state's text", [](Scene &s, Base *e) {
+                e->focus();
+                s.paste("Gone");
+            }, None, Outcome::Unchanged},
+    };
+    // a newer control's setters fire nothing
+    row.setters={
+        {"setState", [](Base *e) { as<MultiStateButton>(e)->setState(2); }, 0},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "Hidden")); }, 0},
     };
     return row;
 }
@@ -2816,6 +2863,7 @@ TEST_CASE("Edit lifecycle: TextBoxMultiline") { runRow(textBoxRow<controls::Text
 TEST_CASE("Edit lifecycle: TextBoxNumeric") { runRow(textBoxRow<controls::TextBoxNumeric>(false, "42")); }
 TEST_CASE("Edit lifecycle: PasswordTextBox") { runRow(textBoxRow<controls::PasswordTextBox>(false, "ab")); }
 TEST_CASE("Edit lifecycle: Switch") { runRow(switchRow()); }
+TEST_CASE("Edit lifecycle: MultiStateButton") { runRow(multiStateRow()); }
 TEST_CASE("Edit lifecycle: CheckBox") { runRow(checkBoxRow()); }
 TEST_CASE("Edit lifecycle: CheckBoxWithLabel") { runRow(checkBoxWithLabelRow()); }
 TEST_CASE("Edit lifecycle: SegmentedButtons") { runRow(segmentedRow()); }
@@ -2836,6 +2884,7 @@ TEST_CASE("Edit lifecycle paste: HorizontalSlider") { runPastes(sliderRow<contro
 TEST_CASE("Edit lifecycle paste: VerticalSlider") { runPastes(sliderRow<controls::VerticalSlider>(false)); }
 TEST_CASE("Edit lifecycle paste: Knob") { runPastes(knobRow()); }
 TEST_CASE("Edit lifecycle paste: Switch") { runPastes(switchRow()); }
+TEST_CASE("Edit lifecycle paste: MultiStateButton") { runPastes(multiStateRow()); }
 TEST_CASE("Edit lifecycle paste: ColorEdit") { runPastes(colorEditRow()); }
 
 namespace
@@ -3222,7 +3271,7 @@ TEST_CASE("Edit lifecycle review R9: a step or pick its own change handler turns
         {"DragNumber", dragNumberRow()}, {"HorizontalSlider", sliderRow<controls::HorizontalSlider>(true)},
         {"VerticalSlider", sliderRow<controls::VerticalSlider>(false)}, {"RangeSlider", rangeSliderRow()},
         {"Knob", knobRow()}, {"VectorField", vectorFieldRow()}, {"NumericUpDown", numericUpDownRow()},
-        {"Switch", switchRow()}, {"CheckBox", checkBoxRow()}, {"CheckBoxWithLabel", checkBoxWithLabelRow()},
+        {"Switch", switchRow()}, {"MultiStateButton", multiStateRow()}, {"CheckBox", checkBoxRow()}, {"CheckBoxWithLabel", checkBoxWithLabelRow()},
         {"SegmentedButtons", segmentedRow()}, {"ComboBox", comboBoxRow()}, {"SearchComboBox", searchComboRow()},
         {"SearchComboBox multi-select", searchComboMultiRow()},
         {"ColorEdit", colorEditRow()}, {"HSVColorPicker", hsvPickerRow()},

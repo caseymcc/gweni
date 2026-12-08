@@ -60,6 +60,14 @@ public:
     //! layout). A Chip turns it on.
     void setSameSizeKeepsLayout(bool keep) { m_sameSizeKeepsLayout=keep; }
 
+    //! The strings it may show (a MultiStateButton's states): unwrapped, its
+    //! preferred width is the widest of them and its own string, measured
+    //! with the font, so with setSameSizeKeepsLayout() a change to any of
+    //! them that keeps that width lays nothing out. Empty (the default):
+    //! its own string alone. Its glyphs start at its left edge either way.
+    void setSizeStrings(const std::vector<String> &strings);
+    const std::vector<String> &getSizeStrings() const;
+
 //    void render(skin::Base *skin) override;
     void layout(skin::Base *skin) override;
 
@@ -315,6 +323,11 @@ private:
     bool m_stringMeasured=false;
     //! See setSameSizeKeepsLayout()
     bool m_sameSizeKeepsLayout=false;
+    //! See setSizeStrings(): it has some. The strings and their widest
+    //! measure (kept under the measure key as the string's is) are in a map
+    //! in text.cpp, so a Text without them costs no byte more.
+    bool m_hasSizeStrings=false;
+    int sizeStringsWidth();
     gweni::Point m_stringSize;
     bool m_lineHeightMeasured=false;
     int m_lineHeight=0;

@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <unordered_map>
 
 namespace gweni
 {
@@ -21,6 +22,27 @@ namespace controls
 {
 namespace internal
 {
+
+namespace
+{
+
+// A Text's size strings (setSizeStrings) and their widest measure: few
+// Texts have them, so they are kept here, not in every Text.
+struct SizeStrings
+{
+    std::vector<String> strings;
+    bool measured=false;
+    int width=0;
+};
+
+std::unordered_map<const Text *, SizeStrings> &sizeStringsMap()
+{
+    static std::unordered_map<const Text *, SizeStrings> map;
+
+    return map;
+}
+
+}//namespace
 
 GWENI_CONTROL_CONSTRUCTOR(Text)
 {
@@ -36,6 +58,8 @@ GWENI_CONTROL_CONSTRUCTOR(Text)
 
 Text::~Text()
 {
+    if(m_hasSizeStrings)
+        sizeStringsMap().erase(this);
 //    releaseTextId(m_textId);
     // NOTE: This font doesn't need to be released
     // Because it's a pointer to another font somewhere.
@@ -126,12 +150,23 @@ void Text::setText(const String &str)
     // measured now, the same size needs no layout
     if(m_sameSizeKeepsLayout && !m_wrap && m_stringMeasured && measureKeyCurrent() && getCanvas())
     {
-        const gweni::Point old=m_stringSize;
+        gweni::Point old=m_stringSize;
 
         m_string=str;
         m_longestWordMeasured=false;
         m_stringSize=measureText(getFont(), m_string);
-        if((m_stringSize.x == old.x) && (m_stringSize.y == old.y))
+
+        gweni::Point now=m_stringSize;
+
+        // its width is the size strings' as long as neither string is wider
+        if(m_hasSizeStrings)
+        {
+            const int reserved=sizeStringsWidth();
+
+            old.x=std::max(old.x, reserved);
+            now.x=std::max(now.x, reserved);
+        }
+        if((now.x == old.x) && (now.y == old.y))
             return;
         invalidate();
         return;
@@ -494,9 +529,61 @@ void Text::renewMeasureKey()
 
 void Text::dropMeasures()
 {
+    if(m_hasSizeStrings)
+        sizeStringsMap()[this].measured=false;
     m_stringMeasured=false;
     m_lineHeightMeasured=false;
     m_longestWordMeasured=false;
+}
+
+void Text::setSizeStrings(const std::vector<String> &strings)
+{
+    if(strings == getSizeStrings())
+        return;
+
+    if(strings.empty())
+    {
+        sizeStringsMap().erase(this);
+        m_hasSizeStrings=false;
+    }
+    else
+    {
+        SizeStrings &kept=sizeStringsMap()[this];
+
+        kept.strings=strings;
+        kept.measured=false;
+        m_hasSizeStrings=true;
+    }
+    invalidate();
+}
+
+const std::vector<String> &Text::getSizeStrings() const
+{
+    static const std::vector<String> none;
+
+    if(!m_hasSizeStrings)
+        return none;
+    return sizeStringsMap().find(this)->second.strings;
+}
+
+int Text::sizeStringsWidth()
+{
+    renewMeasureKey();
+
+    SizeStrings &kept=sizeStringsMap()[this];
+
+    if(!kept.measured)
+    {
+        kept.width=0;
+        for(auto &&string : kept.strings)
+        {
+            if(!string.empty())
+                kept.width=std::max(kept.width, measureText(getFont(), string).x);
+        }
+        kept.measured=true;
+    }
+
+    return kept.width;
 }
 
 int Text::wrapWidth()
@@ -523,6 +610,8 @@ Size Text::refreshSize(bool update)
     // axis and from each ScrollControl above, measure nothing.
     gweni::Point p=(length() > 0)?measuredString():gweni::Point(1, lineHeight());
 
+    if(m_hasSizeStrings)
+        p.x=std::max(p.x, sizeStringsWidth());
     p.x+=getPadding().left+getPadding().right;
     p.y+=getPadding().top+getPadding().bottom;
 
