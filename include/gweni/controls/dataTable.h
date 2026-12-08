@@ -604,7 +604,11 @@ public:
     //! first time a cell of the column is edited, with the table as the
     //! parent; the control must be a value editor (Base::asValueEditor(), a
     //! TextBox, a TextBoxNumeric, a DragNumber...) and is kept, hidden while
-    //! no cell of the column is edited, and reused. A null factory takes the
+    //! no cell of the column is edited, and reused. One that picks in a popup
+    //! or menu of its own (a ComboBox's list, a DateEdit's calendar, a
+    //! ColorEdit's picker) is not supported yet: the keyboard leaving the
+    //! editor for it commits the edit, with the value it had, before the pick
+    //! (issue #1033). A null factory takes the
     //! column's editing off (its editor is deleted). A table with a column
     //! editor shows a cell focus on its focus item (the selected item, the
     //! multi-selection's focus, the focused or selected row), which Left and

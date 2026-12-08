@@ -4964,6 +4964,10 @@ two programs and the draws. What follows describes both together:
   **Cell editing:** `setColumnEditor(column, factory)` names how a column's cells are
   edited; the factory is called on the column's first edit with the table as the parent,
   its control (refused unless `asValueEditor()`) kept hidden between edits and reused.
+  An editor that picks in a popup or menu of its own (a ComboBox's list, a DateEdit's
+  calendar, a ColorEdit's picker) is not supported yet: the edit is alive only while the
+  keyboard focus is within the editor's own subtree, so the focus leaving it for its popup
+  (or a press there) commits the edit, with the value it had, before the pick (#1033).
   The open editor is an owner-placed child of the table, measured in its
   `calculateSize` and placed in its Y arrange, after the body is laid out, at the cell's
   rect, clipped to the body's viewport (`getChildClipRect`), so opening and closing are
@@ -9363,7 +9367,7 @@ and occlusion are the front view's. On the Demo shell at 1024x768 the shown page
 0.668 of the 320 shown layers' depth, against 0.511 of the raw labels' (`--scenario
 depth-view` requires 0.6); the shell builds only the pages it has shown ("The demo
 shell's lazy pages"), so its labels are mostly the page's. With `--eager-pages`, every
-page built and the other 82 hidden, it was 0.668 of 320 shown layers against 0.050 of
+page built and the other 82 hidden, it was 0.668 of 320 shown layers against 0.049 of
 the raw labels', and counting clip-culled slots as shown (the demo list's entries
 scrolled out of view) would have taken it to 0.590.
 
