@@ -295,6 +295,9 @@ inline Surface ColorSwatchMixed { BgHighlight,         BgHighlight,           Li
 inline Surface ColorButtonHover   { Bg,                Bg,                    Blue,        2.0f, BorderW };
 inline Surface ColorButtonDown    { Bg,                Bg,                    Cyan,        2.0f, BorderW };
 inline Surface ColorButtonDisabled{ Bg,                Bg,                    BgHighlight, 2.0f, BorderW };
+// A ColorButton's HDR mark (ColorButton::setHdr()): a triangle in its
+// top-right corner, in its top colour.
+inline Surface ColorSwatchHdr  { Fg,                    Fg,                    Fg,    0.0f,    0.0f };
 
 // Separator rules (and menu dividers): flat, so only top is read, as the rule's
 // colour; the menu's border colour
@@ -737,6 +740,7 @@ inline std::unordered_map<std::string, Surface*>& surfaceRegistry()
         {"SpinnerArc",&SpinnerArc},{"SpinnerTrack",&SpinnerTrack},{"SpinnerStopped",&SpinnerStopped},
         {"ColorField",&ColorField},{"ColorMarker",&ColorMarker},{"ColorSwatch",&ColorSwatch},{"ColorSwatchMixed",&ColorSwatchMixed},{"ColorChecker",&ColorChecker},
         {"ColorButtonHover",&ColorButtonHover},{"ColorButtonDown",&ColorButtonDown},{"ColorButtonDisabled",&ColorButtonDisabled},
+        {"ColorSwatchHdr",&ColorSwatchHdr},
         {"Separator",&Separator},
         {"SelectableHover",&SelectableHover},{"SelectableDown",&SelectableDown},{"SelectableSelected",&SelectableSelected},
         {"SelectableSelectedHover",&SelectableSelectedHover},{"SelectableSelectedDisabled",&SelectableSelectedDisabled},

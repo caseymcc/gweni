@@ -9,6 +9,8 @@
 #include <gweni/controls/colorButton.h>
 #include <gweni/controls/valueEditor.h>
 
+#include <algorithm>
+
 namespace gweni
 {
 namespace controls
@@ -27,6 +29,16 @@ int hexDigit(char c)
     return -1;
 }
 }
+
+namespace internal
+{
+
+GWENI_CONTROL_CONSTRUCTOR(ColorHdrMark)
+{
+    setMouseInputEnabled(false);
+}
+
+}//namespace internal
 
 GWENI_CONTROL_CONSTRUCTOR(ColorButton)
 {
@@ -57,6 +69,38 @@ void ColorButton::setMixed(bool mixed)
     m_mixed=mixed;
     setToolTipText(m_mixed?String(ValueEditor::MixedText):toHex(m_color, m_color.a != 255));
     addStateChange(StateChange_Background);
+}
+
+void ColorButton::setHdr(bool hdr)
+{
+    if(hdr == isHdr())
+        return;
+    if(!m_hdrMark)
+    {
+        m_hdrMark=newChild<internal::ColorHdrMark>();
+        m_hdrMark->setPlacement(Placement::Owner);
+    }
+    m_hdrMark->setHidden(!hdr);
+}
+
+// The mark in the top-right corner, one unit in from the edges (the border).
+void ColorButton::arrangeHorizontal(skin::Base *skin)
+{
+    ParentClass::arrangeHorizontal(skin);
+    if(m_hdrMark)
+    {
+        const int size=std::min(internal::ColorHdrMark::Size, std::max(0, getWidth()-2));
+
+        placeChild(m_hdrMark, getWidth()-1-size, m_hdrMark->getY(), size, m_hdrMark->getHeight());
+    }
+}
+
+void ColorButton::arrangeVertical(skin::Base *skin)
+{
+    ParentClass::arrangeVertical(skin);
+    if(m_hdrMark)
+        placeChild(m_hdrMark, m_hdrMark->getX(), 1, m_hdrMark->getWidth(),
+            std::min(internal::ColorHdrMark::Size, std::max(0, getHeight()-2)));
 }
 
 String ColorButton::toHex(const gweni::Color &color, bool alpha)

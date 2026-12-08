@@ -24,6 +24,26 @@ namespace controls
 //! The textured skin draws it in one primitive slot, so a hover, a press or a
 //! new colour rewrites that slot only. A ColorEdit is a ColorButton with
 //! fields beside it; property::ColorSelector puts one in its text box.
+namespace internal
+{
+
+//! A ColorButton's HDR mark (ColorButton::setHdr()): a triangle in its
+//! top-right corner, inside its border, in the ColorSwatchHdr surface. It
+//! takes no mouse, so a click on it is the button's.
+class GWENI_EXPORT ColorHdrMark: public Base
+{
+public:
+
+    GWENI_CONTROL(ColorHdrMark, Base);
+
+public:
+
+    //! The triangle's sides, in units.
+    static constexpr int Size=8;
+};
+
+}//namespace internal
+
 class GWENI_EXPORT ColorButton: public Button
 {
 public:
@@ -47,6 +67,14 @@ public:
     //! meanwhile changing it unshown.
     void setMixed(bool mixed);
     bool isMixed() const { return m_mixed; }
+    //! Shows or hides the HDR mark in its top-right corner (a ColorEdit's
+    //! swatch with ColorEdit::setHdr()): a child of its own, made on the
+    //! first setHdr(true), so a swatch that never shows it has no more
+    //! slots.
+    virtual void setHdr(bool hdr);
+    bool isHdr() const { return m_hdrMark && !m_hdrMark->hidden(); }
+    //! Null until the first setHdr(true).
+    internal::ColorHdrMark *getHdrMark() const { return m_hdrMark; }
 
     //! "#RRGGBB", or "#RRGGBBAA" with \p alpha, in upper-case hex digits.
     static String toHex(const gweni::Color &color, bool alpha);
@@ -59,8 +87,12 @@ public:
 
 protected:
 
+    void arrangeHorizontal(skin::Base *skin) override;
+    void arrangeVertical(skin::Base *skin) override;
+
     gweni::Color m_color;
     bool m_mixed=false;
+    internal::ColorHdrMark *m_hdrMark=nullptr;
 };
 
 }//namespace controls

@@ -9,6 +9,7 @@
 #include <gweni/controls/colorEdit.h>
 #include <gweni/controls/canvas.h>
 #include <gweni/controls/colorButton.h>
+#include <gweni/controls/dragNumber.h>
 #include <gweni/controls/hsvColorPicker.h>
 #include <gweni/controls/label.h>
 #include <gweni/controls/popup.h>
@@ -28,6 +29,8 @@ namespace
 constexpr int NumberWidth=34;
 //! The hex field's width: "#RRGGBBAA" and the padding.
 constexpr int HexWidth=84;
+//! The intensity field's width: "-10.00" and the padding.
+constexpr int IntensityWidth=44;
 //! The units between the swatch, a label and the field it names.
 constexpr int Gap=4;
 //! The units between the picker and a swatch row, and between the rows.
@@ -164,13 +167,28 @@ GWENI_CONTROL_CONSTRUCTOR(ColorEdit)
 
     buildFields();
 
-    m_edits.setFormatter([this]() { return ColorButton::toHex(m_color, m_alpha); });
-    m_edits.setParser([this](const String &text) {
-        gweni::Color color;
+    m_edits.setFormatter([this]() {
+        const String hex=ColorButton::toHex(m_color, m_alpha);
 
-        if(!ColorButton::fromHex(text, color, m_alpha))
+        return m_hdr?hex+" "+ValueEditor::numberText(m_intensity):hex;
+    });
+    m_edits.setParser([this](const String &text) {
+        // "#RRGGBBAA", with HDR optionally a space and the stops after it
+        const size_t space=text.find(' ');
+        gweni::Color color;
+        float stops=m_intensity;
+
+        if(!ColorButton::fromHex(text.substr(0, space), color, m_alpha))
             return false;
-        setColor(color);
+        if(space != String::npos)
+        {
+            double value=0.0;
+
+            if(!m_hdr || !DragNumber::parseNumber(text.substr(space+1), value))
+                return false;
+            stops=(float)value;
+        }
+        applyValue(color, stops, nullptr, true);
         return true;
     });
     m_edits.addClipboardAccelerators(m_swatch);
@@ -327,7 +345,7 @@ void ColorEdit::onPartEdit(event::Info info)
 void ColorEdit::buildFields()
 {
     // a field's edit ends with the field
-    if(m_edits.isEditing() && (channelOf(m_edits.editPart()) >= 0))
+    if(m_edits.isEditing() && ((channelOf(m_edits.editPart()) >= 0) || (m_intensityField && m_edits.editPart() == m_intensityField)))
         m_edits.commit();
 
     for(int i=0; i < 4; ++i)
@@ -387,6 +405,61 @@ void ColorEdit::buildFields()
         if(m_labels[i])
             m_labels[i]->setDisabled(isDisabled());
     }
+
+    // after the new fields, docked Left in child order
+    buildIntensityField();
+}
+
+void ColorEdit::buildIntensityField()
+{
+    delete m_intensityLabel;
+    delete m_intensityField;
+    m_intensityLabel=nullptr;
+    m_intensityField=nullptr;
+    if(!m_hdr)
+        return;
+
+    m_intensityLabel=newChild<Label>();
+    m_intensityLabel->setText("EV");
+    m_intensityLabel->setDock(DockPosition::Left);
+    m_intensityLabel->setMargin(Margin(Gap, 0, 2, 0));
+    m_intensityLabel->setTextAlignment(Alignment::Left|Alignment::CenterV);
+
+    m_intensityField=newChild<DragNumber>();
+    m_intensityField->setDock(DockPosition::Left);
+    m_intensityField->setRange(-MaxStops, MaxStops);
+    m_intensityField->setSpeed(0.05);
+    m_intensityField->setFormat("%.2f");
+    m_intensityField->setSize(IntensityWidth, 20);
+    m_intensityField->setNumber(m_intensity, false);
+    m_intensityField->onValueChanged.add(this, &ColorEdit::onIntensityChanged);
+    m_intensityField->asValueEditor()->onEdit.add(this, &ColorEdit::onPartEdit);
+}
+
+void ColorEdit::setHdr(bool hdr)
+{
+    if(hdr == m_hdr)
+        return;
+
+    // an intensity edit ends with its field
+    if(!hdr && m_edits.isEditing() && m_intensityField && m_edits.editPart() == m_intensityField)
+        m_edits.commit();
+    m_hdr=hdr;
+    m_swatch->setHdr(m_hdr);
+    if(!m_hdr)
+        applyValue(m_color, 0.0f, nullptr, true);
+    buildIntensityField();
+}
+
+void ColorEdit::setIntensity(float stops, bool doEvents)
+{
+    applyValue(m_color, stops, nullptr, doEvents);
+}
+
+void ColorEdit::onIntensityChanged(event::Info)
+{
+    if(m_intensityField)
+        applyValue(m_color, (float)m_intensityField->getNumber(), m_intensityField, true);
 }
 
 void ColorEdit::setMode(ColorEditMode mode)
@@ -467,10 +540,30 @@ void ColorEdit::setColor(const gweni::Color &color, bool doEvents)
 
 bool ColorEdit::applyColor(gweni::Color color, Base *source, bool doEvents)
 {
+    return applyValue(color, m_intensity, source, doEvents);
+}
+
+bool ColorEdit::applyValue(gweni::Color color, float stops, Base *source, bool doEvents)
+{
     if(!m_alpha)
         color.a=255;
-    if(color == m_color)
+    stops=m_hdr?clamp(stops, -MaxStops, MaxStops):0.0f;
+
+    const bool newColor=!(color == m_color);
+    const bool newStops=stops != m_intensity;
+
+    if(!newColor && !newStops)
         return false;
+
+    m_intensity=stops;
+    if(newStops && m_intensityField && source != m_intensityField)
+        m_intensityField->setNumber(m_intensity, false);
+    if(!newColor)
+    {
+        if(doEvents)
+            onColorChanged.call(this);
+        return true;
+    }
 
     m_color=color;
     m_swatch->setColor(m_color);

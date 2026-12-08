@@ -19,6 +19,7 @@ namespace controls
 {
 
 class ColorButton;
+class DragNumber;
 class HSVColorPicker;
 class Label;
 class Popup;
@@ -104,6 +105,14 @@ enum class ColorEditMode
 //! onColorChanged fires once per change of getColor(), never for a no-op (the
 //! same colour set again, the same number typed again).
 //!
+//! HDR (setHdr(true)) adds an intensity field after the colour's, a
+//! DragNumber in stops ("EV", -MaxStops..MaxStops): the value is then the
+//! 8-bit colour and its intensity, the colour scaled by 2^intensity
+//! (getIntensity(), setIntensity()), and the swatch shows its HDR mark
+//! (ColorButton::setHdr()). A drag or a typed value in it is an edit of the
+//! ColorEdit like any field's (the field its part), and fires
+//! onColorChanged, which fires for a change of either.
+//!
 //! Below the picker, the popup can show two rows of ColorButtons
 //! (internal::ColorSwatchRow): the app's swatches (setSwatches()), and the
 //! recent colours (recentColors(): the last RecentCount colours a user's edit
@@ -151,6 +160,20 @@ public:
     //! The text a field shows for the colour: "122", or "#7AA2F7".
     String fieldText(int channel) const;
 
+    //! The intensity's limits, in stops.
+    static constexpr float MaxStops=10.0f;
+    //! Adds the intensity field (and the swatch's HDR mark), or takes them
+    //! away: off, the intensity is 0 (onColorChanged fires if that changed
+    //! it). Off by default.
+    virtual void setHdr(bool hdr);
+    bool isHdr() const { return m_hdr; }
+    //! The intensity in stops, clamped to +-MaxStops; with \p doEvents,
+    //! onColorChanged fires if it changed. Without HDR it stays 0.
+    virtual void setIntensity(float stops, bool doEvents=true);
+    float getIntensity() const { return m_intensity; }
+    //! The intensity field, null without HDR.
+    DragNumber *getIntensityField() const { return m_intensityField; }
+
     //! The colours of the popup's swatch row, in order; an empty list hides
     //! the row. Marks only what changed in an open popup.
     virtual void setSwatches(const std::vector<gweni::Color> &swatches);
@@ -180,8 +203,8 @@ public:
     Popup *getPopup() const { return m_popup; }
     HSVColorPicker *getPicker() const { return m_picker; }
 
-    //! Fired once per change of getColor(), from a field, the picker or
-    //! setColor().
+    //! Fired once per change of getColor() or getIntensity(), from a field,
+    //! the picker, a swatch, setColor() or setIntensity().
     gweni::event::Caller onColorChanged;
 
     //! The user's edits of a field or the picker as one lifecycle on the
@@ -189,7 +212,10 @@ public:
     //! (ValueEditor::forward()): a field's typing and its commit by Return or
     //! a lost focus (its clamp an Update inside it), a picker's drag and its
     //! Escape. Its value as text is "#RRGGBBAA" ("#RRGGBB" without alpha,
-    //! ColorButton::toHex()), set back through setColor(); Ctrl+C and Ctrl+V
+    //! ColorButton::toHex()), with HDR followed by a space and the intensity
+    //! ("#RRGGBBAA 1.5", ValueEditor::numberText()), set back through
+    //! setColor() and setIntensity() (a hex alone keeps the intensity);
+    //! Ctrl+C and Ctrl+V
     //! on the swatch, which a press focuses, copy and paste it.
     //!
     //! Mixed (asValueEditor()->setMixed()) the swatch is a neutral fill
@@ -214,6 +240,7 @@ protected:
     void onFieldTyped(event::Info info);
     void onFieldLostFocus(event::Info info);
     void onPickerChanged(event::Info info);
+    void onIntensityChanged(event::Info info);
     void onPartEdit(event::Info info);
     //! Its own onEdit: a commit after a change adds the colour to the recent
     //! colours.
@@ -225,6 +252,12 @@ protected:
     //! typed in, or the picker), firing onColorChanged with \p doEvents.
     //! Returns false, doing nothing, when it is the colour it has.
     bool applyColor(gweni::Color color, Base *source, bool doEvents);
+    //! applyColor() of the colour and the intensity together, one event for
+    //! both.
+    bool applyValue(gweni::Color color, float stops, Base *source, bool doEvents);
+    //! Makes the intensity field (and its label) after the colour's fields,
+    //! or deletes them without HDR.
+    void buildIntensityField();
     //! The colour field \p channel's text stands for, in \p color; \p
     //! lenient (on losing the focus) clamps a number out of range.
     bool parseField(int channel, const String &text, gweni::Color &color, bool lenient) const;
@@ -235,6 +268,8 @@ protected:
     gweni::Color m_color=gweni::Color(0, 0, 0, 255);
     ColorEditMode m_mode=ColorEditMode::Rgba;
     bool m_alpha=true;
+    bool m_hdr=false;
+    float m_intensity=0.0f;
     //! Set while it gives the picker a colour, whose onColorChanged it ignores.
     bool m_settingPicker=false;
     //! Whether the part's edit in progress cleared mixed (its Cancel puts it
@@ -248,6 +283,8 @@ protected:
     //! R, G, B, A in Rgba mode; the hex field in m_fields[0] in Hex mode.
     TextBox *m_fields[4]={nullptr, nullptr, nullptr, nullptr};
     Label *m_labels[4]={nullptr, nullptr, nullptr, nullptr};
+    DragNumber *m_intensityField=nullptr;
+    Label *m_intensityLabel=nullptr;
     Popup *m_popup=nullptr;
     HSVColorPicker *m_picker=nullptr;
     internal::ColorSwatchRow *m_swatchRow=nullptr;

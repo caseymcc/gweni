@@ -2909,6 +2909,21 @@ public:
     inline static const std::string_view name="ColorButton";
 };
 
+// controls::internal::ColorHdrMark: one slot, a trapezoid (style 9) that is
+// a right triangle in the mark's bounds, its corner at their top right, in
+// ColorSwatchHdr's top colour. Its own z, after its ColorButton's.
+class ColorHdrMark:public textured::ControlRegister<ColorHdrMark>
+{
+public:
+    static void staticInit(TexturedSkin *skin) { m_staticInit=true; }
+
+    size_t requiredPrimitives() override { return 1; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="ColorHdrMark";
+};
+
 // A GradientEditor's bar: [0] ColorChecker's cells under the whole bar,
 // framed in GradientBarFrame's border (a checker of a transparent fill), then
 // at getZIndex()+1, each the bar's whole height and drawing the frame's

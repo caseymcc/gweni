@@ -7529,6 +7529,32 @@ void ColorButton::update(renderer::Base *renderer, controls::Base *baseControl)
 
 
 ///////////////////////////////////////////////////////////////////////////
+//ColorHdrMark
+void ColorHdrMark::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    if(m_primitives.empty())
+        return;
+
+    const bool visible=baseControl->visible();
+
+    if(visible)
+    {
+        const gweni::Rect r=baseControl->getRenderBounds();
+        const float left=(float)r.x, right=(float)(r.x+r.w);
+        const float top=(float)r.y, bottom=(float)(r.y+r.h);
+
+        // the left side no height at the top, the right side the whole height
+        renderer->drawTrapezoid(m_primitives[0], left, right, top, top, top, bottom,
+            tokyonight::ColorSwatchHdr.top, baseControl->getZIndex());
+    }
+
+    const unsigned int sc=baseControl->getStateChange();
+    if((sc&controls::StateChange_Visibility) || (sc&controls::StateChange_Created))
+        renderer->showPrimitive(visible?9:0, m_primitives[0]);
+}
+
+
+///////////////////////////////////////////////////////////////////////////
 //DragNumber
 void DragNumber::update(renderer::Base *renderer, controls::Base *baseControl)
 {
@@ -9068,6 +9094,7 @@ template class ControlRegister<ColorLerpBox>;
 template class ControlRegister<ColorSlider>;
 template class ControlRegister<ColorDisplay>;
 template class ControlRegister<ColorButton>;
+template class ControlRegister<ColorHdrMark>;
 template class ControlRegister<DragNumber>;
 template class ControlRegister<VectorFieldTag>;
 template class ControlRegister<Badge>;

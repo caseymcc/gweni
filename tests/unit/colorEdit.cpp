@@ -57,12 +57,23 @@
  *  colour (not a field focused and left, not setColor()), newest first, each
  *  once, at most RecentCount, shared by every ColorEdit, and the recent row
  *  shows them from the next open. The ColorEdit gives its ids back.
+ *
+ *  HDR (setHdr()): an intensity DragNumber after the colour's fields (kept
+ *  there across a mode change), the intensity 0 without it and clamped to
+ *  +-MaxStops with it, onColorChanged once per change of either; the value as
+ *  text "#RRGGBBAA <stops>", set back as one change, a hex alone keeping the
+ *  intensity; the swatch's HDR mark a ColorHdrMark child in its top-right
+ *  corner, in front of it, drawn as a trapezoid that is a right triangle in
+ *  ColorSwatchHdr's colour, hidden once HDR is off. A drag of the intensity
+ *  field is one edit of the ColorEdit (Begin, an Update per change, Commit),
+ *  the field its part, the colour kept.
  */
 #include "headlessFixture.h"
 
 #include <gweni/controls/colorButton.h>
 #include <gweni/controls/colorControls.h>
 #include <gweni/controls/colorEdit.h>
+#include <gweni/controls/dragNumber.h>
 #include <gweni/controls/hsvColorPicker.h>
 #include <gweni/controls/label.h>
 #include <gweni/controls/popup.h>
@@ -111,6 +122,13 @@ public:
         draws.push_back({primitiveId, 7, fill, border});
     }
 
+    void drawTrapezoid(size_t primitiveId, float x0, float x1, float top0, float top1, float bottom0,
+        float bottom1, Color color, int zIndex) override
+    {
+        draws.push_back({primitiveId, 9, color, color});
+        trapezoids.push_back({x0, x1, top0, top1, bottom0, bottom1, (float)zIndex});
+    }
+
     const Draw *last(size_t id) const
     {
         for(auto it=draws.rbegin(); it != draws.rend(); ++it)
@@ -122,6 +140,8 @@ public:
     }
 
     std::vector<Draw> draws;
+    //! Each drawTrapezoid's x0, x1, top0, top1, bottom0, bottom1 and z.
+    std::vector<std::vector<float>> trapezoids;
 };
 
 struct Scene
@@ -156,6 +176,7 @@ struct Scene
     void frame()
     {
         renderer.draws.clear();
+        renderer.trapezoids.clear();
         canvas->updateCanvas();
         canvas->renderCanvas();
     }
@@ -899,5 +920,141 @@ TEST_CASE("ColorEdit's recent colours: newest first, each once, at most RecentCo
     scene.clickOn(other->getSwatchRow()->getButton(0));
     CHECK(sameColor(other->getColor(), Color(122, 162, 247, 255)));
     CHECK(sameColor(ColorEdit::recentColors()[0], Color(122, 162, 247, 255)));
+    ColorEdit::clearRecentColors();
+}
+
+TEST_CASE("ColorEdit's HDR: an intensity field in stops, the value the colour and its intensity, the swatch marked")
+{
+    const test::IdBankCounts baseline=test::IdBankCounts::now();
+    {
+        Scene scene;
+        ColorEdit::clearRecentColors();
+        ColorEdit *edit=scene.edit(Color(255, 158, 100, 255));
+        Counter counter;
+        edit->onColorChanged.add(&counter, &Counter::changed);
+
+        CHECK(edit->getIntensityField() == nullptr);
+        CHECK(edit->getSwatch()->getHdrMark() == nullptr);
+        // without HDR the intensity stays 0
+        edit->setIntensity(3.0f);
+        CHECK(edit->getIntensity() == 0.0f);
+        CHECK(counter.count == 0);
+
+        edit->setHdr(true);
+        scene.frame();
+        controls::DragNumber *field=edit->getIntensityField();
+        REQUIRE(field != nullptr);
+        CHECK(counter.count == 0);
+        // after the colour's fields
+        CHECK(field->getX() > edit->getField(3)->getX());
+        CHECK(edit->getSwatch()->isHdr());
+
+        // the mark: a triangle in the swatch's top-right corner, in front of it
+        controls::internal::ColorHdrMark *mark=edit->getSwatch()->getHdrMark();
+        REQUIRE(mark != nullptr);
+        CHECK(mark->getX()+mark->getWidth() == edit->getSwatch()->getWidth()-1);
+        CHECK(mark->getY() == 1);
+        CHECK(mark->getWidth() == controls::internal::ColorHdrMark::Size);
+        CHECK(mark->getZIndex() > edit->getSwatch()->getZIndex());
+        edit->getSwatch()->setColor(Color(1, 2, 3, 255));
+        edit->getSwatch()->setColor(edit->getColor());
+        mark->redraw();
+        scene.frame();
+        REQUIRE(scene.renderer.trapezoids.size() == 1);
+        const std::vector<float> &t=scene.renderer.trapezoids[0];
+        // the left side no height at the top, the right side the whole height
+        CHECK(t[2] == t[4]);
+        CHECK(t[3] < t[5]);
+        CHECK(t[1] > t[0]);
+        CHECK(sameColor(scene.renderer.draws.back().fill, tokyonight::ColorSwatchHdr.top));
+
+        // the API: clamped, once per change
+        edit->setIntensity(2.5f);
+        CHECK(edit->getIntensity() == 2.5f);
+        CHECK(field->getNumber() == doctest::Approx(2.5));
+        CHECK(counter.count == 1);
+        edit->setIntensity(2.5f);
+        CHECK(counter.count == 1);
+        edit->setIntensity(20.0f, false);
+        CHECK(edit->getIntensity() == ColorEdit::MaxStops);
+        CHECK(counter.count == 1);
+        edit->setIntensity(2.5f, false);
+
+        // the value as text, and set back from it as one change
+        CHECK(edit->asValueEditor()->valueText() == "#FF9E64FF 2.5");
+        CHECK(edit->asValueEditor()->setValueText("#102030FF -1"));
+        CHECK(sameColor(edit->getColor(), Color(16, 32, 48, 255)));
+        CHECK(edit->getIntensity() == -1.0f);
+        CHECK(counter.count == 2);
+        // a hex alone keeps the intensity; a bad number is no value
+        CHECK(edit->asValueEditor()->setValueText("#405060FF"));
+        CHECK(edit->getIntensity() == -1.0f);
+        CHECK_FALSE(edit->asValueEditor()->setValueText("#405060FF x"));
+        CHECK(counter.count == 3);
+
+        // a new mode keeps the field after the colour's
+        edit->setMode(ColorEditMode::Hex);
+        scene.frame();
+        REQUIRE(edit->getIntensityField() != nullptr);
+        CHECK(edit->getIntensityField()->getX() > edit->getField(0)->getX());
+        CHECK(edit->getIntensityField()->getNumber() == doctest::Approx(-1.0));
+
+        // off: the intensity is 0, firing once, the field gone, the mark hidden
+        edit->setHdr(false);
+        CHECK(edit->getIntensity() == 0.0f);
+        CHECK(counter.count == 4);
+        CHECK(edit->getIntensityField() == nullptr);
+        CHECK_FALSE(edit->getSwatch()->isHdr());
+        CHECK_FALSE(edit->asValueEditor()->setValueText("#405060FF 1"));
+        scene.frame();
+        CHECK_FALSE(mark->visible());
+
+        delete edit;
+        scene.frame();
+    }
+    const test::IdBankCounts after=test::IdBankCounts::now();
+    CHECK(after.livePrimitives() == baseline.livePrimitives());
+    CHECK(after.liveTexts() == baseline.liveTexts());
+}
+
+TEST_CASE("ColorEdit's intensity drag is one edit of the ColorEdit, the field its part, the colour kept")
+{
+    Scene scene;
+    ColorEdit::clearRecentColors();
+    ColorEdit *edit=scene.edit(Color(255, 158, 100, 255));
+    edit->setHdr(true);
+    scene.frame();
+    Counter counter;
+    EditRecorder recorder;
+    edit->onColorChanged.add(&counter, &Counter::changed);
+    edit->asValueEditor()->onEdit.add(&recorder, &EditRecorder::edited);
+
+    controls::DragNumber *field=edit->getIntensityField();
+    const Point at=field->localPosToCanvas();
+    const int x=at.x+field->getWidth()/2, y=at.y+field->getHeight()/2;
+
+    scene.clock+=1.0f;
+    scene.canvas->inputMouseMoved(x, y, 0, 0);
+    input::onMouseClicked(scene.canvas, 0, true);
+    scene.frame();
+    for(int i=1; i <= 4; ++i)
+    {
+        scene.canvas->inputMouseMoved(x+i*5, y, 5, 0);
+        scene.frame();
+    }
+    input::onMouseClicked(scene.canvas, 0, false);
+    scene.frame();
+
+    // 20 units at 0.05 stops a unit
+    CHECK(edit->getIntensity() == doctest::Approx(1.0f));
+    CHECK(sameColor(edit->getColor(), Color(255, 158, 100, 255)));
+    CHECK(counter.count == 4);
+    REQUIRE(recorder.phases.size() == 6);
+    CHECK(recorder.phases.front() == controls::EditPhase::Begin);
+    for(size_t i=1; i < 5; ++i)
+        CHECK(recorder.phases[i] == controls::EditPhase::Update);
+    CHECK(recorder.phases.back() == controls::EditPhase::Commit);
+    CHECK(recorder.parts == std::vector<controls::Base *>(6, field));
+    CHECK(edit->asValueEditor()->valueText() == "#FF9E64FF 1");
     ColorEdit::clearRecentColors();
 }

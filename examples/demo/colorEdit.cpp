@@ -22,7 +22,8 @@ controls::Label *addCaption(controls::Base *parent, const char *text, int y)
 
 // Colour fields: an opaque and a translucent ColorButton (the second over a
 // checkerboard), a ColorEdit in hex without alpha and one in R, G, B, A with
-// a translucent colour and a row of swatches in its picker. A click on a ColorEdit's swatch opens its picker in a
+// a translucent colour and a row of swatches in its picker, and an HDR one
+// with an intensity field in stops. A click on a ColorEdit's swatch opens its picker in a
 // popup below it.
 GWENI_CONTROL_CONSTRUCTOR(ColorEditDemo)
 {
@@ -64,6 +65,17 @@ GWENI_CONTROL_CONSTRUCTOR(ColorEditDemo)
             Color(86, 95, 137, 255), Color(36, 40, 59, 255), Color(26, 27, 38, 255),
             Color(247, 118, 142, 128), Color(122, 162, 247, 128), Color(158, 206, 106, 96)});
         rgba->setPos(10, 138);
+    }
+
+    addCaption(this, "ColorEdit, HDR: R G B and an intensity in stops", 172);
+    {
+        controls::ColorEdit *hdr=newChild<controls::ColorEdit>();
+
+        hdr->setAlphaEnabled(false);
+        hdr->setHdr(true);
+        hdr->setColor(Color(255, 158, 100, 255));
+        hdr->setIntensity(2.5f);
+        hdr->setPos(10, 192);
     }
 }
 
