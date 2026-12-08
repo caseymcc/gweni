@@ -28,7 +28,9 @@
 #include <gweni/controls/propertySlider.h>
 #include <gweni/controls/reorderable.h>
 #include <gweni/controls/scrollControl.h>
+#include <gweni/controls/dataTable.h>
 #include <gweni/controls/textBox.h>
+#include <gweni/controls/valueEditor.h>
 #include <gweni/controls/thumbnailGrid.h>
 #include <gweni/controls/sequencer.h>
 #include <gweni/controls/terminal.h>
@@ -43,6 +45,7 @@
 #include <gweni/skins/textured/tokyoNight.h>
 
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -2372,6 +2375,91 @@ private:
 };
 
 //-----------------------------------------------------------------------------
+// table-cell-edit: a 400x300 source-mode DataTable of N items in three
+// columns, its Name column edited in a TextBox, 20 units a row, so items 0..13
+// are on screen at any N. A cycle of four frames on item 2+(cycle%5): F2 on
+// the focused table opens the editor over its Name cell, a letter is typed,
+// Return commits (the app keeps the text and rebinds the item), and the Name
+// and Value columns swap places (moveColumn). Each frame's work is the
+// editor's, the edited row's or the moved columns' cells on screen, the same
+// at any N.
+//-----------------------------------------------------------------------------
+class TableCellEditScene: public Scene, public event::Handler
+{
+public:
+    void build(SceneContext &ctx) override
+    {
+        m_table=ctx.canvas->newChild<controls::DataTable>();
+        place(m_table, 10, 10, 400, 300);
+        m_table->setColumnCount(3);
+        m_table->setRowHeight(20);
+        m_table->setRowBinder([this](controls::DataTableRow *row, size_t item)
+            {
+                auto it=m_names.find(item);
+
+                row->setCellText(0, format("%06d", static_cast<int>(item%1000000)));
+                row->setCellText(1, it != m_names.end() ? it->second : format("Item %06d", static_cast<int>(item%1000000)));
+                row->setCellText(2, format("%d", static_cast<int>(item%97)));
+            });
+        m_table->setItemCount(static_cast<size_t>(ctx.n));
+        m_table->setColumnEditor(1, [](controls::Base *parent) -> controls::Base *
+            {
+                return parent->newChild<controls::TextBox>();
+            });
+        m_table->onCellEdit.add(this, &TableCellEditScene::edited);
+    }
+
+    void step(SceneContext &ctx, int frame) override
+    {
+        auto key=[&ctx](int code)
+            {
+                ctx.canvas->inputModifierKey(code, true);
+                ctx.canvas->inputModifierKey(code, false);
+            };
+
+        if(frame == -1)
+        {
+            m_table->setSelectedItem(2, false);
+            m_table->focus();
+            m_table->setFocusedColumn(1);
+            return;
+        }
+        if(frame < 0)
+            return;
+
+        switch(frame%4)
+        {
+        case 0:
+            m_table->setSelectedItem(2+(frame/4)%5, false);
+            m_table->setFocusedColumn(1);
+            key(keys::F2);
+            break;
+        case 1: ctx.canvas->inputCharacter(UnicodeChar('a'+frame%26)); break;
+        case 2: key(keys::Return); break;
+        default:
+            m_table->moveColumn(m_table->getColumnPosition(1), m_table->getColumnPosition(2));
+            break;
+        }
+    }
+
+private:
+    void edited(event::Info info)
+    {
+        if(info.integer != static_cast<size_t>(controls::EditPhase::Commit))
+            return;
+
+        const size_t item=static_cast<size_t>(info.point.y);
+
+        // a fixed length, so the row's text keeps its size
+        m_names[item]=info.string.substr(info.string.size() > 11 ? info.string.size()-11 : 0);
+        m_table->rebindItem(item);
+    }
+
+    controls::DataTable *m_table=nullptr;
+    std::map<size_t, String> m_names;
+};
+
+//-----------------------------------------------------------------------------
 // sequencer-drag: a Sequencer filling the canvas, 20 tracks of N clips between
 // them at 10 frames a second, the view fixed to the first 20 seconds, so the
 // clips on screen are the same at any N. Track 0's first two clips are at 0..1
@@ -2976,6 +3064,9 @@ const std::vector<SceneInfo> &scenes()
         {"dock-preview", "drag a DockSpace tab across the drop targets of four leaves holding N Labels between them",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new DockPreviewScene()); }},
+        {"table-cell-edit", "open, type into and commit a cell editor and swap two columns on screen in a source-mode DataTable of N items",
+            true, 1000, 3, 20, Scaling::Local,
+            []{ return std::unique_ptr<Scene>(new TableCellEditScene()); }},
         {"sequencer-drag", "drag a clip along its gap a step per frame in a Sequencer of N clips over 20 tracks",
             true, 1000, 3, 20, Scaling::Local,
             []{ return std::unique_ptr<Scene>(new SequencerDragScene()); }},
