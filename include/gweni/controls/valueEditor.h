@@ -140,7 +140,12 @@ public:
     //! composite's), its Commit commits,
     //! and its Cancel puts the start back (setValueText() of it, when the
     //! part's own restore did not) and cancels.
-    void forward(const event::Info &info, Base *part);
+    //!
+    //! \p unmixed, on the Begin, says the composite was mixed and this edit
+    //! cleared it: the part's first Update is then reported even when the
+    //! value is the one beneath (the user gave it a value), as a standalone
+    //! editor reports its unmix.
+    void forward(const event::Info &info, Base *part, bool unmixed=false);
     //! The composite's own change of its value inside an edit (a field's
     //! number clamped as it loses the focus): an Update when valueText()
     //! moved, nothing otherwise or with no edit in progress.
@@ -242,6 +247,9 @@ private:
     String m_startText;
     String m_reportedText;
     Base *m_part=nullptr;
+    //! forward()'s: the next Update reported whatever the value reads (an
+    //! unmixing edit's first).
+    bool m_reportNext=false;
     bool m_editing=false;
     bool m_discrete=false;
     bool m_pasting=false;

@@ -216,7 +216,7 @@ void ValueEditor::discrete(Base *part)
     m_discrete=was;
 }
 
-void ValueEditor::forward(const event::Info &info, Base *part)
+void ValueEditor::forward(const event::Info &info, Base *part, bool unmixed)
 {
     ValueEditor *source=info.controlCaller?info.controlCaller->asValueEditor():nullptr;
     // a part's discrete edit: the composite's value has changed already
@@ -232,6 +232,7 @@ void ValueEditor::forward(const event::Info &info, Base *part)
             // is reported whatever the start reads
             m_reportedText=discreteSource?String():m_startText;
             m_discrete=discreteSource;
+            m_reportNext=unmixed;
         }
         begin(part);
         break;
@@ -261,9 +262,10 @@ void ValueEditor::changed(Base *part)
 
     const String text=valueText();
 
-    if(text == m_reportedText)
+    if(text == m_reportedText && !m_reportNext)
         return;
     m_reportedText=text;
+    m_reportNext=false;
     update(part);
 }
 

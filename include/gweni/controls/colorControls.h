@@ -73,6 +73,9 @@ protected:
     //! onSelectionChanged if \p doEvents and anything changed. True if it
     //! changed.
     bool select(float hue, float saturation, float value, bool doEvents);
+    //! A drag in progress ended keeping what it reached (hidden, disabled,
+    //! made read-only): committed, nothing for Escape to put back.
+    void endDrag();
 
     ValueEditor m_edits{this};
     //! The selection the press found, which Escape gives back.
@@ -130,6 +133,8 @@ public:
 protected:
     //! setHue()'s work; true if the hue changed.
     bool selectHue(float hue, bool doEvents);
+    //! As ColorLerpBox's.
+    void endDrag();
 
     ValueEditor m_edits{this};
     //! The hue the press found, which Escape gives back.

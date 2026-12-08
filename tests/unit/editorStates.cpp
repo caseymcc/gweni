@@ -26,7 +26,8 @@
  *  entry opens empty. A PropertySlider is mixed on both parts, a key step
  *  or a drag of either clears the row's, and the field's typed entry
  *  committed untouched leaves it mixed; read-only and inherited reach both
- *  parts. A VectorField
+ *  parts; the value beneath typed into either part's entry is one edit with
+ *  its Update, as a ColorEdit's field typed to the colour beneath is. A VectorField
  *  is mixed as a whole when every component is: the row's setMixed sets
  *  every component, a component's own edit clears that one alone, a row's
  *  paste clears them all, a component added to a mixed row is mixed, and
@@ -76,7 +77,9 @@
  *  DateEdit's too, typed text not yet read reverted and the value's edit
  *  cancelled as it is set; an open ComboBox list or ColorEdit picker closes; a
  *  DragNumber's drag in progress ends keeping its value and its cursor is
- *  the arrow while read-only; a read-only Slider's Ctrl+click opens no typed
+ *  the arrow while read-only (a Slider's, Knob's, RangeSlider's and an
+ *  HSVColorPicker's box's and hue strip's drag ends committed too, Escape
+ *  after it putting nothing back); a read-only Slider's Ctrl+click opens no typed
  *  entry.
  *
  *  Inherited, per editor family: the text of a DragNumber (a VectorField's
@@ -711,6 +714,42 @@ TEST_CASE("Editor states: a PropertySlider's states reach its slider and field")
     CHECK(row->getField()->asValueEditor()->isInherited());
     edits->setInherited(false);
     CHECK_FALSE(row->getSlider()->asValueEditor()->isInherited());
+}
+
+TEST_CASE("Editor states: a mixed PropertySlider's typed entry of the value beneath reports its Update")
+{
+    Scene scene;
+    controls::PropertySlider *row=scene.canvas->newChild<controls::PropertySlider>();
+    ValueEditor *edits=row->asValueEditor();
+    Recorder recorder;
+
+    row->setPos(20, 20);
+    row->setRange(0, 100);
+    row->setFormat("%.0f");
+    row->setFloatValue(50);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    // the value beneath typed into the field's entry, then the slider's: each
+    // the user's edit giving the row a value, its Update reported as a
+    // standalone DragNumber's and Slider's are
+    for(int part=0; part < 2; ++part)
+    {
+        INFO((part == 0?"field":"slider"));
+        recorder.phases.clear();
+        edits->setMixed(true);
+        scene.frame();
+        if(part == 0)
+            row->getField()->beginEdit();
+        else
+            row->getSlider()->beginEdit();
+        scene.frame();
+        scene.type("50");
+        scene.key(keys::Return);
+        CHECK_FALSE(edits->isMixed());
+        CHECK(row->getFloatValue() == doctest::Approx(50.0f));
+        CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+    }
 }
 
 TEST_CASE("Editor states: a VectorField is mixed when every component is, and a component's edit clears it alone")
@@ -1636,6 +1675,43 @@ TEST_CASE("Editor states: a mixed ColorEdit's picker drag Escape cancels puts th
     CHECK_FALSE(edit->getSwatch()->isMixed());
 }
 
+TEST_CASE("Editor states: a mixed ColorEdit's field typed to the colour beneath reports its Update")
+{
+    Scene scene;
+    controls::ColorEdit *edit=scene.canvas->newChild<controls::ColorEdit>();
+    ValueEditor *edits=edit->asValueEditor();
+    Recorder recorder;
+
+    edit->setPos(20, 20);
+    edit->setColor(Color(5, 20, 30, 255), false);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    scene.frame();
+
+    // R typed as the 5 beneath: the user's edit gives the colour, one edit
+    edits->setMixed(true);
+    edit->getField(0)->focus();
+    scene.frame();
+    scene.type("5");
+    scene.key(keys::Return);
+    CHECK_FALSE(edits->isMixed());
+    CHECK((edit->getColor() == Color(5, 20, 30, 255)));
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+
+    // the hex field typed whole as the colour beneath, the same
+    edit->setMode(controls::ColorEditMode::Hex);
+    edit->setColor(Color(10, 20, 30, 255), false);
+    scene.frame();
+    recorder.phases.clear();
+    edits->setMixed(true);
+    edit->getField(0)->focus();
+    scene.frame();
+    scene.type("#0A141E");
+    scene.key(keys::Return);
+    CHECK_FALSE(edits->isMixed());
+    CHECK((edit->getColor() == Color(10, 20, 30, 255)));
+    CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+}
+
 TEST_CASE("Editor states: a disabled ColorEdit disables its swatch, labels and fields and opens no picker (#724)")
 {
     Scene scene;
@@ -2254,6 +2330,47 @@ TEST_CASE("Editor states: made read-only mid-drag, a Slider, Knob and RangeSlide
         scene.frame();
         scene.release();
         CHECK(edits->valueText() == reached);
+        CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+        edits->setReadOnly(false);
+        edits->onEdit.removeHandler(&recorder);
+    }
+}
+
+TEST_CASE("Editor states: made read-only mid-drag, an HSVColorPicker's box and hue strip keep what the drag reached")
+{
+    Scene scene;
+    controls::HSVColorPicker *hsv=scene.canvas->newChild<controls::HSVColorPicker>();
+    ValueEditor *edits=hsv->asValueEditor();
+
+    hsv->setBounds(20, 20, 250, 130);
+    hsv->setColor(Color(200, 100, 50, 255));
+    scene.frame();
+
+    controls::ColorLerpBox *box=findChild<controls::ColorLerpBox>(hsv);
+    controls::ColorSlider *strip=findChild<controls::ColorSlider>(hsv);
+
+    REQUIRE(box);
+    REQUIRE(strip);
+    for(Base *part : {static_cast<Base *>(box), static_cast<Base *>(strip)})
+    {
+        Recorder recorder;
+        const Point from=Scene::centreOf(part);
+
+        INFO(String(part->getTypeName()));
+        edits->onEdit.add(&recorder, &Recorder::edited);
+        scene.press(from);
+        scene.move(Point(from.x-8, from.y+8));
+        scene.frame();
+
+        const Color reached=hsv->getColor();
+
+        CHECK(phasesText(recorder.phases) == "Begin Update");
+        edits->setReadOnly(true);
+        CHECK(phasesText(recorder.phases) == "Begin Update Commit");
+        // Escape and the release after it put nothing back and edit nothing
+        scene.key(keys::Escape);
+        scene.release();
+        CHECK((hsv->getColor() == reached));
         CHECK(phasesText(recorder.phases) == "Begin Update Commit");
         edits->setReadOnly(false);
         edits->onEdit.removeHandler(&recorder);

@@ -132,6 +132,11 @@ GWENI_CONTROL_CONSTRUCTOR(ColorLerpBox)
     // keyboard has nothing else to do here)
     setKeyboardInputEnabled(true);
     setTabable(false);
+    // made read-only, a drag in progress ends keeping what it reached
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::ReadOnly && m_edits.isReadOnly())
+            endDrag();
+    });
     m_edits.setFormatter([this]() {
         return ValueEditor::numberText(m_hue)+", "+ValueEditor::numberText(m_saturation)+", "
             +ValueEditor::numberText(m_value);
@@ -247,26 +252,26 @@ void ColorLerpBox::onMouseClickLeft(int x, int y, bool down)
         m_edits.commit();
 }
 
+void ColorLerpBox::endDrag()
+{
+    if(!m_depressed)
+        return;
+    m_depressed=false;
+    if(gweni::MouseFocus == this)
+        gweni::MouseFocus=nullptr;
+    m_edits.commit();
+}
+
 void ColorLerpBox::onVisibleChanged()
 {
-    if(!visible() && m_depressed)
-    {
-        m_depressed=false;
-        if(gweni::MouseFocus == this)
-            gweni::MouseFocus=nullptr;
-        m_edits.commit();
-    }
+    if(!visible())
+        endDrag();
 }
 
 void ColorLerpBox::setDisabled(bool disabled)
 {
-    if(disabled && m_depressed)
-    {
-        m_depressed=false;
-        if(gweni::MouseFocus == this)
-            gweni::MouseFocus=nullptr;
-        m_edits.commit();
-    }
+    if(disabled)
+        endDrag();
     ParentClass::setDisabled(disabled);
 }
 
@@ -300,6 +305,11 @@ GWENI_CONTROL_CONSTRUCTOR(ColorSlider)
     // as ColorLerpBox: a press focuses it, for Escape, with no Tab stop
     setKeyboardInputEnabled(true);
     setTabable(false);
+    // made read-only, a drag in progress ends keeping what it reached
+    m_edits.setStateHandler([this](ValueEditor::State state) {
+        if(state == ValueEditor::State::ReadOnly && m_edits.isReadOnly())
+            endDrag();
+    });
     m_edits.setFormatter([this]() { return ValueEditor::numberText(m_hue); });
     m_edits.setParser([this](const String &text) {
         float hue;
@@ -333,26 +343,26 @@ void ColorSlider::onMouseClickLeft(int x, int y, bool down)
         m_edits.commit();
 }
 
+void ColorSlider::endDrag()
+{
+    if(!m_depressed)
+        return;
+    m_depressed=false;
+    if(gweni::MouseFocus == this)
+        gweni::MouseFocus=nullptr;
+    m_edits.commit();
+}
+
 void ColorSlider::onVisibleChanged()
 {
-    if(!visible() && m_depressed)
-    {
-        m_depressed=false;
-        if(gweni::MouseFocus == this)
-            gweni::MouseFocus=nullptr;
-        m_edits.commit();
-    }
+    if(!visible())
+        endDrag();
 }
 
 void ColorSlider::setDisabled(bool disabled)
 {
-    if(disabled && m_depressed)
-    {
-        m_depressed=false;
-        if(gweni::MouseFocus == this)
-            gweni::MouseFocus=nullptr;
-        m_edits.commit();
-    }
+    if(disabled)
+        endDrag();
     ParentClass::setDisabled(disabled);
 }
 

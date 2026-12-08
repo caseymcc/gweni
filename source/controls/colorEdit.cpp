@@ -159,7 +159,7 @@ void ColorEdit::onPartEdit(event::Info info)
     }
 
     // a field, or the picker (whose own parts' edits are the picker's)
-    m_edits.forward(info, info.controlCaller);
+    m_edits.forward(info, info.controlCaller, (phase == EditPhase::Begin) && m_editBeganMixed);
 
     // its Cancel, the colour beneath back, makes it mixed again
     if(phase == EditPhase::Cancel || phase == EditPhase::Commit)

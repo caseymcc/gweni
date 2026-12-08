@@ -9686,7 +9686,9 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
 - `PropertySlider` is mixed on both its parts: an edit of either clears the row's (the other part
   shown with the value beneath), and one that leaves its part mixed (cancelled, or the field's
   typed entry committed untouched) makes the row mixed again; read-only and inherited reach both
-  parts.
+  parts. A composite clears its own mixed before it forwards its part's Begin
+  (`ValueEditor::forward(info, part, unmixed)`), so its part's first Update is reported even when
+  the value stays the one beneath (a typed 50 over the 50 beneath), as a standalone editor's is.
 - `VectorField` is mixed as a whole when every component is: the row's `setMixed` sets every
   component (and one added later), `setComponentMixed(i, on)` one, a component's edit clears that
   one alone, and a paste into the row gives every component its value; with only some components
@@ -9729,7 +9731,8 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
 - `ColorEdit` gives its swatch a neutral fill (`ColorButton::setMixed`, the `ColorSwatchMixed`
   surface, its tooltip the dash) and every field the TextBox's mixed look; a user's edit of a field
   or the picker clears every part at its Begin, the colour beneath shown and the edit going on from
-  there, and its Cancel makes it mixed again with the colour beneath.
+  there (its Update reported even when the colour stays the one beneath, as `PropertySlider`'s),
+  and its Cancel makes it mixed again with the colour beneath.
 
 `ColorEdit::setDisabled` disables its swatch, labels and fields (#724), those of a new mode too; the
 picker closes with its disabled anchor and opens on none (the popup's rule).
@@ -9745,7 +9748,8 @@ applied is cancelled, a TextBox's open typing step commits). Each editor guards 
   double-click nor a Ctrl+click opens its typed entry; `VectorField`, `PropertySlider`,
   `HSVColorPicker` and `ColorPicker` set it on their parts
   (`ValueEditor::setPartsState`, every editor under the composite), a colour box or hue strip
-  moving nothing on a press or a drag.
+  moving nothing on a press or a drag, and ending one held as it is set (committed, so Escape
+  after it puts nothing back).
 - The `TextBox` family's read-only is `setEditable(false)`: either sets the other. `NumericUpDown`'s
   buttons and keys step nothing; a `DateEdit`'s and `TimeEdit`'s value editor (`SectionedEdit`'s
   own) maps onto the same `setEditable`, so a DateEdit's calendar button is disabled too; typed text

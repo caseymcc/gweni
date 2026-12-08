@@ -186,7 +186,7 @@ void PropertySlider::onPartEdit(event::Info info)
         }
     }
 
-    m_edits.forward(info, info.controlCaller);
+    m_edits.forward(info, info.controlCaller, (phase == EditPhase::Begin) && m_editBeganMixed);
 
     // an edit that left its part mixed (cancelled, or typed entry committed
     // untouched) makes the row mixed again
