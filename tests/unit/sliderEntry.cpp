@@ -3,6 +3,12 @@
  *  Copyright (c) 2010 Facepunch Studios
  *  MIT License, see LICENSE
  */
+// Pins Slider's typed entry and default marker: Ctrl+click and a double-click
+// on the thumb or the track open the shared DragNumberTextBox on both axes,
+// Return and a lost focus commit within the hard limits while Escape and text
+// that is no number keep the value, opening and closing lay out in one pass
+// without resizing siblings and reuse the box's ids, and setDefaultValue()
+// draws one mapped slot that a drag leaves untouched and clearing gives back.
 #include "headlessFixture.h"
 
 #include <gweni/controls/horizontalSlider.h>

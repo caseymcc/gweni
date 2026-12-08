@@ -3,6 +3,12 @@
  *  Copyright (c) 2010 Facepunch Studios
  *  MIT License, see LICENSE
  */
+// Pins internal::SliderMapping, the one value/position mapping of every
+// Slider path: linear and signed values and logarithmic ones across decades
+// round trip and pin to the track's ends, soft and hard limits are refused
+// whole when invalid and a constant track stays finite; and on both axes the
+// track drag, track presses, keys, notches and value text go through it, a
+// value outside the soft range keeping its text with the thumb pinned.
 #include "headlessFixture.h"
 
 #include <gweni/controls/horizontalSlider.h>

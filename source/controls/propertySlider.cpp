@@ -30,7 +30,12 @@ GWENI_CONTROL_CONSTRUCTOR(PropertySlider)
         double value;
         if(!DragNumber::parseNumber(text, value))
             return false;
+        const float before=m_value;
+
         setFloatValue(float(value));
+        // setFloatValue() fires nothing; a paste is the user's change
+        if(m_edits.isPasting() && m_value != before)
+            onValueChanged.call(this);
         return true;
     });
 }

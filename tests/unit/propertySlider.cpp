@@ -3,6 +3,14 @@
  *  Copyright (c) 2010 Facepunch Studios
  *  MIT License, see LICENSE
  */
+// Pins DragNumber's soft and hard limits (a scrub stays inside the soft
+// range, typing reaches the hard one, at double precision) and its log scale,
+// and PropertySlider: the range, scale, format and units shared by its Slider
+// and DragNumber with silent setters, one onEdit lifecycle naming its part
+// (Escape cancelling back to the shared value), a paste through its own
+// editor firing onValueChanged once, owner-placed parts and typed entry
+// laying out locally, and a drag frame writing the thumb's slot and the
+// field's glyphs alone.
 #include "headlessFixture.h"
 
 #include <gweni/controls/propertySlider.h>
@@ -325,6 +333,32 @@ TEST_CASE("PropertySlider lifecycle: both parts forward one edit with their part
     CHECK(slider->getFloatValue() == 200);
     CHECK(s.edits.changes == 1);
     CHECK(s.edits.phases == std::vector<EditPhase>{EditPhase::Begin, EditPhase::Update, EditPhase::Commit});
+}
+
+TEST_CASE("PropertySlider paste: its own editor fires onValueChanged once and setValueText none")
+{
+    Scene s;
+    auto *row=s.property();
+    row->setRange(0, 100);
+    row->setFloatValue(25);
+    s.frame();
+    platform::setClipboardText("42");
+    row->asValueEditor()->pasteValue();
+    CHECK(row->getFloatValue() == 42);
+    CHECK(row->getField()->getNumber() == 42);
+    CHECK(s.edits.changes == 1);
+    CHECK(s.edits.phases == std::vector<EditPhase>{EditPhase::Begin, EditPhase::Update, EditPhase::Commit});
+    s.edits.clear();
+    // the value already shown changes nothing and fires nothing
+    row->asValueEditor()->pasteValue();
+    CHECK(s.edits.changes == 0);
+    CHECK(s.edits.phases.empty());
+    // the app's text is no user change
+    CHECK(row->asValueEditor()->setValueText("60"));
+    CHECK(row->getFloatValue() == doctest::Approx(60));
+    CHECK(s.edits.changes == 0);
+    CHECK(s.edits.phases.empty());
+    platform::setClipboardText("");
 }
 
 TEST_CASE("PropertySlider layout and cost: owner parts and typed entry stay local and drag frames write only thumb and field glyphs")
