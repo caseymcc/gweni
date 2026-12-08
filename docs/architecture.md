@@ -4863,8 +4863,15 @@ two programs and the draws. What follows describes both together:
   scroll offset wherever it is scrolled (so the dragged grip moves by exactly the width
   change, issue #512), at the same origin and with the same region within the viewport, so `Base::onBoundsChanged` marks the row alone and the cells
   before the column are not marked (the header's cells are placed one by one and stay
-  bounded; issue #511, `tests/unit/dataTable.cpp`, `dataTableVirtual.cpp`). `columnSpans(width)` gives every
-  column's x and width across a width, and the header and every row place their cells
+  bounded; issue #511, `tests/unit/dataTable.cpp`, `dataTableVirtual.cpp`). **The display
+  order** is a mapping over the model columns (`setColumnOrder`, a permutation, `moveColumn`,
+  `getColumnAt(position)`, `getColumnPosition(column)`; no setter fires an event): every
+  other column API, a row's cells, the binder's `setCellText(column)`, the sort column and
+  a TreeTable's tree column take the model column, so a new order only places the cells
+  elsewhere, the last displayed column stretching, and binds nothing; a move is one pass
+  in which only the moved columns' cells change bounds, and the column rules are drawn at
+  the displayed columns' edges (`tests/unit/dataTableColumnOrder.cpp`). `columnSpans(width)` gives every
+  column's x and width across a width, indexed by model column, and the header and every row place their cells
   (owner-placed) with it across the same width, the body's content width (its inner
   panel's), so a row's cells sit exactly under the header's. A row's preferred width is
   the columns' sum (`contentWidth()`), so the body scrolls sideways when they do not fit;

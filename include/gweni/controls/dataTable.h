@@ -321,6 +321,26 @@ public:
     //! column's is what the body's width gave it.
     int getColumnLaidOutWidth(int column) const;
 
+    //! The display order: the model columns from left to right. The model
+    //! column is what everything else takes (the cells a row binder fills,
+    //! setColumnWidth, the sort column, a TreeTable's tree column), so a new
+    //! order moves the header's and the rows' cells to their new places and
+    //! changes nothing the app binds. setColumnOrder takes a permutation of
+    //! 0..getColumnCount()-1 and ignores anything else; setColumnCount keeps
+    //! the order of the columns it keeps and puts new ones at the right. No
+    //! setter fires an event.
+    void setColumnOrder(const std::vector<int> &order);
+    const std::vector<int> &getColumnOrder() const { return m_order; }
+    //! The model column at a display position, -1 out of range.
+    int getColumnAt(int position) const;
+    //! The display position of a model column, -1 out of range.
+    int getColumnPosition(int column) const;
+    //! Moves the column at display position `from` so that it is at `to`,
+    //! the columns between them shifting one place. Out of range, or from ==
+    //! to, does nothing. Returns whether the order changed.
+    bool moveColumn(int from, int to);
+
+    //! The last column in the display order stretches.
     void setLastColumnStretch(bool stretch);
     bool getLastColumnStretch() const { return m_stretchLast; }
 
@@ -473,9 +493,10 @@ public:
     //! The source-mode body, null in row mode.
     VirtualList *getVirtualBody() const { return m_virtualBody; }
 
-    //! Column x offsets and widths across `width` units: each column at its
-    //! width, the last one stretched to fill when it stretches. Written to x
-    //! and w, which are sized to the column count.
+    //! Column x offsets and widths across `width` units, indexed by model
+    //! column: each column at its width in the display order, the last one
+    //! displayed stretched to fill when it stretches. Written to x and w,
+    //! which are sized to the column count.
     void columnSpans(int width, std::vector<int> &x, std::vector<int> &w) const;
     //! The width every column asks for together: the content's width.
     int contentWidth() const;
@@ -582,6 +603,9 @@ private:
     void onSelectAll(event::Info info);
 
     std::vector<Column> m_columns;
+    //! The display order (model columns) and its inverse (display positions).
+    std::vector<int> m_order;
+    std::vector<int> m_position;
     std::vector<DataTableRow *> m_rows;
     SelectableGroup m_selection;
 

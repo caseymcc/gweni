@@ -2545,8 +2545,18 @@ void DataTableRow::update(renderer::Base *renderer, controls::Base *baseControl)
 
     for(size_t i=0; i < rules; ++i)
     {
-        // the cells are placed in the row; their bounds are in its
-        const gweni::Rect cell=row->getCell(int(i))->getBounds();
+        // the cells are placed in the row, in the table's display order (a
+        // rule at each one's right edge but the last displayed); their bounds
+        // are in the row
+        const controls::Label *label=row->getCell(table->getColumnAt(int(i)));
+
+        if(!label)
+        {
+            renderer->hidePrimitive(m_primitives[2+i]);
+            continue;
+        }
+
+        const gweni::Rect cell=label->getBounds();
         const int x=bounds.x+cell.x+cell.w-1;
 
         renderer->drawIcon(m_primitives[2+i], gweni::Rect(x-1, bounds.y, 3, bounds.h), 6, 1, line, z+1);

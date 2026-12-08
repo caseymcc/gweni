@@ -488,6 +488,15 @@ void DataTable::setColumnCount(int count)
 
     m_columns.resize(static_cast<size_t>(count));
 
+    // the kept columns in their order, the new ones after them
+    m_order.erase(std::remove_if(m_order.begin(), m_order.end(), [count](int column) { return column >= count; }),
+        m_order.end());
+    for(int column=static_cast<int>(m_position.size()); column < count; ++column)
+        m_order.push_back(column);
+    m_position.assign(static_cast<size_t>(count), 0);
+    for(size_t i=0; i < m_order.size(); ++i)
+        m_position[static_cast<size_t>(m_order[i])]=static_cast<int>(i);
+
     std::vector<internal::DataTableHeaderCell *> &cells=m_header->m_cells;
 
     while(static_cast<int>(cells.size()) > count)
@@ -596,6 +605,59 @@ int DataTable::getColumnLaidOutWidth(int column) const
     return m_header->m_cells[column]->getWidth();
 }
 
+void DataTable::setColumnOrder(const std::vector<int> &order)
+{
+    const int count=getColumnCount();
+
+    if(order == m_order || static_cast<int>(order.size()) != count)
+        return;
+
+    std::vector<int> position(static_cast<size_t>(count), -1);
+
+    for(size_t i=0; i < order.size(); ++i)
+    {
+        const int column=order[i];
+
+        if(column < 0 || column >= count || position[static_cast<size_t>(column)] >= 0)
+            return;
+        position[static_cast<size_t>(column)]=static_cast<int>(i);
+    }
+
+    m_order=order;
+    m_position.swap(position);
+    columnsChanged();
+}
+
+int DataTable::getColumnAt(int position) const
+{
+    if(position < 0 || position >= static_cast<int>(m_order.size()))
+        return -1;
+    return m_order[static_cast<size_t>(position)];
+}
+
+int DataTable::getColumnPosition(int column) const
+{
+    if(column < 0 || column >= static_cast<int>(m_position.size()))
+        return -1;
+    return m_position[static_cast<size_t>(column)];
+}
+
+bool DataTable::moveColumn(int from, int to)
+{
+    const int count=getColumnCount();
+
+    if(from < 0 || from >= count || to < 0 || to >= count || from == to)
+        return false;
+
+    std::vector<int> order=m_order;
+    const int column=order[static_cast<size_t>(from)];
+
+    order.erase(order.begin()+from);
+    order.insert(order.begin()+to, column);
+    setColumnOrder(order);
+    return true;
+}
+
 void DataTable::setLastColumnStretch(bool stretch)
 {
     if(m_stretchLast == stretch)
@@ -613,15 +675,17 @@ void DataTable::columnSpans(int width, std::vector<int> &x, std::vector<int> &w)
     x.resize(count);
     w.resize(count);
 
-    for(size_t i=0; i < count; ++i)
+    for(int column : m_order)
     {
+        const size_t i=static_cast<size_t>(column);
+
         x[i]=at;
         w[i]=m_columns[i].width;
         at+=w[i];
     }
 
     if(m_stretchLast && count > 0 && at < width)
-        w[count-1]+=width-at;
+        w[static_cast<size_t>(m_order.back())]+=width-at;
 }
 
 int DataTable::contentWidth() const
