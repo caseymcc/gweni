@@ -194,7 +194,7 @@
  *                       context-menu | popup | dialog | toast |
  *                       virtual-list | hex-view |
  *                       virtual-list-variable |
- *                       data-table-virtual | multi-select | hide-show |
+ *                       data-table-virtual | data-table-edit | multi-select | hide-show |
  *                       demo-labels |
  *                       demo-cycle |
  *                       plot-histogram | plot-lines | knob | sequencer |
@@ -2715,7 +2715,8 @@ static void printUsage(std::ostream &out)
          "                     | context-menu | popup | dialog | toast\n"
          "                     | virtual-list | hex-view\n"
          "                     | virtual-list-variable\n"
-         "                     | data-table-virtual | tree-table | tree-table-live\n"
+         "                     | data-table-virtual | data-table-edit\n"
+         "                     | tree-table | tree-table-live\n"
          "                     | tree-table-dnd | tree-table-filter\n"
          "                     | multi-select\n"
          "                     | hide-show\n"
@@ -2749,6 +2750,9 @@ static void printUsage(std::ostream &out)
          "                     on screen),\n"
          "                     data-table-virtual the same for a DataTable's\n"
          "                     records (and a sort and a column drag in one pass),\n"
+         "                     data-table-edit its column moves and cell editing\n"
+         "                     (a drop gap, a drop, Escape, F2, typing, Return,\n"
+         "                     Escape, Tab, a scroll-out) at both counts,\n"
          "                     tree-table the same for a TreeTable's nodes (an\n"
          "                     expand, a collapse, a scroll and Down),\n"
          "                     tree-table-live that for its live edits, lazy\n"
@@ -3712,7 +3716,7 @@ static bool runSteps(Session &s, const std::vector<Step> &steps, const std::stri
 // Scenarios
 //-----------------------------------------------------------------------------
 enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typing, Clip, TextSize, Scale,
-    ToolTip, ContextMenu, Popup, Dialog, Toast, VirtualList, VirtualListVariable, DataTableVirtual, TreeTable, TreeTableLive, TreeTableDnd, TreeTableFilter, MultiSelect, HideShow, DemoLabels, DemoCycle, PlotHistogram,
+    ToolTip, ContextMenu, Popup, Dialog, Toast, VirtualList, VirtualListVariable, DataTableVirtual, DataTableEdit, TreeTable, TreeTableLive, TreeTableDnd, TreeTableFilter, MultiSelect, HideShow, DemoLabels, DemoCycle, PlotHistogram,
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, ThumbnailGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
@@ -3738,6 +3742,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "hex-view") scenario=Scenario::HexView;
     else if(name == "virtual-list-variable") scenario=Scenario::VirtualListVariable;
     else if(name == "data-table-virtual") scenario=Scenario::DataTableVirtual;
+    else if(name == "data-table-edit") scenario=Scenario::DataTableEdit;
     else if(name == "tree-table") scenario=Scenario::TreeTable;
     else if(name == "tree-table-live") scenario=Scenario::TreeTableLive;
     else if(name == "tree-table-dnd") scenario=Scenario::TreeTableDnd;
@@ -31013,6 +31018,511 @@ static bool runDataTableVirtualScenario(Session &s, const std::string &shotDir, 
 }
 
 //-----------------------------------------------------------------------------
+// --scenario data-table-edit: DataTableVirtualDemo at 1 000 and 100 000
+// records, then DataTableDemo (row mode), the clock frozen and the demos'
+// labels not following
+//
+// A column move by a header drag: the frame that changes the drop gap writes
+// the drop indicator's ids alone, the drop's frame lays out in one pass and
+// writes no slot outside the moved columns' header and body cells, the rows'
+// own slots (their column rules) and the hover's cell, and binds no row; a
+// second drag Escape cancels gives the frame before its press back, byte for
+// byte, the order unchanged. Then cell editing: F2 on the focused cell opens
+// its editor in one pass writing inside the table alone, with its Begin and
+// the app's text; a settled frame with it open writes nothing; typing fires
+// Updates; Return commits (the demo applies the value: the cell shows it) in
+// one pass; Escape cancels with the cell as it was; Tab, Tab and Shift+Tab
+// move through the editable cells in display order, each committing; the
+// editor's row scrolled out of view commits it, the keyboard back on the
+// table. Every one of these frames costs the same at both counts. In row
+// mode F2 and a double-click open a cell's editor and Return commits into the
+// row. Settled frames write nothing and the demos give their ids back.
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+struct DataTableEditStep
+{
+    size_t primSlots=0;
+    size_t textSlots=0;
+    size_t visited=0;
+    size_t changed=0;
+    int passes=0;
+    bool renderLayout=false;
+    std::string outside;    // ids written (and changes pending) outside what the step may touch
+
+    bool operator==(const DataTableEditStep &o) const
+    {
+        return primSlots == o.primSlots && textSlots == o.textSlots && visited == o.visited
+            && changed == o.changed && passes == o.passes;
+    }
+};
+
+struct DataTableEditRun
+{
+    size_t items=0;
+    size_t primIds=0;
+    size_t idleSlots=0;
+    size_t idsLeft=0;
+    DataTableEditStep gap, drop, open, type, commit, cancel, scrollOut;
+    std::vector<DataTableEditStep> tabs;
+    bool moved=false;           // the drop put Name after Score, onColumnMoved once
+    bool bindsKept=false;       // and bound no row
+    bool escapeBack=false;      // the cancelled drag gave its frame back
+    bool opened=false;          // the editor over the cell with Begin and the app's text
+    bool committed=false;       // Return committed the typed text, the cell showing it
+    bool cancelled=false;       // Escape cancelled, the cell as it was
+    bool tabbed=false;          // the Tab chain visited the cells expected, each committed
+    bool scrolledOut=false;     // the scroll-out committed, the keyboard on the table
+};
+
+struct CellEditLog: gweni::event::Handler
+{
+    struct Entry
+    {
+        gweni::controls::EditPhase phase;
+        int column;
+        int item;
+        std::string text;
+    };
+
+    void edit(gweni::event::Info info)
+    {
+        entries.push_back({static_cast<gweni::controls::EditPhase>(info.integer), info.point.x, info.point.y,
+            info.string});
+    }
+
+    void moved(gweni::event::Info)
+    {
+        ++moves;
+    }
+
+    std::vector<Entry> entries;
+    int moves=0;
+};
+
+}//namespace
+
+// A control's own primitive and text ids (not its children's).
+static void ownIds(gweni::controls::Base *control, std::set<size_t> &primitives, std::set<size_t> &texts)
+{
+    std::vector<size_t> prims, textIds;
+
+    if(const gweni::skin::Control *skinControl=control->getSkinControl())
+        skinControl->appendIds(prims, textIds);
+    primitives.insert(prims.begin(), prims.end());
+    texts.insert(textIds.begin(), textIds.end());
+}
+
+static DataTableEditStep dataTableEditFrame(Session &s, gweni::controls::Base *within,
+    const std::set<size_t> *allowedPrims=nullptr, const std::set<size_t> *allowedTexts=nullptr)
+{
+    const DialogFrame frame=dialogFrame(s, {within});
+    DataTableEditStep step;
+    const gweni::renderer::FrameCounts counts=s.renderer->frameStats();
+
+    step.primSlots=counts.primitiveSlotsWritten;
+    step.textSlots=counts.textSlotsWritten;
+    step.visited=frame.visited;
+    step.changed=gweni::controls::getChangeStats().controls;
+    step.passes=s.canvas->getLayoutStats().passes;
+    step.renderLayout=s.canvas->getLayoutStats().renderLayout;
+    if(allowedPrims)
+    {
+        for(size_t id : frame.primitives)
+            if(!allowedPrims->count(id))
+                step.outside+=" prim#"+std::to_string(id);
+        for(size_t id : frame.texts)
+            if(!allowedTexts->count(id))
+                step.outside+=" text#"+std::to_string(id);
+    }
+    else
+        step.outside=writtenOutside(frame, {within});
+    for(const std::string &stray : frame.strays)
+        if(allowedPrims)
+            step.outside+=" pending:"+stray;
+    return step;
+}
+
+static size_t settleDataTableEdit(Session &s, gweni::controls::Base *within)
+{
+    size_t written=0;
+
+    for(int i=0; i<2; ++i)
+    {
+        const DataTableEditStep idle=dataTableEditFrame(s, within);
+
+        written+=idle.primSlots+idle.textSlots+idle.changed;
+    }
+    return written;
+}
+
+static void printDataTableEditStep(const char *name, const DataTableEditStep &step)
+{
+    std::cout<<" "<<name<<"_prim_slots="<<step.primSlots<<" "<<name<<"_text_slots="<<step.textSlots
+             <<" "<<name<<"_visited="<<step.visited<<" "<<name<<"_changed="<<step.changed
+             <<" "<<name<<"_passes="<<step.passes;
+}
+
+static bool runDataTableEdit(Session &s, const std::string &shotDir, size_t items, DataTableEditRun &run)
+{
+    using gweni::controls::DataTable;
+    using gweni::controls::EditPhase;
+
+    const size_t idsBefore=livePrimitiveIds();
+    gweni::controls::Base *control=addControl(s, "DataTableVirtualDemo");
+    auto *demo=gweni::gweni_cast<gweni::DataTableVirtualDemo>(control);
+    DataTable *table=demo?demo->m_table:nullptr;
+    gweni::controls::VirtualList *body=table?table->getVirtualBody():nullptr;
+
+    if(!body || table->getColumnCount() != 4 || !table->hasColumnEditor(1) || !table->hasColumnEditor(2)
+        || !table->areColumnsReorderable())
+    {
+        std::cerr<<"ControlTest: data-table-edit: DataTableVirtualDemo has no source-mode table of four"
+            " reorderable columns with editors on Name and Score\n";
+        return false;
+    }
+
+    CellEditLog log;
+
+    table->onCellEdit.add(&log, &CellEditLog::edit);
+    table->onColumnMoved.add(&log, &CellEditLog::moved);
+
+    s.label="DataTableVirtualDemo-edit-"+std::to_string(items);
+    demo->setShowSelection(false);
+    demo->setShowEdits(false);
+    demo->setRecordCount(items);
+    renderFrames(s, s.frames);
+
+    run.items=table->getItemCount();
+    run.primIds=livePrimitiveIds()-idsBefore;
+    run.idleSlots+=settleDataTableEdit(s, table);
+
+    auto headerCell=[table](int column) { return table->getHeader()->getCells().at(static_cast<size_t>(column)); };
+    auto shownRows=[body]()
+    {
+        std::vector<gweni::controls::DataTableRow *> rows;
+
+        for(gweni::controls::Base *row : body->getRows())
+        {
+            auto *tableRow=gweni::gweni_cast<gweni::controls::DataTableRow>(row);
+
+            if(tableRow && !row->hidden())
+                rows.push_back(tableRow);
+        }
+        return rows;
+    };
+
+    // --- the column move: Name (display 1) dragged past Score's middle
+    {
+        const gweni::Point start=centreOf(headerCell(1));
+        gweni::controls::internal::DataTableHeaderCell *score=headerCell(2);
+        const gweni::Point scoreAt=score->localPosToCanvas();
+        std::set<size_t> indicatorPrims, indicatorTexts;
+
+        moveMouse(s, start.x, start.y);
+        renderFrames(s, 1);
+        run.idleSlots+=settleDataTableEdit(s, table);
+        mouseDown(s, start.x, start.y, true);
+        moveMouse(s, start.x+10, start.y);
+        moveMouse(s, scoreAt.x+score->getWidth()/2-6, start.y);
+        renderFrames(s, 1);
+        run.idleSlots+=settleDataTableEdit(s, table);
+
+        // past its middle: the gap after Score, the indicator alone written
+        ownIds(table->getColumnDropIndicator(), indicatorPrims, indicatorTexts);
+        moveMouse(s, scoreAt.x+score->getWidth()/2+6, start.y);
+        run.gap=dataTableEditFrame(s, table, &indicatorPrims, &indicatorTexts);
+        run.idleSlots+=settleDataTableEdit(s, table);
+
+        std::set<size_t> movedPrims, movedTexts;
+        const size_t bindsBefore=demo->bindCount();
+
+        for(int column : {1, 2})
+        {
+            subtreeIds(headerCell(column), movedPrims, movedTexts);
+            for(gweni::controls::DataTableRow *row : shownRows())
+                subtreeIds(row->getCell(column), movedPrims, movedTexts);
+        }
+        for(gweni::controls::DataTableRow *row : shownRows())
+            ownIds(row, movedPrims, movedTexts);
+        ownIds(table->getColumnDropIndicator(), movedPrims, movedTexts);
+        // the hover goes to the header cell under the resting mouse (Score's
+        // place, now Name's)
+        subtreeIds(headerCell(1), movedPrims, movedTexts);
+        subtreeIds(headerCell(2), movedPrims, movedTexts);
+
+        mouseUp(s, scoreAt.x+score->getWidth()/2+6, start.y);
+        run.drop=dataTableEditFrame(s, table, &movedPrims, &movedTexts);
+        run.moved=table->getColumnOrder() == std::vector<int>({0, 2, 1, 3}) && log.moves == 1;
+        run.bindsKept=demo->bindCount() == bindsBefore;
+        run.idleSlots+=settleDataTableEdit(s, table);
+    }
+
+    // --- a drag Escape cancels: the frame before its press comes back
+    {
+        const gweni::Point start=centreOf(headerCell(3));
+
+        moveMouse(s, start.x, start.y);
+        renderFrames(s, 2);
+        const std::vector<uint8_t> before=framePixels(s);
+
+        mouseDown(s, start.x, start.y, true);
+        moveMouse(s, start.x-10, start.y);
+        moveMouse(s, centreOf(headerCell(0)).x, start.y);
+        renderFrames(s, 1);
+        sendKey(s, "escape");
+        mouseUp(s, start.x, start.y);
+        moveMouse(s, start.x, start.y);
+        renderFrames(s, 2);
+        run.escapeBack=framePixels(s) == before && log.moves == 1
+            && table->getColumnOrder() == std::vector<int>({0, 2, 1, 3});
+    }
+
+    forgetMouse(s);
+    renderFrames(s, 2);
+    run.idleSlots+=settleDataTableEdit(s, table);
+
+    // --- the editor: item 2's Name, the cell focused by a click on its row's
+    // Id cell and Right to Name (displayed third now)
+    const size_t item=2;
+    gweni::controls::DataTableRow *row=table->rowForItem(item);
+
+    if(!row)
+    {
+        std::cerr<<"ControlTest: data-table-edit: item 2 is not on screen\n";
+        return false;
+    }
+    {
+        const gweni::Point at=centreOf(row->getCell(0));
+
+        clickMouse(s, at.x, at.y);
+        forgetMouse(s);
+        renderFrames(s, 2);
+        for(int i=0; i < 4 && table->getFocusedColumn() != 1; ++i)
+        {
+            sendKey(s, "right");
+            renderFrames(s, 1);
+        }
+        run.idleSlots+=settleDataTableEdit(s, table);
+    }
+
+    const std::string name=demo->recordName(demo->recordAt(item));
+
+    log.entries.clear();
+    sendKey(s, "f2");
+    run.open=dataTableEditFrame(s, table);
+    run.opened=table->isEditingCell() && table->getEditItem() == item && table->getEditColumn() == 1
+        && log.entries.size() == 1 && log.entries[0].phase == EditPhase::Begin && log.entries[0].text == name
+        && table->getCellEditor() && gweni::KeyboardFocus == table->getCellEditor()
+        && table->getCellEditor()->getBounds().w == row->getCell(1)->getWidth()
+        && !run.open.renderLayout;
+    run.idleSlots+=settleDataTableEdit(s, table);
+
+    typeText(s, "x");
+    run.type=dataTableEditFrame(s, table);
+    run.idleSlots+=settleDataTableEdit(s, table);
+
+    sendKey(s, "return");
+    run.commit=dataTableEditFrame(s, table);
+    run.committed=!table->isEditingCell() && log.entries.size() == 3
+        && log.entries[1].phase == EditPhase::Update && log.entries[2].phase == EditPhase::Commit
+        && log.entries[2].text == name+"x" && row->getCellText(1) == name+"x"
+        && gweni::KeyboardFocus == table;
+    run.idleSlots+=settleDataTableEdit(s, table);
+
+    log.entries.clear();
+    sendKey(s, "f2");
+    renderFrames(s, 1);
+    typeText(s, "y");
+    renderFrames(s, 1);
+    sendKey(s, "escape");
+    run.cancel=dataTableEditFrame(s, table);
+    run.cancelled=!table->isEditingCell() && !log.entries.empty()
+        && log.entries.back().phase == EditPhase::Cancel && row->getCellText(1) == name+"x";
+    run.idleSlots+=settleDataTableEdit(s, table);
+
+    // --- the Tab chain: Name of item 2 (displayed third), then Score of
+    // item 3 (the next editable cell is on the next item, displayed second),
+    // its Name, and Shift+Tab back to its Score
+    log.entries.clear();
+    sendKey(s, "f2");
+    renderFrames(s, 1);
+
+    std::vector<std::pair<size_t, int>> visited={{table->getEditItem(), table->getEditColumn()}};
+
+    for(const char *key : {"tab", "tab", "shift+tab"})
+    {
+        sendKey(s, key);
+        // the move is the next update's
+        renderFrames(s, 1);
+        run.tabs.push_back(dataTableEditFrame(s, table));
+        visited.emplace_back(table->getEditItem(), table->getEditColumn());
+    }
+
+    size_t commits=0;
+
+    for(const CellEditLog::Entry &entry : log.entries)
+        commits+=entry.phase == EditPhase::Commit ? 1 : 0;
+    run.tabbed=visited == std::vector<std::pair<size_t, int>>({{2, 1}, {3, 2}, {3, 1}, {3, 2}}) && commits == 3;
+    sendKey(s, "escape");
+    renderFrames(s, 1);
+    run.idleSlots+=settleDataTableEdit(s, table);
+
+    // --- the editor's row scrolled out of view
+    log.entries.clear();
+    sendKey(s, "f2");
+    renderFrames(s, 1);
+    body->scrollByRows(40);
+    renderFrames(s, 1);
+    run.scrollOut=dataTableEditFrame(s, table);
+    run.scrolledOut=!table->isEditingCell() && !log.entries.empty()
+        && log.entries.back().phase == EditPhase::Commit && gweni::KeyboardFocus == table;
+    run.idleSlots+=settleDataTableEdit(s, table);
+
+    const bool shot=shoot(s, shotDir+"/data-table-edit-"+std::to_string(items)+".png");
+
+    table->onCellEdit.removeHandler(&log);
+    table->onColumnMoved.removeHandler(&log);
+    dropControl(s, control);
+    renderFrames(s, 1);
+    run.idsLeft=livePrimitiveIds()-idsBefore;
+    return shot;
+}
+
+// DataTableDemo: row mode. F2 on the focused row's Element cell, typing and
+// Return put the text in the row; a double-click on a Number cell opens it.
+static bool runDataTableEditRows(Session &s, const std::string &shotDir, bool &opened, bool &committed,
+    bool &doubleClicked, size_t &idsLeft)
+{
+    const size_t idsBefore=livePrimitiveIds();
+    gweni::controls::Base *control=addControl(s, "DataTableDemo");
+    auto *demo=gweni::gweni_cast<gweni::DataTableDemo>(control);
+    gweni::controls::DataTable *table=demo?demo->m_table:nullptr;
+
+    if(!table || table->rowCount() < 4 || !table->hasColumnEditor(0) || !table->hasColumnEditor(2))
+    {
+        std::cerr<<"ControlTest: data-table-edit: DataTableDemo has no editable Element and Number columns\n";
+        return false;
+    }
+
+    s.label="DataTableDemo-edit";
+    renderFrames(s, s.frames);
+
+    gweni::controls::DataTableRow *row=table->getRow(3);
+    const std::string before=row->getCellText(0);
+    const gweni::Point at=centreOf(row->getCell(1));
+
+    clickMouse(s, at.x, at.y);
+    forgetMouse(s);
+    renderFrames(s, 2);
+    while(table->getFocusedColumn() != 0 && table->getColumnPosition(table->getFocusedColumn()) > 0)
+    {
+        sendKey(s, "left");
+        renderFrames(s, 1);
+    }
+    sendKey(s, "f2");
+    renderFrames(s, 1);
+    opened=table->isEditingCell() && table->getEditItem() == 3 && table->getEditColumn() == 0;
+    typeText(s, "z");
+    sendKey(s, "return");
+    renderFrames(s, 2);
+    committed=!table->isEditingCell() && row->getCellText(0) == before+"z";
+
+    gweni::controls::DataTableRow *other=table->getRow(5);
+    const gweni::Point numberAt=centreOf(other->getCell(2));
+
+    doubleClickMouse(s, numberAt.x, numberAt.y);
+    renderFrames(s, 1);
+    doubleClicked=table->isEditingCell() && table->getEditItem() == 5 && table->getEditColumn() == 2;
+    sendKey(s, "escape");
+    forgetMouse(s);
+    renderFrames(s, 2);
+
+    const bool shot=shoot(s, shotDir+"/data-table-edit-rows.png");
+
+    dropControl(s, control);
+    renderFrames(s, 1);
+    idsLeft=livePrimitiveIds()-idsBefore;
+    return shot;
+}
+
+static bool runDataTableEditScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    s.freezeClock=true;
+
+    DataTableEditRun small, large;
+    bool ok=runDataTableEdit(s, shotDir, 1000, small);
+
+    ok=runDataTableEdit(s, shotDir, 100000, large) && ok;
+
+    bool rowOpened=false, rowCommitted=false, rowDoubleClicked=false;
+    size_t rowIdsLeft=0;
+
+    ok=runDataTableEditRows(s, shotDir, rowOpened, rowCommitted, rowDoubleClicked, rowIdsLeft) && ok;
+
+    InteractionChecks checks;
+
+    checks.scenario="data-table-edit";
+    for(const DataTableEditRun *run : {&small, &large})
+    {
+        const std::string at=" at "+std::to_string(run->items)+" records";
+
+        checks.check("gap_indicator_only", run->gap.outside.empty() && run->gap.primSlots > 0,
+            "a drop gap change wrote outside the indicator"+at+":"+run->gap.outside);
+        checks.check("drop_moved_cells_only", run->drop.outside.empty() && run->drop.passes == 1
+            && !run->drop.renderLayout, "the drop wrote outside the moved cells or took more than one pass"+at
+            +":"+run->drop.outside);
+        checks.check("column_moved", run->moved, "the drop did not move Name after Score once"+at);
+        checks.check("binder_untouched", run->bindsKept, "the column move bound rows"+at);
+        checks.check("escape_round_trip", run->escapeBack,
+            "Escape on a column drag did not give the frame before its press back"+at);
+        checks.check("open", run->opened && run->open.passes == 1 && run->open.outside.empty(),
+            "F2 did not open Name's editor over its cell in one pass inside the table"+at+":"+run->open.outside);
+        checks.check("commit", run->committed && run->commit.passes == 1 && run->commit.outside.empty(),
+            "Return did not commit the typed text into the cell in one pass inside the table"+at);
+        checks.check("cancel", run->cancelled, "Escape did not cancel the edit"+at);
+        checks.check("tab_chain", run->tabbed, "Tab and Shift+Tab did not move through the editable cells"+at);
+        checks.check("scroll_out", run->scrolledOut, "the editor's row scrolled out did not commit it"+at);
+        checks.check("settled", run->idleSlots == 0, "a settled frame wrote slots or changed controls"+at);
+        checks.check("ids_back", run->idsLeft == 0, "the demo did not give its primitive ids back"+at);
+    }
+
+    bool tabsSame=small.tabs.size() == large.tabs.size();
+
+    for(size_t i=0; tabsSame && i < small.tabs.size(); ++i)
+        tabsSame=small.tabs[i] == large.tabs[i];
+    checks.check("same_cost", small.primIds == large.primIds && small.gap == large.gap && small.drop == large.drop
+        && small.open == large.open && small.type == large.type && small.commit == large.commit
+        && small.cancel == large.cancel && tabsSame && small.scrollOut == large.scrollOut,
+        "a frame at 100 000 records did not cost what it did at 1 000");
+    checks.check("rows_open", rowOpened, "F2 on DataTableDemo's focused row did not open its Element editor");
+    checks.check("rows_commit", rowCommitted, "Return did not put the typed text in DataTableDemo's row");
+    checks.check("rows_double_click", rowDoubleClicked, "a double-click on a Number cell did not open its editor");
+    checks.check("rows_ids_back", rowIdsLeft == 0, "DataTableDemo did not give its primitive ids back");
+
+    for(const DataTableEditRun *run : {&small, &large})
+    {
+        std::cout<<"data-table-edit items="<<run->items<<" prim_ids="<<run->primIds;
+        printDataTableEditStep("gap", run->gap);
+        printDataTableEditStep("drop", run->drop);
+        printDataTableEditStep("open", run->open);
+        printDataTableEditStep("type", run->type);
+        printDataTableEditStep("commit", run->commit);
+        printDataTableEditStep("cancel", run->cancel);
+        printDataTableEditStep("scroll_out", run->scrollOut);
+        std::cout<<" ids_left="<<run->idsLeft<<"\n";
+    }
+    std::cout<<"data-table-edit";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second ? "yes" : "no");
+    std::cout<<"\n";
+    passed=checks.allPassed();
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
 // --scenario tree-table: TreeTableDemo at 1 000 and 100 000 nodes
 //
 // The tree's visible rows are a flattened index over DataTable's source mode,
@@ -36453,6 +36963,15 @@ int main(int argc, char *argv[])
             ok=runDataTableVirtualScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a frame cost more at 100 000 records, or a sort or drag took two passes
+            break;
+        }
+
+        case Scenario::DataTableEdit:
+        {
+            bool passed=false;
+            ok=runDataTableEditScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a column move or a cell edit did more than it may, or cost more at 100 000
             break;
         }
 

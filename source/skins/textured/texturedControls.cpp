@@ -2494,8 +2494,9 @@ void DataTableRow::update(renderer::Base *renderer, controls::Base *baseControl)
     const bool columnRules=table && table->hasColumnBorders();
     const int cells=row->getCellCount();
     const size_t rules=(columnRules && cells > 1)?size_t(cells-1):0;
-    // a table with cell editors keeps one more slot, its cell focus ring
-    const size_t ring=(table && table->hasCellEditors())?1:0;
+    // a table with cell editors keeps four more slots, its cell focus ring
+    // (one rule a side, opaque, so it puts nothing in the sorted pass)
+    const size_t ring=(table && table->hasCellEditors())?4:0;
     const size_t first=2+ring;
 
     resizePrimitives(renderer, first+rules);
@@ -2554,14 +2555,24 @@ void DataTableRow::update(renderer::Base *renderer, controls::Base *baseControl)
         if(focused)
         {
             const gweni::Rect cell=focused->getBounds();
-            const tokyonight::Surface &focus=tokyonight::ButtonFocus;
-            const gweni::Color clear(0, 0, 0, 0);
+            const gweni::Color colour=tokyonight::ButtonFocus.border;
+            const int x=bounds.x+cell.x;
+            const int y=bounds.y;
+            const int w=cell.w;
+            const int h=bounds.h;
 
-            renderer->drawRoundedRect(m_primitives[2], gweni::Rect(bounds.x+cell.x, bounds.y, cell.w, bounds.h),
-                0, focus.borderWidth, clear, clear, focus.border, z+1);
+            // as the column rules: each quad reaches one unit past its line
+            // on both sides across it, the stroke drawn through its middle
+            renderer->drawIcon(m_primitives[2], gweni::Rect(x, y-1+1, w, 3), 6, 0, colour, z+1);
+            renderer->drawIcon(m_primitives[3], gweni::Rect(x, y+h-2, w, 3), 6, 0, colour, z+1);
+            renderer->drawIcon(m_primitives[4], gweni::Rect(x-1+1, y, 3, h), 6, 1, colour, z+1);
+            renderer->drawIcon(m_primitives[5], gweni::Rect(x+w-2, y, 3, h), 6, 1, colour, z+1);
         }
         else
-            renderer->hidePrimitive(m_primitives[2]);
+        {
+            for(size_t i=0; i < ring; ++i)
+                renderer->hidePrimitive(m_primitives[2+i]);
+        }
     }
 
     for(size_t i=0; i < rules; ++i)

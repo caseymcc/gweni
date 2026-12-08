@@ -4949,9 +4949,52 @@ two programs and the draws. What follows describes both together:
   Return that is not its own, so a dialog's default button gets it. Nothing draws the focus,
   so a table at rest looks as it did. The selection's change goes through a protected
   hook, `selectedItemChanged(row, item, doEvents)`, which fires the event by default.
+  **Column moves** (`setColumnsReorderable(true)`, #1006) go through the drag-and-drop
+  core: the header is the drag's source (`dragAndDrop_takesDescendantDrag` of a header
+  cell, not of its grip, whose press holds the mouse to resize), its package's
+  `sourceList` the header itself, so the core takes the press from the cell (no sort
+  click follows) and finds the target as for an item drag; the target is the table,
+  over its header and its rows (a row Reorderable refuses the package and the walk goes
+  on up). An `internal::DropIndicator` child of the header, numbered after its cells,
+  marks the gap nearest the cursor (before the first displayed cell whose middle is
+  right of it), placed only when the gap changes, so a move keeping the gap writes
+  nothing; the drop `moveColumn(from, columnDropPosition(from, gap))`s and fires
+  `onColumnMoved`, a drop in place nothing. Escape, a release off the table and
+  `setColumnsReorderable(false)` mid-drag cancel through the core.
+  **Cell editing:** `setColumnEditor(column, factory)` names how a column's cells are
+  edited; the factory is called on the column's first edit with the table as the parent,
+  its control (refused unless `asValueEditor()`) kept hidden between edits and reused.
+  The open editor is an owner-placed child of the table, measured in its
+  `calculateSize` and placed in its Y arrange, after the body is laid out, at the cell's
+  rect, clipped to the body's viewport (`getChildClipRect`), so opening and closing are
+  one pass inside the table and a scroll moves it with its row. `setCellValueText` gives
+  it its text through `ValueEditor::setValueText` (a TextBox's caret put at the end),
+  else the cell's. With a column editor the table keeps a cell focus: a model column
+  (`getFocusedColumn`, the first editable displayed to start) on the focus item, which
+  the row showing it draws as a ring of four kind-6 rules in `ButtonFocus`'s border
+  (four more slots in each row's list while the table has editors: opaque, so nothing
+  goes to the sorted pass) and Left and Right move while the table or a row holds the
+  keyboard and no editor is open. F2 (`keys::F2`, new beside F4), Return on the focused
+  table (a row's `onKeyReturn` in row mode) and a double-click on a cell open the
+  column's editor (`editCell`), which takes the keyboard. `onCellEdit` is the table's
+  own lifecycle of the edit, Begin as it opens, an Update for each of the editor's
+  Updates, then Commit or Cancel as it closes; the editor's own Commit and Cancel are not
+  passed on, and the table applies nothing: the app sets its data on Commit and shows it
+  (`rebindItem`, a row's cell text). A single-line TextBox passes the Return press up
+  (commit) and Escape too unless it cancels itself (cancel); Tab is the editor's
+  (`Base::onKeyTab` moves the focus), so the table hears of it, and of the keyboard
+  going anywhere else, from `onDescendantInteraction` and posts the follow-up to the
+  next update (`Canvas::post`; a serial drops a stale one): a Tab (held then, Shift for
+  back) commits and opens the next editable cell in display order, then the next
+  item's, made the focus item; a click elsewhere commits with the focus left where it
+  went. A row scrolled out of view (no row shows the item, or its rect is outside the
+  viewport) empties the editor's clip in that arrange and posts the commit, the keyboard
+  given back to the table (`tests/unit/dataTableColumnOrder.cpp`,
+  `dataTableColumnDrag.cpp`, `dataTableCellEdit.cpp`, `--scenario data-table-edit`).
   DataTableDemo has the first 40 elements, sortable by any column, and
   DataTableVirtualDemo 100 000 generated records in source mode, made into text only as
-  a row binds them, sorted by any column on a vector of record numbers;
+  a row binds them, sorted by any column on a vector of record numbers; both have
+  reorderable columns and edit Name (Element) and Number (Score) in place;
   ShowcaseContainersDemo has a two-column file table.
 - **The tree table: a tree over DataTable's source mode.** `controls::TreeTable`
   (`include/gweni/controls/treeTable.h`; QTreeView with columns, GTK's TreeView) derives
@@ -9932,7 +9975,8 @@ going on from the value beneath.
 A terminal (#945) needs every key as a keyboard names it: F1..F12, Insert, the
 keypad, Ctrl+C, Ctrl+letter and Alt+letter, with their modifiers, pressed,
 repeated and let go. gweni's own key path cannot give that: its `keys::` set
-holds the 19 keys its controls act on (Return to PageDown, and F4), a
+holds the 20 keys its controls act on (Return to PageDown, F4, and F2 for a
+DataTable's cell editor), a
 Ctrl+letter reaches the canvas only as an accelerator character, and a
 character with Ctrl held is dropped. The raw key path is a second way in,
 offered first, that only a control which asks for it sees, so nothing changes

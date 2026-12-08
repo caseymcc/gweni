@@ -2,9 +2,13 @@
 #include "gweni/controls/checkBox.h"
 #include "gweni/controls/dataTable.h"
 #include "gweni/controls/label.h"
+#include "gweni/controls/textBox.h"
+#include "gweni/controls/valueEditor.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <numeric>
 #include <string>
 
@@ -67,7 +71,10 @@ uint32_t group(uint32_t record)
 // when the row comes into view. A header click sorts the records by that
 // column (the table only shows the new order: rebind()), and the selection
 // stays on its record. "Multiple selection" selects with Ctrl, Shift, the
-// keys and Ctrl+A, the set kept by record across a sort.
+// keys and Ctrl+A, the set kept by record across a sort. A header dragged
+// moves its column; the Name and Score cells are edited in place (F2, Return
+// or a double-click; Tab to the next one), a commit kept by record and shown
+// (the sort order is the generated values').
 GWENI_CONTROL_CONSTRUCTOR(DataTableVirtualDemo)
 {
     setDock(DockPosition::Center);
@@ -87,6 +94,23 @@ GWENI_CONTROL_CONSTRUCTOR(DataTableVirtualDemo)
     m_table->setColumnWidth(2, 90);
     m_table->setBorders(controls::DataTableBorders::All);
     m_table->setRowBinder([this](controls::DataTableRow *row, size_t item) { bind(row, item); });
+    m_table->setColumnsReorderable(true);
+    m_table->setColumnEditor(1, [](controls::Base *parent) -> controls::Base *
+        {
+            return parent->newChild<controls::TextBox>();
+        });
+    m_table->setColumnEditor(2, [](controls::Base *parent) -> controls::Base *
+        {
+            return parent->newChild<controls::TextBoxNumeric>();
+        });
+    m_table->setCellValueText([this](size_t item, int column) -> String
+        {
+            const uint32_t record=m_order[item];
+
+            return column == 1 ? recordName(record) : recordScore(record);
+        });
+    m_table->onCellEdit.add(this, &DataTableVirtualDemo::onCellEdit);
+    m_table->onColumnMoved.add(this, &DataTableVirtualDemo::onColumnMoved);
 
     m_sorted=newChild<controls::Label>();
     m_sorted->setPos(444, 34);
@@ -96,6 +120,9 @@ GWENI_CONTROL_CONSTRUCTOR(DataTableVirtualDemo)
     m_multiBox->setPos(444, 82);
     m_multiBox->label()->setText("Multiple selection");
     m_multiBox->checkBox()->onCheckChanged.add(this, &DataTableVirtualDemo::onMultiChanged);
+    m_edited=newChild<controls::Label>();
+    m_edited->setPos(444, 106);
+    m_edited->setText("Edited: none");
 
     m_table->onSortChanged.add(this, &DataTableVirtualDemo::onSortChanged);
     m_table->onSelectionChange.add(this, &DataTableVirtualDemo::onSelectionChange);
@@ -118,12 +145,11 @@ void DataTableVirtualDemo::setRecordCount(size_t count)
 void DataTableVirtualDemo::bind(controls::DataTableRow *row, size_t item)
 {
     const uint32_t record=m_order[item];
-    char text[16];
 
-    std::snprintf(text, sizeof(text), "%u.%02u", score(record)/100, score(record)%100);
+    ++m_binds;
     row->setCellText(0, std::to_string(record));
-    row->setCellText(1, name(record));
-    row->setCellText(2, text);
+    row->setCellText(1, recordName(record));
+    row->setCellText(2, recordScore(record));
     row->setCellText(3, groups[group(record)]);
 }
 
@@ -186,6 +212,65 @@ void DataTableVirtualDemo::onSortChanged(event::Info)
 
     m_sorted->setText(String("Sorted by ")+captions[column]+
         (m_table->getSortDirection() == controls::SortDirection::Descending?", descending":", ascending"));
+}
+
+std::string DataTableVirtualDemo::recordName(uint32_t record) const
+{
+    auto it=m_names.find(record);
+
+    return it != m_names.end() ? it->second : name(record);
+}
+
+std::string DataTableVirtualDemo::recordScore(uint32_t record) const
+{
+    auto it=m_scores.find(record);
+    const uint32_t value=it != m_scores.end() ? it->second : score(record);
+    char text[16];
+
+    std::snprintf(text, sizeof(text), "%u.%02u", value/100, value%100);
+    return text;
+}
+
+// A committed Name or Score is the record's from now on: its row is bound
+// again (the only one).
+void DataTableVirtualDemo::onCellEdit(event::Info info)
+{
+    if(info.integer != static_cast<size_t>(controls::EditPhase::Commit))
+        return;
+
+    const size_t item=static_cast<size_t>(info.point.y);
+
+    if(item >= m_order.size() || info.string.empty())
+        return;
+
+    const uint32_t record=m_order[item];
+
+    if(info.point.x == 1)
+    {
+        if(info.string == recordName(record))
+            return;
+        m_names[record]=info.string;
+    }
+    else
+    {
+        const double value=std::atof(info.string.c_str());
+        const uint32_t hundredths=static_cast<uint32_t>(std::lround(std::min(std::max(value, 0.0), 999.99)*100.0));
+
+        if(recordScore(record) == info.string || (m_scores.count(record) && m_scores[record] == hundredths)
+            || (!m_scores.count(record) && score(record) == hundredths))
+            return;
+        m_scores[record]=hundredths;
+    }
+    m_table->rebindItem(item);
+    if(m_showEdits)
+        m_edited->setText(String("Edited: ")+captions[info.point.x]+" of "+std::to_string(record)+" = "
+            +(info.point.x == 1 ? recordName(record) : recordScore(record)));
+}
+
+void DataTableVirtualDemo::onColumnMoved(event::Info info)
+{
+    if(m_showEdits)
+        m_edited->setText(String("Moved: ")+captions[info.integer]+" to place "+std::to_string(info.point.y+1));
 }
 
 size_t DataTableVirtualDemo::itemOf(uint32_t record) const

@@ -4,6 +4,8 @@
 #include <gweni/controls/base.h>
 
 #include <cstdint>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace gweni
@@ -46,13 +48,23 @@ public:
     void setShowSelection(bool show) { m_showSelection=show; }
     //! The item showing a record, or DataTable::NoItem.
     size_t itemOf(uint32_t record) const;
+    //! A record's Name and Score as shown: an edited one's committed value.
+    std::string recordName(uint32_t record) const;
+    std::string recordScore(uint32_t record) const;
+    //! Whether the edit label follows the edits (on by default).
+    void setShowEdits(bool show) { m_showEdits=show; }
+    //! The rows the binder has filled so far.
+    size_t bindCount() const { return m_binds; }
 
     controls::DataTable *m_table=nullptr;
     controls::Label *m_sorted=nullptr;
     controls::Label *m_selected=nullptr;
     controls::CheckBoxWithLabel *m_multiBox=nullptr;
+    controls::Label *m_edited=nullptr;
 
 private:
+    void onCellEdit(event::Info info);
+    void onColumnMoved(event::Info info);
     void bind(controls::DataTableRow *row, size_t item);
     //! Puts m_order in the table's sort order and the selection on its record.
     void sortRecords();
@@ -62,7 +74,12 @@ private:
     std::vector<uint32_t> m_order;
     //! The item each record shows in: m_itemOf[m_order[i]] == i.
     std::vector<uint32_t> m_itemOf;
+    //! The Names and Scores (hundredths) edited, by record.
+    std::unordered_map<uint32_t, std::string> m_names;
+    std::unordered_map<uint32_t, uint32_t> m_scores;
     bool m_multi=false;
+    bool m_showEdits=true;
+    size_t m_binds=0;
     bool m_showSelection=true;
     //! The selected record, or -1.
     int64_t m_selectedRecord=-1;

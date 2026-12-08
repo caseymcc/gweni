@@ -1,6 +1,8 @@
 #include "demo/dataTable.h"
 #include "gweni/controls/dataTable.h"
 #include "gweni/controls/label.h"
+#include "gweni/controls/textBox.h"
+#include "gweni/controls/valueEditor.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -53,14 +55,16 @@ const char *const captions[]={"Element", "Symbol", "Number", "Mass"};
 
 // The first 40 elements in a striped table with row and column rules, sorted
 // by name. A header click sorts the rows by that column (numbers as numbers),
-// and the selection stays on its element.
+// and the selection stays on its element. A header dragged moves its column;
+// the Element and Number cells are edited in place (F2, Return or a
+// double-click; Tab to the next one), a commit put in the row.
 GWENI_CONTROL_CONSTRUCTOR(DataTableDemo)
 {
     setDock(DockPosition::Center);
 
     controls::Label *title=newChild<controls::Label>();
 
-    title->setText("The first 40 elements: click a header to sort, drag its edge to resize");
+    title->setText("The first 40 elements: click a header to sort, drag it to move, its edge to resize; F2 edits");
     title->setPos(10, 10);
 
     m_table=newChild<controls::DataTable>();
@@ -72,6 +76,15 @@ GWENI_CONTROL_CONSTRUCTOR(DataTableDemo)
     m_table->setColumnWidth(1, 70);
     m_table->setColumnWidth(2, 80);
     m_table->setBorders(controls::DataTableBorders::All);
+    m_table->setColumnsReorderable(true);
+    m_table->setColumnEditor(0, [](controls::Base *parent) -> controls::Base *
+        {
+            return parent->newChild<controls::TextBox>();
+        });
+    m_table->setColumnEditor(2, [](controls::Base *parent) -> controls::Base *
+        {
+            return parent->newChild<controls::TextBoxNumeric>();
+        });
 
     for(const Element &element : elements)
     {
@@ -89,7 +102,12 @@ GWENI_CONTROL_CONSTRUCTOR(DataTableDemo)
     m_sorted->setPos(444, 34);
     m_selected=newChild<controls::Label>();
     m_selected->setPos(444, 58);
+    m_edited=newChild<controls::Label>();
+    m_edited->setPos(444, 82);
+    m_edited->setText("Edited: none");
 
+    m_table->onCellEdit.add(this, &DataTableDemo::onCellEdit);
+    m_table->onColumnMoved.add(this, &DataTableDemo::onColumnMoved);
     m_table->onSortChanged.add(this, &DataTableDemo::onSortChanged);
     m_table->onSelectionChange.add(this, &DataTableDemo::onSelectionChange);
     m_table->setSortColumn(0, controls::SortDirection::Ascending);
@@ -126,6 +144,26 @@ void DataTableDemo::onSortChanged(event::Info)
 
     m_sorted->setText(String("Sorted by ")+captions[column]+
         (descending?", descending":", ascending"));
+}
+
+void DataTableDemo::onCellEdit(event::Info info)
+{
+    if(info.integer != static_cast<size_t>(controls::EditPhase::Commit))
+        return;
+
+    controls::DataTableRow *row=m_table->getRow(info.point.y);
+    const int column=info.point.x;
+
+    if(!row || info.string.empty() || row->getCellText(column) == info.string)
+        return;
+
+    row->setCellText(column, info.string);
+    m_edited->setText(String("Edited: ")+captions[column]+" = "+info.string);
+}
+
+void DataTableDemo::onColumnMoved(event::Info info)
+{
+    m_edited->setText(String("Moved: ")+captions[info.integer]+" to place "+std::to_string(info.point.y+1));
 }
 
 void DataTableDemo::onSelectionChange(event::Info)

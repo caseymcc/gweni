@@ -302,21 +302,22 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # overlay panels' placements, fades and folds, the drawers' toggles
     # and slides, the thumbnail grid's scrolls, deliveries and keys, the
     # tree table's drops and filter keystrokes, the dock's drags, floats,
-    # folds, restores and workspace switches, and the value editors'
+    # folds, restores and workspace switches, the value editors'
     # states set and cleared, read-only attempts and mixed editors' first
-    # edits, and the multi-state button's cycles
+    # edits, the multi-state button's cycles, and the data table's column
+    # moves and cell edits
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch collapsible-panel spinner navigation-rail board field-validation segmented
             tree-table tree-table-live tree-table-dnd tree-table-filter multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
             gradient-editor color-edit curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer
-            thumbnail-grid property-slider dock editor-states multi-state-button)
+            thumbnail-grid property-slider dock editor-states multi-state-button data-table-edit)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
             OR verify_scenario STREQUAL "sequencer" OR verify_scenario STREQUAL "lazy-pages"
-            OR verify_scenario STREQUAL "property-slider")
+            OR verify_scenario STREQUAL "property-slider" OR verify_scenario STREQUAL "data-table-edit")
             list(APPEND verify_flags --require-one-pass)
         endif()
         if(verify_scenario STREQUAL "markdown" OR verify_scenario STREQUAL "markdown-images"
@@ -514,6 +515,18 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     gweni_whole_app_test(controltest_data_table_virtual 120
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario data-table-virtual --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/data-table-virtual@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # DataTableVirtualDemo at 1 000 and 100 000 records, then DataTableDemo:
+    # a column move (the drop gap writing the indicator alone, the drop in one
+    # pass writing only the moved cells and binding no row, a drag Escape
+    # cancels giving its frame back) and cell editing (F2, typing, Return,
+    # Escape, a Tab chain, the row scrolled out committing; row mode's F2 and
+    # double-click), each frame the same at both counts, settled frames
+    # writing nothing and the demos giving their ids back
+    gweni_whole_app_test(controltest_data_table_edit 120
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario data-table-edit --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/data-table-edit@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # TreeTableDemo at 1 000 and 100 000 nodes: the pool, the subtree, the ids
