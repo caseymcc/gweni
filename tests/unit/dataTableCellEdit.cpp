@@ -28,6 +28,7 @@
  *  first, at the item it was opened on; its row removed cancels it.
  *  In row mode a selection change moves the ring between the row it leaves
  *  and the one it reaches alone, and without editors no row has one.
+ *  A click on another row commits the edit with the keyboard on the table.
  */
 #include "headlessFixture.h"
 
@@ -678,4 +679,55 @@ TEST_CASE("DataTable cell edit: in row mode the ring moves between two rows alon
     CHECK(ringed().empty());
     table->setSelectedRow(table->getRow(3));
     CHECK(ringed().empty());
+}
+
+// A click on another row ends the edit with the keyboard on the table, as a
+// click on a row does with no edit open, so the row keys go on working.
+TEST_CASE("DataTable cell edit: a click on another row commits and leaves the keyboard on the table")
+{
+    Scene scene;
+    controls::DataTable *table=scene.table;
+
+    scene.focusItem(2);
+    scene.key(keys::F2);
+    scene.type("Z");
+    scene.frame();
+    REQUIRE(table->isEditingCell());
+
+    scene.click(Scene::centre(table->rowForItem(5)->getCell(1)));
+    scene.frame();
+    REQUIRE(scene.recorder.edits.size() == 3);
+    CHECK(scene.recorder.edits[2].phase == controls::EditPhase::Commit);
+    CHECK(scene.recorder.edits[2].item == 2);
+    CHECK_FALSE(table->isEditingCell());
+    CHECK(KeyboardFocus == table);
+    CHECK(table->getSelectedItem() == 5);
+
+    scene.key(keys::Down);
+    scene.key(keys::Down);
+    CHECK(table->getSelectedItem() == 7);
+
+    // a click off the table leaves the keyboard where that click put it
+    scene.focusItem(2);
+    scene.key(keys::F2);
+    scene.frame();
+    scene.click(Point(580, 480));
+    scene.frame();
+    CHECK_FALSE(table->isEditingCell());
+    CHECK(KeyboardFocus != table);
+}
+
+TEST_CASE("DataTable cell edit: in row mode a click on another row commits with the keyboard on that row")
+{
+    Scene scene(false);
+    controls::DataTable *table=scene.table;
+
+    CHECK(table->editCell(4, 0));
+    scene.frame();
+    scene.click(Scene::centre(table->getRow(6)->getCell(1)));
+    scene.frame();
+    REQUIRE(scene.recorder.edits.size() == 2);
+    CHECK(scene.recorder.edits[1].phase == controls::EditPhase::Commit);
+    CHECK(scene.recorder.edits[1].item == 4);
+    CHECK(KeyboardFocus == table->getRow(6));
 }

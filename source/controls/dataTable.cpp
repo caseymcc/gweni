@@ -1283,9 +1283,19 @@ void DataTable::editorLeft(unsigned serial, bool tab, bool backwards)
     if(focused && m_editorClip.w > 0 && m_editorClip.h > 0)
         return;
 
+    // A press on the table's own rows leaves nothing with the keyboard (the
+    // input handler gives no focus to a keyboard-enabled parent of the focused
+    // child, and the editor is the table's child): it goes back to the table,
+    // as for a press with no edit open. (A row-mode row takes it itself.)
+    const bool pressedInTable=!KeyboardFocus && HoveredControl && within(HoveredControl, this)
+        && !(editor && within(HoveredControl, editor));
+
     // the focus went elsewhere and stays there; a row scrolled out gives it
     // back to the table
     endCellEdit(true, focused);
+
+    if(pressedInTable && !KeyboardFocus && visible())
+        focus();
 }
 
 const Rect *DataTable::getChildClipRect(const Base *child) const
