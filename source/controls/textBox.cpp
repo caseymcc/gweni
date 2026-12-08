@@ -277,9 +277,12 @@ bool TextBox::setEditedText(const String &str)
         m_edits.begin();
     }
 
-    // the user's text gives a mixed box its value
+    // the user's text gives a mixed box its value; the history is the text
+    // beneath's, not the "" this edit replaces, so it goes, and the edit's
+    // own step is the first
     if(m_edits.isMixed() && str != getText())
     {
+        m_undo.clear();
         m_editBeganMixed=true;
         m_typingUnmixes=true;
         m_edits.setMixed(false);

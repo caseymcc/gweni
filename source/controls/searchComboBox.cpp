@@ -273,7 +273,7 @@ bool SearchComboBoxField::onKeyEscape(bool down)
 
 bool SearchComboBoxField::onKeyBackspace(bool down)
 {
-    if(m_box && m_box->isMultiSelect() && !m_box->isDisabled() && getText().empty())
+    if(m_box && m_box->isMultiSelect() && m_box->takesEdits() && getText().empty())
     {
         if(down && !m_box->m_picks.empty())
             m_box->removePick(m_box->m_picks.size()-1, true);

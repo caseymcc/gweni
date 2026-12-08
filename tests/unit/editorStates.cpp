@@ -939,6 +939,45 @@ TEST_CASE("Editor states: a mixed TextBox takes no undo or redo, its history kep
     CHECK(box->getText() == "abcdef");
 }
 
+TEST_CASE("Editor states: typing into a mixed TextBox drops the history beneath")
+{
+    Scene scene;
+    controls::TextBox *box=makeBox(scene);
+    ValueEditor *edits=box->asValueEditor();
+    Recorder recorder;
+
+    box->focus();
+    scene.frame();
+    // "abcdef" typed and "abc" deleted, the app's same text keeping the
+    // history; then mixed, and "x" typed into its ""
+    scene.type("abcdef");
+    scene.key(keys::Home);
+    scene.key(keys::Delete);
+    scene.key(keys::Delete);
+    scene.key(keys::Delete);
+    scene.key(keys::Return);
+    box->setText("def");
+    REQUIRE(box->getUndoStack().canUndo());
+    edits->setMixed(true);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    box->focus();
+    scene.frame();
+    scene.type("x");
+    REQUIRE_FALSE(edits->isMixed());
+    REQUIRE(box->getText() == "x");
+
+    // undo gives back the "" the typing replaced, and nothing beneath it
+    scene.ctrl('z');
+    CHECK(box->getText().empty());
+    scene.ctrl('z');
+    CHECK(box->getText().empty());
+    scene.ctrl('z');
+    CHECK(box->getText().empty());
+    CHECK_FALSE(box->getUndoStack().canUndo());
+    scene.key(keys::Return);
+    CHECK(box->getText().empty());
+}
+
 TEST_CASE("Editor states: a paste into a mixed TextBox fires onTextChanged once, as unmixed")
 {
     Scene scene;
@@ -1812,6 +1851,41 @@ TEST_CASE("Editor states: a read-only SegmentedButtons row moves the focus but s
     scene.frame();
 
     checkReadOnly(scene, {segments, Scene::centreOf(segments->getSegment(1)), segments->getSegment(1)});
+}
+
+TEST_CASE("Editor states: Backspace in a read-only multi-select SearchComboBox's field removes no pick")
+{
+    Scene scene;
+    controls::SearchComboBox *search=scene.canvas->newChild<controls::SearchComboBox>();
+    Recorder recorder;
+    Counter changes;
+
+    search->setBounds(20, 20, 200, 20);
+    for(const char *option : {"Alpha", "Beta", "Gamma"})
+        search->addOption(option);
+    search->setFilterable(true);
+    search->setMultiSelect(true);
+    search->setSelectedIndices({0, 2});
+    scene.frame();
+    search->asValueEditor()->onEdit.add(&recorder, &Recorder::edited);
+    search->onSelectionChange.add(&changes, &Counter::changed);
+
+    search->asValueEditor()->setReadOnly(true);
+    REQUIRE(search->getField());
+    search->getField()->focus();
+    scene.frame();
+    REQUIRE(search->getField()->isFocussed());
+    scene.key(keys::Backspace);
+    CHECK(search->getSelectedIndices().size() == 2);
+    CHECK(changes.count == 0);
+    CHECK(phasesText(recorder.phases) == "(none)");
+
+    // editable again, Backspace removes the last pick
+    search->asValueEditor()->setReadOnly(false);
+    search->getField()->focus();
+    scene.frame();
+    scene.key(keys::Backspace);
+    CHECK(search->getSelectedIndices().size() == 1);
 }
 
 TEST_CASE("Editor states: a read-only ComboBox and SearchComboBox open no list and pick nothing")
