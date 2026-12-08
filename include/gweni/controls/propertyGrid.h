@@ -9,6 +9,7 @@
 #include <gweni/controls/collapsiblePanel.h>
 #include <gweni/controls/properties.h>
 #include <gweni/controls/propertyEditors.h>
+#include <gweni/controls/scrollControl.h>
 
 #include <functional>
 #include <vector>
@@ -18,7 +19,6 @@ namespace gweni
 namespace controls
 {
 class PropertyGrid;
-class ScrollControl;
 class Switch;
 class TextBox;
 
@@ -42,6 +42,18 @@ public:
 
 private:
     PropertyGrid *m_grid=nullptr;
+};
+//! A PropertyGrid's scroll: its permanent vertical bar counts in its
+//! preferred width, so a grid at its preferred width gives its rows theirs.
+class GWENI_EXPORT PropertyGridScroll: public ScrollControl
+{
+public:
+    GWENI_CONTROL(PropertyGridScroll, ScrollControl);
+
+public:
+    GWENI_DRAWS_NOTHING
+
+    void calculateSize(skin::Base *skin, Dim dim) override;
 };
 }//namespace internal
 
@@ -104,6 +116,11 @@ public:
     //! The grid the group is in, or null.
     PropertyGrid *getGrid();
 
+    //! Collapsed, its rows still count in its width (measured as if it were
+    //! expanded; only the height leaves them out), so a grid at its preferred
+    //! width keeps it as a group folds, as a TreeNode does.
+    void calculateSize(skin::Base *skin, Dim dim) override;
+
     //! Fired once per toggle of the enable switch by the user, after the
     //! rows took the new state; info.integer is 1 for on.
     event::Caller onEnabledChanged;
@@ -150,7 +167,7 @@ public:
     GWENI_CONTROL(PropertyGrid, Base);
 
 public:
-    GWENI_DRAWS_NOTHING
+    // the textured PropertyGrid renderer paints its panel (a tree's look)
 
     //! A group at the top level (\p parent null) or nested in \p parent.
     PropertyGroup *addGroup(const String &title, PropertyGroup *parent=nullptr);

@@ -30,6 +30,7 @@ public:
         m_checkbox=newChild<gweni::controls::CheckBox>();
         m_checkbox->setShouldDrawBackground(false);
         m_checkbox->onCheckChanged.add(this, &ParentClass::onPropertyValueChanged);
+        m_checkbox->asValueEditor()->onEdit.add(this, &ParentClass::onPartEdit);
         m_checkbox->setTabable(true);
         m_checkbox->setKeyboardInputEnabled(true);
         m_checkbox->setPos(2, 1);

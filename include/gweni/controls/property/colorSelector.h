@@ -55,6 +55,8 @@ public:
         // the swatch holds the colour the text last stood for (updateSwatch)
         picker->setColor(m_button->getColor(), false, true);
         picker->onColorChanged.add(this, &ColorSelector::colorChanged);
+        // the picker's drags are the user's edits of this property's text
+        picker->asValueEditor()->onEdit.add(this, &ColorSelector::onPartEdit);
 
         menu->open(Alignment::Right |Alignment::Top);
     }

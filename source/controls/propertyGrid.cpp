@@ -22,6 +22,23 @@ GWENI_CONTROL_CONSTRUCTOR(PropertyGridBody)
 {
 }
 
+GWENI_CONTROL_CONSTRUCTOR(PropertyGridScroll)
+{
+}
+
+void PropertyGridScroll::calculateSize(skin::Base *skin, Dim dim)
+{
+    ParentClass::calculateSize(skin, dim);
+
+    if((dim == Dim::X) && m_canScrollVertical && !m_autoHideBars && !sizedByRequest(Dim::X))
+    {
+        const Margin &margin=m_verticalScrollBar->getMargin();
+
+        m_preferredSize.width=preferredFromContent(m_preferredSize.width+m_barSize.width
+            +margin.left+margin.right, Dim::X);
+    }
+}
+
 void PropertyGridBody::onRowAdded(PropertyRow *row)
 {
     if(m_grid)
@@ -71,6 +88,23 @@ PropertyRow *PropertyGroup::adopt(PropertyRow *row)
     if(Properties *owner=row->getSplitOwner())
         owner->onRowAdded(row);
     return row;
+}
+
+void PropertyGroup::calculateSize(skin::Base *skin, Dim dim)
+{
+    ParentClass::calculateSize(skin, dim);
+
+    controls::Base *content=getContent();
+
+    if((dim == Dim::X) && content->hidden() && (content->numChildren() != 0))
+    {
+        content->doCalculateSize(skin, dim);
+
+        const Padding &padding=getPadding();
+
+        m_preferredSize.width=std::max(m_preferredSize.width, preferredFromContent(
+            content->getPreferredSize().width+padding.left+padding.right, Dim::X));
+    }
 }
 
 PropertyGroup *PropertyGroup::addGroup(const String &title)
@@ -258,7 +292,7 @@ GWENI_CONTROL_CONSTRUCTOR(PropertyGrid)
     m_search->setMargin(Margin(0, 0, 0, 4));
     m_search->setPlaceholder("Search");
     m_search->onTextChangedCaller.add(this, &PropertyGrid::onSearchChanged);
-    m_scroll=newChild<ScrollControl>();
+    m_scroll=newChild<internal::PropertyGridScroll>();
     m_scroll->setDock(DockPosition::Center);
     m_scroll->setScroll(false, true);
     m_scroll->setAutoHideBars(false);
@@ -328,6 +362,8 @@ std::vector<PropertyRow *> PropertyGrid::getRows() const
                 rows.push_back(row);
             else if(PropertyGroup *group=gweni_cast<PropertyGroup>(child))
                 walk(group->getContent());
+            else if(gweni_cast<Properties>(child))
+                walk(child);
         }
     };
 
@@ -411,8 +447,14 @@ bool PropertyGrid::applyFilter(Base *container, const String &path)
 
         PropertyGroup *group=gweni_cast<PropertyGroup>(child);
 
+        // a Properties in a group (a PropertyTree's category) is searched in
+        // place, its rows at the group's path
         if(!group)
+        {
+            if(gweni_cast<Properties>(child) && applyFilter(child, path))
+                any=true;
             continue;
+        }
 
         const String groupPath=path.empty()?group->getTitle():path+" / "+group->getTitle();
 

@@ -31,6 +31,7 @@ public:
         m_comboBox=newChild<gweni::controls::ComboBox>();
         m_comboBox->setDock(DockPosition::Center);
         m_comboBox->onSelection.add(this, &ParentClass::onPropertyValueChanged);
+        m_comboBox->asValueEditor()->onEdit.add(this, &ParentClass::onPartEdit);
         m_comboBox->setTabable(true);
         m_comboBox->setKeyboardInputEnabled(true);
         setHeight(18);

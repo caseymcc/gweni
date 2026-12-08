@@ -64,7 +64,17 @@ public:
 
     event::Caller onChange;
 
+    //! A part's edit (its ValueEditor's onEdit: the TextBox's, the
+    //! CheckBox's, the ComboBox's, the colour picker's) reported as the
+    //! property's own (ValueEditor::forward()), so a row of a legacy
+    //! property reports the user's edits as a typed editor's does.
+    void onPartEdit(event::Info info)
+    {
+        m_edits.forward(info, info.control);
+    }
+
 protected:
+
     ValueEditor m_edits{this, [this]() { return getPropertyValue(); }, [this](const String &text) {
         setPropertyValue(text, true);
         return true;

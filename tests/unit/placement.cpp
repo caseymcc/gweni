@@ -639,8 +639,8 @@ TEST_CASE("a PropertyTree at its preferred width fits its nodes' Properties, ope
         controls::PropertyTree *tree;
         controls::Properties *wide;
         controls::Properties *narrow;
-        controls::TreeNode *wideNode;
-        controls::TreeNode *narrowNode;
+        controls::PropertyGroup *wideNode;
+        controls::PropertyGroup *narrowNode;
     };
     auto build=[](Scene &scene)
     {
@@ -659,10 +659,10 @@ TEST_CASE("a PropertyTree at its preferred width fits its nodes' Properties, ope
         t.narrow->add("Name");
         t.narrow->add("Colour", t.narrow->newChild<controls::property::ColorSelector>(), "255 0 0");
 
-        // A Properties' getParent() is its node (the panel holding it is the
-        // node's inner panel).
-        t.wideNode=gweni_cast<controls::TreeNode>(t.wide->getParent());
-        t.narrowNode=gweni_cast<controls::TreeNode>(t.narrow->getParent());
+        // A Properties' getParent() is its category's content, whose parent
+        // is the category, a PropertyGroup.
+        t.wideNode=gweni_cast<controls::PropertyGroup>(t.wide->getParent()->getParent());
+        t.narrowNode=gweni_cast<controls::PropertyGroup>(t.narrow->getParent()->getParent());
         REQUIRE(t.wideNode);
         REQUIRE(t.narrowNode);
         return t;
@@ -701,21 +701,21 @@ TEST_CASE("a PropertyTree at its preferred width fits its nodes' Properties, ope
 
     const int open=t.tree->getWidth();
 
-    // Collapsing the wider node keeps the tree's width: a closed node's rows
-    // still count in its width (TreeNode::calculateSize), so the tree does
-    // not jump on a toggle.
-    t.wideNode->close();
+    // Collapsing the wider category keeps the tree's width: a collapsed
+    // group's rows still count in its width, so the tree does not jump on a
+    // toggle.
+    t.wideNode->setExpanded(false);
     scene.settle();
     CHECK(t.tree->getWidth() == open);
     CHECK(t.narrow->getWidth() >= t.narrow->getPreferredSize().width);
 
-    t.wideNode->open();
+    t.wideNode->setExpanded(true);
     scene.settle();
     CHECK(t.tree->getWidth() == open);
 
     // Every node closed, the tree is as wide still.
-    t.wideNode->close();
-    t.narrowNode->close();
+    t.wideNode->setExpanded(false);
+    t.narrowNode->setExpanded(false);
     scene.settle();
     CHECK(t.tree->getWidth() == open);
     CHECK(scene.requests == 0);
@@ -724,13 +724,14 @@ TEST_CASE("a PropertyTree at its preferred width fits its nodes' Properties, ope
     Scene fresh;
     Tree f=build(fresh);
 
-    f.narrowNode->open();
+    f.wideNode->setExpanded(false);
+    f.narrowNode->setExpanded(true);
     fresh.settle();
-    CHECK(f.wideNode->isOpen() == false);
+    CHECK(f.wideNode->isExpanded() == false);
     CHECK(f.tree->getWidth() == open);
 
     // Opened, the rows are laid out at that width.
-    f.wideNode->open();
+    f.wideNode->setExpanded(true);
     fresh.settle();
     CHECK(f.tree->getWidth() == open);
     CHECK(f.wide->getWidth() == t.wide->getWidth());

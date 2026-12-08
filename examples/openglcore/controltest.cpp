@@ -9727,7 +9727,8 @@ static void checkPropertyRow(Session &s, const std::string &shotDir, Interaction
 
     const gweni::Point onValue=centreOf(value);
     const gweni::Point onLabel=centreOf(row->getLabel());
-    const gweni::Point off(s.size.x-1, s.size.y-1);    // the tree's empty area, no row
+    // the tree's empty area below its rows, left of its scroll bar: no row
+    const gweni::Point off(s.size.x/2, s.size.y-2);
 
     moveMouse(s, off.x, off.y);
     const std::vector<uint8_t> idle=settledRegion(s, row, shotDir, "property-row-idle", ok);

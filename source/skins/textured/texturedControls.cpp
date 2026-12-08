@@ -2307,6 +2307,16 @@ void TreeNodeText::update(renderer::Base *renderer, controls::Base *baseControl)
 }
 
 ///////////////////////////////////////////////////////////////////////////
+//PropertyGrid
+void PropertyGrid::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    if(m_primitives.empty())
+        return;
+
+    tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::PanelDark);
+}
+
+///////////////////////////////////////////////////////////////////////////
 //PropertyRow
 void PropertyRow::update(renderer::Base *renderer, controls::Base *baseControl)
 {
@@ -9183,6 +9193,7 @@ template class ControlRegister<OpenToggleButton>;
 template class ControlRegister<TreeNode>;
 template class ControlRegister<PropertyTreeNode>;
 template class ControlRegister<PropertyRow>;
+template class ControlRegister<PropertyGrid>;
 template class ControlRegister<DataTable>;
 template class ControlRegister<DataTableHeader>;
 template class ControlRegister<DataTableHeaderCell>;

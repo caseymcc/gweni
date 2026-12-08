@@ -251,7 +251,7 @@ GWENI_CONTROL_CONSTRUCTOR(ThemeEditor)
     m_status->setMargin(Margin(0, 4, 0, 0));
     m_status->setText(" ");
 
-    m_tree=newChild<controls::PropertyTree>();
+    m_tree=newChild<controls::TreeControl>();
     m_tree->setDock(DockPosition::Center);
 
     if(!m_skin)

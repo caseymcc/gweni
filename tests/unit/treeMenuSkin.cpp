@@ -7,9 +7,9 @@
  *  TexturedSkin lookup:
  *  - The panel behind a tree was registered as "Tree", a name no control type
  *    has, so a TreeControl fell through TreeNode to the Base renderer and drew
- *    nothing. It is "TreeControl" now: a TreeControl and a PropertyTree (which
- *    derives from it) get skin::textured::Tree, which paints PanelDark into its
- *    one slot.
+ *    nothing. It is "TreeControl" now: a TreeControl gets skin::textured::Tree,
+ *    which paints PanelDark into its one slot, and a PropertyTree (a
+ *    PropertyGrid now) the PropertyGrid renderer, which paints the same.
  *  - A MenuItem's submenu chevron (RightArrow) had only an empty placeholder.
  *    It gets its own renderer, one style 5 chevron (kind 1, direction 3:
  *    right) inside its bounds, in the item's text colour, at its own z, which is
@@ -242,7 +242,7 @@ struct MenuScene: Scene
 
 }//namespace
 
-TEST_CASE("the textured skin gives a TreeControl and a PropertyTree the Tree renderer, which paints PanelDark")
+TEST_CASE("the textured skin gives a TreeControl the Tree renderer and a PropertyTree the PropertyGrid one, both painting PanelDark")
 {
     const test::IdBankCounts baseline=test::IdBankCounts::now();
     {
@@ -253,12 +253,12 @@ TEST_CASE("the textured skin gives a TreeControl and a PropertyTree the Tree ren
         controls::PropertyTree *properties=scene.canvas->newChild<controls::PropertyTree>();
         properties->setBounds(250, 10, 200, 150);
 
+        REQUIRE(tree->getSkinControl() != nullptr);
+        CHECK(dynamic_cast<const skin::textured::Tree *>(tree->getSkinControl()) != nullptr);
+        REQUIRE(properties->getSkinControl() != nullptr);
+        CHECK(dynamic_cast<const skin::textured::PropertyGrid *>(properties->getSkinControl()) != nullptr);
         for(controls::Base *control : {static_cast<controls::Base *>(tree), static_cast<controls::Base *>(properties)})
-        {
-            REQUIRE(control->getSkinControl() != nullptr);
-            CHECK(dynamic_cast<const skin::textured::Tree *>(control->getSkinControl()) != nullptr);
             CHECK(dynamic_cast<const skin::textured::Base *>(control->getSkinControl()) == nullptr);
-        }
 
         scene.frame();
 

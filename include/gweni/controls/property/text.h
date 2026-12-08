@@ -36,6 +36,7 @@ public:
         m_textBox->setSizedByText(true);
         m_textBox->setShouldDrawBackground(false);
         m_textBox->onTextChangedCaller.add(this, &ParentClass::onPropertyValueChanged);
+        m_textBox->asValueEditor()->onEdit.add(this, &ParentClass::onPartEdit);
     }
 
 public:

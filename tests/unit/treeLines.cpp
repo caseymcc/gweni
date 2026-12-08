@@ -254,9 +254,11 @@ TEST_CASE("the textured skin gives TreeNode and PropertyTreeNode renderers of th
     const test::IdBankCounts baseline=test::IdBankCounts::now();
     {
         TreeScene scene;
-        controls::PropertyTree *properties=scene.canvas->newChild<controls::PropertyTree>();
+        // a PropertyTreeNode in a TreeControl, as the ThemeEditor's nodes are
+        // (a PropertyTree's categories are PropertyGroups)
+        controls::TreeControl *properties=scene.canvas->newChild<controls::TreeControl>();
         properties->setBounds(320, 10, 300, 400);
-        properties->add("Category");
+        properties->newChild<controls::PropertyTreeNode>()->setText("Category");
         controls::Base *category=properties->GetChildNodes().front();
 
         REQUIRE(scene.a->getSkinControl() != nullptr);
@@ -429,10 +431,16 @@ TEST_CASE("a PropertyTreeNode draws its rail in Properties.Border and no tree li
     const test::IdBankCounts baseline=test::IdBankCounts::now();
     {
         Scene scene;
-        controls::PropertyTree *properties=scene.canvas->newChild<controls::PropertyTree>();
+        controls::TreeControl *properties=scene.canvas->newChild<controls::TreeControl>();
         properties->setBounds(10, 10, 300, 400);
-        properties->add("First")->add("Name");
-        properties->add("Second")->add("Other");
+        for(const char *title : {"First", "Second"})
+        {
+            controls::TreeNode *node=properties->newChild<controls::PropertyTreeNode>();
+            node->setText(title);
+            controls::Properties *rows=node->newChild<controls::Properties>();
+            rows->setDock(DockPosition::Top);
+            rows->add(title == std::string("First")?"Name":"Other");
+        }
         properties->expandAll();
         scene.frame();
 

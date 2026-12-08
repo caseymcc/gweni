@@ -204,7 +204,7 @@ public:
     //! The values it was opened with, which revert() gives back.
     const skin::textured::TexturedSkin::ThemeValues &openedWith() const { return m_openedWith; }
 
-    controls::PropertyTree *tree() const { return m_tree; }
+    controls::TreeControl *tree() const { return m_tree; }
     //! Its nodes: the surfaces sorted by name, then the text colours.
     const std::vector<ThemeEditorNode *> &nodes() const { return m_nodes; }
     ThemeEditorNode *surfaceNode(const String &surface) const;
@@ -242,7 +242,7 @@ private:
 
     skin::textured::TexturedSkin *m_skin=nullptr;
     skin::textured::TexturedSkin::ThemeValues m_openedWith;
-    controls::PropertyTree *m_tree=nullptr;
+    controls::TreeControl *m_tree=nullptr;
     std::vector<ThemeEditorNode *> m_nodes;
     ThemeEditorNode *m_textColorsNode=nullptr;
     controls::Button *m_revert=nullptr;

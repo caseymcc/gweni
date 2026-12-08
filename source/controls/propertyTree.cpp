@@ -16,42 +16,48 @@ namespace controls
 
 Properties *PropertyTree::add(const String &text)
 {
-    TreeNode *node=newChild<PropertyTreeNode>();
-    node->setText(text);
-    node->setDock(DockPosition::Top);
-    Properties *props=node->newChild<Properties>();
+    PropertyGroup *group=addGroup(text);
+    Properties *props=group->getContent()->newChild<Properties>();
+
     props->setDock(DockPosition::Top);
     return props;
 }
 
+PropertyGroup *PropertyTree::findGroup(const String &text)
+{
+    for(PropertyGroup *group : getGroups())
+    {
+        if(group->getTitle() == text)
+            return group;
+    }
+    return nullptr;
+}
+
 Properties *PropertyTree::find(const String &text)
 {
-    controls::Base::List &children=GetChildNodes();
+    PropertyGroup *group=findGroup(text);
 
-    for(auto &&control : children)
+    if(!group)
+        return nullptr;
+
+    for(Base *child : group->getContent()->getChildren())
     {
-        PropertyTreeNode *child=gweni_cast<PropertyTreeNode>(control);
-
-        if(!child)
-            continue;
-
-        if(child->getText() == text)
-        {
-            Base::List &nodechildren=child->getChildren();
-
-            for(auto &&subcontrol : nodechildren)
-            {
-                Properties *propertyChild=gweni_cast<Properties>(subcontrol);
-
-                if(!propertyChild)
-                    continue;
-
-                return propertyChild;
-            }
-        }
+        if(Properties *properties=gweni_cast<Properties>(child))
+            return properties;
     }
-
     return nullptr;
+}
+
+void PropertyTree::expandAll()
+{
+    for(PropertyGroup *group : getGroups())
+        group->setExpanded(true);
+}
+
+void PropertyTree::collapseAll()
+{
+    for(PropertyGroup *group : getGroups())
+        group->setExpanded(false);
 }
 
 } // namespace controls

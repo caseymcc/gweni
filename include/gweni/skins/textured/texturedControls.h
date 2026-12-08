@@ -2049,6 +2049,21 @@ public:
     inline static const std::string_view name="PropertyRow";
 };
 
+// A PropertyGrid's panel, PanelDark as a TreeControl's (PropertyTree, a
+// PropertyGrid now, keeps its look): one slot behind its search field and
+// rows.
+class PropertyGrid:public textured::ControlRegister<PropertyGrid>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+
+    size_t requiredPrimitives() override { return 1; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="PropertyGrid";
+};
+
 // A CodeEditor's field: [0] CodeEditor, CodeEditorFocus while it has the
 // focus, [1] the caret at the overlay z, in front of every row, while the
 // editor has the focus and the caret is lit and in view. Its rows draw the
