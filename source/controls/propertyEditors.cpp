@@ -15,6 +15,7 @@
 #include <gweni/controls/searchComboBox.h>
 #include <gweni/controls/switch.h>
 #include <gweni/controls/textBox.h>
+#include <gweni/controls/transformEditor.h>
 #include <gweni/controls/valueEditor.h>
 #include <gweni/controls/vectorField.h>
 
@@ -123,6 +124,9 @@ std::map<String, PropertyEditorFactory> &registry()
 
             field->setCaptureMouse(hints.captureMouse);
             return field;
+        }},
+        {"transform", [](Base *parent, const PropertyEditorHints &) -> Base * {
+            return parent->newChild<TransformEditor>();
         }},
         {"string", [](Base *parent, const PropertyEditorHints &) -> Base * {
             TextBox *box=parent->newChild<TextBox>();

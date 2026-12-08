@@ -140,6 +140,7 @@
 #include <gweni/controls/toolBar.h>
 #include <gweni/controls/toast.h>
 #include <gweni/controls/toolTip.h>
+#include <gweni/controls/transformEditor.h>
 #include <gweni/controls/treeControl.h>
 #include <gweni/controls/treeTable.h>
 #include <gweni/controls/treeNode.h>

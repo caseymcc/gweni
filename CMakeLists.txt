@@ -302,6 +302,8 @@ set(GWENI_CONTROL_SOURCES
     source/controls/gradientEditor.cpp
     include/gweni/controls/vectorField.h
     source/controls/vectorField.cpp
+    include/gweni/controls/transformEditor.h
+    source/controls/transformEditor.cpp
     include/gweni/controls/valueEditor.h
     source/controls/valueEditor.cpp
     include/gweni/controls/colorControls.h

@@ -86,7 +86,8 @@ using PropertyEditorFactory=std::function<Base *(Base *parent, const PropertyEdi
 //! - "key": a KeyBindingEditor (capturing the mouse buttons too with
 //!   PropertyEditorHints::captureMouse);
 //! - "path": a FilePathEditor (PropertyEditorHints::pathMode and
-//!   pathMustExist), its Escape cancelling its edit too.
+//!   pathMustExist), its Escape cancelling its edit too;
+//! - "transform": a TransformEditor (Position, Rotation and Scale rows).
 //!
 //! Registers \p factory for \p type, an app's own or in place of a built-in
 //! one; a null factory removes the type. Returns whether a factory was there
