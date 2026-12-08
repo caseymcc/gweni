@@ -7,6 +7,7 @@
 
 #include <gweni/controls/dataTable.h>
 #include <gweni/controls/canvas.h>
+#include <gweni/dragAndDrop.h>
 #include <gweni/inputHandler.h>
 
 #include <algorithm>
@@ -132,9 +133,65 @@ void DataTableHeaderCell::arrangeVertical(skin::Base *skin)
 ///////////////////////////////////////////////////////////////////////////
 //DataTableHeader
 
+// The column drag's package names the header as its list: the drag is the
+// header's, not the pressed cell's (see dragAndDrop_takesDescendantDrag).
+static const char *const ColumnPackageName="DataTableColumn";
+
 GWENI_CONTROL_CONSTRUCTOR(DataTableHeader)
 {
     setMouseInputEnabled(false);
+
+    m_package.name=ColumnPackageName;
+    m_package.draggable=true;
+    m_package.sourceList=this;
+}
+
+bool DataTableHeader::dragAndDrop_draggable()
+{
+    return m_table && m_table->areColumnsReorderable() && !isDisabled();
+}
+
+// A press on a cell itself, not on its grip (which holds the mouse to resize).
+bool DataTableHeader::dragAndDrop_takesDescendantDrag(Base *descendant)
+{
+    return gweni_cast<DataTableHeaderCell>(descendant) && dragAndDrop_draggable();
+}
+
+int DataTableHeader::columnAtCanvas(int x, int y) const
+{
+    for(DataTableHeaderCell *cell : m_cells)
+    {
+        const Point local=cell->canvasPosToLocal(Point(x, y));
+
+        if(local.x >= 0 && local.x < cell->getWidth() && local.y >= 0 && local.y < cell->getHeight())
+            return cell->getColumn();
+    }
+    return -1;
+}
+
+void DataTableHeader::dragAndDrop_pressed(int x, int y)
+{
+    m_pressedColumn=columnAtCanvas(x, y);
+}
+
+draganddrop::Package *DataTableHeader::dragAndDrop_getPackage(int /*x*/, int /*y*/)
+{
+    if(m_pressedColumn < 0)
+        return nullptr;
+
+    m_package.key=static_cast<uint64_t>(m_pressedColumn);
+    return &m_package;
+}
+
+void DataTableHeader::dragAndDrop_startDragging(draganddrop::Package *package, int /*x*/, int /*y*/)
+{
+    m_dragColumn=static_cast<int>(package->key);
+    m_pressedColumn=-1;
+}
+
+void DataTableHeader::dragAndDrop_endDragging(bool /*success*/, int /*x*/, int /*y*/)
+{
+    m_dragColumn=-1;
 }
 
 // As wide as the columns ask for together and as high as the tallest caption;
@@ -150,7 +207,8 @@ void DataTableHeader::calculateSize(skin::Base *skin, Dim dim)
 
         child->doCalculateSize(skin, dim);
 
-        if(dim == Dim::Y)
+        // the cells' heights: the drop indicator is placed at the header's
+        if(dim == Dim::Y && child != m_indicator)
             content=std::max(content, child->getPreferredSize().height);
     }
 
@@ -521,6 +579,10 @@ void DataTable::setColumnCount(int count)
         cells.push_back(cell);
     }
 
+    // the drop indicator stays numbered after (drawn over) the cells
+    if(m_header->m_indicator && m_header->getChildren().back() != m_header->m_indicator)
+        m_header->m_indicator->bringToFront();
+
     for(DataTableRow *row : bodyRows())
         row->setCellCount(count);
 
@@ -655,6 +717,134 @@ bool DataTable::moveColumn(int from, int to)
     order.erase(order.begin()+from);
     order.insert(order.begin()+to, column);
     setColumnOrder(order);
+    return true;
+}
+
+///////////////////////////////////////////////////////////////////////////
+// Column drag
+
+void DataTable::setColumnsReorderable(bool reorderable)
+{
+    if(m_columnsReorderable == reorderable)
+        return;
+
+    // a live column drag of this table ends with nothing moved
+    if(!reorderable && draganddrop::isDragging() && draganddrop::SourceControl == m_header)
+        draganddrop::cancel();
+
+    m_columnsReorderable=reorderable;
+
+    if(reorderable && !m_header->m_indicator)
+    {
+        internal::DropIndicator *indicator=m_header->newChild<internal::DropIndicator>();
+
+        indicator->setPlacement(Placement::Owner);
+        indicator->setMouseInputEnabled(false);
+        indicator->setHidden(true);
+        m_header->m_indicator=indicator;
+    }
+}
+
+internal::DropIndicator *DataTable::getColumnDropIndicator() const
+{
+    return m_header->m_indicator;
+}
+
+bool DataTable::dragAndDrop_canAcceptPackage(draganddrop::Package *package)
+{
+    return m_columnsReorderable && package && package->sourceList == m_header
+        && package->name == internal::ColumnPackageName;
+}
+
+// The gap before the first displayed cell whose middle is right of the point,
+// else after the last.
+int DataTable::columnGapAt(int headerX) const
+{
+    const int count=getColumnCount();
+
+    for(int position=0; position < count; ++position)
+    {
+        const internal::DataTableHeaderCell *cell=m_header->m_cells[static_cast<size_t>(getColumnAt(position))];
+
+        if(headerX < cell->getX()+cell->getWidth()/2)
+            return position;
+    }
+    return count;
+}
+
+// A 2-unit bar centred on the gap's edge, the header's height. Only a new gap
+// moves it, so a move that keeps the gap writes nothing.
+void DataTable::placeColumnIndicator(int gap)
+{
+    internal::DropIndicator *indicator=m_header->m_indicator;
+
+    if(!indicator || gap == m_columnDropGap)
+        return;
+
+    m_columnDropGap=gap;
+
+    const int count=getColumnCount();
+
+    if(gap < 0 || count == 0)
+    {
+        indicator->setHidden(true);
+        return;
+    }
+
+    int edge;
+
+    if(gap < count)
+        edge=m_header->m_cells[static_cast<size_t>(getColumnAt(gap))]->getX();
+    else
+    {
+        const internal::DataTableHeaderCell *last=m_header->m_cells[static_cast<size_t>(getColumnAt(count-1))];
+
+        edge=last->getX()+last->getWidth();
+    }
+
+    const int thickness=Reorderable::IndicatorThickness;
+
+    indicator->place(Rect(edge-thickness/2, 0, thickness, m_header->getHeight()));
+    indicator->setHidden(false);
+}
+
+void DataTable::dragAndDrop_hoverEnter(draganddrop::Package *package, int x, int y)
+{
+    m_columnDropGap=-1;
+    dragAndDrop_hover(package, x, y);
+}
+
+void DataTable::dragAndDrop_hoverLeave(draganddrop::Package * /*package*/)
+{
+    placeColumnIndicator(-1);
+}
+
+void DataTable::dragAndDrop_hover(draganddrop::Package * /*package*/, int x, int y)
+{
+    placeColumnIndicator(columnGapAt(m_header->canvasPosToLocal(Point(x, y)).x));
+}
+
+// The drag core has told the target it left (hoverLeave) before the drop, so
+// the gap is read again from the point.
+bool DataTable::dragAndDrop_handleDrop(draganddrop::Package *package, int x, int y)
+{
+    const int column=static_cast<int>(package->key);
+    const int from=getColumnPosition(column);
+
+    if(from < 0)
+        return false;
+
+    const int gap=columnGapAt(m_header->canvasPosToLocal(Point(x, y)).x);
+    const int to=columnDropPosition(from, gap);
+
+    if(!moveColumn(from, to))
+        return true;
+
+    event::Info info(this);
+
+    info.integer=static_cast<size_t>(column);
+    info.point=Point(from, to);
+    onColumnMoved.call(this, info);
     return true;
 }
 

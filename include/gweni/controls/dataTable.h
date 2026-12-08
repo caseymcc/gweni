@@ -127,6 +127,21 @@ public:
 
     const std::vector<DataTableHeaderCell *> &getCells() const { return m_cells; }
 
+    //! The column drag's source (DataTable::setColumnsReorderable): a press on
+    //! a header cell (not on its grip, which takes the mouse to resize) moved
+    //! 5 units drags that cell's column. The package's sourceList is this
+    //! header, so the drag core takes the press from the cell (no sort click)
+    //! and the target, the table, takes the drop over its header too.
+    bool dragAndDrop_draggable() override;
+    bool dragAndDrop_takesDescendantDrag(Base *descendant) override;
+    void dragAndDrop_pressed(int x, int y) override;
+    draganddrop::Package *dragAndDrop_getPackage(int x, int y) override;
+    void dragAndDrop_startDragging(draganddrop::Package *package, int x, int y) override;
+    void dragAndDrop_endDragging(bool success, int x, int y) override;
+
+    //! The model column a live column drag drags, -1 for none.
+    int getDraggedColumn() const { return m_dragColumn; }
+
 protected:
     void arrangeHorizontal(skin::Base *skin) override;
     void arrangeVertical(skin::Base *skin) override;
@@ -134,12 +149,22 @@ protected:
 private:
     friend class controls::DataTable;
 
+    //! The model column of the cell under a canvas point, -1 for none.
+    int columnAtCanvas(int x, int y) const;
+
     //! Where the body's content starts (its inner panel's x, so the scroll
     //! offset is in it), how wide it is, and the viewport's x and width.
     void setTrack(int origin, int width, int clipX, int clipWidth);
 
     DataTable *m_table=nullptr;
     std::vector<DataTableHeaderCell *> m_cells;
+    //! The drop indicator between two header cells (a Reorderable's bar),
+    //! made by setColumnsReorderable, hidden while no column drag is over the
+    //! table; numbered after the cells, so it is drawn over them.
+    DropIndicator *m_indicator=nullptr;
+    draganddrop::Package m_package;
+    int m_pressedColumn=-1;
+    int m_dragColumn=-1;
     int m_origin=0;
     int m_trackWidth=0;
     Rect m_clip;
@@ -342,6 +367,34 @@ public:
 
     //! The last column in the display order stretches.
     void setLastColumnStretch(bool stretch);
+
+    //! Columns reordered by dragging their header cells: a press on a cell
+    //! (not its grip, which still resizes) moved past the drag threshold drags
+    //! the column, a drop indicator between the header cells shows where it
+    //! would go, and the drop moves it (moveColumn) and fires onColumnMoved.
+    //! Escape, or a release off the table, cancels it, moving nothing. A drop
+    //! where the column is moves nothing and fires nothing. Off by default.
+    void setColumnsReorderable(bool reorderable);
+    bool areColumnsReorderable() const { return m_columnsReorderable; }
+    //! Fired once per column a user's drag moved (no setter fires it), after
+    //! the move: the info's `point` is (from, to), the display positions before
+    //! and after, its `integer` the model column.
+    gweni::event::Caller onColumnMoved;
+    //! A live column drag over the table: the gap the indicator shows (0 before
+    //! the first displayed column, getColumnCount() after the last), or -1.
+    int getColumnDropGap() const { return m_columnDropGap; }
+    //! The column drag's drop indicator, null until columns are reorderable.
+    internal::DropIndicator *getColumnDropIndicator() const;
+    //! The display position a column dragged from `from` lands at when dropped
+    //! at `gap` (the gap's place once the column has left its own).
+    static int columnDropPosition(int from, int gap) { return gap > from ? gap-1 : gap; }
+
+    //! The column drag's target: the drop over the header, the body or a row.
+    bool dragAndDrop_canAcceptPackage(draganddrop::Package *package) override;
+    void dragAndDrop_hoverEnter(draganddrop::Package *package, int x, int y) override;
+    void dragAndDrop_hoverLeave(draganddrop::Package *package) override;
+    void dragAndDrop_hover(draganddrop::Package *package, int x, int y) override;
+    bool dragAndDrop_handleDrop(draganddrop::Package *package, int x, int y) override;
     bool getLastColumnStretch() const { return m_stretchLast; }
 
     //! Sorts by the column (-1 or SortDirection::None for no sort column):
@@ -624,6 +677,13 @@ private:
     std::optional<uint64_t> m_unselectableKey;
     size_t m_sourceStripePhase=0;
     int m_rowHeight=DefaultRowHeight;
+
+    //! The gap the column drag's indicator is at, -1 with none shown.
+    int columnGapAt(int headerX) const;
+    void placeColumnIndicator(int gap);
+
+    bool m_columnsReorderable=false;
+    int m_columnDropGap=-1;
 
     int m_sortColumn=-1;
     SortDirection m_sortDirection=SortDirection::None;
