@@ -304,14 +304,14 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # tree table's drops and filter keystrokes, the dock's drags, floats,
     # folds, restores and workspace switches, and the value editors'
     # states set and cleared, read-only attempts and mixed editors' first
-    # edits
+    # edits, and the multi-state button's cycles
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch collapsible-panel spinner navigation-rail board field-validation segmented
             tree-table tree-table-live tree-table-dnd tree-table-filter multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
             gradient-editor curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer
-            thumbnail-grid property-slider dock editor-states)
+            thumbnail-grid property-slider dock editor-states multi-state-button)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
@@ -1038,6 +1038,19 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     gweni_whole_app_test(controltest_editor_states 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario editor-states --require-one-pass
             --size 900x520 --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/editor_states@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # MultiStateButtonDemo, the clock frozen but for the tooltip's delay: each
+    # cycle of the visibility and snap buttons, by clicks, Shift+clicks, Space
+    # and Shift+Space, writes the button's ids alone (its glyphs among them),
+    # lays nothing out, keeps its width, changes no pixel outside it and fires
+    # onStateChanged and one discrete onEdit, a whole round giving its first
+    # frame back; the tooltip box follows the state; setState fires nothing;
+    # the disabled button takes no click or key; settled frames write nothing
+    # and the demo gives its ids back
+    gweni_whole_app_test(controltest_multi_state_button 60
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario multi-state-button --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/multi_state_button@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # OverlayPanelDemo, the clock stepping: its Notifications panel placed at

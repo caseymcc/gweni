@@ -212,7 +212,7 @@
  *                       reorder |
  *                       calendar | date-time | translucency |
  *                       gradient-editor | curve-editor | lazy-pages |
- *                       split-container | dock | editor-states (see below)
+ *                       split-container | dock | editor-states | multi-state-button (see below)
  *    --dump-bounds [<path>]
  *                       print the laid-out control tree as text: one line per
  *                       control, depth-first in child order, indented by depth,
@@ -1370,6 +1370,29 @@
  *                 settled frames do no work and teardown returns every id.
  *                 Prints property-slider followed by yes/no per check.
  *
+ *    multi-state-button
+ *                 MultiStateButtonDemo, the clock frozen but for the
+ *                 tooltip's delay (multi-state-button.png, -hidden, -locked):
+ *                 the visibility and snap buttons, each focused with the
+ *                 mouse on it, cycled through every state by clicks, back by
+ *                 Shift+clicks, forward by Space and back by Shift+Space;
+ *                 the visibility button's tooltip box after its delay, before
+ *                 and after a click; setState(2) and setState(0); a click and
+ *                 Space on the disabled pivot button. One line
+ *                   multi-state-button settled_start=yes|no cycles=yes|no
+ *                   round_trip=yes|no tooltip=yes|no set_state=yes|no
+ *                   disabled=yes|no settled=yes|no ids_back=yes|no
+ *                 reports the checks: every cycle goes to the next (or the
+ *                 previous) state, wrapping, writing the button's ids alone
+ *                 (its glyphs among them), laying nothing out, keeping its
+ *                 width, changing no pixel outside it and firing
+ *                 onStateChanged once and one discrete onEdit, its tooltip
+ *                 the new state's, and the frame after it writes nothing; a
+ *                 whole round gives its first frame back; the box shows each
+ *                 state's tooltip; setState fires nothing and lays nothing
+ *                 out; the disabled button keeps its state, its pixels and
+ *                 no focus; settled frames write nothing; the demo gives
+ *                 every id back. Exits non-zero if any check is no.
  *    split-container
  *                 SplitContainerDemo, the clock frozen (split-container.png,
  *                 -dragged, -folded, -narrow): the nested editors' bar and
@@ -2381,6 +2404,7 @@
 #include <demo/popup.h>
 #include <demo/chipBadge.h>
 #include <demo/spinner.h>
+#include <demo/multiStateButton.h>
 #include <demo/switch.h>
 #include <demo/splitContainer.h>
 #include <demo/dockSpace.h>
@@ -2395,6 +2419,7 @@
 #include <gweni/controls/spinner.h>
 #include <gweni/controls/accordion.h>
 #include <gweni/controls/collapsiblePanel.h>
+#include <gweni/controls/multiStateButton.h>
 #include <gweni/controls/switch.h>
 #include <demo/navigationRail.h>
 #include <gweni/controls/navigationRail.h>
@@ -2567,7 +2592,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(ButtonDemo) X(LabelDemo) X(LabelMultilineDemo) X(ProgressBarDemo) \
     X(GroupBoxDemo) X(ImagePanelDemo) X(StatusBarDemo) X(SeparatorDemo) X(PlotHistogramDemo) X(PlotLinesDemo) X(ChartTimeBarsDemo) X(ChartLinesDemo) X(ChartAreasDemo) X(TimelineDemo) X(ComboBoxDemo) X(SearchComboDemo) X(CommandPaletteDemo) \
     X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListSelectDemo) X(VirtualListVariableDemo) X(ThumbnailGridDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
-    X(CheckBoxDemo) X(SwitchDemo) X(SplitContainerDemo) X(DockSpaceDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(PropertySliderDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
+    X(CheckBoxDemo) X(SwitchDemo) X(MultiStateButtonDemo) X(SplitContainerDemo) X(DockSpaceDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(PropertySliderDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
     X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(EditLifecycleDemo) X(EditorStatesDemo) X(TerminalDemo) \
     X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(OverlayPanelDemo) X(DrawerDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
     X(UnicodeTextDemo) X(TextSizesDemo) X(TextDemo) X(LayoutDemo) X(InspectorDemo) X(ThemeEditorDemo) \
@@ -2683,7 +2708,7 @@ static void printUsage(std::ostream &out)
          "                     | search-combo | command-palette | reorder | calendar | date-time\n"
          "                     | translucency | gradient-editor | curve-editor | lazy-pages\n"
          "                     | split-container | property-slider | dock\n"
-         "                     | editor-states;\n"
+         "                     | editor-states | multi-state-button;\n"
          "                     resize prints listing_settled, mirror_settled,\n"
          "                     shrink_settled and fresh_matches, interaction one\n"
          "                     yes/no per repaint check, typing its keyboard\n"
@@ -3667,7 +3692,7 @@ enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typ
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, ThumbnailGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
-    OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates };
+    OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates, MultiStateButton };
 
 static bool parseScenario(const std::string &name, Scenario &scenario)
 {
@@ -3725,6 +3750,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "board") scenario=Scenario::Board;
     else if(name == "reorder") scenario=Scenario::Reorder;
     else if(name == "switch") scenario=Scenario::Switch;
+    else if(name == "multi-state-button") scenario=Scenario::MultiStateButton;
     else if(name == "split-container") scenario=Scenario::SplitContainer;
     else if(name == "property-slider") scenario=Scenario::PropertySlider;
     else if(name == "dock") scenario=Scenario::Dock;
@@ -17795,6 +17821,340 @@ static bool runEditorStatesScenario(Session &s, const std::string &shotDir, bool
         std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
     for(int state=0; state < EditorStateCount; ++state)
         std::cout<<" "<<EditorStateNames[state]<<"_passes="<<maxPasses[state];
+    std::cout<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
+// --scenario multi-state-button: MultiStateButtonDemo's buttons, the clock
+// frozen but for the tooltip's delay
+//
+// A MultiStateButton is as wide as its widest state, so a cycle lays nothing
+// out: it writes the button's slot, its icon's and its new glyphs alone. The
+// mouse rests on the button through each run of cycles and the button is
+// focused first, so a cycle's frame changes nothing but the state.
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+// The button's onStateChanged calls and onEdit's phases.
+struct MultiStateCounter: public gweni::event::Handler
+{
+    void changed(gweni::event::Info) { ++changes; }
+    void edited(gweni::event::Info) { ++phases; }
+
+    int changes=0;
+    int phases=0;
+};
+
+// What a run of cycles did, a frame each.
+struct MultiStateCycles
+{
+    size_t cycles=0;
+    bool within=true;       // every frame wrote the button's ids alone
+    bool glyphs=true;       // and wrote its Text's glyphs
+    bool noLayout=true;     // and ran no layout pass
+    bool states=true;       // each went to the state wanted
+    bool events=true;       // each fired onStateChanged once and one discrete onEdit
+    bool tooltips=true;     // each set the new state's tooltip
+    bool settled=true;      // the frame after each wrote and changed nothing
+    size_t outside=0;       // pixels changed outside the button
+    size_t width=0;         // a frame whose button width changed
+};
+
+std::string multiStateReport(const MultiStateCycles &run)
+{
+    auto yes=[](bool b) { return std::string(b?"yes":"no"); };
+
+    return std::to_string(run.cycles)+" cycles: within the button's ids "+yes(run.within)+", glyphs "
+        +yes(run.glyphs)+", no layout "+yes(run.noLayout)+", states "+yes(run.states)+", events "
+        +yes(run.events)+", tooltips "+yes(run.tooltips)+", settled after "+yes(run.settled)+", "
+        +std::to_string(run.outside)+" pixels changed outside it, "+std::to_string(run.width)
+        +" frames changed its width";
+}
+
+bool multiStateGood(const MultiStateCycles &run)
+{
+    return run.within && run.glyphs && run.noLayout && run.states && run.events && run.tooltips && run.settled
+        && run.outside == 0 && run.width == 0;
+}
+
+// \p count cycles of \p button by \p input, each forward or (\p back) back.
+MultiStateCycles multiStateCycles(Session &s, gweni::controls::MultiStateButton *button, size_t count, bool back,
+    const std::vector<uint8_t> &start, const std::function<void()> &input)
+{
+    MultiStateCycles run;
+    std::set<size_t> prims, texts;
+    MultiStateCounter counter;
+
+    subtreeIds(button, prims, texts);
+    button->onStateChanged.add(&counter, &MultiStateCounter::changed);
+    button->asValueEditor()->onEdit.add(&counter, &MultiStateCounter::edited);
+
+    const gweni::Rect rect=button->getCanvasBounds();
+    const size_t states=button->getStateCount();
+
+    for(size_t i=0; i < count; ++i)
+    {
+        const size_t wanted=back?(button->getState()+states-1)%states:(button->getState()+1)%states;
+
+        counter.changes=0;
+        counter.phases=0;
+        input();
+
+        const CodeEditorFrame frame=codeEditorFrame(s);
+
+        ++run.cycles;
+        run.within=run.within && idsWithin(frame.primitives, prims) && idsWithin(frame.texts, texts);
+        run.glyphs=run.glyphs && !frame.texts.empty();
+        run.noLayout=run.noLayout && frame.passes == 0;
+        run.states=run.states && button->getState() == wanted;
+        run.events=run.events && counter.changes == 1 && counter.phases == 3;
+        run.tooltips=run.tooltips && button->getToolTipText() == button->getStateInfo(wanted).tooltip;
+        run.outside+=differencesOutsideRects(s, start, frame.pixels, {rect});
+        if(!(button->getCanvasBounds() == rect))
+            ++run.width;
+
+        std::vector<uint8_t> after;
+
+        run.settled=run.settled && settleCodeEditor(s, after) == 0;
+    }
+    button->onStateChanged.removeHandler(&counter);
+    button->asValueEditor()->onEdit.removeHandler(&counter);
+    return run;
+}
+
+// The canvas's tooltip box after the mouse has rested on \p button for the
+// tooltip's delay, coming from off it: its text, or "" with none shown.
+std::string multiStateToolTip(Session &s, gweni::controls::MultiStateButton *button, gweni::Point off)
+{
+    const gweni::Point at=centreOf(button);
+
+    moveMouse(s, off.x, off.y);
+    renderFrames(s, 1);
+    moveMouse(s, at.x, at.y);
+    renderFrames(s, 1);
+    s.freezeClock=false;
+    renderFrames(s, int(std::ceil(s.canvas->getToolTipDelay()/g_frameStep))+2);
+    s.freezeClock=true;
+
+    gweni::controls::ToolTip *box=s.canvas->toolTipControl();
+
+    if(!box || !s.canvas->toolTipShown() || s.canvas->toolTipOwner() != button)
+        return "";
+    return box->getText();
+}
+
+}//namespace
+
+static bool runMultiStateButtonScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    s.freezeClock=true;
+
+    InteractionChecks checks;
+    checks.scenario="multi-state-button";
+
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    const bool hadToolTipBox=s.canvas->toolTipControl() != nullptr;
+    gweni::controls::Base *control=addControl(s, "MultiStateButtonDemo");
+    auto *demo=gweni::gweni_cast<gweni::MultiStateButtonDemo>(control);
+
+    if(!demo || !demo->visibilityButton() || !demo->snapButton() || !demo->pivotButton())
+    {
+        std::cerr<<"ControlTest: multi-state-button: MultiStateButtonDemo was not built\n";
+        return false;
+    }
+
+    s.label="multi-state-button";
+    renderFrames(s, s.frames);
+
+    const gweni::Point off(s.size.x-4, s.size.y-4);
+    std::vector<uint8_t> first;
+    size_t idleWork=settleCodeEditor(s, first);
+    bool ok=shoot(s, shotDir+"/multi-state-button.png");
+
+    checks.check("settled_start", idleWork == 0, "the demo's first settled frames wrote or changed "
+        +std::to_string(idleWork));
+
+    // (1) each button, its states forward by clicks and back by Shift+clicks,
+    // then forward by Space and back by Shift+Space; every run ends where it
+    // began, and so gives its first frame back
+    std::string cycleReport;
+    bool cyclesGood=true, roundTrips=true;
+
+    for(gweni::controls::MultiStateButton *button : {demo->visibilityButton(), demo->snapButton()})
+    {
+        const gweni::Point at=centreOf(button);
+        const size_t states=button->getStateCount();
+        auto shiftKey=[&](int action) { glfwKey(s, GLFW_KEY_LEFT_SHIFT, action, GLFW_MOD_SHIFT); };
+
+        button->focus();
+        moveMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+
+        std::vector<uint8_t> start;
+
+        idleWork+=settleCodeEditor(s, start);
+
+        const MultiStateCycles clicks=multiStateCycles(s, button, states, false, start,
+            [&]() { clickMouse(s, at.x, at.y); });
+        std::vector<uint8_t> afterClicks;
+
+        idleWork+=settleCodeEditor(s, afterClicks);
+
+        const MultiStateCycles shiftClicks=multiStateCycles(s, button, states, true, start, [&]() {
+                shiftKey(GLFW_PRESS);
+                clickMouse(s, at.x, at.y);
+                shiftKey(GLFW_RELEASE);
+            });
+        std::vector<uint8_t> afterShiftClicks;
+
+        idleWork+=settleCodeEditor(s, afterShiftClicks);
+
+        const MultiStateCycles space=multiStateCycles(s, button, states, false, start, [&]() {
+                glfwKey(s, GLFW_KEY_SPACE, GLFW_PRESS, 0);
+                glfwKey(s, GLFW_KEY_SPACE, GLFW_RELEASE, 0);
+            });
+        const MultiStateCycles shiftSpace=multiStateCycles(s, button, states, true, start, [&]() {
+                shiftKey(GLFW_PRESS);
+                glfwKey(s, GLFW_KEY_SPACE, GLFW_PRESS, GLFW_MOD_SHIFT);
+                glfwKey(s, GLFW_KEY_SPACE, GLFW_RELEASE, GLFW_MOD_SHIFT);
+                shiftKey(GLFW_RELEASE);
+            });
+        std::vector<uint8_t> afterKeys;
+
+        idleWork+=settleCodeEditor(s, afterKeys);
+
+        const std::string name=(button == demo->visibilityButton())?"visibility":"snap";
+
+        for(const auto &run : {clicks, shiftClicks, space, shiftSpace})
+        {
+            if(!multiStateGood(run))
+            {
+                cyclesGood=false;
+                cycleReport+=name+": "+multiStateReport(run)+"; ";
+            }
+        }
+        if(afterClicks != start || afterShiftClicks != start || afterKeys != start || button->getState() != 0)
+        {
+            roundTrips=false;
+            cycleReport+=name+": a whole round did not give its first frame back; ";
+        }
+        if(button == demo->visibilityButton())
+        {
+            // the middle state, for the picture
+            clickMouse(s, at.x, at.y);
+            renderFrames(s, 1);
+            ok=shoot(s, shotDir+"/multi-state-button-hidden.png") && ok;
+            clickMouse(s, at.x, at.y);
+            renderFrames(s, 1);
+            ok=shoot(s, shotDir+"/multi-state-button-locked.png") && ok;
+            clickMouse(s, at.x, at.y);
+            renderFrames(s, 1);
+        }
+    }
+    checks.check("cycles", cyclesGood, cycleReport);
+    checks.check("round_trip", roundTrips, cycleReport);
+
+    // (2) the canvas's tooltip box shows the state's tooltip, and the next
+    // state's after a cycle
+    gweni::controls::MultiStateButton *visibility=demo->visibilityButton();
+    const std::string tipFirst=multiStateToolTip(s, visibility, off);
+    const gweni::Point visibilityAt=centreOf(visibility);
+
+    clickMouse(s, visibilityAt.x, visibilityAt.y);
+    renderFrames(s, 1);
+
+    const std::string tipNext=multiStateToolTip(s, visibility, off);
+
+    checks.check("tooltip", tipFirst == visibility->getStateInfo(0).tooltip
+        && tipNext == visibility->getStateInfo(1).tooltip,
+        "the tooltip box showed \""+tipFirst+"\" then \""+tipNext+"\"");
+    moveMouse(s, off.x, off.y);
+    renderFrames(s, 1);
+    idleWork+=settleCodeEditor(s, first);
+
+    // (3) setState: the app's, firing nothing, writing the button's ids alone
+    {
+        MultiStateCounter counter;
+        std::set<size_t> prims, texts;
+
+        subtreeIds(visibility, prims, texts);
+        visibility->onStateChanged.add(&counter, &MultiStateCounter::changed);
+        visibility->asValueEditor()->onEdit.add(&counter, &MultiStateCounter::edited);
+        visibility->setState(2);
+
+        const CodeEditorFrame set=codeEditorFrame(s);
+
+        visibility->setState(0);
+
+        const CodeEditorFrame back=codeEditorFrame(s);
+
+        visibility->onStateChanged.removeHandler(&counter);
+        visibility->asValueEditor()->onEdit.removeHandler(&counter);
+        checks.check("set_state", counter.changes == 0 && counter.phases == 0 && set.passes == 0
+            && back.passes == 0 && idsWithin(set.primitives, prims) && idsWithin(set.texts, texts)
+            && !set.texts.empty() && visibility->getState() == 0,
+            std::to_string(counter.changes)+" onStateChanged and "+std::to_string(counter.phases)
+            +" onEdit calls, "+std::to_string(set.passes)+" and "+std::to_string(back.passes)
+            +" layout passes, ids within the button: "+(idsWithin(set.primitives, prims)?"yes":"no"));
+    }
+    idleWork+=settleCodeEditor(s, first);
+
+    // (4) the disabled button: a click and Space change nothing
+    {
+        gweni::controls::MultiStateButton *pivot=demo->pivotButton();
+        const size_t state=pivot->getState();
+        const gweni::Point at=centreOf(pivot);
+        std::vector<uint8_t> before, after;
+
+        gweni::KeyboardFocus=nullptr;
+        idleWork+=settleCodeEditor(s, before);
+        clickMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+        glfwKey(s, GLFW_KEY_SPACE, GLFW_PRESS, 0);
+        glfwKey(s, GLFW_KEY_SPACE, GLFW_RELEASE, 0);
+        renderFrames(s, 1);
+        moveMouse(s, off.x, off.y);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, after);
+        checks.check("disabled", pivot->getState() == state && gweni::KeyboardFocus != pivot
+            && !pivot->isTabable() && after == before,
+            "the disabled button went to state "+std::to_string(pivot->getState())
+            +(gweni::KeyboardFocus == pivot?", took the focus":"")+(after == before?"":", changed pixels"));
+    }
+
+    forgetMouse(s);
+    renderFrames(s, 1);
+
+    std::vector<uint8_t> last;
+
+    idleWork+=settleCodeEditor(s, last);
+    checks.check("settled", idleWork == 0, "settled frames wrote or changed "+std::to_string(idleWork));
+
+    dropControl(s, control);
+    renderFrames(s, 1);
+
+    // the canvas's ToolTip box, made by the tooltip check, stays
+    size_t boxIds=0;
+
+    if(!hadToolTipBox && s.canvas->toolTipControl())
+    {
+        std::set<size_t> prims, texts;
+
+        subtreeIds(s.canvas->toolTipControl(), prims, texts);
+        boxIds=prims.size()+texts.size();
+    }
+
+    const size_t idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore-boxIds;
+
+    checks.check("ids_back", idsLeft == 0, std::to_string(idsLeft)+" ids not given back");
+
+    passed=checks.allPassed();
+    std::cout<<"multi-state-button";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
     std::cout<<"\n";
     return ok;
 }
@@ -35348,6 +35708,15 @@ int main(int argc, char *argv[])
             ok=runEditorStatesScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a state's frame did more than its editor's, or an edit got past read-only
+            break;
+        }
+
+        case Scenario::MultiStateButton:
+        {
+            bool passed=false;
+            ok=runMultiStateButtonScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a cycle laid out or wrote more than the button, or an event was wrong
             break;
         }
 

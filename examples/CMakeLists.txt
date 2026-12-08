@@ -131,6 +131,8 @@ set(GWENI_DEMO_SOURCES
     demo/spinner.h
     demo/switch.cpp
     demo/switch.h
+    demo/multiStateButton.cpp
+    demo/multiStateButton.h
     demo/collapsiblePanel.cpp
     demo/collapsiblePanel.h
     demo/drawer.cpp

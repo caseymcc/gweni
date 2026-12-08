@@ -5853,6 +5853,47 @@ two programs and the draws. What follows describes both together:
   `--scenario switch` (`controltest_switch`) its slots, pixels and animations on
   SwitchDemo.
 
+- **The multi-state button.** `controls::MultiStateButton`
+  (`include/gweni/controls/multiStateButton.h`) is a Button that cycles through
+  several states where a toggle Button has two (an editor's visibility toggle:
+  shown, hidden, locked; a snapping or pivot mode). `addState({text, icon, surface,
+  tooltip})` adds one (`MultiState`; the first added is shown): its text, an image
+  under the resources shown left of the text, the name of a theme surface (empty for
+  the Button's look) and its tooltip. `setState(i)` is the app's and fires nothing, a
+  newer control's convention; a click or Space (on its release, so a held key does not
+  repeat it) goes to the next state and Shift+click or Shift+Space to the previous
+  one, wrapping, each firing `onStateChanged` once and then one discrete `onEdit`
+  ("The edit lifecycle"; none when a handler put the state back). Its `ValueEditor`'s
+  value is the state's text, `setValueText()` of a state's text showing that state
+  (and a paste firing `onStateChanged`, as the user's change); Ctrl+C and Ctrl+V while
+  focused. It takes the focus and Tab; disabled it takes no press, key, focus or Tab.
+
+  Its width is its widest state's, so a cycle lays nothing out. The Text holds every
+  state's text as its size strings (`Text::setSizeStrings`: a Text's preferred width
+  is the widest of the strings it may show and its own, measured under its measure
+  key), and with `setSameSizeKeepsLayout` a new text that keeps that width calls no
+  `invalidate()`; the glyphs start at the Text's left edge, so the text sits at the
+  left of that width. While any state has an icon, an `ImagePanel` of `IconSize`
+  (16) units is made once and kept, its room in the text padding, a state without
+  one clearing its image (`ImagePanel::clearImage`, a hidden slot, no layout). Its
+  text colour is `Colors.Button.Normal` whatever the hover and press, so neither
+  writes a glyph. A cycle writes the button's slot, its image's and its new glyphs.
+
+  The textured `MultiStateButton` renderer is one slot: while the state names no
+  surface, or one `tokyonight::surfaceRegistry()` does not have, the Button's look by
+  state (`buttonSurface()`); otherwise that surface, looked up as it draws (so a theme
+  edit shows once the button is marked), with its looks derived as a Chip's: a hover
+  and a press move its fill toward its border (0.35 and 0.6), focused its border is
+  `ButtonFocus`'s (through a hover too), disabled `ButtonDisabled`'s colours in its
+  own radius. The theme ships `MultiStateAccent`, `MultiStateWarning` and
+  `MultiStateDanger`, any other registered surface (`skin::textured::addSurface` for
+  an app's own) serving as well. `tests/unit/multiStateButton.cpp` and
+  `multiStateLook.cpp` pin the control and its look, `editLifecycle.cpp` its edits;
+  `--scenario multi-state-button` (`controltest_multi_state_button`) its slots,
+  pixels, tooltip box and events on MultiStateButtonDemo, whose icons
+  (`resources/MultiState{Shown,Hidden,Locked}.png`) `tools/gen_multi_state_icons.py`
+  writes.
+
 - **The collapsible panel and the accordion.** `controls::CollapsiblePanel`
   (`include/gweni/controls/collapsiblePanel.h`) is a headed section of any content
   that folds away behind its header (Qt's QToolBox page, imgui's CollapsingHeader).
@@ -8760,12 +8801,12 @@ set by its bare name and one with some of them as `Name.field` per missing field
 the shipped theme with `"strict": true` added):
 
 ```
-theme strict: 308 of 312 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
+theme strict: 311 of 315 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
 theme strict: 136 of 138 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
-(`theme strict: all 312 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 312 surfaces and 138 text colors set` when there are none at all). A
+(`theme strict: all 315 surfaces set` for a kind with no gaps, and a single
+`theme strict: all 315 surfaces and 138 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The
@@ -9606,7 +9647,7 @@ fires its change event as any change does.
   (`SectionedEdit`): typing that leaves the text unlike the value begins one, the text read
   on Return, a lost focus or a step commits it (an Update when the value changed) or, when
   it is no value, cancels it.
-- A **key step**, a **paste** and a **discrete pick** (a Switch, a check, a segment, a combo
+- A **key step**, a **paste** and a **discrete pick** (a Switch, a MultiStateButton's cycle, a check, a segment, a combo
   option, a calendar day, an A/P, a GradientEditor's nudge, delete or added stop, a
   CurveEditor's arrows, Delete, double-click add or key-menu entry) are Begin, Update and
   Commit in one call (`ValueEditor::discrete()`), after the change; a pick that changes
