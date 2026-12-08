@@ -4973,8 +4973,12 @@ two programs and the draws. What follows describes both together:
   (`getFocusedColumn`, the first editable displayed to start) on the focus item, which
   the row showing it draws as a ring of four kind-6 rules in `ButtonFocus`'s border
   (four more slots in each row's list while the table has editors: opaque, so nothing
-  goes to the sorted pass) and Left and Right move while the table or a row holds the
-  keyboard and no editor is open. F2 (`keys::F2`, new beside F4), Return on the focused
+  goes to the sorted pass; each one unit inside the cell, off the row's and the columns'
+  rules) and Left and Right move while the table or a row holds the keyboard and no
+  editor is open. The row is marked when its cells move (a column move or resize) while
+  it draws the ring, and in row mode the ring follows the keyboard focus from row to row
+  (the selected row's when no row has it); only the old and the new ringed rows are
+  touched. F2 (`keys::F2`, new beside F4), Return on the focused
   table (a row's `onKeyReturn` in row mode) and a double-click on a cell open the
   column's editor (`editCell`), which takes the keyboard, its cell scrolled into view
   (vertically in row mode, sideways in both; in source mode without `setCellValueText`
