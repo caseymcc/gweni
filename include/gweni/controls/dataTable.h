@@ -813,6 +813,9 @@ private:
     //! The posted follow-up of the editor losing the keyboard (a Tab, a click
     //! elsewhere, its row scrolled out of view).
     void editorLeft(unsigned serial, bool tab, bool backwards);
+    //! Nothing has the keyboard and the mouse is on the table, not on the
+    //! editor: a press there took the keyboard from the editor.
+    bool pressedInTable(const Base *editor) const;
     void postEditorLeft(bool tab, bool backwards);
     //! A double-click on a row's cell: true when it opened that cell's editor.
     bool rowDoubleClicked(DataTableRow *row, int x, int y);

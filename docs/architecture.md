@@ -4996,7 +4996,8 @@ two programs and the draws. What follows describes both together:
   item's, made the focus item; a click elsewhere commits with the focus left where it
   went, and one on the table's own rows with the keyboard on the table (the input
   handler gives a keyboard-enabled parent no focus while its child has it, so the commit
-  takes it back). A row scrolled out of view (no row shows the item, or its rect is outside the
+  takes it back), a header sort click included, whose sort commits before the posted
+  commit runs (`endCellEdit` gives the focus then). A row scrolled out of view (no row shows the item, or its rect is outside the
   viewport) empties the editor's clip in that arrange and posts the commit, the keyboard
   given back to the table. The edit names its item by index, so a reorder of the table's
   own commits it first, at the index it was opened on (`DataTable::itemsReordering()`:

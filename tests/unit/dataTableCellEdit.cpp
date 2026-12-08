@@ -29,7 +29,8 @@
  *  an expand, a collapse or expandAll (no app code runs mid-splice, so a
  *  rename applied with nodeChanged() from the commit keeps the shown rows a
  *  preorder); a collapse hiding it commits it first and its node's removal
- *  cancels it.
+ *  cancels it. A header sort click that ends an edit in source mode leaves
+ *  the keyboard on the table, as one with no edit open does.
  *  In row mode a selection change moves the ring between the row it leaves
  *  and the one it reaches alone, and without editors no row has one.
  *  A click on another row commits the edit with the keyboard on the table.
@@ -1128,4 +1129,30 @@ TEST_CASE("DataTable cell edit: a TreeTable rename committed by an expander clic
     MouseFocus=nullptr;
     delete canvas;
     platform::setTimeSource(nullptr);
+}
+// A header sort click that ends the edit (source mode) leaves the keyboard on
+// the table, as one with no edit open does.
+TEST_CASE("DataTable cell edit: a header sort click that ends the edit leaves the keyboard on the table")
+{
+    Scene scene;
+    controls::DataTable *table=scene.table;
+
+    // no edit: a header click leaves the keyboard on the table
+    scene.focusItem(2);
+    scene.click(Scene::centre(table->getHeader()->getCells().at(1)));
+    scene.frame();
+    CHECK(KeyboardFocus == table);
+
+    scene.focusItem(2);
+    scene.key(keys::F2);
+    scene.type("Z");
+    scene.frame();
+    REQUIRE(table->isEditingCell());
+    scene.click(Scene::centre(table->getHeader()->getCells().at(2)));
+    scene.frame();
+    scene.frame();
+    CHECK_FALSE(table->isEditingCell());
+    CHECK(KeyboardFocus == table);
+    scene.key(keys::Down);
+    CHECK(table->getSelectedItem() == 3);
 }

@@ -1203,6 +1203,10 @@ void DataTable::endCellEdit(bool commit, bool refocus)
     Base *editor=getCellEditor();
     const String text=editor ? editor->asValueEditor()->valueText() : String();
     const bool hadFocus=editor && within(KeyboardFocus, editor);
+    // the editor lost the keyboard to a press in the table and its posted
+    // leave has not run (a header sort click commits first): the press's
+    // focus is given here, as the leave would have
+    const bool leavePending=m_leavePosted && refocus && !hadFocus && pressedInTable(editor);
 
     // an edit whose record is no longer shown has no cell to commit to
     if(m_editItem == NoItem)
@@ -1234,6 +1238,9 @@ void DataTable::endCellEdit(bool commit, bool refocus)
     }
     invalidate();
     m_closingEdit=false;
+    m_leavePosted=false;
+    if(leavePending && m_virtualBody && !KeyboardFocus && visible())
+        focus();
 
     event::Info info(this);
 
@@ -1362,15 +1369,20 @@ void DataTable::editorLeft(unsigned serial, bool tab, bool backwards)
     // input handler gives no focus to a keyboard-enabled parent of the focused
     // child, and the editor is the table's child): it goes back to the table,
     // as for a press with no edit open. (A row-mode row takes it itself.)
-    const bool pressedInTable=!KeyboardFocus && HoveredControl && within(HoveredControl, this)
-        && !(editor && within(HoveredControl, editor));
+    const bool pressed=pressedInTable(editor);
 
     // the focus went elsewhere and stays there; a row scrolled out gives it
     // back to the table
     endCellEdit(true, focused);
 
-    if(pressedInTable && !KeyboardFocus && visible())
+    if(pressed && !KeyboardFocus && visible())
         focus();
+}
+
+bool DataTable::pressedInTable(const Base *editor) const
+{
+    return !KeyboardFocus && HoveredControl && within(HoveredControl, this)
+        && !(editor && within(HoveredControl, editor));
 }
 
 const Rect *DataTable::getChildClipRect(const Base *child) const
