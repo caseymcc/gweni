@@ -304,15 +304,16 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # tree table's drops and filter keystrokes, the dock's drags, floats,
     # folds, restores and workspace switches, the value editors'
     # states set and cleared, read-only attempts and mixed editors' first
-    # edits, the multi-state button's cycles, and the data table's column
-    # moves and cell edits
+    # edits, the multi-state button's cycles, the data table's column
+    # moves and cell edits, and the property grid's edits, resets, pastes,
+    # lazy expand and search
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
             depth-view zoom-panel node-graph virtual-list-variable code-editor log-view chip-badge
             dialog toast flow switch collapsible-panel spinner navigation-rail board field-validation segmented
             tree-table tree-table-live tree-table-dnd tree-table-filter multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
             gradient-editor color-edit curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer
-            thumbnail-grid property-slider dock editor-states multi-state-button data-table-edit)
+            thumbnail-grid property-slider dock editor-states multi-state-button data-table-edit property-grid)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
@@ -321,7 +322,7 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
             list(APPEND verify_flags --require-one-pass)
         endif()
         if(verify_scenario STREQUAL "markdown" OR verify_scenario STREQUAL "markdown-images"
-            OR verify_scenario STREQUAL "dock")
+            OR verify_scenario STREQUAL "dock" OR verify_scenario STREQUAL "property-grid")
             list(APPEND verify_flags --size 865x545)
         endif()
         if(verify_scenario STREQUAL "toolbar")
@@ -1032,6 +1033,20 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     # step the focused bar; at a narrow canvas every bar is inside its split
     # with the minimums held, the fixed sidebar keeps its width at a wide one;
     # settled frames write nothing and the demo gives its ids back
+    # PropertyGridDemo at 865x545, the clock frozen and its status label not
+    # following: a drag of a DragNumber row, a typed edit of a TextBox row and
+    # a click on a row's reset each write the row's ids alone, change no pixel
+    # outside it and reach the grid's onEdit with the row as one edit; the
+    # reset shows only while the value differs and gives the default back;
+    # Copy on one vec3 row's menu and Paste on another's give it the value as
+    # a user edit; the lazy group's first expand builds its rows in one pass;
+    # each search keystroke lays out in one pass and clearing restores every
+    # group's expansion; settled frames write nothing and the ids come back
+    gweni_whole_app_test(controltest_property_grid 60
+        COMMAND $<TARGET_FILE:ControlTest> --headless --size 865x545 --scenario property-grid --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/property_grid@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
     gweni_whole_app_test(controltest_split_container 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario split-container --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/split_container@VARIANT@

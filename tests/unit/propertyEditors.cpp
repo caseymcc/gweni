@@ -7,7 +7,7 @@
  *
  *  createPropertyEditor() makes each built-in type's editor (float and int a
  *  DragNumber, or a PropertySlider with a range, whole steps for int; bool a
- *  Switch, or a CheckBox when asked; vec2..4 a VectorField of that many
+ *  Switch, or a CheckBoxWithLabel with no label when asked; vec2..4 a VectorField of that many
  *  components; color a ColorEdit; enum a SearchComboBox of the options; string
  *  a TextBox whose Escape cancels), each a value editor whose setValueText()
  *  and valueText() round-trip its value. registerPropertyEditor() adds an
@@ -152,7 +152,7 @@ TEST_CASE("the built-in property types make their editors, each a value editor t
     }
 }
 
-TEST_CASE("a bool property with checkBox hints is a CheckBox, and an int slider's value is whole")
+TEST_CASE("a bool property with checkBox hints is a CheckBoxWithLabel, and an int slider's value is whole")
 {
     Scene scene;
     controls::PropertyEditorHints hints;
@@ -160,7 +160,7 @@ TEST_CASE("a bool property with checkBox hints is a CheckBox, and an int slider'
     hints.checkBox=true;
 
     std::unique_ptr<controls::Base> check(controls::createPropertyEditor(scene.canvas, "bool", hints));
-    CHECK(gweni_cast<controls::CheckBox>(check.get()) != nullptr);
+    CHECK(gweni_cast<controls::CheckBoxWithLabel>(check.get()) != nullptr);
 
     std::unique_ptr<controls::Base> slider(controls::createPropertyEditor(scene.canvas, "int",
         controls::PropertyEditorHints::range(0, 10)));
@@ -169,7 +169,7 @@ TEST_CASE("a bool property with checkBox hints is a CheckBox, and an int slider'
     CHECK(slider->asValueEditor()->valueText() == "4");
 }
 
-TEST_CASE("registerPropertyEditor adds, replaces and removes a type; an unknown type or a non-editor gives null")
+TEST_CASE("registerPropertyEditor adds, replaces and removes a type, and an unknown type or a non-editor gives null")
 {
     Scene scene;
     const size_t children=scene.canvas->getChildren().size();

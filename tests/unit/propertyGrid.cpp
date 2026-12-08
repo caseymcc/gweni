@@ -156,7 +156,7 @@ TEST_CASE("PropertyGrid rows at the top level, in a group and in a nested group 
     CHECK(canvasX(inNested->getEditor()) == valueX+80);
 }
 
-TEST_CASE("a user's edit of a row arrives through the grid's onEdit with the row; a set fires nothing")
+TEST_CASE("a user's edit of a row arrives through the grid's onEdit with the row, and a set fires nothing")
 {
     Scene scene;
     controls::PropertyGroup *group=scene.grid->addGroup("Motion");

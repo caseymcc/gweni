@@ -87,8 +87,15 @@ std::map<String, PropertyEditorFactory> &registry()
         {"float", [](Base *parent, const PropertyEditorHints &hints) { return numberEditor(parent, hints, false); }},
         {"int", [](Base *parent, const PropertyEditorHints &hints) { return numberEditor(parent, hints, true); }},
         {"bool", [](Base *parent, const PropertyEditorHints &hints) -> Base * {
+            // with no label, so its box sits at the value column's left and
+            // the rest of the column is the row's
             if(hints.checkBox)
-                return parent->newChild<CheckBox>();
+            {
+                CheckBoxWithLabel *check=parent->newChild<CheckBoxWithLabel>();
+
+                check->label()->hide();
+                return check;
+            }
             return parent->newChild<Switch>();
         }},
         {"vec2", [](Base *parent, const PropertyEditorHints &hints) { return vectorEditor(parent, hints, 2); }},

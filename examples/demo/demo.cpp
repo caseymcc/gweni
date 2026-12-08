@@ -23,6 +23,7 @@
 #include "demo/checkBox.h"
 #include "demo/collapsibleList.h"
 #include "demo/collapsiblePanel.h"
+#include "demo/propertyGrid.h"
 #include "demo/drawer.h"
 #include "demo/overlayPanel.h"
 #include "demo/colorEdit.h"
@@ -325,6 +326,7 @@ void Demo::init(const String &name)
         addDemo<WindowButtonsDemo>(cat, "WindowButtonsDemo", "Window buttons");
         addDemo<TreeControlDemo>(cat, "TreeControlDemo", "Tree control");
         addDemo<PropertiesDemo>(cat, "PropertiesDemo", "Properties");
+        addDemo<PropertyGridDemo>(cat, "PropertyGridDemo", "Property grid");
         addDemo<TabControlDemo>(cat, "TabControlDemo", "Tab control");
         addDemo<TabCloseDemo>(cat, "TabCloseDemo", "Closable tabs");
         addDemo<TabOverflowDemo>(cat, "TabOverflowDemo", "Tab overflow");

@@ -201,6 +201,15 @@ it is asked for. Only the cells on screen plus a row are controls, and only the 
 texture: a one-row scroll binds that row's cells and asks for their images, the same at 1 000 items as
 at 100 000, and an image arriving writes its cell's slots and lays nothing out.
 
+[![A property grid of every built-in row type in nested, folding groups, with a search field, row actions, an overridden row and a mixed, a read-only and an inherited row](docs/images/PropertyGridDemo.png)](https://caseymcc.github.io/gweni/controltest.html?control=PropertyGridDemo)
+
+**Property grid**: an inspector's rows of typed editors (a DragNumber, a PropertySlider, a Switch, a
+VectorField, a ColorEdit, a SearchComboBox, ...) under one draggable label/value split, made from a type
+name, in groups that fold, nest, carry actions and an enable switch, and build their rows on their first
+expand. A row shows a reset while its value differs from its default, the app's actions and an override
+marker; its context menu copies and pastes the value; the search field filters by label and group path.
+Each row is a real control, and an edit writes that row's slots alone.
+
 [![The inspector beside a few controls](docs/images/InspectorDemo.png)](https://caseymcc.github.io/gweni/controltest.html?control=InspectorDemo)
 
 **Inspector**: `gweni::tools::Inspector`, the library's live view of the change tracking (F12 in the
@@ -211,7 +220,7 @@ after it write nothing, its own included. The selected Save button is framed by 
 [![The theme editor beside a few controls](docs/images/ThemeEditorDemo.png)](https://caseymcc.github.io/gweni/controltest.html?control=ThemeEditorDemo)
 
 **Theme editor**: `gweni::tools::ThemeEditor`, the textured skin's theme edited live (F11 in the
-examples): every surface's colours, radius and border width, and every text colour, in a PropertyTree
+examples): every surface's colours, radius and border width, and every text colour, in a searchable PropertyGrid
 of ColorEdits and DragNumbers. An edit redraws the whole canvas once, and Save writes the whole theme
 as the `"theme"` object `DefaultSkin.json` holds. Here ButtonNormal is edited to a deep blue, which the
 buttons and the editor's own node headers show.

@@ -135,6 +135,8 @@ set(GWENI_DEMO_SOURCES
     demo/multiStateButton.h
     demo/collapsiblePanel.cpp
     demo/collapsiblePanel.h
+    demo/propertyGrid.cpp
+    demo/propertyGrid.h
     demo/drawer.cpp
     demo/drawer.h
     demo/overlayPanel.cpp

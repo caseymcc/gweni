@@ -84,6 +84,7 @@ SAMPLES=(
     GradientEditorDemo
     CurveEditorDemo
     ThumbnailGridDemo
+    PropertyGridDemo
     InspectorDemo
     ThemeEditorDemo
 )

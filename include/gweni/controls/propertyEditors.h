@@ -38,7 +38,8 @@ struct GWENI_EXPORT PropertyEditorHints
     String format;
     //! An enum row's options, in order: their labels are its values.
     std::vector<String> options;
-    //! A bool row as a CheckBox, not a Switch.
+    //! A bool row as a check box (a CheckBoxWithLabel with no label), not a
+    //! Switch.
     bool checkBox=false;
     //! A color row's alpha field (on by default).
     bool alpha=true;
@@ -68,7 +69,8 @@ using PropertyEditorFactory=std::function<Base *(Base *parent, const PropertyEdi
 //! The built-in types (docs/architecture.md -> "The property grid"):
 //! - "float", "int": a DragNumber (an integer one for int), or with a range
 //!   a PropertySlider over it (whole steps for int);
-//! - "bool": a Switch, or a CheckBox with PropertyEditorHints::checkBox;
+//! - "bool": a Switch, or with PropertyEditorHints::checkBox a
+//!   CheckBoxWithLabel with no label (its box at the column's left);
 //! - "vec2", "vec3", "vec4": a VectorField of that many components;
 //! - "color": a ColorEdit (RGBA, or RGB without PropertyEditorHints::alpha);
 //! - "enum": a SearchComboBox of PropertyEditorHints::options;

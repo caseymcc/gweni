@@ -297,6 +297,8 @@ GWENI_CONTROL_CONSTRUCTOR(PropertyGrid)
     m_search->setDock(DockPosition::Top);
     m_search->setMargin(Margin(0, 0, 0, 4));
     m_search->setPlaceholder("Search");
+    // across the grid, not a TextBox's requested width
+    m_search->setSizeFlags({SizeFlag::Expand, m_search->getSizeFlags().vertical});
     m_search->onTextChangedCaller.add(this, &PropertyGrid::onSearchChanged);
     m_scroll=newChild<internal::PropertyGridScroll>();
     m_scroll->setDock(DockPosition::Center);

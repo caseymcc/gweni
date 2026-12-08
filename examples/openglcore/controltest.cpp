@@ -1413,6 +1413,27 @@
  *                 out; the disabled button keeps its state, its pixels and
  *                 no focus; settled frames write nothing; the demo gives
  *                 every id back. Exits non-zero if any check is no.
+ *
+ *    property-grid
+ *                 PropertyGridDemo at --size (865x545), the clock frozen and
+ *                 its status label not following (property-grid.png,
+ *                 -physics, -search): the Layer row's DragNumber dragged,
+ *                 its reset clicked, the Name row's TextBox typed into with
+ *                 Return, Copy on the Position row's context menu and Paste
+ *                 on the Rotation row's, the lazy Physics group's header
+ *                 clicked twice, "mass" typed into the search field a key at
+ *                 a time and cleared. One line
+ *                   property-grid settled_start=yes|no drag_edit=yes|no ...
+ *                 reports the checks: each edit and the reset write the
+ *                 row's ids alone, change no pixel outside it and reach the
+ *                 grid's onEdit with the row as one edit; the reset shows
+ *                 while the value differs and gives the default back; the
+ *                 paste gives Rotation Position's value; the first expand
+ *                 builds Physics' rows in one pass; each keystroke lays out
+ *                 in one pass and clearing gives back every group's
+ *                 expansion; settled frames write nothing and the demo gives
+ *                 its ids back.
+ *
  *    split-container
  *                 SplitContainerDemo, the clock frozen (split-container.png,
  *                 -dragged, -folded, -narrow): the nested editors' bar and
@@ -2344,6 +2365,8 @@
 #include <gweni/controls/checkBox.h>
 #include <gweni/controls/label.h>
 #include <gweni/controls/menu.h>
+#include <gweni/controls/menuItem.h>
+#include <gweni/controls/propertyGrid.h>
 #include <gweni/controls/button.h>
 #include <gweni/controls/rangeSlider.h>
 #include <gweni/controls/segmentedButtons.h>
@@ -2435,6 +2458,7 @@
 #include <gweni/controls/dockSpace.h>
 #include <gweni/controls/splitContainer.h>
 #include <demo/collapsiblePanel.h>
+#include <demo/propertyGrid.h>
 #include <demo/drawer.h>
 #include <demo/overlayPanel.h>
 #include <gweni/controls/drawer.h>
@@ -2618,7 +2642,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListSelectDemo) X(VirtualListVariableDemo) X(ThumbnailGridDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
     X(CheckBoxDemo) X(SwitchDemo) X(MultiStateButtonDemo) X(SplitContainerDemo) X(DockSpaceDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(PropertySliderDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
     X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(EditLifecycleDemo) X(EditorStatesDemo) X(TerminalDemo) \
-    X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(OverlayPanelDemo) X(DrawerDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
+    X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(PropertyGridDemo) X(OverlayPanelDemo) X(DrawerDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
     X(UnicodeTextDemo) X(TextSizesDemo) X(TextDemo) X(LayoutDemo) X(InspectorDemo) X(ThemeEditorDemo) \
     X(StatsOverlayDemo) X(ZoomPanelDemo) X(TranslucencyDemo) X(OpacityDemo) X(NodeGraphDemo) X(FlowDemo) X(BoardDemo) X(ImageGridDemo) X(RichTextDemo) X(MarkdownDemo) X(ReorderDemo)
 
@@ -2733,7 +2757,7 @@ static void printUsage(std::ostream &out)
          "                     | search-combo | command-palette | reorder | calendar | date-time\n"
          "                     | translucency | gradient-editor | color-edit | curve-editor | lazy-pages\n"
          "                     | split-container | property-slider | dock\n"
-         "                     | editor-states | multi-state-button;\n"
+         "                     | editor-states | multi-state-button | property-grid;\n"
          "                     resize prints listing_settled, mirror_settled,\n"
          "                     shrink_settled and fresh_matches, interaction one\n"
          "                     yes/no per repaint check, typing its keyboard\n"
@@ -3720,7 +3744,7 @@ enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typ
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, ThumbnailGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
-    OpacityRoundTrip, Opacity, HexView, GradientEditor, ColorEdit, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates, MultiStateButton };
+    OpacityRoundTrip, Opacity, HexView, GradientEditor, ColorEdit, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates, MultiStateButton, PropertyGrid };
 
 static bool parseScenario(const std::string &name, Scenario &scenario)
 {
@@ -3785,6 +3809,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "property-slider") scenario=Scenario::PropertySlider;
     else if(name == "dock") scenario=Scenario::Dock;
     else if(name == "editor-states") scenario=Scenario::EditorStates;
+    else if(name == "property-grid") scenario=Scenario::PropertyGrid;
     else if(name == "collapsible-panel") scenario=Scenario::CollapsiblePanel;
     else if(name == "overlay-panel") scenario=Scenario::OverlayPanel;
     else if(name == "drawer") scenario=Scenario::Drawer;
@@ -20090,6 +20115,355 @@ static bool runSplitContainerScenario(Session &s, const std::string &shotDir, bo
     for(const auto &result : checks.results)
         std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
     std::cout<<" drag_steps="<<dragSteps<<" split_changes="<<changes.count<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
+// --scenario property-grid: PropertyGridDemo at --size (865x545), the clock
+// frozen and its status label not following
+//
+// A PropertyGrid's rows are real controls reached only through their value
+// editors, so each user edit is held to its own row: a drag of the Layer
+// row's DragNumber, a typed edit of the Name row and a click on Layer's reset
+// each write the row's ids alone and change no pixel outside it, and reach
+// the grid's onEdit with the row; the reset shows only while the value
+// differs from the default and gives the default back; Copy on the Position
+// row's context menu and Paste on the Rotation row's give Rotation Position's
+// value as a user edit; the lazy Physics group's first expand builds its rows
+// in that frame, in one pass; each keystroke of a search lays out in one pass,
+// shows the matching rows and their groups forced open, and clearing it gives
+// every group back its expansion; settled frames write nothing and the demo
+// gives its ids back.
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+struct GridEditLog: public gweni::event::Handler
+{
+    struct Entry
+    {
+        gweni::controls::Base *row;
+        gweni::controls::EditPhase phase;
+        gweni::String value;
+    };
+    std::vector<Entry> entries;
+
+    void edited(gweni::event::Info info)
+    {
+        entries.push_back({info.control, static_cast<gweni::controls::EditPhase>(info.integer), info.string});
+    }
+
+    //! Every entry for \p row, a Begin first and a Commit last.
+    bool oneEdit(gweni::controls::Base *row) const
+    {
+        if(entries.size() < 2 || entries.front().phase != gweni::controls::EditPhase::Begin
+            || entries.back().phase != gweni::controls::EditPhase::Commit)
+            return false;
+        for(const Entry &entry : entries)
+        {
+            if(entry.row != row)
+                return false;
+        }
+        return true;
+    }
+};
+
+// A frame held to \p row (and \p also, the control a TextBox's Return moved
+// the focus to): its subtree's ids, no pixel outside it, at most one layout
+// pass.
+bool rowFrameGood(Session &s, const CodeEditorFrame &frame, gweni::controls::Base *row,
+    const std::vector<uint8_t> &before, std::string &why, const std::string &what,
+    gweni::controls::Base *also=nullptr)
+{
+    std::set<size_t> prims, texts;
+    std::vector<gweni::Rect> rects={row->getCanvasBounds()};
+
+    subtreeIds(row, prims, texts);
+    if(also)
+    {
+        subtreeIds(also, prims, texts);
+        rects.push_back(also->getCanvasBounds());
+    }
+
+    const bool within=idsWithin(frame.primitives, prims) && idsWithin(frame.texts, texts);
+    const size_t outside=differencesOutsideRects(s, before, frame.pixels, rects);
+
+    if(within && outside == 0 && frame.passes <= 1)
+        return true;
+    why+=what+": ids within the row "+(within?"yes":"no")+", "+std::to_string(outside)
+        +" pixels changed outside it, "+std::to_string(frame.passes)+" layout passes; ";
+    return false;
+}
+
+gweni::controls::MenuItem *menuItemNamed(gweni::controls::Base *control, const gweni::String &text)
+{
+    for(gweni::controls::Base *child : control->getChildren())
+    {
+        if(auto *item=gweni::gweni_cast<gweni::controls::MenuItem>(child))
+        {
+            if(item->getText() == text)
+                return item;
+        }
+        if(gweni::controls::MenuItem *found=menuItemNamed(child, text))
+            return found;
+    }
+    return nullptr;
+}
+
+}//namespace
+
+static bool runPropertyGridScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    using gweni::controls::PropertyRow;
+    using gweni::controls::PropertyGroup;
+
+    s.freezeClock=true;
+
+    InteractionChecks checks;
+    checks.scenario="property-grid";
+
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    gweni::controls::Base *control=addControl(s, "PropertyGridDemo");
+    auto *demo=gweni::gweni_cast<gweni::PropertyGridDemo>(control);
+
+    if(!demo || !demo->row("Layer") || !demo->row("Name") || !demo->row("Position") || !demo->row("Rotation"))
+    {
+        std::cerr<<"ControlTest: property-grid: PropertyGridDemo was not built\n";
+        return false;
+    }
+    demo->setFollowEdits(false);
+
+    gweni::controls::PropertyGrid *grid=demo->grid();
+    GridEditLog log;
+
+    grid->onEdit.add(&log, &GridEditLog::edited);
+    s.label="property-grid";
+    renderFrames(s, s.frames);
+
+    std::vector<uint8_t> before;
+    size_t idleWork=settleCodeEditor(s, before);
+    bool ok=shoot(s, shotDir+"/property-grid.png");
+
+    checks.check("settled_start", idleWork == 0, "the demo's first settled frames wrote or changed "
+        +std::to_string(idleWork));
+
+    // (1) a drag of the Layer row's DragNumber: each frame the row's alone,
+    // the grid's onEdit with the row; the reset shows once it differs
+    PropertyRow *layer=demo->row("Layer");
+    {
+        std::string why;
+        bool good=true;
+        const gweni::Point from=centreOf(layer->getEditor());
+
+        moveMouse(s, from.x, from.y);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+        log.entries.clear();
+
+        mouseDown(s, from.x, from.y, true);
+        good=rowFrameGood(s, codeEditorFrame(s), layer, before, why, "press") && good;
+        for(int step=1; step <= 3; ++step)
+        {
+            moveMouse(s, from.x+step*10, from.y);
+            good=rowFrameGood(s, codeEditorFrame(s), layer, before, why, "drag step "+std::to_string(step)) && good;
+        }
+        mouseUp(s, from.x+30, from.y);
+        good=rowFrameGood(s, codeEditorFrame(s), layer, before, why, "release") && good;
+
+        const bool edited=log.oneEdit(layer) && layer->getValueText() != "0";
+
+        checks.check("drag_edit", good && edited, why+(edited?"":"the drag was not one edit of the Layer row: "
+            +std::to_string(log.entries.size())+" onEdit, value "+layer->getValueText()));
+        checks.check("reset_shown", layer->getResetAction() && !layer->getResetAction()->hidden(),
+            "the Layer row's reset is hidden though its value differs from its default");
+    }
+
+    // (2) the reset: the default back, as an edit of the row, the reset hidden
+    {
+        std::string why;
+        gweni::controls::Base *reset=layer->getResetAction();
+        const gweni::Point at=centreOf(reset);
+
+        moveMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+        log.entries.clear();
+        mouseDown(s, at.x, at.y, true);
+        mouseUp(s, at.x, at.y);
+
+        const bool good=rowFrameGood(s, codeEditorFrame(s), layer, before, why, "reset");
+
+        checks.check("reset", good && log.oneEdit(layer) && layer->getValueText() == "0" && reset->hidden(),
+            why+"value "+layer->getValueText()+", "+std::to_string(log.entries.size())+" onEdit, reset "
+            +(reset->hidden()?"hidden":"shown"));
+    }
+
+    // (3) a typed edit of the Name row's TextBox, Return committing
+    PropertyRow *name=demo->row("Name");
+    {
+        std::string why;
+        bool good=true;
+        const gweni::Point at=centreOf(name->getEditor());
+
+        moveMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+        clickMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+        log.entries.clear();
+        sendKey(s, "ctrl+a");
+        good=rowFrameGood(s, codeEditorFrame(s), name, before, why, "select all") && good;
+        for(const char *text : {"L", "a", "m", "p"})
+        {
+            typeText(s, text);
+            good=rowFrameGood(s, codeEditorFrame(s), name, before, why, std::string("type ")+text) && good;
+        }
+        // Return commits and moves the focus on as Tab does (a TextBox's):
+        // the control it lands on repaints its focus too
+        sendKey(s, "return");
+        good=rowFrameGood(s, codeEditorFrame(s), name, before, why, "return", gweni::KeyboardFocus) && good;
+
+        const bool edited=log.oneEdit(name) && name->getValueText() == "Lamp";
+
+        checks.check("typed_edit", good && edited, why+(edited?"":"the typed text was not one edit of the Name row: "
+            +std::to_string(log.entries.size())+" onEdit, text "+name->getValueText()));
+        if(gweni::KeyboardFocus)
+            gweni::KeyboardFocus->unfocus();
+        renderFrames(s, 1);
+    }
+
+    // (4) Copy on the Position row's context menu, Paste on the Rotation
+    // row's: a user edit of Rotation, Position's value
+    PropertyRow *position=demo->row("Position");
+    PropertyRow *rotation=demo->row("Rotation");
+    {
+        std::string why;
+        auto choose=[&](PropertyRow *row, const char *item) {
+            rightClick(s, centreOf(row->getLabel()));
+            renderFrames(s, 1);
+
+            gweni::controls::Menu *menu=s.canvas->shownContextMenu();
+            gweni::controls::MenuItem *entry=menu?menuItemNamed(menu, item):nullptr;
+
+            if(!entry)
+            {
+                why+=std::string("no ")+item+" item in the "+row->getLabel()->getText()+" row's menu; ";
+                return false;
+            }
+            const gweni::Point at=centreOf(entry);
+
+            clickMouse(s, at.x, at.y);
+            renderFrames(s, 1);
+            return true;
+        };
+
+        log.entries.clear();
+
+        const bool copied=choose(position, "Copy") && log.entries.empty();
+        const bool pasted=choose(rotation, "Paste");
+
+        checks.check("copy_paste", copied && pasted && log.oneEdit(rotation)
+            && rotation->getValueText() == position->getValueText(),
+            why+"Rotation is "+rotation->getValueText()+", Position "+position->getValueText()+", "
+            +std::to_string(log.entries.size())+" onEdit");
+        moveMouse(s, centreOf(grid->getSearchField()).x, centreOf(grid->getSearchField()).y);
+        renderFrames(s, 1);
+    }
+
+    // (5) the lazy Physics group's first expand: its rows built in that frame,
+    // one pass
+    PropertyGroup *physics=demo->physicsGroup();
+    {
+        idleWork+=settleCodeEditor(s, before);
+
+        const gweni::Point at=centreOf(physics->getHeader());
+
+        mouseDown(s, at.x, at.y, true);
+        mouseUp(s, at.x, at.y);
+
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        const bool built=demo->physicsBuilds() == 1 && demo->row("Mass") && demo->row("Mass")->visible();
+
+        ok=shoot(s, shotDir+"/property-grid-physics.png") && ok;
+        checks.check("lazy_expand", built && frame.passes == 1, std::string(built?"":"the Physics rows were not "
+            "built and shown by its first expand; ")+std::to_string(frame.passes)+" layout passes");
+        mouseDown(s, at.x, at.y, true);
+        mouseUp(s, at.x, at.y);
+        renderFrames(s, 1);
+    }
+
+    // (6) a search typed a key at a time, then cleared: the groups' expansion
+    // as before it
+    {
+        demo->pivotGroup()->setExpanded(false);
+        renderFrames(s, 1);
+
+        const gweni::Point at=centreOf(grid->getSearchField());
+
+        clickMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+
+        std::string why;
+        bool onePass=true;
+
+        for(const char *key : {"m", "a", "s", "s"})
+        {
+            typeText(s, key);
+
+            const CodeEditorFrame frame=codeEditorFrame(s);
+
+            if(frame.passes > 1)
+            {
+                onePass=false;
+                why+=std::string("keystroke ")+key+": "+std::to_string(frame.passes)+" layout passes; ";
+            }
+        }
+
+        PropertyRow *mass=demo->row("Mass");
+        const bool found=grid->getFilter() == "mass" && mass && mass->visible() && physics->isExpanded()
+            && demo->transformGroup()->hidden() && grid->getFilterMatchCount() == 1;
+
+        ok=shoot(s, shotDir+"/property-grid-search.png") && ok;
+        checks.check("search", onePass && found, why+(found?"":"the search for mass did not show its row alone, "
+            "its group forced open"));
+
+        sendKey(s, "ctrl+a");
+        sendKey(s, "backspace");
+
+        const CodeEditorFrame cleared=codeEditorFrame(s);
+        const bool restored=!grid->isFiltering() && !physics->isExpanded() && demo->transformGroup()->isExpanded()
+            && !demo->pivotGroup()->isExpanded() && !demo->transformGroup()->hidden() && name->visible();
+
+        checks.check("search_restore", restored && cleared.passes <= 1, std::string(restored?"":
+            "clearing the search did not give back the groups' expansion and rows; ")
+            +std::to_string(cleared.passes)+" layout passes");
+        if(gweni::KeyboardFocus)
+            gweni::KeyboardFocus->unfocus();
+        renderFrames(s, 1);
+    }
+
+    forgetMouse(s);
+    renderFrames(s, 1);
+
+    std::vector<uint8_t> last;
+
+    idleWork+=settleCodeEditor(s, last);
+    checks.check("settled", idleWork == 0, "settled frames wrote or changed "+std::to_string(idleWork));
+
+    dropControl(s, control);
+    renderFrames(s, 1);
+
+    const size_t idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+
+    checks.check("ids_back", idsLeft == 0, std::to_string(idsLeft)+" ids not given back");
+
+    passed=checks.allPassed();
+    std::cout<<"property-grid";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
+    std::cout<<"\n";
     return ok;
 }
 
@@ -36693,6 +37067,15 @@ int main(int argc, char *argv[])
             ok=runCollapsiblePanelScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a toggle, an action, an animation frame or the stored state did more or less than its part
+            break;
+        }
+
+        case Scenario::PropertyGrid:
+        {
+            bool passed=false;
+            ok=runPropertyGridScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a row's edit, reset, paste, lazy expand or search did more than its part
             break;
         }
 

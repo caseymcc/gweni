@@ -98,6 +98,7 @@ GWENI_DEMO_TRANSPARENT(ChipBadgeDemo)
 GWENI_DEMO_TRANSPARENT(SwitchDemo)
 GWENI_DEMO_TRANSPARENT(MultiStateButtonDemo)
 GWENI_DEMO_TRANSPARENT(CollapsiblePanelDemo)
+GWENI_DEMO_TRANSPARENT(PropertyGridDemo)
 GWENI_DEMO_TRANSPARENT(SplitContainerDemo)
 GWENI_DEMO_TRANSPARENT(DockSpaceDemo)
 GWENI_DEMO_TRANSPARENT(OverlayPanelDemo)
@@ -323,6 +324,7 @@ template class ControlRegister<ChipBadgeDemo>;
 template class ControlRegister<SwitchDemo>;
 template class ControlRegister<MultiStateButtonDemo>;
 template class ControlRegister<CollapsiblePanelDemo>;
+template class ControlRegister<PropertyGridDemo>;
 template class ControlRegister<SplitContainerDemo>;
 template class ControlRegister<DockSpaceDemo>;
 template class ControlRegister<OverlayPanelDemo>;
