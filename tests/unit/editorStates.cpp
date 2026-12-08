@@ -1440,6 +1440,49 @@ TEST_CASE("Editor states: a mixed ColorEdit shows a neutral swatch and dashed fi
     CHECK(phasesText(recorder.phases) == "Begin Update Commit");
 }
 
+TEST_CASE("Editor states: typing into a mixed ColorEdit's field drops the field's history beneath")
+{
+    Scene scene;
+    controls::ColorEdit *edit=scene.canvas->newChild<controls::ColorEdit>();
+    ValueEditor *edits=edit->asValueEditor();
+    Recorder recorder;
+
+    edit->setPos(20, 20);
+    edit->setColor(Color(10, 20, 30, 255), false);
+    scene.frame();
+
+    // R given a history ("123", then its "1" deleted: 23), then mixed
+    controls::TextBox *red=edit->getField(0);
+    red->focus();
+    scene.frame();
+    scene.ctrl('a');
+    scene.type("123");
+    scene.key(keys::Home);
+    scene.key(keys::Delete);
+    scene.key(keys::Return);
+    REQUIRE(red->getText() == "23");
+    REQUIRE(red->getUndoStack().canUndo());
+    edits->setMixed(true);
+    edits->onEdit.add(&recorder, &Recorder::edited);
+    red->focus();
+    scene.frame();
+    scene.type("5");
+    REQUIRE_FALSE(edits->isMixed());
+    REQUIRE(red->getText() == "5");
+
+    // undo gives back the "" the typing replaced, and nothing beneath it
+    scene.ctrl('z');
+    CHECK(red->getText().empty());
+    scene.ctrl('z');
+    CHECK(red->getText().empty());
+    CHECK_FALSE(red->getUndoStack().canUndo());
+    // an empty field reverts to the colour, whose R is the typed 5, never
+    // the 1 of the history beneath
+    scene.key(keys::Return);
+    CHECK(red->getText() == "5");
+    CHECK((edit->getColor() == Color(5, 20, 30, 255)));
+}
+
 TEST_CASE("Editor states: a mixed ColorEdit's picker drag Escape cancels puts the mixed state back")
 {
     Scene scene;

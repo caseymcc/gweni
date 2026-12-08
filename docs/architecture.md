@@ -9707,7 +9707,9 @@ the parser's set. Escape cancelling a drag puts the mixed state back with the va
   nothing): the history is the text beneath's, which is not shown, and the app's clear gives the
   text and its history back. The user's edit that clears it drops that history first, so its own
   step is the first and an undo past it gives back the "" it replaced, never the text beneath or
-  an earlier text of it. `NumericUpDown` is one, its `getIntValue()` the value beneath, a button or
+  an earlier text of it; it clears the box's own mixed before its Begin, so a composite's field
+  (a ColorEdit's) drops its history too, though the composite answers that Begin by clearing its
+  parts' mixed the app's way. `NumericUpDown` is one, its `getIntValue()` the value beneath, a button or
   key step starting from it. A `PasswordTextBox` keeps its mask: mixed's own text changes go through
   the virtual `setMixedShownText()`, and its `setText` sends the app's password beneath.
 - `ComboBox` shows the dash, `selectItem()` moving the selection beneath; a pick, or Up or Down (from

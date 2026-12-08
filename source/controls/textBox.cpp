@@ -268,6 +268,21 @@ bool TextBox::setEditedText(const String &str)
     const unsigned int sets=m_textSets;
     const unsigned int changes=m_textChanges;
 
+    // the user's text gives a mixed box its value; the history is the text
+    // beneath's, not the "" this edit replaces, so it goes, and the edit's
+    // own step is the first. Taken before the Begin, which a composite (a
+    // ColorEdit) answers by clearing its parts' mixed the app's way, keeping
+    // their history.
+    const bool unmixes=m_edits.isMixed() && str != getText();
+
+    if(unmixes)
+    {
+        m_undo.clear();
+        m_typingUnmixes=true;
+        m_edits.setMixed(false);
+        m_typingUnmixes=false;
+    }
+
     // the user's change of the text begins an edit, which the commit (Return,
     // a lost focus) or Escape ends; the text is copied once, at its Begin
     if(!m_edits.isEditing() && str != getText())
@@ -276,18 +291,8 @@ bool TextBox::setEditedText(const String &str)
         m_editBeganMixed=false;
         m_edits.begin();
     }
-
-    // the user's text gives a mixed box its value; the history is the text
-    // beneath's, not the "" this edit replaces, so it goes, and the edit's
-    // own step is the first
-    if(m_edits.isMixed() && str != getText())
-    {
-        m_undo.clear();
+    if(unmixes)
         m_editBeganMixed=true;
-        m_typingUnmixes=true;
-        m_edits.setMixed(false);
-        m_typingUnmixes=false;
-    }
 
     m_applyingEdit=true;
     setText(str);
