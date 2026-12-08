@@ -942,7 +942,8 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     # ColorEdit, the picker and the button; the HDR intensity drag is one edit
     # writing within its ColorEdit and changing no pixel outside it; the
     # demo's eyedropper samples the swatch the next click is on, one discrete
-    # edit; a reply kept past the demo's deletion does nothing; settled frames
+    # edit, and the same with two taps through Canvas::inputTouch, the capture
+    # ended; a reply kept past the demo's deletion does nothing; settled frames
     # write nothing, the popup open or closed; the demo gives its ids back
     gweni_whole_app_test(controltest_color_edit 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario color-edit --require-one-pass

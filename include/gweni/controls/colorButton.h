@@ -15,15 +15,6 @@ namespace gweni
 namespace controls
 {
 
-//! A clickable colour swatch (imgui's ColorButton): its colour in a rounded
-//! border, over a checkerboard where it is translucent, with a button's hover,
-//! press and disabled looks (only its border changes with them) and onPress.
-//! Its tooltip is the colour's hex value (toHex()), set only when the colour
-//! changes. It has no caption: it is a Button with an empty one.
-//!
-//! The textured skin draws it in one primitive slot, so a hover, a press or a
-//! new colour rewrites that slot only. A ColorEdit is a ColorButton with
-//! fields beside it; property::ColorSelector puts one in its text box.
 namespace internal
 {
 
@@ -44,6 +35,15 @@ public:
 
 }//namespace internal
 
+//! A clickable colour swatch (imgui's ColorButton): its colour in a rounded
+//! border, over a checkerboard where it is translucent, with a button's hover,
+//! press and disabled looks (only its border changes with them) and onPress.
+//! Its tooltip is the colour's hex value (toHex()), set only when the colour
+//! changes. It has no caption: it is a Button with an empty one.
+//!
+//! The textured skin draws it in one primitive slot, so a hover, a press or a
+//! new colour rewrites that slot only. A ColorEdit is a ColorButton with
+//! fields beside it; property::ColorSelector puts one in its text box.
 class GWENI_EXPORT ColorButton: public Button
 {
 public:

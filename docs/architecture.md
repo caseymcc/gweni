@@ -4826,17 +4826,19 @@ two programs and the draws. What follows describes both together:
   presents it; after a swap a window's back buffer is undefined, and a HUD over an app's
   scene draws only part of what is on screen), so only the app knows which pixels a click
   lands on and when they can be read; an app samples its own window by taking the next
-  click with `Canvas::setInputCapture()` and reading its target after the frame with
-  `SlotRenderer::readPixels()`, and the screen outside it with its platform's API.
-  ColorEditDemo's handler does the first with the controls' colours: it takes the next
-  click and replies with the colour of the `ColorButton` or `ColorDisplay` under it,
-  Escape or a click elsewhere replying nothing. `tests/unit/colorEdit.cpp` pins all of
-  it; `--scenario color-edit` holds a swatch's and a recent colour's click to one
-  discrete edit writing within the ColorEdit, the picker and the button, the intensity
-  drag to one edit writing within its ColorEdit and no pixel outside it, the demo's
-  eyedropper to one discrete edit, settled frames to nothing with the popup open and
-  closed, and the demo to giving its ids back (`controltest_color_edit`, `_vulkan`,
-  `controltest_verify_layout_color_edit`).
+  click with `Canvas::setInputCapture()` (and the next tap: the capture's `captureTouch`,
+  whose default drops every finger, and a phone has no Escape) and reading its target
+  after the frame with `SlotRenderer::readPixels()`, and the screen outside it with its
+  platform's API. ColorEditDemo's handler does the first with the controls' colours: it
+  takes the next click or tap and replies with the colour of the `ColorButton` or
+  `ColorDisplay` under it, Escape, a cancelled finger or a click elsewhere replying
+  nothing. `tests/unit/colorEdit.cpp` pins all of it; `--scenario color-edit` holds a
+  swatch's and a recent colour's click to one discrete edit writing within the
+  ColorEdit, the picker and the button, the intensity drag to one edit writing within
+  its ColorEdit and no pixel outside it, the demo's eyedropper, by a click and by two
+  taps through `Canvas::inputTouch` (the capture ended), to one discrete edit, settled
+  frames to nothing with the popup open and closed, and the demo to giving its ids back
+  (`controltest_color_edit`, `_vulkan`, `controltest_verify_layout_color_edit`).
   ColorEditDemo has the two buttons, both modes, an RGBA field with 15 swatches, an
   HDR field and the eyedropper on both; ShowcaseInputDemo has a translucent RGBA field
   and a hex one.

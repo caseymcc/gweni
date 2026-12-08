@@ -130,7 +130,8 @@ enum class ColorEditMode
 //! pixels a click is on and when they can be read. An app samples its own
 //! window by reading its target after a frame (SlotRenderer::readPixels(),
 //! what a capture does) at the point of the next click, which it takes with
-//! Canvas::setInputCapture().
+//! Canvas::setInputCapture(), and of the next tap (the capture's
+//! captureTouch(), whose default drops every finger: a phone has no Escape).
 //!
 //! Below the picker, the popup can show two rows of ColorButtons
 //! (internal::ColorSwatchRow): the app's swatches (setSwatches()), and the

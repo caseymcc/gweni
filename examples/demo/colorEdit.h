@@ -15,9 +15,9 @@ class Label;
 
 //! ColorEdit's features: swatches and recent colours in the picker popup, an
 //! HDR field and the eyedropper. The demo's sample handler takes the next
-//! click on the canvas (Canvas::setInputCapture()) and replies with the
-//! colour of the ColorButton or colour display under it, Escape or a click
-//! elsewhere sampling nothing: an app reading its target with
+//! click or tap on the canvas (Canvas::setInputCapture()) and replies with the
+//! colour of the ColorButton or colour display under it, Escape, a cancelled
+//! finger or a click elsewhere sampling nothing: an app reading its target with
 //! SlotRenderer::readPixels() would reply with the pixel instead.
 class ColorEditDemo: public controls::Base, public controls::InputCapture
 {
