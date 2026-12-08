@@ -63,8 +63,7 @@ public:
 protected:
 
     void calculateSize(skin::Base *skin, Dim dim) override;
-    void arrangeHorizontal(skin::Base *skin) override;
-    void arrangeVertical(skin::Base *skin) override;
+    void layout(skin::Base *skin) override;
     void onButtonPressed(event::Info info);
 
     std::vector<gweni::Color> m_colors;

@@ -135,18 +135,14 @@ void ColorSwatchRow::calculateSize(skin::Base *skin, Dim dim)
         m_preferredSize.height=preferredFromContent(rows?rows*Pitch-Gap:0, Dim::Y);
 }
 
-void ColorSwatchRow::arrangeHorizontal(skin::Base *skin)
+void ColorSwatchRow::layout(skin::Base *skin)
 {
-    ParentClass::arrangeHorizontal(skin);
+    // placed here, not in arrangeHorizontal/arrangeVertical: a row of 16
+    // buttons or more lays out only its changed children, a walk that skips
+    // those (Base::m_changedChildren)
+    ParentClass::layout(skin);
     for(size_t i=0; i < m_buttons.size(); ++i)
-        placeChild(m_buttons[i], (int)(i%Columns)*(Cell+Gap), m_buttons[i]->getY(), Cell, m_buttons[i]->getHeight());
-}
-
-void ColorSwatchRow::arrangeVertical(skin::Base *skin)
-{
-    ParentClass::arrangeVertical(skin);
-    for(size_t i=0; i < m_buttons.size(); ++i)
-        placeChild(m_buttons[i], m_buttons[i]->getX(), (int)(i/Columns)*(Cell+Gap), m_buttons[i]->getWidth(), Cell);
+        placeChild(m_buttons[i], (int)(i%Columns)*(Cell+Gap), (int)(i/Columns)*(Cell+Gap), Cell, Cell);
 }
 
 void ColorSwatchRow::onButtonPressed(event::Info info)

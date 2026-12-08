@@ -883,6 +883,67 @@ TEST_CASE("ColorEdit's popup shows its swatches and the recent colours, a click 
     CHECK(after.liveTexts() == baseline.liveTexts());
 }
 
+TEST_CASE("ColorEdit's swatch row grown from 20 colours to 21 places every button, the new one too")
+{
+    // a row of 16 children or more lays out only its changed children
+    // (Base::m_changedChildren), whose walk skips arrangeHorizontal and
+    // arrangeVertical: the buttons are placed in layout()
+    const test::IdBankCounts baseline=test::IdBankCounts::now();
+    {
+        using controls::internal::ColorSwatchRow;
+        Scene scene;
+        ColorEdit::clearRecentColors();
+        ColorEdit *edit=scene.edit(Color(224, 175, 104, 255));
+        std::vector<Color> swatches;
+
+        for(int i=0; i < 20; ++i)
+            swatches.push_back(Color((unsigned char)(i*12), 100, 200, 255));
+        edit->setSwatches(swatches);
+        scene.clickOn(edit->getSwatch());
+        scene.frame();
+        REQUIRE(edit->isPickerOpen());
+
+        for(int open=0; open < 2; ++open)
+        {
+            CAPTURE(open);
+            swatches.push_back(Color(10, (unsigned char)(20+open), 30, 255));
+            if(!open)
+                edit->setSwatches(swatches);
+            else
+            {
+                // set while the popup is closed, then opened again
+                edit->togglePicker();
+                scene.frame();
+                REQUIRE_FALSE(edit->isPickerOpen());
+                edit->setSwatches(swatches);
+                edit->togglePicker();
+            }
+            scene.frame();
+            scene.frame();
+            REQUIRE(edit->isPickerOpen());
+
+            ColorSwatchRow *row=edit->getSwatchRow();
+            const int pitch=ColorSwatchRow::Cell+ColorSwatchRow::Gap;
+
+            REQUIRE(row->getColors().size() == swatches.size());
+            for(size_t i=0; i < swatches.size(); ++i)
+            {
+                CAPTURE(i);
+                const controls::Base *button=row->getButton(i);
+                REQUIRE(button != nullptr);
+                CHECK(button->getX() == (int)(i%ColorSwatchRow::Columns)*pitch);
+                CHECK(button->getY() == (int)(i/ColorSwatchRow::Columns)*pitch);
+                CHECK(button->getWidth() == ColorSwatchRow::Cell);
+                CHECK(button->getHeight() == ColorSwatchRow::Cell);
+            }
+        }
+    }
+    ColorEdit::clearRecentColors();
+    const test::IdBankCounts after=test::IdBankCounts::now();
+    CHECK(after.livePrimitives() == baseline.livePrimitives());
+    CHECK(after.liveTexts() == baseline.liveTexts());
+}
+
 TEST_CASE("ColorEdit's recent colours: newest first, each once, at most RecentCount, only a commit that changed the colour")
 {
     Scene scene;
