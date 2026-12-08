@@ -211,7 +211,7 @@
  *                       search-combo | command-palette |
  *                       reorder |
  *                       calendar | date-time | translucency |
- *                       gradient-editor | curve-editor | lazy-pages |
+ *                       gradient-editor | color-edit | curve-editor | lazy-pages |
  *                       split-container | dock | editor-states | multi-state-button (see below)
  *    --dump-bounds [<path>]
  *                       print the laid-out control tree as text: one line per
@@ -1066,6 +1066,20 @@
  *                 back; the Labels under the overlay are blended under its
  *                 panel where it draws nothing of its own; the demo gives
  *                 its ids back. Exits non-zero if any check is no.
+ *    color-edit   ColorEditDemo, the clock frozen and the recent colours
+ *                 cleared (color-edit.png): its RGBA ColorEdit's popup
+ *                 opened, two swatches clicked, reopened and a recent colour
+ *                 clicked, each one discrete edit writing within the
+ *                 ColorEdit, the picker and the button (color_edit_<name>
+ *                 lines); the HDR ColorEdit's intensity dragged 20 units, one
+ *                 edit of 4 Updates adding 1 stop, writing within it and no
+ *                 pixel outside it (color_edit_hdr_drag); the demo's
+ *                 eyedropper: Pick, then a click on the translucent
+ *                 ColorButton, its colour taken as one discrete edit
+ *                 (color_edit_eyedropper); a reply kept past the demo's
+ *                 deletion does nothing; settled frames write nothing, the
+ *                 popup open and closed; the demo gives its ids back. Exits
+ *                 non-zero if any check fails.
  *    gradient-editor
  *                 GradientEditorDemo's Constant ramp, the clock frozen
  *                 (gradient-editor-drag.png): its second stop dragged right
@@ -1088,7 +1102,11 @@
  *                 writes no slot but the spans beside the stop, its handle's
  *                 and the ColorEdit's; the added stop takes ids and the
  *                 delete gives them back; settled frames write nothing,
- *                 with the picker open too; the demo gives its ids back.
+ *                 with the picker open too; a click on the opaque editor's
+ *                 second preset is one discrete edit firing onChanged once,
+ *                 writing within that editor, its preview and the button,
+ *                 and the same preset again none (gradient_editor_preset);
+ *                 the demo gives its ids back.
  *                 Two more lines list each drag and typing frame's writes.
  *                 Exits non-zero if any check is no.
  *    curve-editor CurveEditorDemo, the clock frozen and its readout detached
@@ -2338,6 +2356,10 @@
 #include <gweni/controls/selectable.h>
 #include <gweni/controls/toolTip.h>
 #include <gweni/controls/popup.h>
+#include <gweni/controls/colorPicker.h>
+#include <gweni/controls/hsvColorPicker.h>
+#include <gweni/controls/colorEdit.h>
+#include <gweni/controls/colorButton.h>
 #include <gweni/controls/toast.h>
 #include <gweni/controls/slider.h>
 #include <gweni/controls/horizontalSlider.h>
@@ -2706,7 +2728,7 @@ static void printUsage(std::ostream &out)
          "                     | toolbar | range-slider | stepper | code-view\n"
          "                     | rich-text\n"
          "                     | search-combo | command-palette | reorder | calendar | date-time\n"
-         "                     | translucency | gradient-editor | curve-editor | lazy-pages\n"
+         "                     | translucency | gradient-editor | color-edit | curve-editor | lazy-pages\n"
          "                     | split-container | property-slider | dock\n"
          "                     | editor-states | multi-state-button;\n"
          "                     resize prints listing_settled, mirror_settled,\n"
@@ -3692,7 +3714,7 @@ enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typ
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, ThumbnailGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
-    OpacityRoundTrip, Opacity, HexView, GradientEditor, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates, MultiStateButton };
+    OpacityRoundTrip, Opacity, HexView, GradientEditor, ColorEdit, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates, MultiStateButton };
 
 static bool parseScenario(const std::string &name, Scenario &scenario)
 {
@@ -3723,6 +3745,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "opacity-round-trip") scenario=Scenario::OpacityRoundTrip;
     else if(name == "opacity") scenario=Scenario::Opacity;
     else if(name == "gradient-editor") scenario=Scenario::GradientEditor;
+    else if(name == "color-edit") scenario=Scenario::ColorEdit;
     else if(name == "curve-editor") scenario=Scenario::CurveEditor;
     else if(name == "touch") scenario=Scenario::Touch;
     else if(name == "ime") scenario=Scenario::Ime;
@@ -10847,6 +10870,82 @@ static bool runGradientEditorScenario(Session &s, const std::string &shotDir, bo
     renderFrames(s, s.frames);
     settle();
 
+    // The opaque editor's presets (#1001): a click on one is one discrete
+    // edit firing onChanged once, writing no slot outside that editor but
+    // the clicked button's, the demo's preview strip (its onChanged) and
+    // none of the other presets'; the same preset again is no edit
+    InteractionChecks presetChecks;
+    presetChecks.scenario="gradient-editor";
+    {
+        gweni::controls::GradientEditor *opaque=demo->opaqueEditor();
+        gweni::controls::internal::GradientPresetButton *preset=opaque->getPresetButton(1);
+
+        if(!preset)
+            presetChecks.check("preset_click", false, "the opaque editor has no second preset");
+        else
+        {
+            EditPhaseLog log;
+            int changes=0;
+            struct ChangeCount: gweni::event::Handler
+            {
+                int *count;
+                void changed(gweni::event::Info) { ++*count; }
+            } counter;
+
+            counter.count=&changes;
+            opaque->asValueEditor()->onEdit.add(&log, &EditPhaseLog::edited);
+            opaque->onChanged.add(&counter, &ChangeCount::changed);
+
+            const gweni::Point at=centreOf(preset);
+
+            clickMouse(s, at.x, at.y);
+
+            const GradientFrame frame=gradientFrame(s);
+            std::set<size_t> primitives, texts, others, otherTexts;
+
+            subtreeIds(opaque, primitives, texts);
+            for(size_t i=0; i < opaque->getPresets().size(); ++i)
+            {
+                if(i != 1)
+                    subtreeIds(opaque->getPresetButton(i), others, otherTexts);
+            }
+            for(size_t id : others)
+                primitives.erase(id);
+            for(size_t id : otherTexts)
+                texts.erase(id);
+            for(int i=0; i < gweni::GradientEditorDemo::PreviewSwatches; ++i)
+                subtreeIds(demo->previewSwatch(i), primitives, texts);
+
+            std::string outside;
+            const bool within=writesWithin(frame, primitives, texts, outside);
+            const std::vector<size_t> discrete={size_t(gweni::controls::EditPhase::Begin),
+                size_t(gweni::controls::EditPhase::Update), size_t(gweni::controls::EditPhase::Commit)};
+            const bool applied=(*opaque->getGradient() == opaque->getPresets()[1]);
+
+            std::cout<<"gradient_editor_preset applied="<<(applied?"yes":"no")<<" phases="<<log.phases.size()
+                <<" changed="<<changes<<" prim="<<frame.primitives.size()<<" text="<<frame.texts.size()
+                <<(outside.empty()?"":" outside="+outside)<<"\n";
+            presetChecks.check("preset_click", applied && log.phases == discrete && changes == 1 && within,
+                "expected the preset applied as Begin, Update, Commit with one onChanged, writing within the"
+                " editor, its preview and the clicked preset, got "+std::to_string(log.phases.size())+" phases, "
+                +std::to_string(changes)+" onChanged"+(outside.empty()?"":", outside"+outside));
+
+            // the same preset again: nothing
+            log.phases.clear();
+            changes=0;
+            clickMouse(s, at.x, at.y);
+            renderFrames(s, s.frames);
+            presetChecks.check("preset_again", log.phases.empty() && changes == 0,
+                "the preset the gradient already is fired "+std::to_string(changes)+" onChanged");
+
+            opaque->asValueEditor()->onEdit.removeHandler(&log);
+            opaque->onChanged.removeHandler(&counter);
+            forgetMouse(s);
+            renderFrames(s, s.frames);
+            settle();
+        }
+    }
+
     dropControl(s, control);
     renderFrames(s, 1);
 
@@ -10861,7 +10960,7 @@ static bool runGradientEditorScenario(Session &s, const std::string &shotDir, bo
     const bool bordersOk=borders.empty();
 
     passed=bordersOk && dragOk && escapeOk && typeOk && addOk && pickerOk && settled && idsBack
-        && escapeChecks.allPassed();
+        && escapeChecks.allPassed() && presetChecks.allPassed();
 
     std::cout<<"gradient-editor drag_within="<<(dragWithin?"yes":"no")<<" drag_moved="<<(dragMoved?"yes":"no")
              <<" reordered="<<(reordered?"yes":"no")<<" drag_outside_pixels="<<dragDiff.outside
@@ -10889,8 +10988,270 @@ static bool runGradientEditorScenario(Session &s, const std::string &shotDir, bo
                      : !pickerOk ? "the picker did not open and close, or a settled frame with it open wrote slots"
                      : !settled ? "a settled frame wrote slots"
                      : !escapeChecks.allPassed() ? "a stop's drag Escape cancelled did not give the frame back"
+                     : !presetChecks.allPassed() ? "a preset click was not one edit writing within its editor"
                      : "the demo did not give its primitive ids back")<<"\n";
     return shot;
+}
+
+//-----------------------------------------------------------------------------
+// --scenario color-edit: ColorEditDemo's swatches, recent colours, HDR field
+// and eyedropper (#1001), the clock frozen and the recent colours cleared
+// first (they are shared by the process)
+//
+// A swatch and a recent colour clicked in the open popup are each one
+// discrete edit (Begin, Update, Commit, the button its part) writing no slot
+// outside the ColorEdit, the picker and that button; the intensity field's
+// drag is one edit (Begin, an Update per change, Commit), each frame writing
+// within the HDR ColorEdit and no pixel outside it; the demo's eyedropper
+// takes the next click and replies with the swatch under it, one discrete
+// edit (the Pick button its part); a reply kept past the demo's deletion
+// does nothing; settled frames write nothing with the popup closed and open;
+// and the demo gives its ids back.
+//-----------------------------------------------------------------------------
+
+static bool runColorEditScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    using gweni::controls::ColorEdit;
+    using gweni::controls::EditPhase;
+
+    s.freezeClock=true;
+    ColorEdit::clearRecentColors();
+
+    const size_t idsBefore=livePrimitiveIds();
+    gweni::controls::Base *control=addControl(s, "ColorEditDemo");
+    auto *demo=gweni::gweni_cast<gweni::ColorEditDemo>(control);
+
+    if(!demo || !demo->getRgbaEdit() || !demo->getHdrEdit())
+    {
+        std::cerr<<"ControlTest: color-edit: ColorEditDemo has no RGBA and HDR ColorEdits\n";
+        return false;
+    }
+
+    s.label="color-edit";
+    renderFrames(s, s.frames);
+
+    InteractionChecks checks;
+    checks.scenario="color-edit";
+    ColorEdit *rgba=demo->getRgbaEdit();
+    ColorEdit *hdr=demo->getHdrEdit();
+    EditPhaseLog log;
+    const std::vector<size_t> discrete={size_t(EditPhase::Begin), size_t(EditPhase::Update),
+        size_t(EditPhase::Commit)};
+    size_t idleWritten=gradientFrame(s).written;
+
+    rgba->asValueEditor()->onEdit.add(&log, &EditPhaseLog::edited);
+    hdr->asValueEditor()->onEdit.add(&log, &EditPhaseLog::edited);
+
+    auto settle=[&]()
+    {
+        forgetMouse(s);
+        renderFrames(s, s.frames);
+        idleWritten+=gradientFrame(s).written;
+    };
+    // a click on a button of the popup's rows: one discrete edit to its
+    // colour, writing within the ColorEdit, the picker and the button
+    auto pick=[&](const std::string &name, gweni::controls::ColorButton *button)
+    {
+        if(!button)
+        {
+            checks.check(name, false, "no such button in the popup");
+            return;
+        }
+
+        const gweni::Color colour=button->getColor();
+        const gweni::Point at=centreOf(button);
+
+        log.phases.clear();
+        clickMouse(s, at.x, at.y);
+
+        const GradientFrame frame=gradientFrame(s);
+        std::set<size_t> primitives, texts;
+
+        subtreeIds(rgba, primitives, texts);
+        subtreeIds(rgba->getPicker(), primitives, texts);
+        subtreeIds(button, primitives, texts);
+
+        std::string outside;
+        const bool within=writesWithin(frame, primitives, texts, outside);
+        const bool taken=(rgba->getColor() == colour);
+
+        std::cout<<"color_edit_"<<name<<" taken="<<(taken?"yes":"no")<<" phases="<<log.phases.size()
+            <<" prim="<<frame.primitives.size()<<" text="<<frame.texts.size()
+            <<(outside.empty()?"":" outside="+outside)<<"\n";
+        checks.check(name, taken && log.phases == discrete && within && rgba->isPickerOpen(),
+            "expected the colour taken as Begin, Update, Commit, the popup open and the writes within the"
+            " ColorEdit, the picker and the button, got "+std::to_string(log.phases.size())+" phases"
+            +(outside.empty()?"":", outside"+outside));
+        settle();
+    };
+
+    // the popup: settled frames write nothing with it open
+    const gweni::Point swatch=centreOf(rgba->getSwatch());
+
+    clickMouse(s, swatch.x, swatch.y);
+    renderFrames(s, s.frames);
+    settle();
+    checks.check("popup_open", rgba->isPickerOpen() && rgba->getSwatchRow() && rgba->getSwatchRow()->visible(),
+        "the swatch's click did not open the popup with its swatch row");
+
+    auto *swatches=rgba->getSwatchRow();
+    const bool haveRow=swatches != nullptr;
+
+    if(haveRow)
+    {
+        pick("swatch", swatches->getButton(6));
+        pick("swatch_second", swatches->getButton(3));
+    }
+
+    // reopened, the recent row shows them, newest first; one picked
+    clickMouse(s, swatch.x, swatch.y);
+    renderFrames(s, s.frames);
+    clickMouse(s, swatch.x, swatch.y);
+    renderFrames(s, s.frames);
+    settle();
+
+    auto *recents=rgba->getRecentRow();
+    const bool recentShown=recents && recents->visible() && recents->getColors().size() == 2
+        && haveRow && recents->getColors()[0] == swatches->getColors()[3];
+
+    checks.check("recent_row", recentShown, "the reopened popup's recent row is not the two picks, newest first");
+    if(recentShown)
+        pick("recent", recents->getButton(1));
+
+    // closed: settled frames write nothing
+    sendKey(s, "escape");
+    renderFrames(s, s.frames);
+    settle();
+    checks.check("popup_closed", !rgba->isPickerOpen(), "Escape did not close the popup");
+
+    // the HDR intensity drag: one edit, each frame within the HDR ColorEdit
+    {
+        gweni::controls::DragNumber *field=hdr->getIntensityField();
+
+        if(!field)
+            checks.check("hdr_drag", false, "the HDR ColorEdit has no intensity field");
+        else
+        {
+            const float stops=hdr->getIntensity();
+            const gweni::Color colour=hdr->getColor();
+            const gweni::Point grab=centreOf(field);
+            std::set<size_t> primitives, texts;
+            bool within=true;
+            std::string outside, frames;
+
+            subtreeIds(hdr, primitives, texts);
+            log.phases.clear();
+            mouseDown(s, grab.x, grab.y, true);
+            renderFrames(s, s.frames);
+
+            const std::vector<uint8_t> before=framePixels(s);
+
+            for(int i=1; i <= 4; ++i)
+            {
+                moveMouse(s, grab.x+i*5, grab.y);
+
+                const GradientFrame frame=gradientFrame(s);
+
+                within=writesWithin(frame, primitives, texts, outside) && within;
+                frames+=" prim="+std::to_string(frame.primitives.size())+",text="
+                    +std::to_string(frame.texts.size());
+            }
+
+            const SplitDifferences diff=differencesSplit(s, before, framePixels(s), hdr, hdr);
+
+            mouseUp(s, grab.x+20, grab.y);
+            renderFrames(s, s.frames);
+
+            const bool moved=std::abs(hdr->getIntensity()-(stops+1.0f)) < 1e-4f;
+            const bool lifecycle=log.phases.size() == 6 && log.phases.front() == size_t(EditPhase::Begin)
+                && log.phases.back() == size_t(EditPhase::Commit)
+                && std::count(log.phases.begin(), log.phases.end(), size_t(EditPhase::Update)) == 4;
+
+            std::cout<<"color_edit_hdr_drag stops="<<hdr->getIntensity()<<" phases="<<log.phases.size()
+                <<" outside_pixels="<<diff.outside<<frames<<(outside.empty()?"":" outside="+outside)<<"\n";
+            checks.check("hdr_drag", moved && lifecycle && within && diff.outside == 0 && hdr->getColor() == colour,
+                "expected 20 units to add 1 stop as Begin, 4 Updates, Commit, keeping the colour and writing"
+                " within the HDR ColorEdit, got "+std::to_string(hdr->getIntensity())+" stops, "
+                +std::to_string(log.phases.size())+" phases, "+std::to_string(diff.outside)
+                +" pixels outside"+(outside.empty()?"":", outside"+outside));
+            settle();
+        }
+    }
+
+    // the demo's eyedropper: Pick, then a click on the translucent ColorButton
+    {
+        gweni::controls::Button *pickButton=rgba->getEyedropper();
+        gweni::controls::ColorButton *target=nullptr;
+
+        // the translucent one, a colour neither pick left in the ColorEdit
+        for(gweni::controls::Base *child : demo->getChildren())
+        {
+            if(auto *button=gweni::gweni_cast<gweni::controls::ColorButton>(child))
+                target=button;
+            if(target && target->getColor().a != 255)
+                break;
+        }
+        if(!pickButton || !target)
+            checks.check("eyedropper", false, "no Pick button, or no ColorButton to sample");
+        else
+        {
+            const gweni::Point at=centreOf(pickButton);
+
+            log.phases.clear();
+            clickMouse(s, at.x, at.y);
+            renderFrames(s, s.frames);
+
+            const bool sampling=demo->isSampling();
+            const bool untouched=log.phases.empty();
+            const gweni::Point on=centreOf(target);
+
+            clickMouse(s, on.x, on.y);
+            renderFrames(s, s.frames);
+
+            const bool taken=(rgba->getColor() == target->getColor());
+
+            std::cout<<"color_edit_eyedropper sampling="<<(sampling?"yes":"no")<<" taken="<<(taken?"yes":"no")
+                <<" phases="<<log.phases.size()<<"\n";
+            checks.check("eyedropper", sampling && untouched && taken && log.phases == discrete
+                && !demo->isSampling(), "expected Pick to wait for the click and the click to take the"
+                " ColorButton's colour as one discrete edit, got "+std::to_string(log.phases.size())+" phases");
+            settle();
+        }
+    }
+
+    rgba->asValueEditor()->onEdit.removeHandler(&log);
+    hdr->asValueEditor()->onEdit.removeHandler(&log);
+
+    // a reply kept past the demo's deletion does nothing
+    ColorEdit::SampleReply late;
+
+    rgba->setSampleHandler([&late](ColorEdit *, ColorEdit::SampleReply reply) { late=std::move(reply); });
+    rgba->requestSample();
+    renderFrames(s, 1);
+
+    const bool lateKept=bool(late);
+
+    dropControl(s, control);
+    renderFrames(s, 1);
+    if(late)
+        late(gweni::Color(1, 2, 3, 255));
+    renderFrames(s, 1);
+    checks.check("late_reply", lateKept, "the handler was not asked");
+
+    const size_t idsLeft=livePrimitiveIds()-idsBefore;
+    const bool settled=idleWritten == 0;
+    const bool idsBack=idsLeft == 0;
+
+    ColorEdit::clearRecentColors();
+    passed=checks.allPassed() && settled && idsBack;
+    std::cout<<"color-edit idle_written="<<idleWritten<<" ids_left="<<idsLeft<<" checks="
+        <<(checks.allPassed()?"yes":"no")<<"\n";
+    if(!passed)
+        std::cerr<<"ControlTest: color-edit: "
+                 <<(!checks.allPassed() ? "a check failed (above)"
+                     : !settled ? "a settled frame wrote slots"
+                     : "the demo did not give its primitive ids back")<<"\n";
+    return shoot(s, shotDir+"/color-edit.png");
 }
 
 //-----------------------------------------------------------------------------
@@ -36101,6 +36462,15 @@ int main(int argc, char *argv[])
             ok=runGradientEditorScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // an edit wrote outside what it touched
+            break;
+        }
+
+        case Scenario::ColorEdit:
+        {
+            bool passed=false;
+            ok=runColorEditScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // an edit was not one lifecycle or wrote outside what it touched
             break;
         }
 

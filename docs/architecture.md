@@ -4788,8 +4788,58 @@ two programs and the draws. What follows describes both together:
   two comes first among its children (an open makes the popup a later child than the
   ColorEdit's window, and a `bringToFront` of the window can put it earlier again, #436),
   with no cleanup in `ColorEdit` (see "The popup", #490).
-  ColorEditDemo has the two buttons and both modes; ShowcaseInputDemo has a
-  translucent RGBA field and a hex one.
+  **Swatches and recent colours (#1001):** under the picker the popup holds two
+  `internal::ColorSwatchRow`s (owner-placed grids of 16-unit `ColorButton`s, 12 a row,
+  each hidden while empty): the app's `setSwatches()` and the process-wide
+  `ColorEdit::recentColors()`, the last `RecentCount` (8) colours a user's edit of any
+  ColorEdit committed after a change (its own `onEdit` listener: a Commit that came after
+  an Update, so a field focused and left, or "-" typed and reverted, adds nothing; an
+  app's `setColor()` never), newest first, each once. A click on a row's button is one
+  discrete edit (`ValueEditor::discrete`, the button its part) to its colour, the popup
+  staying open, and nothing for the colour shown. The recent row is filled as the popup
+  opens and not after a pick, so it never reorders under the mouse; a pick moves its
+  colour to the front at the next open. `setColors` of a row keeps its buttons (the same
+  list marks nothing, a new colour only that button) and lays out only when the count
+  changes. The picker is docked Top in the popup (inside its padding), the rows Top under
+  it. **HDR:** `setHdr(true)` adds an "EV" `DragNumber` after the colour's fields
+  (-`MaxStops`..`MaxStops`, 10, at 0.05 a unit, `%.2f`), made again at the end of the
+  fields whenever a mode change makes them: the value is the 8-bit colour and its
+  intensity in stops (`getIntensity`, `setIntensity`, clamped, 0 without HDR, and
+  `setHdr(false)` sets it to 0), its text `#RRGGBBAA <stops>` (a hex alone keeps the
+  intensity), `onColorChanged` once per change of either (`applyValue`). The field's
+  edits are forwarded as any field's, so a drag of it is one lifecycle on the ColorEdit
+  with the field its part. The swatch marks HDR through `ColorButton::setHdr()`: an
+  `internal::ColorHdrMark` child made on the first `setHdr(true)` (so other swatches have
+  no more slots), owner-placed in the top-right corner one unit inside the border, 8
+  units square, taking no mouse, drawn at its own z (after its button's) as one
+  trapezoid (style 9) that is a right triangle, the left side no height, the right side
+  the whole, in the `ColorSwatchHdr` surface's top colour. Recent colours keep no
+  intensity. **The eyedropper:** `setSampleHandler(handler)` shows a "Pick" button after
+  the fields (kept the last child as the fields are made again, `bringToFront`), hidden
+  with a null handler; a click (`requestSample()`) calls `handler(edit, reply)` and
+  changes nothing; `reply(color)`, at once or later, is one discrete edit to it (the
+  button its part, the intensity kept). The reply holds the ColorEdit's control id and
+  a request serial, so a reply for a ColorEdit deleted meanwhile finds none
+  (`Base::getControlById`), and a second reply, one superseded by a later click and one
+  pending when the handler changes all do nothing. **No built-in eyedropper**, decided
+  for #1001: the library does not own the frame's target (the app clears, renders and
+  presents it; after a swap a window's back buffer is undefined, and a HUD over an app's
+  scene draws only part of what is on screen), so only the app knows which pixels a click
+  lands on and when they can be read; an app samples its own window by taking the next
+  click with `Canvas::setInputCapture()` and reading its target after the frame with
+  `SlotRenderer::readPixels()`, and the screen outside it with its platform's API.
+  ColorEditDemo's handler does the first with the controls' colours: it takes the next
+  click and replies with the colour of the `ColorButton` or `ColorDisplay` under it,
+  Escape or a click elsewhere replying nothing. `tests/unit/colorEdit.cpp` pins all of
+  it; `--scenario color-edit` holds a swatch's and a recent colour's click to one
+  discrete edit writing within the ColorEdit, the picker and the button, the intensity
+  drag to one edit writing within its ColorEdit and no pixel outside it, the demo's
+  eyedropper to one discrete edit, settled frames to nothing with the popup open and
+  closed, and the demo to giving its ids back (`controltest_color_edit`, `_vulkan`,
+  `controltest_verify_layout_color_edit`).
+  ColorEditDemo has the two buttons, both modes, an RGBA field with 15 swatches, an
+  HDR field and the eyedropper on both; ShowcaseInputDemo has a translucent RGBA field
+  and a hex one.
 - **The data table: a frozen header over scrolled rows.** `controls::DataTable`
   (`include/gweni/controls/dataTable.h`, imgui's BeginTable) is a header
   (`internal::DataTableHeader`) above a body (`internal::DataTableBody`, a
@@ -8308,7 +8358,22 @@ bar's border rows and columns (`bar_borders`), also registered at `--scale` 1.5 
 1.25 (`controltest_gradient_editor_scale150`, `_scale125`). GradientEditorDemo (the
 shell's "Gradient editor", the README gallery) shows an opaque, a translucent and a
 Constant ramp and a strip of 32 swatches sampling the first one's `evaluate()`, set again
-on its `onChanged`.
+on its `onChanged`, and five presets under the first.
+
+**Presets (#1001).** `setPresets(list)` adds a row of `internal::GradientPresetButton`s
+under the fields, `PresetWidth` by `PresetHeight` (48 by 18) units, `PresetGap` apart,
+wrapping at the control's width (Fixed in X, so its Y measure reads the width the X pass
+gave it), the editor taller by `Gap` plus the rows; a button is a `Button` holding a
+`GradientBar` inset `Inset` (3) units that shows the button's own gradient
+(`GradientBar::setShownGradient()`; the bar renderer draws `getShownGradient()`, its
+own or else its editor's). The same list again changes nothing, a new list keeps the
+buttons (a new count lays out, new gradients mark the bars) and hides the ones past it.
+A click (`applyPreset`) copies the preset's stops and interpolation into the gradient:
+`gradientChanged()`, `onChanged` once and one discrete edit (the button its part); the
+gradient that preset already is, and a disabled editor, do nothing. `--scenario
+gradient-editor` clicks the opaque editor's second preset: one discrete edit, one
+`onChanged`, no slot written outside that editor, its preview strip and the button, and
+the same preset again nothing.
 
 ## The curve editor
 
@@ -8802,12 +8867,12 @@ set by its bare name and one with some of them as `Name.field` per missing field
 the shipped theme with `"strict": true` added):
 
 ```
-theme strict: 311 of 315 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
+theme strict: 312 of 316 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
 theme strict: 136 of 138 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
-(`theme strict: all 315 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 315 surfaces and 138 text colors set` when there are none at all). A
+(`theme strict: all 316 surfaces set` for a kind with no gaps, and a single
+`theme strict: all 316 surfaces and 138 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The

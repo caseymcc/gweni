@@ -310,7 +310,7 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
             dialog toast flow switch collapsible-panel spinner navigation-rail board field-validation segmented
             tree-table tree-table-live tree-table-dnd tree-table-filter multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
-            gradient-editor curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer
+            gradient-editor color-edit curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer
             thumbnail-grid property-slider dock editor-states multi-state-button)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
@@ -916,7 +916,10 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     # side; Escape gives the stops back; a colour typed into the
     # R field writes the spans beside the stop, its handle and the ColorEdit
     # alone; an added and deleted stop give the live ids back; settled frames
-    # write nothing, with the picker open too; the demo gives its ids back
+    # write nothing, with the picker open too; a click on the opaque editor's
+    # preset is one discrete edit firing onChanged once and writing within
+    # that editor, its preview and the button, the same preset again nothing
+    # (#1001); the demo gives its ids back
     gweni_whole_app_test(controltest_gradient_editor 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario gradient-editor --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/gradient_editor@VARIANT@
@@ -932,6 +935,18 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     gweni_whole_app_test(controltest_gradient_editor_scale125 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario gradient-editor --require-one-pass --scale 1.25
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/gradient_editor_scale125@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # ColorEditDemo, the clock frozen (#1001): a swatch and a recent colour
+    # clicked in the open popup are each one discrete edit writing within the
+    # ColorEdit, the picker and the button; the HDR intensity drag is one edit
+    # writing within its ColorEdit and changing no pixel outside it; the
+    # demo's eyedropper samples the swatch the next click is on, one discrete
+    # edit; a reply kept past the demo's deletion does nothing; settled frames
+    # write nothing, the popup open or closed; the demo gives its ids back
+    gweni_whole_app_test(controltest_color_edit 60
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario color-edit --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/color_edit@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # CurveEditorDemo, the clock frozen and its readout detached (#641, #997):

@@ -12,7 +12,8 @@ namespace gweni
 
 // Three GradientEditors, each under a Label naming it: an opaque three-stop
 // ramp, a translucent one whose spans show the checkerboard under the bar, and
-// a Constant one holding each stop's colour to the next. Under them a strip
+// a Constant one holding each stop's colour to the next; the opaque one has a
+// row of presets a click applies. Under them a strip
 // of PreviewSwatches swatches samples the opaque ramp's evaluate() at even
 // steps, set again on its onChanged (a swatch whose colour stays marks
 // nothing).
@@ -45,6 +46,20 @@ GWENI_CONTROL_CONSTRUCTOR(GradientEditorDemo)
         editor->setGradient(&m_gradients[i]);
         m_editors[i]=editor;
         y+=110;
+        if(i == 0)
+        {
+            // a row of presets under the opaque one's fields
+            editor->setPresets({
+                Gradient({{0.0f, Color(0x00, 0x00, 0x00, 255)}, {1.0f, Color(0xff, 0xff, 0xff, 255)}}),
+                Gradient({{0.0f, Color(0x44, 0x01, 0x54, 255)}, {0.33f, Color(0x31, 0x68, 0x8e, 255)},
+                    {0.66f, Color(0x35, 0xb7, 0x79, 255)}, {1.0f, Color(0xfd, 0xe7, 0x25, 255)}}),
+                Gradient({{0.0f, Color(0x1a, 0x1b, 0x26, 255)}, {0.5f, Color(0xf7, 0x76, 0x8e, 255)},
+                    {1.0f, Color(0xff, 0x9e, 0x64, 255)}}),
+                Gradient({{0.0f, Color(0x7d, 0xcf, 0xff, 255)}, {1.0f, Color(0x7d, 0xcf, 0xff, 0)}}),
+                Gradient({{0.0f, Color(0xf7, 0x76, 0x8e, 255)}, {0.5f, Color(0x9e, 0xce, 0x6a, 255)},
+                    {1.0f, Color(0x7a, 0xa2, 0xf7, 255)}}, Gradient::Interpolation::Constant)});
+            y+=controls::GradientEditor::Gap+controls::GradientEditor::PresetHeight;
+        }
     }
 
     controls::Label *label=newChild<controls::Label>();

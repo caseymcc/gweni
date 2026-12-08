@@ -101,7 +101,7 @@ declare -A SAMPLE_SIZE=(
     [TextDemo]=640x480
     [MarkdownDemo]=865x620
     [KnobDemo]=430x350
-    [GradientEditorDemo]=440x394
+    [GradientEditorDemo]=440x416
     [CurveEditorDemo]=640x390
 )
 
