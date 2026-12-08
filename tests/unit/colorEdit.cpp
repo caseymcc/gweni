@@ -46,6 +46,17 @@
  *  takes 0-1, so the value was 255 times too large and the cursor on the
  *  box's top edge). property::ColorSelector's swatch is a ColorButton showing
  *  the "r g b" or "r,g,b" value.
+ *
+ *  The popup's swatch row (setSwatches()) and recent row: below the picker,
+ *  each hidden while empty; a click on one of their buttons is one discrete
+ *  edit (Begin, Update, Commit, the button its part) to its colour (opaque
+ *  with alpha off), the popup staying open, marking nothing outside the
+ *  button, the ColorEdit and the picker; the same colour again is no edit; a
+ *  settled frame with the popup open draws nothing; the same swatch list
+ *  again marks nothing. The recent colours are the commits that changed a
+ *  colour (not a field focused and left, not setColor()), newest first, each
+ *  once, at most RecentCount, shared by every ColorEdit, and the recent row
+ *  shows them from the next open. The ColorEdit gives its ids back.
  */
 #include "headlessFixture.h"
 
@@ -705,4 +716,188 @@ TEST_CASE("property::ColorSelector's swatch is a ColorButton showing its value")
     CHECK(sameColor(selector->m_button->getColor(), Color(10, 20, 30, 255)));
     scene.frame();
     CHECK(dynamic_cast<const skin::textured::ColorButton *>(selector->m_button->getSkinControl()) != nullptr);
+}
+
+namespace
+{
+//! Each phase of a ColorEdit's onEdit, and the part it names.
+struct EditRecorder: public event::Handler
+{
+    std::vector<controls::EditPhase> phases;
+    std::vector<controls::Base *> parts;
+
+    void edited(event::Info info)
+    {
+        phases.push_back((controls::EditPhase)info.integer);
+        parts.push_back(info.control);
+    }
+};
+}//namespace
+
+TEST_CASE("ColorEdit's popup shows its swatches and the recent colours, a click on one a discrete edit")
+{
+    const test::IdBankCounts baseline=test::IdBankCounts::now();
+    {
+        using controls::EditPhase;
+        using controls::internal::ColorSwatchRow;
+        Scene scene;
+        ColorEdit::clearRecentColors();
+        ColorEdit *edit=scene.edit(Color(224, 175, 104, 200));
+        const std::vector<Color> swatches={Color(247, 118, 142, 255), Color(158, 206, 106, 255),
+            Color(122, 162, 247, 128)};
+        Counter counter;
+        EditRecorder recorder;
+
+        edit->setSwatches(swatches);
+        edit->onColorChanged.add(&counter, &Counter::changed);
+        edit->asValueEditor()->onEdit.add(&recorder, &EditRecorder::edited);
+
+        scene.clickOn(edit->getSwatch());
+        scene.frame();
+        REQUIRE(edit->isPickerOpen());
+        ColorSwatchRow *row=edit->getSwatchRow();
+        REQUIRE(row != nullptr);
+        REQUIRE(edit->getRecentRow() != nullptr);
+        CHECK(row->visible());
+        CHECK((row->getColors() == swatches));
+        // no recent colour yet: the row is hidden
+        CHECK_FALSE(edit->getRecentRow()->visible());
+        // below the picker, inside the popup, the buttons in a row
+        const Point rowAt=row->localPosToCanvas();
+        const Point pickerAt=edit->getPicker()->localPosToCanvas();
+        CHECK(rowAt.y >= pickerAt.y+edit->getPicker()->getHeight());
+        CHECK(rowAt.y+row->getHeight() <= edit->getPopup()->localPosToCanvas().y+edit->getPopup()->getHeight());
+        CHECK(row->getButton(1)->getX() == ColorSwatchRow::Cell+ColorSwatchRow::Gap);
+        CHECK(row->getButton(3) == nullptr);
+
+        // settled with it open: nothing drawn
+        scene.frame();
+        CHECK(scene.renderer.draws.empty());
+
+        // a click on the second swatch: one discrete edit, its button the part,
+        // the popup left open; marked only the clicked button, the ColorEdit's
+        // swatch and fields and the picker
+        controls::ColorButton *green=row->getButton(1);
+        const Point at=green->localPosToCanvas();
+        scene.clock+=1.0f;
+        scene.canvas->inputMouseMoved(at.x+4, at.y+4, 0, 0);
+        input::onMouseClicked(scene.canvas, 0, true);
+        input::onMouseClicked(scene.canvas, 0, false);
+        CHECK(sameColor(edit->getColor(), Color(158, 206, 106, 255)));
+        CHECK(counter.count == 1);
+        REQUIRE(recorder.phases.size() == 3);
+        CHECK(recorder.phases[0] == EditPhase::Begin);
+        CHECK(recorder.phases[1] == EditPhase::Update);
+        CHECK(recorder.phases[2] == EditPhase::Commit);
+        CHECK(recorder.parts == std::vector<controls::Base *>(3, green));
+        std::vector<controls::Base *> pending;
+        marked(scene.canvas, pending);
+        for(controls::Base *control : pending)
+        {
+            CAPTURE(control->getTypeName());
+            CHECK((control == green || control == scene.canvas || inside(control, edit) || inside(control, edit->getPicker())));
+        }
+        scene.frame();
+        CHECK(edit->isPickerOpen());
+        CHECK(sameColor(edit->getPicker()->getColor(), edit->getColor()));
+        // the commit is a recent colour, shown from the next open on
+        REQUIRE(ColorEdit::recentColors().size() == 1);
+        CHECK(sameColor(ColorEdit::recentColors()[0], Color(158, 206, 106, 255)));
+        CHECK_FALSE(edit->getRecentRow()->visible());
+
+        // the same swatch again: no change, no edit
+        recorder=EditRecorder();
+        scene.clickOn(green);
+        CHECK(recorder.phases.empty());
+        CHECK(counter.count == 1);
+
+        // the translucent one keeps its alpha
+        scene.clickOn(row->getButton(2));
+        CHECK(sameColor(edit->getColor(), Color(122, 162, 247, 128)));
+        CHECK(ColorEdit::recentColors().size() == 2);
+
+        // reopened, the recent row shows them, newest first, and a click on
+        // one is a discrete edit too
+        scene.clickOn(edit->getSwatch());
+        scene.clickOn(edit->getSwatch());
+        scene.frame();
+        REQUIRE(edit->isPickerOpen());
+        ColorSwatchRow *recent=edit->getRecentRow();
+        CHECK(recent->visible());
+        REQUIRE(recent->getColors().size() == 2);
+        CHECK(sameColor(recent->getColors()[0], Color(122, 162, 247, 128)));
+        CHECK(recent->localPosToCanvas().y >= rowAt.y+row->getHeight());
+        recorder=EditRecorder();
+        scene.clickOn(recent->getButton(1));
+        CHECK(sameColor(edit->getColor(), Color(158, 206, 106, 255)));
+        CHECK(recorder.parts == std::vector<controls::Base *>(3, recent->getButton(1)));
+        scene.frame();
+        scene.frame();
+        CHECK(scene.renderer.draws.empty());
+
+        // the same list again marks nothing; an empty one hides the row
+        scene.frame();
+        edit->setSwatches(swatches);
+        pending.clear();
+        marked(scene.canvas, pending);
+        CHECK(pending.empty());
+        edit->setSwatches({});
+        scene.frame();
+        CHECK_FALSE(row->visible());
+
+        delete edit;
+        scene.frame();
+    }
+    ColorEdit::clearRecentColors();
+    const test::IdBankCounts after=test::IdBankCounts::now();
+    CHECK(after.livePrimitives() == baseline.livePrimitives());
+    CHECK(after.liveTexts() == baseline.liveTexts());
+}
+
+TEST_CASE("ColorEdit's recent colours: newest first, each once, at most RecentCount, only a commit that changed the colour")
+{
+    Scene scene;
+    ColorEdit::clearRecentColors();
+    for(int i=0; i < 10; ++i)
+        ColorEdit::addRecentColor(Color((unsigned char)i, 0, 0, 255));
+    REQUIRE(ColorEdit::recentColors().size() == ColorEdit::RecentCount);
+    CHECK(ColorEdit::recentColors()[0].r == 9);
+    CHECK(ColorEdit::recentColors()[7].r == 2);
+    ColorEdit::addRecentColor(Color(5, 0, 0, 255));
+    CHECK(ColorEdit::recentColors().size() == ColorEdit::RecentCount);
+    CHECK(ColorEdit::recentColors()[0].r == 5);
+    CHECK(ColorEdit::recentColors()[1].r == 9);
+    ColorEdit::clearRecentColors();
+
+    // an edit that commits with the colour unchanged ("-" typed, no value,
+    // reverted as the field loses the focus) adds nothing; a typed colour
+    // does, and is shared with every other ColorEdit
+    ColorEdit *edit=scene.edit(Color(224, 175, 104, 200));
+    ColorEdit *other=scene.edit(Color(1, 2, 3, 255));
+    EditRecorder recorder;
+    edit->asValueEditor()->onEdit.add(&recorder, &EditRecorder::edited);
+    scene.type(edit->getField(0), "-");
+    other->getSwatch()->focus();
+    REQUIRE(recorder.phases.size() == 2);
+    CHECK(recorder.phases[1] == controls::EditPhase::Commit);
+    CHECK(edit->getColor().r == 224);
+    CHECK(ColorEdit::recentColors().empty());
+    scene.type(edit->getField(0), "90");
+    other->getSwatch()->focus();
+    REQUIRE(ColorEdit::recentColors().size() == 1);
+    CHECK(sameColor(ColorEdit::recentColors()[0], Color(90, 175, 104, 200)));
+    // an app's set is no user edit
+    edit->setColor(Color(7, 7, 7, 7));
+    CHECK(ColorEdit::recentColors().size() == 1);
+
+    // a swatch picked with alpha off is opaque
+    other->setAlphaEnabled(false);
+    other->setSwatches({Color(122, 162, 247, 128)});
+    scene.clickOn(other->getSwatch());
+    scene.frame();
+    REQUIRE(other->isPickerOpen());
+    scene.clickOn(other->getSwatchRow()->getButton(0));
+    CHECK(sameColor(other->getColor(), Color(122, 162, 247, 255)));
+    CHECK(sameColor(ColorEdit::recentColors()[0], Color(122, 162, 247, 255)));
+    ColorEdit::clearRecentColors();
 }

@@ -11,6 +11,8 @@
 #include <gweni/controls/base.h>
 #include <gweni/controls/valueEditor.h>
 
+#include <vector>
+
 namespace gweni
 {
 namespace controls
@@ -21,6 +23,52 @@ class HSVColorPicker;
 class Label;
 class Popup;
 class TextBox;
+
+namespace internal
+{
+
+//! A grid of ColorButtons, at most Columns a row, each Cell units square and
+//! Gap apart: a ColorEdit's swatches and its recent colours in its picker
+//! popup. It is as large as its shown buttons, which it places itself
+//! (Placement::Owner). setColors() keeps the buttons it has (a new colour
+//! marks only the buttons whose colour changed), makes those it lacks and
+//! hides the ones past the list, so the same list again marks nothing.
+class GWENI_EXPORT ColorSwatchRow: public Base
+{
+public:
+
+    GWENI_CONTROL(ColorSwatchRow, Base);
+
+    //! Its buttons draw themselves.
+    GWENI_DRAWS_NOTHING
+
+public:
+
+    static constexpr int Columns=12;
+    static constexpr int Cell=16;
+    static constexpr int Gap=2;
+
+    void setColors(const std::vector<gweni::Color> &colors);
+    //! The colours shown, in order.
+    const std::vector<gweni::Color> &getColors() const { return m_colors; }
+    //! Button \p i, null past the shown ones.
+    ColorButton *getButton(size_t i) const;
+
+    //! Fired by a button's press, the button in event::Info::control.
+    gweni::event::Caller onColorPressed;
+
+protected:
+
+    void calculateSize(skin::Base *skin, Dim dim) override;
+    void arrangeHorizontal(skin::Base *skin) override;
+    void arrangeVertical(skin::Base *skin) override;
+    void onButtonPressed(event::Info info);
+
+    std::vector<gweni::Color> m_colors;
+    std::vector<ColorButton *> m_buttons;
+};
+
+}//namespace internal
 
 //! How a ColorEdit's fields show its colour.
 enum class ColorEditMode
@@ -55,6 +103,17 @@ enum class ColorEditMode
 //! nothing: an RGBA field edit marks the swatch and that field alone.
 //! onColorChanged fires once per change of getColor(), never for a no-op (the
 //! same colour set again, the same number typed again).
+//!
+//! Below the picker, the popup can show two rows of ColorButtons
+//! (internal::ColorSwatchRow): the app's swatches (setSwatches()), and the
+//! recent colours (recentColors(): the last RecentCount colours a user's edit
+//! of any ColorEdit committed, newest first), each row hidden while it is
+//! empty. A click on one is one discrete user edit (Begin, Update, Commit in
+//! asValueEditor()->onEdit, the button its part) taking its colour (its
+//! alpha only with alpha on), and nothing when it is the colour shown. The
+//! popup stays open. The recent row is filled as the popup opens, so it does
+//! not reorder under the mouse: a pick moves its colour to the front at the
+//! next open.
 //!
 //! The popup is made on the canvas by the first click and deleted with the
 //! ColorEdit, as a Popup's creator does (popup.h).
@@ -91,6 +150,26 @@ public:
     TextBox *getField(int channel) const;
     //! The text a field shows for the colour: "122", or "#7AA2F7".
     String fieldText(int channel) const;
+
+    //! The colours of the popup's swatch row, in order; an empty list hides
+    //! the row. Marks only what changed in an open popup.
+    virtual void setSwatches(const std::vector<gweni::Color> &swatches);
+    const std::vector<gweni::Color> &getSwatches() const { return m_swatches; }
+
+    //! How many recent colours are kept.
+    static constexpr size_t RecentCount=8;
+    //! The last RecentCount colours committed by a user's edit of any
+    //! ColorEdit (its lifecycle's Commit after a change), newest first, each
+    //! once: shared by every ColorEdit in the process.
+    static const std::vector<gweni::Color> &recentColors();
+    //! Puts \p color first in recentColors(), taking it out further down and
+    //! dropping the oldest past RecentCount (a commit does this).
+    static void addRecentColor(const gweni::Color &color);
+    static void clearRecentColors();
+
+    //! The popup's rows, null until the first open.
+    internal::ColorSwatchRow *getSwatchRow() const { return m_swatchRow; }
+    internal::ColorSwatchRow *getRecentRow() const { return m_recentRow; }
 
     //! Opens the picker below the swatch, or closes it, as a swatch click
     //! does.
@@ -136,6 +215,11 @@ protected:
     void onFieldLostFocus(event::Info info);
     void onPickerChanged(event::Info info);
     void onPartEdit(event::Info info);
+    //! Its own onEdit: a commit after a change adds the colour to the recent
+    //! colours.
+    void onOwnEdit(event::Info info);
+    //! A swatch row's button pressed: a discrete edit to its colour.
+    void onSwatchChosen(event::Info info);
 
     //! Takes \p color and shows it everywhere but in \p source (the field
     //! typed in, or the picker), firing onColorChanged with \p doEvents.
@@ -156,6 +240,9 @@ protected:
     //! Whether the part's edit in progress cleared mixed (its Cancel puts it
     //! back).
     bool m_editBeganMixed=false;
+    //! Whether the edit in progress changed the colour (an Update came).
+    bool m_editChanged=false;
+    std::vector<gweni::Color> m_swatches;
 
     ColorButton *m_swatch=nullptr;
     //! R, G, B, A in Rgba mode; the hex field in m_fields[0] in Hex mode.
@@ -163,6 +250,8 @@ protected:
     Label *m_labels[4]={nullptr, nullptr, nullptr, nullptr};
     Popup *m_popup=nullptr;
     HSVColorPicker *m_picker=nullptr;
+    internal::ColorSwatchRow *m_swatchRow=nullptr;
+    internal::ColorSwatchRow *m_recentRow=nullptr;
     ValueEditor m_edits{this};
 };
 

@@ -15,6 +15,8 @@
 #include <gweni/controls/textBox.h>
 #include <gweni/utility.h>
 
+#include <algorithm>
+
 namespace gweni
 {
 namespace controls
@@ -28,6 +30,8 @@ constexpr int NumberWidth=34;
 constexpr int HexWidth=84;
 //! The units between the swatch, a label and the field it names.
 constexpr int Gap=4;
+//! The units between the picker and a swatch row, and between the rows.
+constexpr int RowGap=6;
 
 const char *const ChannelNames[4]={"R", "G", "B", "A"};
 
@@ -57,7 +61,94 @@ bool parseInt(const String &text, int &value)
     value=atoi(text.c_str());
     return true;
 }
+
+std::vector<gweni::Color> &recentList()
+{
+    static std::vector<gweni::Color> recent;
+
+    return recent;
 }
+}
+
+namespace internal
+{
+
+GWENI_CONTROL_CONSTRUCTOR(ColorSwatchRow)
+{
+    setSizeFlags({SizeFlag::Shrink, SizeFlag::Shrink});
+}
+
+ColorButton *ColorSwatchRow::getButton(size_t i) const
+{
+    return i < m_colors.size()?m_buttons[i]:nullptr;
+}
+
+void ColorSwatchRow::setColors(const std::vector<gweni::Color> &colors)
+{
+    if(colors == m_colors)
+        return;
+
+    const size_t shownBefore=m_colors.size();
+
+    m_colors=colors;
+    while(m_buttons.size() < m_colors.size())
+    {
+        ColorButton *button=newChild<ColorButton>();
+
+        button->setPlacement(Placement::Owner);
+        button->setSize(Cell, Cell);
+        button->onPressCaller.add(this, &ColorSwatchRow::onButtonPressed);
+        m_buttons.push_back(button);
+    }
+    for(size_t i=0; i < m_buttons.size(); ++i)
+    {
+        const bool shown=i < m_colors.size();
+
+        if(shown)
+            m_buttons[i]->setColor(m_colors[i]);
+        m_buttons[i]->setHidden(!shown);
+    }
+    // a new count is a new size; new colours alone only mark the buttons
+    if(m_colors.size() != shownBefore)
+        invalidate();
+}
+
+void ColorSwatchRow::calculateSize(skin::Base *skin, Dim dim)
+{
+    // the buttons are placed here, not measured as children
+    ParentClass::calculateSize(skin, dim);
+
+    const int count=(int)m_colors.size();
+    const int columns=std::min(count, Columns);
+    const int rows=(count+Columns-1)/Columns;
+    const int Pitch=Cell+Gap;
+
+    if(dim == Dim::X)
+        m_preferredSize.width=preferredFromContent(columns?columns*Pitch-Gap:0, Dim::X);
+    else
+        m_preferredSize.height=preferredFromContent(rows?rows*Pitch-Gap:0, Dim::Y);
+}
+
+void ColorSwatchRow::arrangeHorizontal(skin::Base *skin)
+{
+    ParentClass::arrangeHorizontal(skin);
+    for(size_t i=0; i < m_buttons.size(); ++i)
+        placeChild(m_buttons[i], (int)(i%Columns)*(Cell+Gap), m_buttons[i]->getY(), Cell, m_buttons[i]->getHeight());
+}
+
+void ColorSwatchRow::arrangeVertical(skin::Base *skin)
+{
+    ParentClass::arrangeVertical(skin);
+    for(size_t i=0; i < m_buttons.size(); ++i)
+        placeChild(m_buttons[i], m_buttons[i]->getX(), (int)(i/Columns)*(Cell+Gap), m_buttons[i]->getWidth(), Cell);
+}
+
+void ColorSwatchRow::onButtonPressed(event::Info info)
+{
+    onColorPressed.call(this, info.controlCaller);
+}
+
+}//namespace internal
 
 GWENI_CONTROL_CONSTRUCTOR(ColorEdit)
 {
@@ -99,6 +190,7 @@ GWENI_CONTROL_CONSTRUCTOR(ColorEdit)
             }
         }
     });
+    m_edits.onEdit.add(this, &ColorEdit::onOwnEdit);
 }
 
 void ColorEdit::showMixed()
@@ -144,6 +236,66 @@ void ColorEdit::setDisabled(bool active)
         if(m_labels[i])
             m_labels[i]->setDisabled(active);
     }
+}
+
+const std::vector<gweni::Color> &ColorEdit::recentColors()
+{
+    return recentList();
+}
+
+void ColorEdit::addRecentColor(const gweni::Color &color)
+{
+    std::vector<gweni::Color> &recent=recentList();
+
+    recent.erase(std::remove(recent.begin(), recent.end(), color), recent.end());
+    recent.insert(recent.begin(), color);
+    if(recent.size() > RecentCount)
+        recent.resize(RecentCount);
+}
+
+void ColorEdit::clearRecentColors()
+{
+    recentList().clear();
+}
+
+void ColorEdit::onOwnEdit(event::Info info)
+{
+    switch((EditPhase)info.integer)
+    {
+    case EditPhase::Begin:
+        m_editChanged=false;
+        break;
+    case EditPhase::Update:
+        m_editChanged=true;
+        break;
+    case EditPhase::Commit:
+        if(m_editChanged)
+            addRecentColor(m_color);
+        m_editChanged=false;
+        break;
+    case EditPhase::Cancel:
+        m_editChanged=false;
+        break;
+    }
+}
+
+void ColorEdit::setSwatches(const std::vector<gweni::Color> &swatches)
+{
+    m_swatches=swatches;
+    if(m_swatchRow)
+    {
+        m_swatchRow->setColors(m_swatches);
+        m_swatchRow->setHidden(m_swatches.empty());
+    }
+}
+
+void ColorEdit::onSwatchChosen(event::Info info)
+{
+    ColorButton *button=gweni_cast<ColorButton>(info.control);
+
+    // a pick is the whole edit in one, once the colour has changed
+    if(button && applyColor(button->getColor(), nullptr, true))
+        m_edits.discrete(button);
 }
 
 void ColorEdit::onPartEdit(event::Info info)
@@ -413,7 +565,25 @@ void ColorEdit::togglePicker()
         m_picker->setSize(250, 130);
         m_picker->onColorChanged.add(this, &ColorEdit::onPickerChanged);
         m_picker->asValueEditor()->onEdit.add(this, &ColorEdit::onPartEdit);
+        m_picker->setDock(DockPosition::Top);
+
+        m_swatchRow=m_popup->newChild<internal::ColorSwatchRow>();
+        m_swatchRow->setDock(DockPosition::Top);
+        m_swatchRow->setMargin(Margin(0, RowGap, 0, 0));
+        m_swatchRow->onColorPressed.add(this, &ColorEdit::onSwatchChosen);
+        m_swatchRow->setColors(m_swatches);
+        m_swatchRow->setHidden(m_swatches.empty());
+
+        m_recentRow=m_popup->newChild<internal::ColorSwatchRow>();
+        m_recentRow->setDock(DockPosition::Top);
+        m_recentRow->setMargin(Margin(0, RowGap, 0, 0));
+        m_recentRow->onColorPressed.add(this, &ColorEdit::onSwatchChosen);
     }
+
+    // the recent colours as they are now: not reordered under the mouse
+    // while it is open
+    m_recentRow->setColors(recentColors());
+    m_recentRow->setHidden(recentColors().empty());
 
     // the picker's "before" swatch is the colour it opened with
     m_settingPicker=true;
