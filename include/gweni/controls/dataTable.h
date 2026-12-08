@@ -680,6 +680,10 @@ protected:
     //! TreeTable) puts them in the new order here, so the app's handler sees
     //! it. Nothing by default: the table leaves the order to the app.
     virtual void sortOrderChanged() {}
+    //! The items are about to take other indexes (a sort, setRowOrder,
+    //! rebind(), a TreeTable's splice): an open edit, which names its item by
+    //! index, is committed first, so it lands on the item it was opened on.
+    void itemsReordering();
     //! Source mode: selects the item with events and scrolls it into view, as
     //! a row key does.
     void moveSelectionTo(size_t item);

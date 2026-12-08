@@ -23,12 +23,15 @@
  *  the next update, the keyboard back on the table; the keyboard taken
  *  elsewhere commits it and stays where it went. In row mode F2 and Return on
  *  a focused row edit its cell. The editor follows its cell after a column
- *  move.
+ *  move. A reorder of the table's own (a sort click, setRowOrder, a removal
+ *  above it, a TreeTable's expand, collapse or expandAll) commits an open edit
+ *  first, at the item it was opened on; its row removed cancels it.
  */
 #include "headlessFixture.h"
 
 #include <gweni/controls/dataTable.h>
 #include <gweni/controls/textBox.h>
+#include <gweni/controls/treeTable.h>
 #include <gweni/controls/valueEditor.h>
 #include <gweni/inputHandler.h>
 #include <gweni/platforms/platform.h>
@@ -487,4 +490,146 @@ TEST_CASE("DataTable cell edit: in row mode F2 and Return on a focused row edit 
     scene.key(keys::Return);
     scene.frame();
     checkOver(scene, 4, 0);
+}
+
+// An edit names its item by index: a reorder of the table's own (a sort
+// click, setRowOrder, a TreeTable's expand) commits it first, with the index
+// it was opened on, before the app's handler or the new order sees it.
+TEST_CASE("DataTable cell edit: a sort click commits the open edit to its item before the sort")
+{
+    Scene scene;
+    controls::DataTable *table=scene.table;
+    std::vector<String> order;
+    struct SortRecorder: public event::Handler
+    {
+        void sorted(event::Info) { log->push_back("sort"); }
+        std::vector<String> *log=nullptr;
+    } sorter;
+
+    sorter.log=&order;
+    table->onSortChanged.add(&sorter, &SortRecorder::sorted);
+
+    scene.focusItem(2);
+    scene.key(keys::F2);
+    scene.type("Z");
+    scene.frame();
+    REQUIRE(scene.recorder.edits.size() == 2);
+
+    scene.click(Scene::centre(table->getHeader()->getCells().at(2)));
+    REQUIRE(scene.recorder.edits.size() == 3);
+    CHECK(scene.recorder.edits[2].phase == controls::EditPhase::Commit);
+    CHECK(scene.recorder.edits[2].item == 2);
+    CHECK(scene.recorder.edits[2].text == "<name 2>Z");
+    CHECK_FALSE(table->isEditingCell());
+    CHECK(order.size() == 1);
+    scene.frame();
+    scene.frame();
+    CHECK(scene.recorder.edits.size() == 3);
+}
+
+TEST_CASE("DataTable cell edit: setRowOrder and a removal above commit the open edit, removing its row cancels it")
+{
+    Scene scene(false);
+    controls::DataTable *table=scene.table;
+
+    CHECK(table->editCell(4, 0));
+    scene.type("Z");
+    scene.frame();
+
+    std::vector<controls::DataTableRow *> rows;
+
+    for(int i=table->rowCount()-1; i >= 0; --i)
+        rows.push_back(table->getRow(i));
+    table->setRowOrder(rows);
+    REQUIRE(scene.recorder.edits.size() == 3);
+    CHECK(scene.recorder.edits[2].phase == controls::EditPhase::Commit);
+    CHECK(scene.recorder.edits[2].item == 4);
+    CHECK(scene.recorder.edits[2].text == "<name 4>Z");
+    CHECK_FALSE(table->isEditingCell());
+
+    // name 4 is at index 5 now
+    CHECK(table->editCell(5, 0));
+    table->removeRow(table->getRow(1));
+    REQUIRE(scene.recorder.edits.size() == 5);
+    CHECK(scene.recorder.edits[4].phase == controls::EditPhase::Commit);
+    CHECK(scene.recorder.edits[4].item == 5);
+
+    CHECK(table->editCell(3, 0));
+    table->removeRow(table->getRow(3));
+    REQUIRE(scene.recorder.edits.size() == 7);
+    CHECK(scene.recorder.edits[6].phase == controls::EditPhase::Cancel);
+    CHECK(scene.recorder.edits[6].item == 3);
+}
+
+TEST_CASE("DataTable cell edit: a TreeTable's expand commits the open edit to the node it was on")
+{
+    test::StubRenderer renderer;
+    test::StubSkin skin{&renderer};
+    input::resetPointerState();
+    controls::Canvas *canvas=new controls::Canvas(&skin);
+    canvas->setSize(600, 500);
+
+    controls::TreeTable *tree=canvas->newChild<controls::TreeTable>();
+    tree->setBounds(10, 10, 400, 300);
+    tree->setColumnCount(2);
+    tree->setNodeBinder([](controls::DataTableRow *row, controls::TreeTable::NodeId id, size_t)
+        {
+            row->setCellText(0, "node "+std::to_string(id));
+        });
+    for(controls::TreeTable::NodeId id=1; id <= 5; ++id)
+        tree->addNode(controls::TreeTable::Root, id);
+    for(controls::TreeTable::NodeId id=10; id < 14; ++id)
+        tree->addNode(1, id);
+    tree->setColumnEditor(0, [](controls::Base *parent) -> controls::Base *
+        {
+            return parent->newChild<controls::TextBox>();
+        });
+
+    std::vector<controls::TreeTable::NodeId> committed;
+    struct NodeRecorder: public event::Handler
+    {
+        void record(event::Info info)
+        {
+            if(info.integer == static_cast<size_t>(controls::EditPhase::Commit))
+                nodes->push_back(tree->nodeForItem(static_cast<size_t>(info.point.y)));
+        }
+        controls::TreeTable *tree=nullptr;
+        std::vector<controls::TreeTable::NodeId> *nodes=nullptr;
+    } nodeRecorder;
+
+    nodeRecorder.tree=tree;
+    nodeRecorder.nodes=&committed;
+    tree->onCellEdit.add(&nodeRecorder, &NodeRecorder::record);
+    canvas->updateCanvas();
+    canvas->renderCanvas();
+
+    // node 3 is item 2; expanding node 1 shows its children above it
+    REQUIRE(tree->nodeForItem(2) == 3);
+    CHECK(tree->editCell(2, 0));
+    canvas->updateCanvas();
+    canvas->renderCanvas();
+    tree->setExpanded(1, true);
+    CHECK_FALSE(tree->isEditingCell());
+    REQUIRE(committed.size() == 1);
+    CHECK(committed[0] == 3);
+
+    // collapsing it again: the edit on node 3 (item 6 now) commits as node 3
+    REQUIRE(tree->nodeForItem(6) == 3);
+    CHECK(tree->editCell(6, 0));
+    tree->setExpanded(1, false);
+    REQUIRE(committed.size() == 2);
+    CHECK(committed[1] == 3);
+
+    // expandAll builds the shown rows again in one go: the same
+    REQUIRE(tree->nodeForItem(2) == 3);
+    CHECK(tree->editCell(2, 0));
+    tree->expandAll();
+    REQUIRE(committed.size() == 3);
+    CHECK(committed[2] == 3);
+
+    input::onMouseClicked(canvas, 0, false);
+    HoveredControl=nullptr;
+    KeyboardFocus=nullptr;
+    MouseFocus=nullptr;
+    delete canvas;
 }

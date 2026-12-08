@@ -1093,6 +1093,12 @@ void DataTable::editorEdited(event::Info info)
     onCellEdit.call(this, out);
 }
 
+void DataTable::itemsReordering()
+{
+    if(m_editing)
+        commitCellEdit();
+}
+
 void DataTable::commitCellEdit()
 {
     endCellEdit(true, true);
@@ -1555,6 +1561,8 @@ void DataTable::setSortColumn(int column, SortDirection direction, bool doEvents
     if(column >= 0)
         cells[column]->setSortDirection(direction);
 
+    // the open edit is the item's at this index: closed before the order moves
+    itemsReordering();
     sortOrderChanged();
     if(!doEvents)
         return;
@@ -1621,6 +1629,20 @@ void DataTable::removeRow(DataTableRow *row)
     if(it == m_rows.end())
         return;
 
+    // the edited row going cancels its edit, one above it moves it: commits
+    if(m_editing)
+    {
+        const size_t index=static_cast<size_t>(it-m_rows.begin());
+
+        if(index == m_editItem)
+            cancelCellEdit();
+        else if(index < m_editItem)
+            commitCellEdit();
+        it=std::find(m_rows.begin(), m_rows.end(), row);
+        if(it == m_rows.end())
+            return;
+    }
+
     m_rows.erase(it);
     row->m_table=nullptr;
     // onSelectionChange fires if it was the selected row
@@ -1633,6 +1655,7 @@ void DataTable::clear()
 {
     std::vector<DataTableRow *> rows;
 
+    cancelCellEdit();
     rows.swap(m_rows);
 
     if(m_selection.getSelected())
@@ -1676,6 +1699,7 @@ void DataTable::setRowOrder(const std::vector<DataTableRow *> &rows)
     if(mine != given)
         return;
 
+    itemsReordering();
     for(DataTableRow *row : rows)
         row->bringToFront();
 
@@ -1858,6 +1882,8 @@ void DataTable::itemRowPressed(DataTableRow *row)
 void DataTable::setItemCount(size_t count)
 {
     enterSourceMode();
+    if(m_editing && m_editItem >= count)
+        cancelCellEdit();
     m_virtualBody->setItemCount(count);
 
     if(m_selectedItem != NoItem && m_selectedItem >= count)
@@ -1897,6 +1923,7 @@ void DataTable::setRowBinder(RowBinder binder)
 
 void DataTable::rebind()
 {
+    itemsReordering();
     if(m_virtualBody)
         m_virtualBody->refresh();
 }

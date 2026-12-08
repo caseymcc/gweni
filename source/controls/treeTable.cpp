@@ -1252,6 +1252,7 @@ void TreeTable::applySort()
     if(first == visible.size() && first == m_visible.size())
         return;
 
+    itemsReordering();
     m_visible.swap(visible);
 
     bool rebound=false;
@@ -1326,6 +1327,7 @@ void TreeTable::spliceVisible(size_t at, size_t removed, const VisibleNode *adde
     if(m_filter && m_filterEditDepth > 0)
         return;
 
+    itemsReordering();
     sourceScrollOffset();
     VirtualList *body=getVirtualBody();
     const size_t top=body->firstVisibleItem();
@@ -1553,6 +1555,7 @@ void TreeTable::setAllExpanded(bool expanded)
 
     if(first < visible.size() || first < m_visible.size())
     {
+        itemsReordering();
         m_visible.swap(visible);
         visibleChanged(first, shown);
     }

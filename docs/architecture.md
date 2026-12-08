@@ -4989,7 +4989,11 @@ two programs and the draws. What follows describes both together:
   item's, made the focus item; a click elsewhere commits with the focus left where it
   went. A row scrolled out of view (no row shows the item, or its rect is outside the
   viewport) empties the editor's clip in that arrange and posts the commit, the keyboard
-  given back to the table (`tests/unit/dataTableColumnOrder.cpp`,
+  given back to the table. The edit names its item by index, so a reorder of the table's
+  own commits it first, at the index it was opened on (`DataTable::itemsReordering()`:
+  a sort column set, `setRowOrder`, `rebind()`, a row removed above it, a TreeTable's
+  splice or rebuilt rows); its row removed or its item past a new count cancels it
+  (`tests/unit/dataTableColumnOrder.cpp`,
   `dataTableColumnDrag.cpp`, `dataTableCellEdit.cpp`, `--scenario data-table-edit`).
   DataTableDemo has the first 40 elements, sortable by any column, and
   DataTableVirtualDemo 100 000 generated records in source mode, made into text only as
