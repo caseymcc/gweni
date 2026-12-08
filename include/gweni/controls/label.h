@@ -216,12 +216,19 @@ protected:
     Alignment m_textAlignment=Alignment::Left|Alignment::CenterV;
 //    Alignment m_align;
 
-private:
+    //! How far in from the Label's right edge its Text is cut, in units: a
+    //! part of the Label the text must not draw under (a FilePathEditor's
+    //! browse button). 0, the default, cuts it at the bounds (widened by
+    //! inkMargin() while it fits); more cuts it there whether it fits or
+    //! not. A subclass whose inset changes calls refreshChildClipRects().
+    virtual int textClipRightInset() const { return 0; }
 
     //! Works the clip rects out again from the Label's size, its Text's
     //! bounds and font, and marks (StateChange_Geometry) the subtree of
     //! each child clipped to one of them whose region that changed.
     void refreshChildClipRects();
+
+private:
 
     //! What every child but the Text is clipped to: the bounds, {0, 0, w, h}
     gweni::Rect m_childClip;

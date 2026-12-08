@@ -1,0 +1,556 @@
+/*
+ *  Gweni
+ *  Copyright (c) 2010 Facepunch Studios
+ *  MIT License, see LICENSE
+ *
+ *  controls::FilePathEditor on a real Canvas with the real (un-init()'d)
+ *  textured skin on a StubRenderer, clicked through input::onMouseClicked.
+ *
+ *  The browse button: hidden without a browse handler and shown with one,
+ *  docked inside the field's padding at its height, no Tab stop, the text
+ *  clipped left of it while it shows (and at the bounds when it is hidden);
+ *  disabled with the field and while it is read-only, when a click asks
+ *  nothing and a pending reply is dropped. A click asking the handler with
+ *  the field's text, mode and filters. The reply-by-id rule: a reply at once
+ *  and one later each set the path and commit it (onEdit Begin, Update,
+ *  Commit, one onTextChanged); a reply for a field deleted meanwhile, a
+ *  second reply, one superseded by a later browse() or by a new handler, and
+ *  an empty one (cancelled) change nothing and fire nothing; the path already
+ *  shown fires nothing; a reply while typing is the Update and Commit of that
+ *  edit; an undo gives the text before the reply back; a mixed field takes
+ *  the reply as its value. The validators: setValidator's run on a reply and
+ *  its message shown and cleared by the next; checkExists() in each mode on a
+ *  scratch file and folder (natively; every path passes in the web tree), and
+ *  setExistsValidation() following setMode() and showing and clearing its
+ *  message on the focus leaving.
+ */
+#include "headlessFixture.h"
+
+#include <gweni/controls/canvas.h>
+#include <gweni/controls/filePathEditor.h>
+#include <gweni/inputHandler.h>
+#include <gweni/platforms/platform.h>
+#include <gweni/skins/textured/texturedSkin.h>
+
+#include <doctest/doctest.h>
+
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#if !defined(__EMSCRIPTEN__)
+#include <gweni/utils/filesystem.h>
+#endif
+
+using namespace gweni;
+using controls::EditPhase;
+using controls::FilePathEditor;
+
+namespace
+{
+
+//! Records onEdit's phases and onTextChanged's calls.
+struct Recorder: public event::Handler
+{
+    std::vector<EditPhase> phases;
+    int textChanges=0;
+
+    void edit(event::Info info) { phases.push_back(static_cast<EditPhase>(info.integer)); }
+    void textChanged(event::Info) { ++textChanges; }
+
+    void clear()
+    {
+        phases.clear();
+        textChanges=0;
+    }
+};
+
+const std::vector<EditPhase> wholeEdit{EditPhase::Begin, EditPhase::Update, EditPhase::Commit};
+
+//! The browse requests the handler was given.
+struct Request
+{
+    String current;
+    FilePathEditor::Mode mode;
+    std::vector<FilePathEditor::Filter> filters;
+    FilePathEditor::BrowseReply reply;
+};
+
+struct Scene
+{
+    test::StubRenderer renderer;
+    skin::textured::TexturedSkin skin{&renderer};
+    controls::Canvas *canvas=nullptr;
+    FilePathEditor *field=nullptr;
+    Recorder events;
+    std::vector<Request> requests;
+    double clock=10.0;
+
+    Scene()
+    {
+        // a second apart per press, so two presses are never a double click
+        platform::setTimeSource([this]() { return clock; });
+        canvas=new controls::Canvas(&skin);
+        canvas->setSize(640, 480);
+        field=newField();
+        frame();
+    }
+
+    Scene(const Scene &)=delete;
+    Scene &operator=(const Scene &)=delete;
+
+    ~Scene()
+    {
+        // the hovered control, the focus and the button state are process-global
+        input::onMouseClicked(canvas, 0, false);
+        HoveredControl=nullptr;
+        KeyboardFocus=nullptr;
+        MouseFocus=nullptr;
+        delete canvas;
+        platform::setTimeSource(nullptr);
+    }
+
+    FilePathEditor *newField()
+    {
+        FilePathEditor *made=canvas->newChild<FilePathEditor>();
+
+        made->setPos(20, 20);
+        made->setWidth(300);
+        made->asValueEditor()->onEdit.add(&events, &Recorder::edit);
+        made->onTextChangedCaller.add(&events, &Recorder::textChanged);
+        return made;
+    }
+
+    //! Keeps each request for a later reply.
+    void keepRequests(FilePathEditor *on=nullptr)
+    {
+        (on?on:field)->setBrowseHandler([this](const String &current, FilePathEditor::Mode mode,
+            const std::vector<FilePathEditor::Filter> &filters, FilePathEditor::BrowseReply reply) {
+            requests.push_back({current, mode, filters, std::move(reply)});
+        });
+    }
+
+    void frame()
+    {
+        canvas->updateCanvas();
+        canvas->renderCanvas();
+    }
+
+    void clickOn(controls::Base *control)
+    {
+        const Point at=control->localPosToCanvas();
+
+        clock+=1.0;
+        canvas->inputMouseMoved(at.x+control->getWidth()/2, at.y+control->getHeight()/2, 0, 0);
+        input::onMouseClicked(canvas, 0, true);
+        input::onMouseClicked(canvas, 0, false);
+        frame();
+    }
+};
+
+}//namespace
+
+TEST_CASE("FilePathEditor: the button shows only with a browse handler, inside the field's padding")
+{
+    Scene scene;
+    FilePathEditor *field=scene.field;
+    controls::internal::FilePathBrowseButton *button=field->getButton();
+
+    CHECK(button->hidden());
+    CHECK_FALSE(field->hasBrowseHandler());
+
+    scene.keepRequests();
+    scene.frame();
+    CHECK_FALSE(button->hidden());
+    CHECK(button->getWidth() == FilePathEditor::ButtonWidth);
+    CHECK((button->getDock() == DockPosition::Right));
+    CHECK_FALSE(button->isTabable());
+
+    const Padding &padding=field->getPadding();
+
+    CHECK(button->getBounds().x+button->getWidth() == field->getWidth()-padding.right);
+    CHECK(button->getBounds().y == padding.top);
+    CHECK(button->getBounds().y+button->getHeight() == field->getFieldHeight()-padding.bottom);
+
+    // a path longer than the field is cut left of the button
+    field->setText("/a/very/long/path/that/does/not/fit/in/the/field/at/all/so/it/scrolls/under/the/button.png");
+    field->focus();
+    field->moveCaretToend();
+    scene.frame();
+
+    const Rect *clip=field->getChildClipRect(field->getTextControl());
+
+    REQUIRE((clip != nullptr));
+    CHECK(clip->x+clip->w == button->getBounds().x);
+
+    // the caret is left of the button, not under it
+    CHECK(field->getCaretBounds().x < button->getBounds().x);
+
+    // without a handler, hidden again, and the text cut at the bounds
+    field->setBrowseHandler(nullptr);
+    scene.frame();
+    CHECK(button->hidden());
+    clip=field->getChildClipRect(field->getTextControl());
+    CHECK(clip->x+clip->w == field->getWidth());
+}
+
+TEST_CASE("FilePathEditor: a click asks the handler with the text, the mode and the filters")
+{
+    Scene scene;
+    FilePathEditor *field=scene.field;
+
+    scene.keepRequests();
+    field->setMode(FilePathEditor::Mode::SaveFile);
+    field->setFilters({{"Images", {"*.png", "*.jpg"}}, {"All files", {"*"}}});
+    field->setText("/home/me/shot.png");
+    scene.frame();
+
+    scene.clickOn(field->getButton());
+    REQUIRE(scene.requests.size() == 1);
+    CHECK(scene.requests[0].current == "/home/me/shot.png");
+    CHECK((scene.requests[0].mode == FilePathEditor::Mode::SaveFile));
+    CHECK(scene.requests[0].filters == field->getFilters());
+    CHECK(field->isBrowsing());
+    // asking is no edit
+    CHECK(scene.events.phases.empty());
+}
+
+TEST_CASE("FilePathEditor: a reply at once sets the path and commits it")
+{
+    Scene scene;
+    FilePathEditor *field=scene.field;
+    int asked=0;
+
+    field->setBrowseHandler([&](const String &, FilePathEditor::Mode, const std::vector<FilePathEditor::Filter> &,
+        FilePathEditor::BrowseReply reply) {
+        ++asked;
+        reply("/data/scene.json");
+    });
+    scene.frame();
+    scene.events.clear();
+
+    scene.clickOn(field->getButton());
+    CHECK(asked == 1);
+    CHECK(field->getText() == "/data/scene.json");
+    CHECK(field->asValueEditor()->valueText() == "/data/scene.json");
+    CHECK(scene.events.phases == wholeEdit);
+    CHECK(scene.events.textChanges == 1);
+    CHECK_FALSE(field->asValueEditor()->isEditing());
+    CHECK_FALSE(field->isBrowsing());
+
+    // the path already shown changes nothing and fires nothing
+    scene.events.clear();
+    scene.clickOn(field->getButton());
+    CHECK(asked == 2);
+    CHECK(scene.events.phases.empty());
+    CHECK(scene.events.textChanges == 0);
+}
+
+TEST_CASE("FilePathEditor: a later reply sets the path; a second, a superseded or an empty one does nothing")
+{
+    Scene scene;
+    FilePathEditor *field=scene.field;
+
+    scene.keepRequests();
+    field->setText("old.txt");
+    scene.frame();
+    scene.events.clear();
+
+    field->browse();
+    REQUIRE(scene.requests.size() == 1);
+    scene.frame();
+    scene.frame();
+    CHECK(field->getText() == "old.txt");
+
+    scene.requests[0].reply("/later/new.txt");
+    CHECK(field->getText() == "/later/new.txt");
+    CHECK(scene.events.phases == wholeEdit);
+    CHECK(scene.events.textChanges == 1);
+
+    // a second reply to the same request
+    scene.events.clear();
+    scene.requests[0].reply("/again.txt");
+    CHECK(field->getText() == "/later/new.txt");
+    CHECK(scene.events.phases.empty());
+
+    // a request superseded by a later browse()
+    field->browse();
+    field->browse();
+    REQUIRE(scene.requests.size() == 3);
+    scene.requests[1].reply("/superseded.txt");
+    CHECK(field->getText() == "/later/new.txt");
+    CHECK(field->isBrowsing());
+    scene.requests[2].reply("/latest.txt");
+    CHECK(field->getText() == "/latest.txt");
+
+    // one superseded by a new handler
+    scene.events.clear();
+    field->browse();
+    REQUIRE(scene.requests.size() == 4);
+    scene.keepRequests();
+    CHECK_FALSE(field->isBrowsing());
+    scene.requests[3].reply("/old-handler.txt");
+    CHECK(field->getText() == "/latest.txt");
+
+    // an empty reply is a cancelled dialog: it ends the request, nothing else
+    field->browse();
+    REQUIRE(scene.requests.size() == 5);
+    scene.requests[4].reply("");
+    CHECK(field->getText() == "/latest.txt");
+    CHECK_FALSE(field->isBrowsing());
+    CHECK(scene.events.phases.empty());
+    CHECK(scene.events.textChanges == 0);
+}
+
+TEST_CASE("FilePathEditor: a reply for a field deleted meanwhile does nothing")
+{
+    Scene scene;
+    FilePathEditor *field=scene.field;
+    FilePathEditor *other=scene.newField();
+
+    scene.keepRequests();
+    scene.keepRequests(other);
+    scene.frame();
+
+    field->browse();
+    REQUIRE(scene.requests.size() == 1);
+    delete field;
+    scene.field=nullptr;
+    scene.frame();
+    scene.events.clear();
+
+    // the other field, with a request of its own, takes nothing of it
+    other->browse();
+    REQUIRE(scene.requests.size() == 2);
+    scene.requests[0].reply("/for/the/deleted.txt");
+    CHECK(other->getText().empty());
+    CHECK(scene.events.phases.empty());
+    CHECK(other->isBrowsing());
+
+    scene.requests[1].reply("/for/the/other.txt");
+    CHECK(other->getText() == "/for/the/other.txt");
+}
+
+TEST_CASE("FilePathEditor: disabled or read-only, the button is disabled and a pending reply dropped")
+{
+    Scene scene;
+    FilePathEditor *field=scene.field;
+    controls::internal::FilePathBrowseButton *button=field->getButton();
+
+    scene.keepRequests();
+    scene.frame();
+
+    field->browse();
+    REQUIRE(scene.requests.size() == 1);
+    field->setDisabled(true);
+    scene.frame();
+    CHECK(button->isDisabled());
+    CHECK_FALSE(field->isBrowsing());
+    scene.requests[0].reply("/disabled.txt");
+    CHECK(field->getText().empty());
+    field->browse();
+    scene.clickOn(button);
+    CHECK(scene.requests.size() == 1);
+
+    field->setDisabled(false);
+    CHECK_FALSE(button->isDisabled());
+
+    field->browse();
+    REQUIRE(scene.requests.size() == 2);
+    field->asValueEditor()->setReadOnly(true);
+    CHECK(button->isDisabled());
+    scene.requests[1].reply("/read-only.txt");
+    CHECK(field->getText().empty());
+    field->browse();
+    CHECK(scene.requests.size() == 2);
+
+    field->asValueEditor()->setReadOnly(false);
+    CHECK_FALSE(button->isDisabled());
+    CHECK(scene.events.phases.empty());
+}
+
+TEST_CASE("FilePathEditor: a reply while typing commits that edit; undo gives the text back")
+{
+    Scene scene;
+    FilePathEditor *field=scene.field;
+
+    scene.keepRequests();
+    field->setText("ab");
+    scene.frame();
+    scene.events.clear();
+
+    field->focus();
+    field->moveCaretToend();
+    scene.canvas->inputCharacter('c');
+    CHECK(field->getText() == "abc");
+    CHECK(scene.events.phases == std::vector<EditPhase>{EditPhase::Begin, EditPhase::Update});
+
+    field->browse();
+    REQUIRE(scene.requests.size() == 1);
+    scene.requests[0].reply("/picked.txt");
+    CHECK(field->getText() == "/picked.txt");
+    CHECK(scene.events.phases == std::vector<EditPhase>{EditPhase::Begin, EditPhase::Update,
+        EditPhase::Update, EditPhase::Commit});
+
+    // the reply is an undo step of its own
+    CHECK(field->undo());
+    CHECK(field->getText() == "abc");
+}
+
+TEST_CASE("FilePathEditor: a mixed field takes the reply as its value")
+{
+    Scene scene;
+    FilePathEditor *field=scene.field;
+
+    scene.keepRequests();
+    field->setText("/beneath.txt");
+    field->asValueEditor()->setMixed(true);
+    scene.frame();
+    scene.events.clear();
+    CHECK(field->getText().empty());
+
+    // even the path beneath: the user gave the field a value
+    field->browse();
+    REQUIRE(scene.requests.size() == 1);
+    scene.requests[0].reply("/beneath.txt");
+    CHECK_FALSE(field->asValueEditor()->isMixed());
+    CHECK(field->getText() == "/beneath.txt");
+    CHECK(scene.events.phases == wholeEdit);
+}
+
+TEST_CASE("FilePathEditor: the validator runs on a reply, its message shown and cleared")
+{
+    Scene scene;
+    FilePathEditor *field=scene.field;
+
+    scene.keepRequests();
+    field->setValidator([](const String &text) {
+        return (text.size() > 4 && text.compare(text.size()-4, 4, ".png") == 0)?String():String("Not a PNG");
+    });
+    scene.frame();
+
+    field->browse();
+    scene.requests.back().reply("/a/b.jpg");
+    CHECK(field->getError() == "Not a PNG");
+    scene.frame();
+    REQUIRE(field->getMessageText() != nullptr);
+    CHECK(field->getMessageText()->visible());
+
+    field->browse();
+    scene.requests.back().reply("/a/b.png");
+    CHECK_FALSE(field->hasError());
+}
+
+#if !defined(__EMSCRIPTEN__)
+
+namespace
+{
+
+//! A scratch folder holding a file, removed with it.
+struct Scratch
+{
+    fs::path dir;
+    fs::path file;
+
+    Scratch()
+    {
+        dir=fs::temp_directory_path()/("gweni-filepath-"+std::to_string(reinterpret_cast<uintptr_t>(this)));
+        fs::create_directories(dir);
+        file=dir/"file.txt";
+        FILE *out=fopen(file.string().c_str(), "wb");
+
+        if(out)
+        {
+            fputs("x", out);
+            fclose(out);
+        }
+    }
+
+    ~Scratch()
+    {
+        std::error_code error;
+
+        fs::remove_all(dir, error);
+    }
+};
+
+}//namespace
+
+TEST_CASE("FilePathEditor: checkExists in each mode")
+{
+    using Mode=FilePathEditor::Mode;
+    Scratch scratch;
+    const String dir=scratch.dir.string();
+    const String file=scratch.file.string();
+    const String missing=(scratch.dir/"missing.txt").string();
+    const String missingDir=(scratch.dir/"no"/"such.txt").string();
+
+    REQUIRE(FilePathEditor::existsCheckAvailable());
+
+    // an empty path passes in every mode
+    CHECK(FilePathEditor::checkExists("", Mode::OpenFile).empty());
+    CHECK(FilePathEditor::checkExists("", Mode::SaveFile).empty());
+    CHECK(FilePathEditor::checkExists("", Mode::Folder).empty());
+
+    CHECK(FilePathEditor::checkExists(file, Mode::OpenFile).empty());
+    CHECK(FilePathEditor::checkExists(missing, Mode::OpenFile) == "No such file");
+    CHECK(FilePathEditor::checkExists(dir, Mode::OpenFile) == "Is a folder");
+
+    CHECK(FilePathEditor::checkExists(dir, Mode::Folder).empty());
+    CHECK(FilePathEditor::checkExists(missing, Mode::Folder) == "No such folder");
+    CHECK(FilePathEditor::checkExists(file, Mode::Folder) == "Not a folder");
+
+    CHECK(FilePathEditor::checkExists(missing, Mode::SaveFile).empty());
+    CHECK(FilePathEditor::checkExists(file, Mode::SaveFile).empty());
+    CHECK(FilePathEditor::checkExists("relative.txt", Mode::SaveFile).empty());
+    CHECK(FilePathEditor::checkExists(dir, Mode::SaveFile) == "Is a folder");
+    CHECK(FilePathEditor::checkExists(missingDir, Mode::SaveFile) == "No such folder");
+}
+
+TEST_CASE("FilePathEditor: the exists-validator follows the mode, shown and cleared on the focus leaving")
+{
+    Scratch scratch;
+    Scene scene;
+    FilePathEditor *field=scene.field;
+    FilePathEditor *other=scene.newField();
+
+    other->setPos(20, 80);
+    field->setExistsValidation(true);
+    CHECK(field->hasValidator());
+
+    field->setText((scratch.dir/"missing.txt").string());
+    field->focus();
+    other->focus();
+    CHECK(field->getError() == "No such file");
+
+    // the mode is read when it runs
+    field->setMode(FilePathEditor::Mode::SaveFile);
+    field->focus();
+    other->focus();
+    CHECK_FALSE(field->hasError());
+
+    field->setMode(FilePathEditor::Mode::Folder);
+    field->setText(scratch.file.string());
+    field->focus();
+    other->focus();
+    CHECK(field->getError() == "Not a folder");
+
+    field->setText(scratch.dir.string());
+    field->focus();
+    other->focus();
+    CHECK_FALSE(field->hasError());
+
+    field->setExistsValidation(false);
+    CHECK_FALSE(field->hasValidator());
+}
+
+#else
+
+TEST_CASE("FilePathEditor: without a file system every path passes")
+{
+    CHECK_FALSE(FilePathEditor::existsCheckAvailable());
+    CHECK(FilePathEditor::checkExists("/no/such/file", FilePathEditor::Mode::OpenFile).empty());
+    CHECK(FilePathEditor::checkExists("/no/such/folder", FilePathEditor::Mode::Folder).empty());
+}
+
+#endif

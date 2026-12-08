@@ -44,6 +44,7 @@
 #include <gweni/controls/dialogs/fileOpen.h>
 #include <gweni/controls/dialogs/fileSave.h>
 #include <gweni/controls/dialogs/folderOpen.h>
+#include <gweni/controls/filePathEditor.h>
 #include <gweni/controls/dialogs/query.h>
 #include <gweni/controls/dockLayout.h>
 #include <gweni/controls/dockSpace.h>

@@ -62,6 +62,7 @@
 #include "gweni/controls/dataTable.h"
 #include "gweni/controls/treeTable.h"
 #include "gweni/controls/dateEdit.h"
+#include "gweni/controls/filePathEditor.h"
 #include "gweni/controls/treeNode.h"
 #include "gweni/controls/propertyTree.h"
 #include "gweni/tools/inspector.h"
@@ -2709,6 +2710,60 @@ void DateEditButton::update(renderer::Base *renderer, controls::Base *baseContro
     }
     else
         renderer->hidePrimitive(m_primitives[1]);
+}
+
+///////////////////////////////////////////////////////////////////////////
+//FilePathBrowseButton
+void FilePathBrowseButton::update(renderer::Base *renderer, controls::Base *baseControl)
+{
+    if(m_primitives.size() < 4)
+        return;
+
+    controls::internal::FilePathBrowseButton *button=static_cast<controls::internal::FilePathBrowseButton *>(baseControl);
+    const auto &colors=baseControl->getSkin()->Colors.DateEdit;
+    const gweni::Rect r=baseControl->getRenderBounds();
+    const bool visible=baseControl->visible() && r.w > 0 && r.h > 0;
+    const tokyonight::Surface *surface=nullptr;
+    gweni::Color glyph=colors.Button;
+
+    if(button->isDisabled())
+        glyph=colors.ButtonDisabled;
+    else if(button->isDepressed())
+    {
+        surface=&tokyonight::DateEditButtonDown;
+        glyph=colors.ButtonHover;
+    }
+    else if(button->isHovered())
+    {
+        surface=&tokyonight::DateEditButtonHover;
+        glyph=colors.ButtonHover;
+    }
+
+    // at rest there is no surface: a hidden slot, the field's fill showing
+    if(visible && surface)
+        tokyonight::paintSurface(renderer, &m_primitives[0], baseControl, *surface);
+    else
+        renderer->hidePrimitive(m_primitives[0]);
+
+    // three round 2-unit dots, 2 apart, centred
+    const int dot=2;
+    const int gap=2;
+    const int x0=r.x+(r.w-(3*dot+2*gap))/2;
+    const int y=r.y+(r.h-dot)/2;
+
+    for(size_t i=0; i < 3; ++i)
+    {
+        if(!visible)
+        {
+            renderer->hidePrimitive(m_primitives[1+i]);
+            continue;
+        }
+
+        const gweni::Rect rect{x0+static_cast<int>(i)*(dot+gap), y, dot, dot};
+
+        renderer->drawRoundedRect(m_primitives[1+i], rect, dot*0.5f, 0.0f, glyph, glyph, glyph,
+            baseControl->getZIndex()+1);
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -9166,6 +9221,7 @@ template class ControlRegister<DataTableColumnGrip>;
 template class ControlRegister<DataTableRow>;
 template class ControlRegister<TreeTableExpander>;
 template class ControlRegister<DateEditButton>;
+template class ControlRegister<FilePathBrowseButton>;
 
 // The anchor (texturedSkin.h): pulls this object out of libgweni.a, and with it
 // every ControlRegister initializer above.

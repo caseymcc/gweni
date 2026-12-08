@@ -2699,6 +2699,24 @@ public:
     inline static const std::string_view name="DateEditButton";
 };
 
+// A FilePathEditor's browse button: [0] a surface only while hovered or
+// pressed (DateEditButtonHover, DateEditButtonDown, the field buttons'), [1..3]
+// an ellipsis's three dots at getZIndex()+1 in the DateEditButton* text
+// colours.
+class FilePathBrowseButton:public textured::ControlRegister<FilePathBrowseButton>
+{
+public:
+    static void staticInit(TexturedSkin *) { m_staticInit=true; }
+
+    size_t requiredPrimitives() override { return 4; }
+    // the dots are drawn at getZIndex()+1
+    size_t depthLayers() override { return 2; }
+
+    void update(renderer::Base *renderer, controls::Base *baseControl) override;
+
+    inline static const std::string_view name="FilePathBrowseButton";
+};
+
 
 // The track of both bars (VerticalScrollBar and HorizontalScrollBar find it
 // through their parent type): one ScrollTrack surface the whole length of the

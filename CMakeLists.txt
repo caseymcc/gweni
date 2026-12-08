@@ -318,6 +318,8 @@ set(GWENI_CONTROL_SOURCES
     source/controls/dataTable.cpp
     include/gweni/controls/dateEdit.h
     source/controls/dateEdit.cpp
+    include/gweni/controls/filePathEditor.h
+    source/controls/filePathEditor.cpp
     include/gweni/controls/treeTable.h
     source/controls/treeTable.cpp
     include/gweni/controls/dockLayout.h

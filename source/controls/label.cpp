@@ -146,6 +146,13 @@ void Label::refreshChildClipRects()
     else
         m_textClip=m_childClip;
 
+    // a part the text must not draw under: cut there, fitting or not
+    const int inset=textClipRightInset();
+    const int right=m_bounds.w-inset;
+
+    if((inset > 0) && (m_textClip.x+m_textClip.w > right))
+        m_textClip.w=std::max(0, right-m_textClip.x);
+
     // A subclass may clip its children otherwise (TabButton, none).
     const bool childMarks=!(oldChild == m_childClip) && clipRectRegionChanged(oldChild, m_childClip);
     const bool textMarks=!(oldText == m_textClip) && (getChildClipRect(m_text) == &m_textClip)

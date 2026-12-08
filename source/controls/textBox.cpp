@@ -1294,8 +1294,10 @@ void TextBox::makeCaretVisible()
 {
     const Size text=m_text->refreshSize(false);
     const Alignment textAlignment=getTextAlignment();
+    // the width the text shows in: left of a part it must not draw under
+    const int width=getWidth()-textClipRightInset();
 
-    if(text.width < getWidth())
+    if(text.width < width)
     {
         alignText(textAlignment);
     }
@@ -1309,15 +1311,15 @@ void TextBox::makeCaretVisible()
         // clamped below: the box may have grown since the text was scrolled.
         int x=m_text->getX();
 
-        if(iRealCaretPos > getWidth()-iSlidingZone)
-            x=getWidth()-iCaretPos-iSlidingZone;
+        if(iRealCaretPos > width-iSlidingZone)
+            x=width-iCaretPos-iSlidingZone;
 
         if(iRealCaretPos < iSlidingZone)
             x=-iCaretPos+iSlidingZone;
 
         // Don't show too much whitespace to the right
-        if(x+text.width < getWidth()-getPadding().right)
-            x=-text.width+(getWidth()-getPadding().right);
+        if(x+text.width < width-getPadding().right)
+            x=-text.width+(width-getPadding().right);
 
         // Or the left
         if(x > getPadding().left)
