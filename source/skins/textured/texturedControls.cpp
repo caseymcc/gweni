@@ -7965,6 +7965,13 @@ void Window::update(renderer::Base *renderer, controls::Base *baseControl)
     if(m_primitives.empty())
         return;
 
+    // a window whose body is off (setShouldDrawBackground(false): an app draws
+    // its own surface under the content) hides its primitive
+    if(!baseControl->shouldDrawBackground())
+    {
+        renderer->hidePrimitive(m_primitives[0]);
+        return;
+    }
     tokyonight::paintSurface(renderer, m_primitives.data(), baseControl, tokyonight::Window);
 }
 

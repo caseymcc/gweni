@@ -439,6 +439,27 @@ TEST_CASE("setMaximized switches the maximise button's glyph on a change only")
     CHECK(scene.renderer.lastIcon(ids[1])->kind == 4);
 }
 
+TEST_CASE("a WindowControl with setShouldDrawBackground(false) draws no body, and draws it again when it is back on")
+{
+    // an app that puts a window's content on a surface of its own (desire's game shell docks windows in panels it
+    // draws) turns the window's body off; the Window renderer hides its primitive rather than draw it
+    WindowScene scene;
+    scene.frame();
+
+    const std::vector<size_t> ids=scene.window->getSkinControl()->getPrimitives();
+    REQUIRE_FALSE(ids.empty());
+    CHECK(scene.renderer.drewInto(ids[0]));
+
+    scene.window->setShouldDrawBackground(false);
+    scene.frame();
+    CHECK(scene.renderer.hid(ids[0]));
+    CHECK_FALSE(scene.renderer.drewInto(ids[0]));
+
+    scene.window->setShouldDrawBackground(true);
+    scene.frame();
+    CHECK(scene.renderer.drewInto(ids[0]));
+}
+
 TEST_CASE("WindowControl::setClosable(false) hides the close button's surface and glyph")
 {
     WindowScene scene;
