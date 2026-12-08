@@ -5866,7 +5866,8 @@ two programs and the draws. What follows describes both together:
   ("The edit lifecycle"; none when a handler put the state back). Its `ValueEditor`'s
   value is the state's text, `setValueText()` of a state's text showing that state
   (and a paste firing `onStateChanged`, as the user's change); Ctrl+C and Ctrl+V while
-  focused. It takes the focus and Tab; disabled it takes no press, key, focus or Tab.
+  focused. Read-only, it takes the focus and Ctrl+C but no cycle or change events.
+  It takes the focus and Tab; disabled it takes no press, key, focus or Tab.
 
   Its width is its widest state's, so a cycle lays nothing out. The Text holds every
   state's text as its size strings (`Text::setSizeStrings`: a Text's preferred width
@@ -9797,6 +9798,7 @@ applied is cancelled, a TextBox's open typing step commits). Each editor guards 
   not yet read when it is set is reverted and the value's edit cancelled, so a lost focus after it
   takes nothing.
 - `CheckBox`, `CheckBoxWithLabel` (its box with it) and `Switch` take no toggle;
+  `MultiStateButton` takes no cycle, still taking the focus and Ctrl+C;
   `SegmentedButtons`' keys move the focus alone and a segment's press selects nothing.
 - `ComboBox` opens no list (an open one closes) and its keys pick nothing; `SearchComboBox` opens no
   list, picks nothing, its field takes no typing and its chips show no x (a chip without its

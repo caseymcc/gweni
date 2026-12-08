@@ -133,7 +133,7 @@ bool MultiStateButton::parseState(const String &text)
 
 void MultiStateButton::onPress(event::Info info)
 {
-    if(isDisabled())
+    if(isDisabled() || m_edits.isReadOnly())
         return;
 
     cycle(!input::isShiftDown());

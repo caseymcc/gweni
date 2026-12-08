@@ -14,7 +14,9 @@
  *  - the button is as wide as its widest state, whichever is shown, and a
  *    cycle lays nothing out and calls no Base::invalidate();
  *  - with one state a click changes nothing and fires nothing;
- *  - disabled, it takes no press, key, focus or Tab, and gives up the focus.
+ *  - disabled, it takes no press, key, focus or Tab, and gives up the focus;
+ *  - read-only, clicks and Space (with Shift too) cycle nothing and fire no
+ *    events, but the button takes the focus and Ctrl+C still copies its value.
  */
 #include "headlessFixture.h"
 
@@ -334,4 +336,58 @@ TEST_CASE("MultiStateButton: disabled, it takes no press, key, focus or Tab")
     CHECK(control->isTabable());
     scene.click(control);
     CHECK(control->getState() == 1);
+}
+
+TEST_CASE("MultiStateButton: read-only takes no cycle or events, keeps focus and Ctrl+C")
+{
+    Scene scene;
+    MultiStateButton *control=scene.button();
+    Counter changed, edits;
+
+    control->setState(1);
+    control->onStateChanged.add(&changed, &Counter::count);
+    control->asValueEditor()->onEdit.add(&edits, &Counter::edited);
+    control->asValueEditor()->setReadOnly(true);
+    scene.frame();
+
+    SUBCASE("click")
+    {
+        scene.click(control);
+    }
+    SUBCASE("Shift+click")
+    {
+        scene.click(control, true);
+    }
+    SUBCASE("Space")
+    {
+        control->focus();
+        scene.key(keys::Space);
+    }
+    SUBCASE("Shift+Space")
+    {
+        control->focus();
+        scene.key(keys::Space, true);
+    }
+
+    CHECK(control->getState() == 1);
+    CHECK(changed.calls == 0);
+    CHECK(edits.phases.empty());
+    CHECK(KeyboardFocus == control);
+    CHECK(control->isTabable());
+
+    platform::setClipboardText("");
+    input::onKeyEvent(scene.canvas, keys::Control, true);
+    scene.canvas->inputCharacter('c');
+    input::onKeyEvent(scene.canvas, keys::Control, false);
+    CHECK(platform::getClipboardText() == "Hidden");
+    CHECK(control->getState() == 1);
+    CHECK(changed.calls == 0);
+    CHECK(edits.phases.empty());
+    platform::setClipboardText("");
+
+    control->asValueEditor()->setReadOnly(false);
+    scene.click(control);
+    CHECK(control->getState() == 2);
+    CHECK(changed.calls == 1);
+    CHECK(edits.phases.size() == 3);
 }
