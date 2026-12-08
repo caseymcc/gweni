@@ -18,7 +18,8 @@
  *  unfocused. Up and Down move the exclusive selection with the focus, a
  *  move writing the two segments' slots alone, and in one layout pass.
  *  Turned back to a row, the segments have their first bounds and edges
- *  again.
+ *  again. A Fixed row whose first segment is the widest, whose bounds the
+ *  turn leaves as they were, still draws that segment's new ends.
  */
 #include "headlessFixture.h"
 
@@ -368,4 +369,33 @@ TEST_CASE("Segmented column: turned back to a row, the segments are as they were
         CHECK((row->getSegment(i)->getBounds() == before[i]));
         CHECK(scene.fillOf(i).edges == edges[i]);
     }
+}
+
+TEST_CASE("Segmented column: a row turned whose widest segment is first draws that segment's ends again")
+{
+    Scene scene;
+
+    // a Fixed row whose first segment is the widest: turned to a column and
+    // back, that segment's bounds stay as they were, so only setOrientation
+    // can draw its new corner mask
+    scene.row->delayedDelete();
+    scene.row=scene.canvas->newChild<SegmentedButtons>();
+    SegmentedButtons *row=scene.row;
+
+    row->setPos(20, 20);
+    row->setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
+    row->setSize(300, 200);
+    for(const char *text : {"The widest one", "B", "Cc"})
+        row->addSegment(text);
+    scene.settle();
+    const uint8_t rowEdges=scene.fillOf(0).edges;
+    const Rect rowBounds=row->getSegment(0)->getBounds();
+
+    row->setOrientation(SegmentedButtons::Orientation::Vertical);
+    scene.settle();
+    CHECK((row->getSegment(0)->getBounds() == rowBounds));
+    CHECK(scene.fillOf(0).edges == kBottomJoined);
+    row->setOrientation(SegmentedButtons::Orientation::Horizontal);
+    scene.settle();
+    CHECK(scene.fillOf(0).edges == rowEdges);
 }

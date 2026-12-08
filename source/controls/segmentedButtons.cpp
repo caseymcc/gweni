@@ -456,8 +456,9 @@ void SegmentedButtons::setOrientation(Orientation orientation)
         return;
 
     m_orientation=orientation;
-    // every segment but a lone one gets new bounds, which draws its joints
-    // and rounded ends again
+    // a segment whose bounds stay (the widest first one) still has new
+    // joints and rounded ends, so every one is drawn again
+    restyleSegments();
     invalidate();
 }
 
