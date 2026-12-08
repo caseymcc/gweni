@@ -9,6 +9,7 @@
 #include <gweni/controls/checkBox.h>
 #include <gweni/controls/colorEdit.h>
 #include <gweni/controls/dragNumber.h>
+#include <gweni/controls/keyBindingEditor.h>
 #include <gweni/controls/propertySlider.h>
 #include <gweni/controls/searchComboBox.h>
 #include <gweni/controls/switch.h>
@@ -115,6 +116,12 @@ std::map<String, PropertyEditorFactory> &registry()
             for(const String &option : hints.options)
                 box->addOption(option);
             return box;
+        }},
+        {"key", [](Base *parent, const PropertyEditorHints &hints) -> Base * {
+            KeyBindingEditor *field=parent->newChild<KeyBindingEditor>();
+
+            field->setCaptureMouse(hints.captureMouse);
+            return field;
         }},
         {"string", [](Base *parent, const PropertyEditorHints &) -> Base * {
             TextBox *box=parent->newChild<TextBox>();

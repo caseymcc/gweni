@@ -304,7 +304,8 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
     # tree table's drops and filter keystrokes, the dock's drags, floats,
     # folds, restores and workspace switches, the value editors'
     # states set and cleared, read-only attempts and mixed editors' first
-    # edits, the multi-state button's cycles, the data table's column
+    # edits, the multi-state button's cycles, the key binding editor's
+    # captures, cancels, clears and conflicts, the data table's column
     # moves and cell edits, and the property grid's edits, resets, pastes,
     # lazy expand and search
     foreach(verify_scenario interaction resize scale clip tooltip context-menu stats-overlay
@@ -313,7 +314,7 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
             tree-table tree-table-live tree-table-dnd tree-table-filter multi-select split-button breadcrumb toolbar range-slider stepper code-view rich-text markdown
             markdown-images search-combo command-palette reorder calendar date-time translucency opacity knob hex-view
             gradient-editor color-edit curve-editor sequencer touch ime lazy-pages terminal split-container overlay-panel drawer
-            thumbnail-grid property-slider dock editor-states multi-state-button data-table-edit property-grid)
+            thumbnail-grid property-slider dock editor-states multi-state-button key-binding data-table-edit property-grid)
         string(REPLACE "-" "_" verify_name "${verify_scenario}")
         set(verify_flags)
         if(verify_scenario STREQUAL "navigation-rail" OR verify_scenario STREQUAL "knob"
@@ -1095,6 +1096,18 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     gweni_whole_app_test(controltest_multi_state_button 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario multi-state-button --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/multi_state_button@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
+    # KeyBindingDemo, the clock frozen and its label not following: captures
+    # of Ctrl+Shift+P, F5 and the middle button, Escape, a lost focus and
+    # Backspace, and a conflict shown and cleared each write the field's ids
+    # alone and change no pixel outside it; F10 (a tool key) is taken before
+    # the capturing field; the grid's key row captures; a capturing field
+    # draws no caret; settled frames write nothing and the demo gives its ids
+    # back
+    gweni_whole_app_test(controltest_key_binding 60
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario key-binding --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/key_binding@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
     # OverlayPanelDemo, the clock stepping: its Notifications panel placed at

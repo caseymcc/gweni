@@ -10,7 +10,7 @@
  *  range, a track press and a paste rounded; bool a
  *  Switch, or a CheckBoxWithLabel with no label when asked; vec2..4 a VectorField of that many
  *  components; color a ColorEdit; enum a SearchComboBox of the options; string
- *  a TextBox whose Escape cancels), each a value editor whose setValueText()
+ *  a TextBox whose Escape cancels; key a KeyBindingEditor), each a value editor whose setValueText()
  *  and valueText() round-trip its value. registerPropertyEditor() adds an
  *  app's type, replaces a built-in one and, with no factory, removes one; an
  *  unknown type, or a factory making no value editor, gives null and leaves
@@ -29,6 +29,7 @@
 #include <gweni/controls/checkBox.h>
 #include <gweni/controls/colorEdit.h>
 #include <gweni/controls/dragNumber.h>
+#include <gweni/controls/keyBindingEditor.h>
 #include <gweni/controls/properties.h>
 #include <gweni/controls/propertyEditors.h>
 #include <gweni/controls/propertySlider.h>
@@ -137,6 +138,10 @@ TEST_CASE("the built-in property types make their editors, each a value editor t
         {"string", {}, "hello", "hello", [](controls::Base *e) {
             auto *box=gweni_cast<controls::TextBox>(e);
             return box && box->getEscapeCancelsEdit();
+        }},
+        {"key", {}, "ctrl+shift+p", "Ctrl+Shift+P", [](controls::Base *e) {
+            auto *field=gweni_cast<controls::KeyBindingEditor>(e);
+            return field && !field->getCaptureMouse();
         }},
     };
 

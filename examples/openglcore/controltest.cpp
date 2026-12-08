@@ -212,7 +212,8 @@
  *                       reorder |
  *                       calendar | date-time | translucency |
  *                       gradient-editor | color-edit | curve-editor | lazy-pages |
- *                       split-container | dock | editor-states | multi-state-button (see below)
+ *                       split-container | dock | editor-states | multi-state-button |
+ *                       key-binding (see below)
  *    --dump-bounds [<path>]
  *                       print the laid-out control tree as text: one line per
  *                       control, depth-first in child order, indented by depth,
@@ -1414,6 +1415,40 @@
  *                 no focus; settled frames write nothing; the demo gives
  *                 every id back. Exits non-zero if any check is no.
  *
+ *    key-binding
+ *                 KeyBindingDemo, the clock frozen and its last-change label
+ *                 not following (key-binding.png, -capturing, -conflict),
+ *                 each input given to a field focused with the mouse resting
+ *                 on it: a click on Toggle comment starts a capture,
+ *                 ctrl+shift+p completes it (a conflict with Command
+ *                 palette's) and backspace clears it; Build cleared, return
+ *                 and f5; return, the tool key f10 twice and escape; space,
+ *                 then a click on Pan view; Pan view cleared and a middle
+ *                 click captured; the grid's key row given ctrl+shift+p and
+ *                 cleared; Toggle comment capturing for 3 s of a running
+ *                 clock. One line
+ *                   key-binding settled_start=yes|no click_starts=yes|no
+ *                   capture_ctrl_shift_p=yes|no conflict_shown=yes|no
+ *                   backspace_clears=yes|no conflict_cleared=yes|no
+ *                   capture_f5=yes|no tool_key_first=yes|no
+ *                   escape_cancels=yes|no lost_focus_cancels=yes|no
+ *                   capture_middle=yes|no grid_row=yes|no
+ *                   no_caret_blink=yes|no settled=yes|no
+ *                   ids_back=yes|no
+ *                 reports the checks: each input's frame writes the field's
+ *                 ids alone, changes no pixel outside it, lays out at most
+ *                 one pass and is followed by settled frames; a completed
+ *                 capture or a clear fires onBindingChanged once and one
+ *                 discrete onEdit, a start or a cancel neither; the
+ *                 conflict's message is on the field that took the binding
+ *                 later and goes with the clear; f10 opens and closes the
+ *                 stats overlay with the field still capturing; escape gives
+ *                 back the frame before the capture began; a lost focus
+ *                 cancels; the grid's row shows its binding as its value;
+ *                 a focused field capturing draws no caret, so 3 s of
+ *                 frames on a running clock write nothing; the demo gives
+ *                 every id back. Exits non-zero if any check is no.
+ *
  *    property-grid
  *                 PropertyGridDemo at --size (865x545), the clock frozen and
  *                 its status label not following (property-grid.png,
@@ -1957,8 +1992,9 @@
  *                 one pass entering no more than the popup and the canvas,
  *                 writing inside the popup alone and no more glyphs than its
  *                 shown rows and field hold; settled frames write nothing;
- *                 the demo gives every id back. Exits non-zero if any check
- *                 is no.
+ *                 a focused field capturing draws no caret, so 3 s of
+ *                 frames on a running clock write nothing; the demo gives
+ *                 every id back. Exits non-zero if any check is no.
  *    calendar     CalendarDemo, the clock frozen (calendar.png, calendar_year.png),
  *                 the demo's selection label not updating: the mouse onto the
  *                 single calendar's 18th, on to the 19th and off, a click on
@@ -2452,6 +2488,7 @@
 #include <demo/chipBadge.h>
 #include <demo/spinner.h>
 #include <demo/multiStateButton.h>
+#include <demo/keyBinding.h>
 #include <demo/switch.h>
 #include <demo/splitContainer.h>
 #include <demo/dockSpace.h>
@@ -2468,6 +2505,7 @@
 #include <gweni/controls/accordion.h>
 #include <gweni/controls/collapsiblePanel.h>
 #include <gweni/controls/multiStateButton.h>
+#include <gweni/controls/keyBindingEditor.h>
 #include <gweni/controls/switch.h>
 #include <demo/navigationRail.h>
 #include <gweni/controls/navigationRail.h>
@@ -2640,7 +2678,7 @@ static void content_scale_callback(GLFWwindow *window, float, float)
     X(ButtonDemo) X(LabelDemo) X(LabelMultilineDemo) X(ProgressBarDemo) \
     X(GroupBoxDemo) X(ImagePanelDemo) X(StatusBarDemo) X(SeparatorDemo) X(PlotHistogramDemo) X(PlotLinesDemo) X(ChartTimeBarsDemo) X(ChartLinesDemo) X(ChartAreasDemo) X(TimelineDemo) X(ComboBoxDemo) X(SearchComboDemo) X(CommandPaletteDemo) \
     X(TextBoxDemo) X(ListBoxDemo) X(SelectableDemo) X(NavigationRailDemo) X(VirtualListDemo) X(VirtualListSelectDemo) X(VirtualListVariableDemo) X(ThumbnailGridDemo) X(DataTableDemo) X(DataTableVirtualDemo) X(TreeTableDemo) X(CodeEditorDemo) X(CodeEditorFormDemo) X(CodeViewDemo) X(LogViewDemo) X(ContextMenuDemo) X(PopupDemo) X(ChipBadgeDemo) X(SegmentedButtonsDemo) X(CalendarDemo) X(DateTimeDemo) X(SplitButtonDemo) X(BreadcrumbDemo) X(ToolBarDemo) X(StepperDemo) X(DialogDemo) X(LargeDialogDemo) X(ToastDemo) X(CrossSplitterDemo) X(RadioButtonDemo) \
-    X(CheckBoxDemo) X(SwitchDemo) X(MultiStateButtonDemo) X(SplitContainerDemo) X(DockSpaceDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(PropertySliderDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
+    X(CheckBoxDemo) X(SwitchDemo) X(MultiStateButtonDemo) X(KeyBindingDemo) X(SplitContainerDemo) X(DockSpaceDemo) X(SpinnerDemo) X(FieldValidationDemo) X(NumericDemo) X(SliderDemo) X(SliderTextDemo) X(PropertySliderDemo) X(RangeSliderDemo) X(DragNumberDemo) X(KnobDemo) X(SequencerDemo) X(VectorFieldDemo) X(HexViewDemo) X(GradientEditorDemo) X(CurveEditorDemo) X(MenuStripDemo) \
     X(WindowDemo) X(WindowButtonsDemo) X(TreeControlDemo) X(PropertiesDemo) X(TabControlDemo) X(TabCloseDemo) X(TabOverflowDemo) X(LazyPagesDemo) X(RawInputDemo) X(EditLifecycleDemo) X(EditorStatesDemo) X(TerminalDemo) \
     X(ScrollControlDemo) X(PageControlDemo) X(CollapsiblePanelDemo) X(PropertyGridDemo) X(OverlayPanelDemo) X(DrawerDemo) X(CollapsibleListDemo) X(ColorPickerDemo) X(ColorEditDemo) \
     X(UnicodeTextDemo) X(TextSizesDemo) X(TextDemo) X(LayoutDemo) X(InspectorDemo) X(ThemeEditorDemo) \
@@ -2757,7 +2795,7 @@ static void printUsage(std::ostream &out)
          "                     | search-combo | command-palette | reorder | calendar | date-time\n"
          "                     | translucency | gradient-editor | color-edit | curve-editor | lazy-pages\n"
          "                     | split-container | property-slider | dock\n"
-         "                     | editor-states | multi-state-button | property-grid;\n"
+         "                     | editor-states | multi-state-button | key-binding | property-grid;\n"
          "                     resize prints listing_settled, mirror_settled,\n"
          "                     shrink_settled and fresh_matches, interaction one\n"
          "                     yes/no per repaint check, typing its keyboard\n"
@@ -3744,7 +3782,7 @@ enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typ
     PlotLines, Knob, Chart, Timeline, Inspector, Theme, StatsOverlay, DepthView, ZoomPanel, NodeGraph, CodeEditor, LogView, Terminal,
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, ThumbnailGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
-    OpacityRoundTrip, Opacity, HexView, GradientEditor, ColorEdit, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates, MultiStateButton, PropertyGrid };
+    OpacityRoundTrip, Opacity, HexView, GradientEditor, ColorEdit, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates, MultiStateButton, KeyBinding, PropertyGrid };
 
 static bool parseScenario(const std::string &name, Scenario &scenario)
 {
@@ -3805,6 +3843,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "reorder") scenario=Scenario::Reorder;
     else if(name == "switch") scenario=Scenario::Switch;
     else if(name == "multi-state-button") scenario=Scenario::MultiStateButton;
+    else if(name == "key-binding") scenario=Scenario::KeyBinding;
     else if(name == "split-container") scenario=Scenario::SplitContainer;
     else if(name == "property-slider") scenario=Scenario::PropertySlider;
     else if(name == "dock") scenario=Scenario::Dock;
@@ -18631,6 +18670,297 @@ static bool runMultiStateButtonScenario(Session &s, const std::string &shotDir, 
 
     passed=checks.allPassed();
     std::cout<<"multi-state-button";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
+    std::cout<<"\n";
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
+// --scenario key-binding: KeyBindingDemo's fields, the clock frozen and its
+// last-change label not following
+//
+// Each step focuses its field and rests the mouse on it first, so its input's
+// frames change nothing but that field: the capture's start, the key or
+// button that completes it, Escape, Backspace, and the conflict message the
+// demo puts on the field that took a binding another command holds (each
+// field reserves its message line, so a message lays out the field alone).
+//-----------------------------------------------------------------------------
+
+namespace
+{
+
+// A field's onBindingChanged calls and onEdit's phases.
+struct KeyBindingCounter: public gweni::event::Handler
+{
+    void changed(gweni::event::Info) { ++changes; }
+    void edited(gweni::event::Info) { ++phases; }
+
+    int changes=0;
+    int phases=0;
+};
+
+// What one input's frame did, to the field it was given to.
+struct KeyBindingStep
+{
+    bool within=true;       // it wrote the field's ids alone
+    size_t outside=0;       // pixels changed outside the field
+    int passes=0;           // layout passes
+    int changes=0;          // onBindingChanged calls
+    int phases=0;           // onEdit phases
+    size_t idle=0;          // what the two frames after it wrote and changed
+    std::vector<uint8_t> pixels;
+
+    // writes and changes nothing but the field, in at most one pass, and the
+    // frames after it are settled
+    bool local() const { return within && outside == 0 && passes <= 1 && idle == 0; }
+};
+
+std::string keyBindingReport(const KeyBindingStep &step)
+{
+    return std::string("within the field's ids ")+(step.within?"yes":"no")+", "+std::to_string(step.outside)
+        +" pixels changed outside it, "+std::to_string(step.passes)+" layout passes, "
+        +std::to_string(step.changes)+" onBindingChanged, "+std::to_string(step.phases)+" onEdit phases, "
+        +std::to_string(step.idle)+" work after it";
+}
+
+// \p input given to \p field (focused, the mouse resting on it, settled
+// first): its frame, then two frames that must be settled.
+KeyBindingStep keyBindingStep(Session &s, gweni::controls::KeyBindingEditor *field,
+    const std::function<void()> &input)
+{
+    const gweni::Point at=centreOf(field);
+    std::vector<uint8_t> start;
+
+    if(!field->isFocussed())
+        field->focus();
+    moveMouse(s, at.x, at.y);
+    renderFrames(s, 1);
+    settleCodeEditor(s, start);
+
+    KeyBindingStep step;
+    KeyBindingCounter counter;
+    std::set<size_t> prims, texts;
+
+    subtreeIds(field, prims, texts);
+    field->onBindingChanged.add(&counter, &KeyBindingCounter::changed);
+    field->asValueEditor()->onEdit.add(&counter, &KeyBindingCounter::edited);
+    input();
+
+    const CodeEditorFrame frame=codeEditorFrame(s);
+
+    step.within=idsWithin(frame.primitives, prims) && idsWithin(frame.texts, texts);
+    step.outside=differencesOutsideRects(s, start, frame.pixels, {field->getCanvasBounds()});
+    step.passes=frame.passes;
+    step.changes=counter.changes;
+    step.phases=counter.phases;
+    step.idle=settleCodeEditor(s, step.pixels);
+    field->onBindingChanged.removeHandler(&counter);
+    field->asValueEditor()->onEdit.removeHandler(&counter);
+    return step;
+}
+
+}//namespace
+
+static bool runKeyBindingScenario(Session &s, const std::string &shotDir, bool &passed)
+{
+    s.freezeClock=true;
+
+    InteractionChecks checks;
+    checks.scenario="key-binding";
+
+    const size_t idsBefore=livePrimitiveIds()+liveTextIds();
+    gweni::controls::Base *control=addControl(s, "KeyBindingDemo");
+    auto *demo=gweni::gweni_cast<gweni::KeyBindingDemo>(control);
+
+    // the five command fields; the grid's row is grid_row's to check
+    if(!demo || demo->fields().size() < 5)
+    {
+        std::cerr<<"ControlTest: key-binding: KeyBindingDemo was not built\n";
+        return false;
+    }
+    demo->setLabelFollows(false);
+
+    s.label="key-binding";
+    renderFrames(s, s.frames);
+
+    std::vector<uint8_t> first;
+    size_t idleWork=settleCodeEditor(s, first);
+    bool ok=shoot(s, shotDir+"/key-binding.png");
+
+    checks.check("settled_start", idleWork == 0, "the demo's first settled frames wrote or changed "
+        +std::to_string(idleWork));
+
+    gweni::controls::KeyBindingEditor *palette=demo->field(0);
+    gweni::controls::KeyBindingEditor *build=demo->field(2);
+    gweni::controls::KeyBindingEditor *pan=demo->field(3);
+    gweni::controls::KeyBindingEditor *comment=demo->field(4);
+    auto *gridField=gweni::gweni_cast<gweni::controls::KeyBindingEditor>(demo->gridRow()->getEditor());
+    const gweni::KeyBinding ctrlShiftP=gweni::KeyBinding::ofKey(gweni::rawkeys::P,
+        gweni::rawkeys::ModControl|gweni::rawkeys::ModShift);
+    auto key=[&s](const char *name) { return [&s, name]() { sendKey(s, name); }; };
+    auto click=[&s](gweni::controls::Base *on, int button) {
+        return [&s, on, button]() {
+            const gweni::Point at=centreOf(on);
+
+            clickMouse(s, at.x, at.y, button);
+        };
+    };
+
+    // (1) a click starts a capture on Toggle comment (None); Ctrl+Shift+P,
+    // the Command palette's, completes it and is a conflict on this field;
+    // Backspace clears it, and the message with it
+    const KeyBindingStep start=keyBindingStep(s, comment, click(comment, GLFW_MOUSE_BUTTON_LEFT));
+    const bool started=comment->isCapturing() && comment->getText() == gweni::controls::KeyBindingEditor::CaptureText;
+
+    checks.check("click_starts", started && start.local() && start.changes == 0 && start.phases == 0,
+        std::string("capturing ")+(comment->isCapturing()?"yes":"no")+", showing \""+comment->getText()+"\"; "
+        +keyBindingReport(start));
+    ok=shoot(s, shotDir+"/key-binding-capturing.png") && ok;
+
+    const KeyBindingStep chord=keyBindingStep(s, comment, key("ctrl+shift+p"));
+
+    checks.check("capture_ctrl_shift_p", !comment->isCapturing() && comment->getBinding() == ctrlShiftP
+        && comment->getText() == "Ctrl+Shift+P" && chord.local() && chord.changes == 1 && chord.phases == 3,
+        "the field shows \""+comment->getText()+"\"; "+keyBindingReport(chord));
+    checks.check("conflict_shown", comment->hasError()
+        && comment->getError() == "Already bound to Command palette" && !palette->hasError(),
+        "the field's message is \""+comment->getError()+"\", the Command palette's \""+palette->getError()+"\"");
+    ok=shoot(s, shotDir+"/key-binding-conflict.png") && ok;
+
+    const KeyBindingStep clear=keyBindingStep(s, comment, key("backspace"));
+
+    checks.check("backspace_clears", comment->getBinding().isNone() && comment->getText() == "None"
+        && clear.local() && clear.changes == 1 && clear.phases == 3, keyBindingReport(clear));
+    checks.check("conflict_cleared", !comment->hasError(), "the message is still \""+comment->getError()+"\"");
+
+    // (2) Build (F5): Backspace, then Return starts a capture that F5
+    // completes, giving the field's first look back
+    const KeyBindingStep buildClear=keyBindingStep(s, build, key("backspace"));
+    const KeyBindingStep buildStart=keyBindingStep(s, build, key("return"));
+    const bool buildCapturing=build->isCapturing();
+    const KeyBindingStep f5=keyBindingStep(s, build, key("f5"));
+
+    checks.check("capture_f5", buildClear.local() && buildStart.local() && buildCapturing && f5.local()
+        && build->getText() == "F5" && !build->hasError() && f5.changes == 1 && f5.phases == 3,
+        "Return started a capture: "+std::string(buildCapturing?"yes":"no")+"; F5: "+keyBindingReport(f5));
+
+    // (3) Return, the app's tool key F10 (the stats overlay opens, the field
+    // still capturing, nothing captured), F10 again, then Escape: the
+    // binding and the frame before Return back
+    std::vector<uint8_t> beforeCancel;
+
+    settleCodeEditor(s, beforeCancel);
+    keyBindingStep(s, build, key("return"));
+    sendKey(s, "f10");
+    renderFrames(s, 1);
+
+    const bool overlayOpened=gweni::tools::StatsOverlay::find(s.canvas) != nullptr;
+    const bool stillCapturing=build->isCapturing();
+
+    sendKey(s, "f10");
+    renderFrames(s, 2);
+
+    const KeyBindingStep escape=keyBindingStep(s, build, key("escape"));
+
+    checks.check("tool_key_first", overlayOpened && stillCapturing
+        && gweni::tools::StatsOverlay::find(s.canvas) == nullptr,
+        std::string("F10 opened the stats overlay: ")+(overlayOpened?"yes":"no")+", the field kept capturing: "
+        +(stillCapturing?"yes":"no"));
+    checks.check("escape_cancels", !build->isCapturing() && build->getText() == "F5" && escape.local()
+        && escape.changes == 0 && escape.phases == 0 && escape.pixels == beforeCancel,
+        std::string("the frame before Return came back: ")+(escape.pixels == beforeCancel?"yes":"no")+"; "
+        +keyBindingReport(escape));
+
+    // (4) a lost focus cancels: a capture on Build, then a click on Pan view
+    keyBindingStep(s, build, key("space"));
+
+    const bool spaceStarted=build->isCapturing();
+
+    {
+        const gweni::Point at=centreOf(pan);
+
+        clickMouse(s, at.x, at.y);
+        renderFrames(s, 1);
+    }
+    checks.check("lost_focus_cancels", spaceStarted && !build->isCapturing() && build->getText() == "F5"
+        && pan->isCapturing(), std::string("Space started: ")+(spaceStarted?"yes":"no")+", Build shows \""
+        +build->getText()+"\", Pan view capturing: "+(pan->isCapturing()?"yes":"no"));
+    sendKey(s, "escape");
+    renderFrames(s, 1);
+
+    // (5) Pan view captures the mouse: cleared, then a capture the middle
+    // button completes
+    keyBindingStep(s, pan, key("backspace"));
+    keyBindingStep(s, pan, click(pan, GLFW_MOUSE_BUTTON_LEFT));
+
+    const KeyBindingStep middle=keyBindingStep(s, pan, click(pan, GLFW_MOUSE_BUTTON_MIDDLE));
+
+    checks.check("capture_middle", pan->getBinding() == gweni::KeyBinding::ofMouse(gweni::KeyBinding::Mouse::Middle)
+        && pan->getText() == "Middle mouse" && middle.local() && middle.changes == 1 && middle.phases == 3,
+        "the field shows \""+pan->getText()+"\"; "+keyBindingReport(middle));
+
+    // (6) the grid's key row: a capture of Ctrl+Shift+P, a conflict on it,
+    // and Backspace
+    bool gridGood=gridField != nullptr;
+
+    if(gridField)
+    {
+        keyBindingStep(s, gridField, click(gridField, GLFW_MOUSE_BUTTON_LEFT));
+
+        const KeyBindingStep gridChord=keyBindingStep(s, gridField, key("ctrl+shift+p"));
+        const bool conflict=gridField->getError() == "Already bound to Command palette";
+        const std::string value=demo->gridRow()->getValueText();
+        const KeyBindingStep gridClear=keyBindingStep(s, gridField, key("backspace"));
+
+        gridGood=gridChord.local() && gridChord.changes == 1 && value == "Ctrl+Shift+P" && conflict
+            && gridClear.local() && demo->gridRow()->getValueText() == "None" && !gridField->hasError();
+        checks.check("grid_row", gridGood, "the row's value was \""+value+"\" ("+(conflict?"":"no ")
+            +"conflict), then \""+demo->gridRow()->getValueText()+"\"; "+keyBindingReport(gridChord)+"; "
+            +keyBindingReport(gridClear));
+    }
+    else
+        checks.check("grid_row", false, "the grid's key row holds no KeyBindingEditor");
+
+    // (7) a focused field capturing, the clock running 3 s: no caret blinks
+    // (TextBox::showsCaret()), so its frames write nothing
+    {
+        keyBindingStep(s, comment, key("return"));
+
+        size_t work=0;
+
+        s.freezeClock=false;
+        for(int frame=0; frame < 180; ++frame)
+        {
+            const CodeEditorFrame each=codeEditorFrame(s);
+
+            work+=each.written+each.changed;
+        }
+        s.freezeClock=true;
+        checks.check("no_caret_blink", comment->isCapturing() && work == 0,
+            "3 s focused and capturing wrote or changed "+std::to_string(work));
+        sendKey(s, "escape");
+        renderFrames(s, 1);
+    }
+
+    gweni::KeyboardFocus=nullptr;
+    forgetMouse(s);
+    renderFrames(s, 1);
+
+    std::vector<uint8_t> last;
+
+    idleWork+=settleCodeEditor(s, last);
+    checks.check("settled", idleWork == 0, "settled frames wrote or changed "+std::to_string(idleWork));
+
+    dropControl(s, control);
+    renderFrames(s, 1);
+
+    const size_t idsLeft=livePrimitiveIds()+liveTextIds()-idsBefore;
+
+    checks.check("ids_back", idsLeft == 0, std::to_string(idsLeft)+" ids not given back");
+
+    passed=checks.allPassed();
+    std::cout<<"key-binding";
     for(const auto &result : checks.results)
         std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
     std::cout<<"\n";
@@ -37040,6 +37370,15 @@ int main(int argc, char *argv[])
             ok=runEditorStatesScenario(session, shotDir, passed);
             if(ok && !passed)
                 ok=false;   // a state's frame did more than its editor's, or an edit got past read-only
+            break;
+        }
+
+        case Scenario::KeyBinding:
+        {
+            bool passed=false;
+            ok=runKeyBindingScenario(session, shotDir, passed);
+            if(ok && !passed)
+                ok=false;   // a capture, a cancel, a clear or a conflict wrote past its field, or an event was wrong
             break;
         }
 

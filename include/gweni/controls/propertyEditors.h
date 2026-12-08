@@ -43,6 +43,9 @@ struct GWENI_EXPORT PropertyEditorHints
     bool checkBox=false;
     //! A color row's alpha field (on by default).
     bool alpha=true;
+    //! A key row's capture of the mouse buttons too
+    //! (KeyBindingEditor::setCaptureMouse).
+    bool captureMouse=false;
 
     //! The range as hints, for an addRow() call.
     static PropertyEditorHints range(double min, double max)
@@ -74,7 +77,9 @@ using PropertyEditorFactory=std::function<Base *(Base *parent, const PropertyEdi
 //! - "vec2", "vec3", "vec4": a VectorField of that many components;
 //! - "color": a ColorEdit (RGBA, or RGB without PropertyEditorHints::alpha);
 //! - "enum": a SearchComboBox of PropertyEditorHints::options;
-//! - "string": a TextBox whose Escape cancels its edit.
+//! - "string": a TextBox whose Escape cancels its edit;
+//! - "key": a KeyBindingEditor (capturing the mouse buttons too with
+//!   PropertyEditorHints::captureMouse).
 //!
 //! Registers \p factory for \p type, an app's own or in place of a built-in
 //! one; a null factory removes the type. Returns whether a factory was there
