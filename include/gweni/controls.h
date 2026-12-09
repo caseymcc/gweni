@@ -149,6 +149,7 @@
 #include <gweni/controls/verticalScrollBar.h>
 #include <gweni/controls/verticalSlider.h>
 #include <gweni/controls/virtualList.h>
+#include <gweni/controls/iconButton.h>
 #include <gweni/controls/windowButtons.h>
 #include <gweni/controls/windowCanvas.h>
 #include <gweni/controls/windowControl.h>

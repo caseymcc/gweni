@@ -31,6 +31,7 @@
  */
 #include "headlessFixture.h"
 
+#include <gweni/gweni.h>
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -417,4 +418,70 @@ TEST_CASE("Opacity: renderer::Base::setOpacity clamps to [0, 1], NaN reads as 1"
     renderer.setOpacity(std::numeric_limits<float>::quiet_NaN(), 0.25f);
     CHECK(renderer.surfaceOpacity() == 1.0f);
     CHECK(renderer.textOpacity() == 0.25f);
+}
+
+TEST_CASE("Opacity by state: idle, focused while hovered or focused inside, inactive when the app says")
+{
+    Scene scene;
+    controls::Base::OpacityStates states;
+
+    states.idle=0.82f;
+    states.focused=0.94f;
+    states.inactive=0.65f;
+    states.text=1.0f;
+    states.inactiveText=0.8f;
+    scene.panel->setStateOpacity(states);
+    CHECK(scene.panel->hasStateOpacity());
+    CHECK(scene.panel->opacityState() == controls::Base::OpacityState::Idle);
+    checkEffective(scene.panel, 0.82f, 1.0f);
+
+    // hovered on a descendant: focused
+    gweni::HoveredControl=scene.inner;
+    scene.frame();
+    CHECK(scene.panel->opacityState() == controls::Base::OpacityState::Focused);
+    checkEffective(scene.panel, 0.94f, 1.0f);
+    checkEffective(scene.sibling, 0.94f, 1.0f);
+
+    // hovered elsewhere and inactive: inactive
+    gweni::HoveredControl=scene.other;
+    scene.panel->setOpacityInactive(true);
+    scene.frame();
+    CHECK(scene.panel->opacityState() == controls::Base::OpacityState::Inactive);
+    checkEffective(scene.panel, 0.65f, 0.8f);
+
+    // the keyboard focus inside wins over inactive
+    gweni::KeyboardFocus=scene.child;
+    scene.frame();
+    CHECK(scene.panel->opacityState() == controls::Base::OpacityState::Focused);
+    gweni::KeyboardFocus=nullptr;
+
+    // neither, not inactive: idle
+    scene.panel->setOpacityInactive(false);
+    scene.frame();
+    CHECK(scene.panel->opacityState() == controls::Base::OpacityState::Idle);
+    checkEffective(scene.panel, 0.82f, 1.0f);
+    gweni::HoveredControl=nullptr;
+}
+
+TEST_CASE("Opacity by state: a deleted control leaves the list, a cleared one keeps its last level")
+{
+    Scene scene;
+    const size_t before=controls::stateOpacityControls().size();
+    controls::Base::OpacityStates states;
+
+    states.idle=0.5f;
+    states.focused=0.9f;
+    scene.sibling->setStateOpacity(states);
+    scene.other->setStateOpacity(states);
+    CHECK(controls::stateOpacityControls().size() == before+2);
+    scene.sibling->clearStateOpacity();
+    CHECK(controls::stateOpacityControls().size() == before+1);
+    gweni::HoveredControl=scene.sibling;
+    scene.frame();
+    checkEffective(scene.sibling, 0.5f, 1.0f);
+    gweni::HoveredControl=nullptr;
+    delete scene.other;
+    scene.other=nullptr;
+    CHECK(controls::stateOpacityControls().size() == before);
+    scene.frame();
 }

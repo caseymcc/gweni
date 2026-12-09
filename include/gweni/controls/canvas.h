@@ -1028,6 +1028,9 @@ protected:
     /// The update phase's toast step (see notify()): the hover pause, then the
     /// expiry, before layout.
     void updateToasts();
+    //! Base::updateOpacityState() for each control on this canvas with state
+    //! opacity (setStateOpacity), in the update phase before the layout.
+    void updateStateOpacity();
     /// The earliest deadline of the toasts shown, NoWork for none.
     void findToastDeadline();
     /// Base: \p control is being deleted (the host forgets itself).

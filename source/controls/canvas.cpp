@@ -537,6 +537,7 @@ void Canvas::doThink()
     updateFloatingPanels();
     updateToolTip();
     updateToasts();
+    updateStateOpacity();
     // after a wheel during a drag, the target under the resting cursor
     // (before this frame's layout, which places its bar)
     draganddrop::beforeLayout(this);
@@ -558,6 +559,17 @@ void Canvas::doThink()
     input::onCanvasThink(this);
     updateFloatingPanelHover();
     noteMeasureCalls();
+}
+
+void Canvas::updateStateOpacity()
+{
+    const std::vector<Base *> controls=stateOpacityControls();
+
+    for(Base *control:controls)
+    {
+        if(control->getCanvas() == this)
+            control->updateOpacityState();
+    }
 }
 
 void Canvas::noteMeasureCalls()

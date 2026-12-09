@@ -2151,6 +2151,43 @@ OpacityDemo (ControlTest's `--list`) has a panel with sliders for both levels, a
 child at its own 1 and a fade (`--scenario opacity`); `gweni_bench --scene
 opacity-step` steps a 40-control panel's levels over N Labels, the same work at any N.
 
+## Opacity by state
+
+A panel drawn over a scene can follow its state rather than a fixed level
+(`Base::setStateOpacity(OpacityStates)`, `clearStateOpacity()`,
+`setOpacityInactive()`, `opacityState()`): **focused** while the hovered control
+(`gweni::HoveredControl`) or the keyboard focus is the control or inside it,
+**inactive** while the app has set `setOpacityInactive(true)` and it is not
+focused, **idle** otherwise. Each canvas update (`Canvas::updateStateOpacity`, in
+`doThink` before the layout) works the state out for every such control on that
+canvas and, when it changed, calls `setOpacity(level, text)` with the state's
+surface level and text level (`text`, or `inactiveText` when inactive), so the
+rest is "Control opacity" above: the levels are the control's own and its subtree
+inherits them. The controls are kept in one process-wide list
+(`controls::stateOpacityControls()`), left by `clearStateOpacity()` and by the
+destructor. Tests: `tests/unit/opacity.cpp` ("Opacity by state").
+
+## The cinematic theme
+
+`skins/textured/cinematic.h` is a token set beside Tokyo Night for a UI over a
+rendered scene: the colours (panel `#101720`, control `#293440`, text `#E4E8ED`
+and `#9AA8B5`, accent `#C7A47E`), radius 6, control height 28, header 32, font
+13.5, tooltip delay 0.4 s and the panel opacity states (82 % idle, 94 % focused,
+65 % inactive, `panelOpacity()`). `cinematic::theme(skin.captureTheme())` makes
+a whole `ThemeValues` from the compiled Tokyo Night one, which
+`TexturedSkin::applyTheme` sets: every surface flat (its fills averaged) with each
+colour through `cinematic::remap` (a neutral by its HSL lightness onto the ramp
+from the darkest panel colour to the primary text, a blue or violet onto the
+accent, the red / green / yellow / orange of states and every alpha as they
+are), radii over 6 at 6, the window, panel, menu, tooltip and button surfaces
+from the tokens, every text colour remapped, and the metrics `ControlHeight` /
+`HeaderHeight` (`skin::Base::Metrics`, which gweni's own controls do not read:
+an app sizes its rows and headers by them). A surface added to `tokyoNight.h`
+gets its cinematic look through the remap. The font and the tooltip delay are
+the app's (`setDefaultFont`, `Canvas::setToolTipDelay`). Tests:
+`tests/unit/cinematicTheme.cpp`. Icon glyphs for such a UI are `drawIcon` kinds
+10-15 (eye, eye-off, pin, reset, skip, loop; `tests/iconGlyphs.cpp`).
+
 ## renderer::Vulkan (headless)
 
 `renderer::Vulkan` (`include/gweni/platforms/renderers/vulkan.h`,
@@ -9102,11 +9139,11 @@ the shipped theme with `"strict": true` added):
 
 ```
 theme strict: 314 of 318 surfaces not set: Badge, BreadcrumbItem, BreadcrumbItemDown, ...
-theme strict: 136 of 138 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
+theme strict: 175 of 177 text colors not set: AxisTagText, BadgeText, BreadcrumbCurrentText, ...
 ```
 
 (`theme strict: all 318 surfaces set` for a kind with no gaps, and a single
-`theme strict: all 318 surfaces and 138 text colors set` when there are none at all). A
+`theme strict: all 318 surfaces and 177 text colors set` when there are none at all). A
 rejected value counts as not set. A surface that is transparent at rest on purpose
 (`WindowButton`, `SelectableHover`: a transparent fill hides the slot) is magenta too
 until the theme sets it to `[0,0,0,0]`; the theme has not said what it looks like. The

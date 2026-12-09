@@ -506,6 +506,7 @@ set(GWENI_CONTROL_SOURCES
     include/gweni/controls/zoomPanel.h
     source/controls/zoomPanel.cpp
     include/gweni/controls/windowButtons.h
+    include/gweni/controls/iconButton.h
     include/gweni/controls/windowCanvas.h
     source/controls/windowCanvas.cpp
     include/gweni/controls/windowControl.h
@@ -554,6 +555,8 @@ set(GWENI_SKIN_TEXTURED_SOURCES
     source/skins/textured/texturedPrimitives.cpp
     include/gweni/skins/textured/texturedSkin.h
     source/skins/textured/texturedSkin.cpp
+    include/gweni/skins/textured/cinematic.h
+    source/skins/textured/cinematic.cpp
 )
 
 set(GWENI_PLATFORM_SOURCES

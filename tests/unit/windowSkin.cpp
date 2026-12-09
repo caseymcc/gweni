@@ -30,12 +30,14 @@
  */
 #include "headlessFixture.h"
 
+#include <gweni/controls/iconButton.h>
 #include <gweni/controls/windowButtons.h>
 #include <gweni/controls/windowControl.h>
 #include <gweni/inputHandler.h>
 #include <gweni/skins/textured/texturedControls.h>
 #include <gweni/skins/textured/texturedSkin.h>
 
+#include <gweni/controls/menuStrip.h>
 #include <doctest/doctest.h>
 
 #include <algorithm>
@@ -438,6 +440,49 @@ TEST_CASE("setMaximized switches the maximise button's glyph on a change only")
     CHECK(scene.renderer.lastIcon(ids[1])->kind == 4);
 }
 
+TEST_CASE("a WindowControl with setShouldDrawBackground(false) draws no body, and draws it again when it is back on")
+{
+    // an app that puts a window's content on a surface of its own (desire's game shell docks windows in panels it
+    // draws) turns the window's body off; the Window renderer hides its primitive rather than draw it
+    WindowScene scene;
+    scene.frame();
+
+    const std::vector<size_t> ids=scene.window->getSkinControl()->getPrimitives();
+    REQUIRE_FALSE(ids.empty());
+    CHECK(scene.renderer.drewInto(ids[0]));
+
+    scene.window->setShouldDrawBackground(false);
+    scene.frame();
+    CHECK(scene.renderer.hid(ids[0]));
+    CHECK_FALSE(scene.renderer.drewInto(ids[0]));
+
+    scene.window->setShouldDrawBackground(true);
+    scene.frame();
+    CHECK(scene.renderer.drewInto(ids[0]));
+}
+
+TEST_CASE("a MenuStrip with setShouldDrawBackground(false) draws no surface, and draws it again when it is back on")
+{
+    // a strip on a bar that draws its own (desire's translucent top bar) would stack its surface over the bar's
+    WindowScene scene;
+    controls::MenuStrip *strip=scene.canvas->newChild<controls::MenuStrip>();
+    strip->addItem("File");
+    scene.frame();
+
+    const std::vector<size_t> ids=strip->getSkinControl()->getPrimitives();
+    REQUIRE_FALSE(ids.empty());
+    CHECK(scene.renderer.drewInto(ids[0]));
+
+    strip->setShouldDrawBackground(false);
+    scene.frame();
+    CHECK(scene.renderer.hid(ids[0]));
+    CHECK_FALSE(scene.renderer.drewInto(ids[0]));
+
+    strip->setShouldDrawBackground(true);
+    scene.frame();
+    CHECK(scene.renderer.drewInto(ids[0]));
+}
+
 TEST_CASE("WindowControl::setClosable(false) hides the close button's surface and glyph")
 {
     WindowScene scene;
@@ -456,4 +501,61 @@ TEST_CASE("WindowControl::setClosable(false) hides the close button's surface an
     scene.frame();
     REQUIRE(scene.renderer.lastIcon(ids[1]) != nullptr);
     CHECK(scene.renderer.lastIcon(ids[1])->kind == 2);
+}
+
+// controls::IconButton: its own renderer (not Button's), two slots; at rest no
+// surface and its icon kind and direction in the button text colour, centred
+// in the button, in its render bounds (its shorter side less a fifth on each
+// side); hovered the
+// ButtonHover surface; toggled on the ButtonOn surface and the glyph in
+// ButtonOn's border colour; disabled the disabled text colour; setIcon redraws
+// with the new kind, the same glyph again marks nothing.
+TEST_CASE("an IconButton draws its drawIcon glyph, centred, and its surface by state")
+{
+    WindowScene scene;
+    controls::IconButton *button=scene.canvas->newChild<controls::IconButton>();
+
+    button->setBounds(400, 100, 28, 28);
+    button->setIcon(13, 0);
+    scene.frame();
+
+    const std::vector<size_t> &ids=WindowScene::ids(button);
+
+    REQUIRE(ids.size() == 2);
+    REQUIRE(scene.renderer.lastIcon(ids[1]) != nullptr);
+    CHECK(scene.renderer.lastIcon(ids[1])->kind == 13);
+    CHECK((scene.renderer.lastIcon(ids[1])->color == scene.skin.Colors.Button.Normal));
+    const Rect renderBounds=button->getRenderBounds();
+
+    CHECK(renderBounds.w == 28);
+    CHECK(renderBounds.h == 28);
+    CHECK((scene.renderer.lastIcon(ids[1])->rect == Rect(renderBounds.x+5, renderBounds.y+5, 18, 18)));
+    CHECK(scene.renderer.lastIcon(ids[1])->zIndex == button->getZIndex()+1);
+    CHECK(!scene.renderer.drewInto(ids[0]));
+
+    scene.moveOnto(button);
+    CHECK(scene.renderer.drewInto(ids[0], skin::textured::tokyonight::ButtonHover.top));
+    scene.moveTo(5, 470);
+
+    button->setIsToggle(true);
+    button->setToggleState(true);
+    scene.frame();
+    CHECK(scene.renderer.drewInto(ids[0], skin::textured::tokyonight::ButtonOn.top));
+    REQUIRE(scene.renderer.lastIcon(ids[1]) != nullptr);
+    CHECK((scene.renderer.lastIcon(ids[1])->color == skin::textured::tokyonight::ButtonOn.border));
+
+    button->setToggleState(false);
+    button->setDisabled(true);
+    scene.frame();
+    REQUIRE(scene.renderer.lastIcon(ids[1]) != nullptr);
+    CHECK((scene.renderer.lastIcon(ids[1])->color == scene.skin.Colors.Button.Disabled));
+
+    button->setIcon(10, 0);
+    scene.frame();
+    REQUIRE(scene.renderer.lastIcon(ids[1]) != nullptr);
+    CHECK(scene.renderer.lastIcon(ids[1])->kind == 10);
+    scene.frame();
+    button->setIcon(10, 0);
+    scene.frame();
+    CHECK(scene.renderer.lastIcon(ids[1]) == nullptr);
 }

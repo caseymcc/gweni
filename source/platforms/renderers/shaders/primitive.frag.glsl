@@ -187,6 +187,65 @@ float sdSegment(vec2 p, vec2 a, vec2 b)
     return length(pa - ba*h);
 }
 
+// Signed distance to the triangle a, b, c (negative inside; either winding).
+float sdTriangle(vec2 p, vec2 a, vec2 b, vec2 c)
+{
+    vec2 e0 = b - a, e1 = c - b, e2 = a - c;
+    vec2 v0 = p - a, v1 = p - b, v2 = p - c;
+    vec2 pq0 = v0 - e0*clamp(dot(v0, e0)/dot(e0, e0), 0.0, 1.0);
+    vec2 pq1 = v1 - e1*clamp(dot(v1, e1)/dot(e1, e1), 0.0, 1.0);
+    vec2 pq2 = v2 - e2*clamp(dot(v2, e2)/dot(e2, e2), 0.0, 1.0);
+    float s = sign(e0.x*e2.y - e0.y*e2.x);
+    vec2 d = min(min(vec2(dot(pq0, pq0), s*(v0.x*e0.y - v0.y*e0.x)),
+                     vec2(dot(pq1, pq1), s*(v1.x*e1.y - v1.y*e1.x))),
+                     vec2(dot(pq2, pq2), s*(v2.x*e2.y - v2.y*e2.x)));
+    return -sqrt(d.x)*sign(d.y);
+}
+
+// The icon glyphs of kinds 10-15 in the down-pointing frame of kinds 0-8 (p in
+// [-1, 1], y down): 10 eye (an almond outline and its pupil), 11 eye-off (the eye
+// struck through), 12 pin (a round head, a crossbar and the needle), 13 reset (a
+// ring open over its upper-right quarter, an arrowhead at its top end), 14 skip (a
+// triangle pointing down onto a bar: |< and >| at directions 2 and 3), 15 loop (a
+// ring with a gap at its top and an arrowhead at the gap).
+float iconShape(int kind, vec2 p)
+{
+    float d;
+
+    if(kind == 10 || kind == 11)
+    {
+        float almond = max(length(p - vec2(0.0, 0.75)), length(p - vec2(0.0, -0.75))) - 1.17;
+
+        d = min(abs(almond) - 0.09, length(p) - 0.22);
+        if(kind == 11)
+            d = min(max(d, -(sdSegment(p, vec2(-0.85, -0.85), vec2(0.85, 0.85)) - 0.2)),
+                sdSegment(p, vec2(-0.8, -0.8), vec2(0.8, 0.8)) - 0.09);
+    }
+    else if(kind == 12)
+    {
+        d = min(length(p - vec2(0.0, -0.4)) - 0.3,
+            min(sdSegment(p, vec2(-0.45, 0.0), vec2(0.45, 0.0)) - 0.09,
+                sdSegment(p, vec2(0.0, 0.0), vec2(0.0, 0.85)) - 0.07));
+    }
+    else if(kind == 13 || kind == 15)
+    {
+        float ring = abs(length(p) - 0.6) - 0.11;
+        bool gap = (kind == 13) ? (p.x > 0.0 && p.y < 0.0) : (p.y < 0.0 && abs(p.x) < 0.22);
+
+        d = gap ? 1.0 : ring;
+        if(kind == 13)
+            d = min(d, sdTriangle(p, vec2(0.38, -0.6), vec2(0.02, -0.92), vec2(0.02, -0.28)));
+        else
+            d = min(d, sdTriangle(p, vec2(0.3, -0.6), vec2(-0.12, -0.9), vec2(-0.12, -0.3)));
+    }
+    else
+    {
+        d = min(sdTriangle(p, vec2(-0.65, -0.62), vec2(0.65, -0.62), vec2(0.0, 0.42)),
+            sdSegment(p, vec2(-0.62, 0.66), vec2(0.62, 0.66)) - 0.1);
+    }
+    return d;
+}
+
 // The part of a pixel (a unit square of device px) on the inner side of a straight
 // edge e px from its centre, n the edge's unit normal: exact for a half-plane. Its
 // projection on n is |n.x|+|n.y| wide: the corners give the quadratic ends, the
@@ -598,7 +657,9 @@ void main()
             // dir 0 == down / as-authored
 
             float d;
-            if(kind == 0)
+            if(kind >= 10)
+                d = iconShape(kind, p);
+            else if(kind == 0)
             {
                 // checkmark (two strokes); y is down, so B is the low point.
                 vec2 A = vec2(-0.55, 0.0);

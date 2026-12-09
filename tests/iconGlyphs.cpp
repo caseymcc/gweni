@@ -622,3 +622,91 @@ TEST_CASE("Icon pixels a glyph leaves uncovered write no depth: a rect behind a 
         CHECK(wrong == 0);
     }
 }
+
+namespace
+{
+
+//! The coverage of `frame` at p, a point of the glyph's [-1, 1] frame (y down)
+//! in `rect`: the device pixel holding it.
+double coverageAt(const Frame &frame, const Rect &rect, double px, double py)
+{
+    const int x=rect.x+int(std::floor((px+1.0)*0.5*rect.w));
+    const int y=rect.y+int(std::floor((py+1.0)*0.5*rect.h));
+
+    return frame.coverage(x, y);
+}
+
+}//namespace
+
+TEST_CASE("Icon kinds 10-15 (eye, eye-off, pin, reset, skip, loop): inside their rect, each its own shape")
+{
+    Primitives prims(1);
+    const Rect logical(21, 33, 24, 24);
+
+    for(float scale:{1.0f, 2.0f})
+    {
+        ScaleGuard guard(scale);
+        const Rect rect=deviceRect(logical, scale);
+
+        CAPTURE(scale);
+
+        auto draw=[&](int kind, int direction)
+        {
+            return drawFrame([&](SlotRenderer &renderer)
+                {
+                    renderer.drawIcon(prims.ids[0], logical, kind, direction, red, 1);
+                });
+        };
+
+        for(int kind=10; kind <= 15; ++kind)
+        {
+            CAPTURE(kind);
+
+            const Frame frame=draw(kind, 0);
+            double ink=0.0;
+
+            for(int y=rect.y; y<rect.y+rect.h; ++y)
+            {
+                for(int x=rect.x; x<rect.x+rect.w; ++x)
+                    ink+=frame.coverage(x, y);
+            }
+            CHECK(outsideRingMismatches(frame, rect) == 0);
+            CHECK(ink > 0.05*rect.w*rect.h);
+        }
+
+        // eye: the pupil at the centre, nothing at the corners; eye-off adds the
+        // stroke through a corner
+        const Frame eye=draw(10, 0);
+        const Frame eyeOff=draw(11, 0);
+
+        CHECK(coverageAt(eye, rect, 0.0, 0.0) > 0.9);
+        CHECK(coverageAt(eye, rect, 0.7, 0.7) < 0.1);
+        CHECK(coverageAt(eyeOff, rect, 0.7, 0.7) > 0.9);
+
+        // pin: its head and its needle, nothing beside the needle's foot
+        const Frame pin=draw(12, 0);
+
+        CHECK(coverageAt(pin, rect, 0.0, -0.4) > 0.9);
+        CHECK(coverageAt(pin, rect, 0.0, 0.7) > 0.5);
+        CHECK(coverageAt(pin, rect, 0.6, 0.6) < 0.1);
+
+        // reset is open over its upper-right quarter, loop is not; both have the
+        // ring at its bottom
+        const Frame reset=draw(13, 0);
+        const Frame loop=draw(15, 0);
+
+        CHECK(coverageAt(reset, rect, 0.42, -0.42) < 0.1);
+        CHECK(coverageAt(loop, rect, 0.42, -0.42) > 0.5);
+        CHECK(coverageAt(reset, rect, 0.0, 0.6) > 0.5);
+        CHECK(coverageAt(loop, rect, 0.0, 0.6) > 0.5);
+
+        // skip: >| (direction 3) has its bar on the right, |< (2) on the left
+        const Frame toEnd=draw(14, 3);
+        const Frame toStart=draw(14, 2);
+
+        CHECK(coverageAt(toEnd, rect, 0.66, 0.0) > 0.5);
+        CHECK(coverageAt(toEnd, rect, -0.8, 0.0) < 0.1);
+        CHECK(coverageAt(toStart, rect, -0.66, 0.0) > 0.5);
+        CHECK(coverageAt(toStart, rect, 0.8, 0.0) < 0.1);
+    }
+}
