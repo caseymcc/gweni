@@ -62,8 +62,9 @@ GWENI_EXPORT Color remap(const Color &tokyo);
 //! \p tokyo (a TexturedSkin::captureTheme() of the compiled Tokyo Night) on the
 //! cinematic tokens: every surface flat (its top and bottom mapped and
 //! averaged) with each colour remapped, radii of 6 and over at Radius; the
-//! window, panel, tooltip, menu and button surfaces set from the tokens; every
-//! text colour remapped; the metrics ControlHeight and HeaderHeight set.
+//! window, panel, tooltip, menu, button and selected-segment surfaces set from
+//! the tokens; every text colour remapped but the selected segment's (the panel
+//! colour on the accent); the metrics ControlHeight and HeaderHeight set.
 GWENI_EXPORT TexturedSkin::ThemeValues theme(const TexturedSkin::ThemeValues &tokyo);
 
 }//namespace cinematic

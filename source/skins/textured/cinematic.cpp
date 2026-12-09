@@ -161,6 +161,11 @@ TexturedSkin::ThemeValues theme(const TexturedSkin::ThemeValues &tokyo)
     set("ButtonHover", solid(ControlHover, Accent, Radius));
     set("ButtonDown", solid(ControlBgHi, Accent, Radius));
     set("ButtonFocus", solid(ControlBg, Accent, Radius));
+    // the proposal's workspace switch (p4): the chosen segment a tan fill with dark text
+    set("SegmentOn", solid(Accent, Accent, Radius));
+    set("SegmentOnHover", solid(mix(Accent, TextPrimary, 0.25f, 255), Accent, Radius));
+    if(auto text=out.textColors.find("SegmentSelected"); text != out.textColors.end())
+        text->second=PanelBg;
     out.metrics["ControlHeight"]=ControlHeight;
     out.metrics["HeaderHeight"]=HeaderHeight;
     return out;

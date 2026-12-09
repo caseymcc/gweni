@@ -71,6 +71,21 @@ TEST_CASE("Cinematic theme: the window, panel and button surfaces are the tokens
     CHECK(theme.metrics.at("HeaderHeight") == 32);
 }
 
+TEST_CASE("Cinematic theme: a selected segment is filled with the accent and its text is the panel colour")
+{
+    // the proposal's workspace switch (p4): the chosen segment a tan fill with dark text
+    Themed themed;
+    const auto theme=cinematic::theme(themed.compiled);
+
+    CHECK(same(theme.surfaces.at("SegmentOn").top, cinematic::Accent));
+    CHECK(same(theme.surfaces.at("SegmentOn").bottom, cinematic::Accent));
+    CHECK(same(theme.textColors.at("SegmentSelected"), cinematic::PanelBg));
+    // hovered it stays on the accent (lighter), never back to the control colour
+    const Color hover=theme.surfaces.at("SegmentOnHover").top;
+    CHECK(hover.r >= cinematic::Accent.r);
+    CHECK(hover.r > cinematic::ControlBg.r+0x40);
+}
+
 TEST_CASE("Cinematic theme: every surface flat, no radius over the token, no Tokyo blue left")
 {
     Themed themed;
@@ -123,6 +138,9 @@ TEST_CASE("Cinematic theme: applyTheme() sets it as made, and the text colours a
     for(const auto &entry:theme.textColors)
     {
         CAPTURE(entry.first);
+        // the selected segment's text is set from the tokens (the test above), not remapped
+        if(entry.first == "SegmentSelected")
+            continue;
         CHECK(same(entry.second, cinematic::remap(themed.compiled.textColors.at(entry.first))));
     }
 }
