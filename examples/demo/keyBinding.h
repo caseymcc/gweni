@@ -51,8 +51,6 @@ private:
     void onGridEdit(event::Info info);
     //! Asks every field's conflict check again.
     void recheck();
-    //! The fields checked against each other, the grid's included.
-    std::vector<controls::KeyBindingEditor *> checked() const;
     //! When each field last took its binding, for which of two holders is
     //! the later one.
     void stamp(controls::KeyBindingEditor *field);

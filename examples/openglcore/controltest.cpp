@@ -1992,9 +1992,8 @@
  *                 one pass entering no more than the popup and the canvas,
  *                 writing inside the popup alone and no more glyphs than its
  *                 shown rows and field hold; settled frames write nothing;
- *                 a focused field capturing draws no caret, so 3 s of
- *                 frames on a running clock write nothing; the demo gives
- *                 every id back. Exits non-zero if any check is no.
+ *                 the demo gives every id back. Exits non-zero if any check
+ *                 is no.
  *    calendar     CalendarDemo, the clock frozen (calendar.png, calendar_year.png),
  *                 the demo's selection label not updating: the mouse onto the
  *                 single calendar's 18th, on to the 19th and off, a click on
