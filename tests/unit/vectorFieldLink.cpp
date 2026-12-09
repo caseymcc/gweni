@@ -14,9 +14,12 @@
  *  component sets the others from the values its Begin found, at every
  *  frame, as one lifecycle on the row (Begin, Updates, Commit, the dragged
  *  field the part throughout), and Escape mid-drag puts every component back;
- *  a key step (whose Begin comes after its change) scales from the value
- *  before the step, and one that changes no value (a mixed component at its
- *  limit unmixed) from the values it found, never from an older change;
+ *  a key step (whose Begin comes after its change) scales from the value the
+ *  field stepped from (DragNumber::discreteStart()), even when the app wrote
+ *  its values back from onChanged before that Begin, as a paste does from the
+ *  value it replaced, and one that changes no
+ *  value (a mixed component at its limit unmixed, one the app's setRange()
+ *  clamped) from the values it found, never from an older change;
  *  typed entry from 0 gives every component the typed value;
  *  the app's setValue() links nothing, and unlinked a drag moves its own
  *  component alone. The link toggle sits before the fields, widens the row's
@@ -348,6 +351,49 @@ TEST_CASE("VectorField link: a key step that changes no value links from the val
     // no value, so there is no change of its own to take a start from
     row->setValues({1.0, 2.0, 5.0, 0.0}, false);
     row->setRange(2, 0.0, 5.0);
+    row->setComponentMixed(2, true);
+    scene.frame();
+    scene.click(row->getField(2));
+    REQUIRE(KeyboardFocus == row->getField(2));
+    scene.key(keys::Up);
+    CHECK_FALSE(row->isComponentMixed(2));
+    checkValues(row, {1.0, 2.0, 5.0});
+}
+
+TEST_CASE("VectorField link: a key step links from the value the field stepped from, whatever the app set meanwhile")
+{
+    Scene scene;
+    VectorField *row=scene.row(3);
+    struct Echo: event::Handler {} echo;
+
+    row->setValues({1.0, 2.0, 4.0, 0.0});
+    row->setLinked(true);
+    scene.frame();
+
+    // the app writes its model back from onChanged, between the step's change
+    // and its Begin
+    row->onChanged.addCallback(&echo, [row](event::Handler &, event::Info) { row->setValues(row->getValues(), false); });
+    scene.click(row->getField(1));
+    REQUIRE(KeyboardFocus == row->getField(1));
+    scene.key(keys::Up);
+    checkValues(row, {1.05, 2.1, 4.2});
+
+    // a paste is a change before its Begin too: it links from the value it replaced
+    row->setValues({1.0, 3.0, 6.0, 0.0}, false);
+    scene.frame();
+    platform::setClipboardText("6");
+    input::onKeyEvent(scene.canvas, keys::Control, true);
+    scene.canvas->inputCharacter(static_cast<UnicodeChar>('v'));
+    input::onKeyEvent(scene.canvas, keys::Control, false);
+    scene.frame();
+    checkValues(row, {2.0, 6.0, 12.0});
+    row->onChanged.removeHandler(&echo);
+
+    // a component the app's setRange() clamped (no edit), then mixed: Up
+    // unmixes it and changes no value, and so links nothing
+    row->setValues({1.0, 2.0, 6.0, 0.0}, false);
+    row->setRange(2, 0.0, 5.0);
+    CHECK(row->getValue(2) == 5.0);
     row->setComponentMixed(2, true);
     scene.frame();
     scene.click(row->getField(2));

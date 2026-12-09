@@ -133,6 +133,9 @@ public:
     //! not the value it had.
     void setNumber(double value, bool doEvents=true);
     double getNumber() const { return m_value; }
+    //! The value the discrete edit in progress (a key step, a paste) began
+    //! from: its Begin comes after the change, so getNumber() is the new one.
+    double discreteStart() const { return m_discreteFrom; }
 
     //! The soft range for dragging and key steps. Without explicit hard
     //! limits it also bounds typed/set values (the legacy behavior). Finite
@@ -259,6 +262,8 @@ protected:
     bool takesEdits();
 
     double m_value=0.0;
+    //! What the last key step or paste changed the value from (discreteStart()).
+    double m_discreteFrom=0.0;
     internal::NumberMapping m_mapping;
     bool m_hasRange=false;
     double m_speed=0.0;
@@ -285,6 +290,8 @@ protected:
 
         if(!parseNumber(text, number))
             return false;
+        if(m_edits.isPasting())
+            m_discreteFrom=m_value;
         setNumber(number);
         return true;
     }};

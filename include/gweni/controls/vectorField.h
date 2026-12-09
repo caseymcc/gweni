@@ -262,8 +262,6 @@ protected:
     void onFieldEdit(event::Info info);
     //! The row's mixed flag from its components'.
     void syncMixed();
-    //! m_seen from the fields, forgetting the last change seen.
-    void seeValues();
     void onLinkToggled(event::Info info);
     void onMenuReset(event::Info info);
     void onMenuResetAll(event::Info info);
@@ -289,11 +287,6 @@ protected:
     internal::VectorFieldLinkToggle *m_linkToggle=nullptr;
     //! The values the edit in progress began from (linked).
     std::array<double, 4> m_linkStart={0.0, 0.0, 0.0, 0.0};
-    //! The values as onFieldChanged() last saw them, and the one before the
-    //! last change (a discrete edit's Begin comes after its change).
-    std::array<double, 4> m_seen={0.0, 0.0, 0.0, 0.0};
-    int m_changedIndex=-1;
-    double m_changedFrom=0.0;
     //! Setting the other components from a linked edit.
     bool m_linking=false;
 

@@ -5790,8 +5790,11 @@ two programs and the draws. What follows describes both together:
   `value/start[edited]`, so a zero stays 0, or, when the edited one began at 0, every
   other taking its value (and its start back once it is at 0 again). Working from the
   Begin's values, a drag neither compounds the fields' rounding nor sticks at 0 after
-  passing it. A key step's Begin comes after its change, so the edited component's
-  start is the value `onFieldChanged` saw before it. A cancelled edit puts the others
+  passing it. A key step's or a paste's Begin comes after its change, so the edited
+  component's start is the value its field changed from (`DragNumber::discreteStart()`,
+  kept by the step and the paste's parse), whatever the app set from `onChanged`
+  meanwhile; one that changed no value (a mixed component unmixed at its limit) links
+  nothing. A cancelled edit puts the others
   back; the app's `setValue`/`setValues` link nothing, and mixed components are left as
   they are. It all happens inside the edited component's lifecycle, so the row reports
   one edit. `setShowLinkToggle(true)` adds an `internal::VectorFieldLinkToggle` (a

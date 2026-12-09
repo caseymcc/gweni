@@ -512,6 +512,7 @@ void DragNumber::step(double direction)
     const double before=m_value;
     const bool unmixed=m_edits.isMixed();
 
+    m_discreteFrom=before;
     if(getScale() == Scale::Log)
         setNumber(constrain(m_mapping.valueForPosition(m_mapping.positionForValue(m_value)+direction*delta), true));
     else
