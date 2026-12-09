@@ -262,6 +262,8 @@ protected:
     void onFieldEdit(event::Info info);
     //! The row's mixed flag from its components'.
     void syncMixed();
+    //! m_seen from the fields, forgetting the last change seen.
+    void seeValues();
     void onLinkToggled(event::Info info);
     void onMenuReset(event::Info info);
     void onMenuResetAll(event::Info info);

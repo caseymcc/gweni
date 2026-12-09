@@ -15,7 +15,9 @@
  *  frame, as one lifecycle on the row (Begin, Updates, Commit, the dragged
  *  field the part throughout), and Escape mid-drag puts every component back;
  *  a key step (whose Begin comes after its change) scales from the value
- *  before the step; typed entry from 0 gives every component the typed value;
+ *  before the step, and one that changes no value (a mixed component at its
+ *  limit unmixed) from the values it found, never from an older change;
+ *  typed entry from 0 gives every component the typed value;
  *  the app's setValue() links nothing, and unlinked a drag moves its own
  *  component alone. The link toggle sits before the fields, widens the row's
  *  preferred width by LinkWidth and a Gap, follows setLinked() firing
@@ -326,6 +328,33 @@ TEST_CASE("VectorField link: a key step and typed entry link, the app's sets and
     scene.release();
     scene.frame();
     checkValues(row, {4.0, 2.0, 3.0});
+}
+
+TEST_CASE("VectorField link: a key step that changes no value links from the values it found")
+{
+    Scene scene;
+    VectorField *row=scene.row(3);
+
+    row->setValues({1.0, 2.0, 4.0, 0.0});
+    row->setLinked(true);
+    scene.frame();
+
+    // a step that changes Y: its change is seen, and its Begin reads it
+    scene.click(row->getField(1));
+    scene.key(keys::Up);
+    checkValues(row, {1.05, 2.1, 4.2});
+
+    // Z mixed at its range's top: Up unmixes it (a discrete edit) and changes
+    // no value, so there is no change of its own to take a start from
+    row->setValues({1.0, 2.0, 5.0, 0.0}, false);
+    row->setRange(2, 0.0, 5.0);
+    row->setComponentMixed(2, true);
+    scene.frame();
+    scene.click(row->getField(2));
+    REQUIRE(KeyboardFocus == row->getField(2));
+    scene.key(keys::Up);
+    CHECK_FALSE(row->isComponentMixed(2));
+    checkValues(row, {1.0, 2.0, 5.0});
 }
 
 TEST_CASE("VectorField link: the toggle sits before the fields, follows setLinked and links on a click")

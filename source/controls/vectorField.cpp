@@ -231,7 +231,7 @@ void VectorField::setComponentCount(int count)
     while(m_count > count)
         removeComponent();
     syncMixed();
-    m_seen=getValues();
+    seeValues();
     invalidate();
 }
 
@@ -277,7 +277,7 @@ void VectorField::setValue(int index, double value, bool doEvents)
     if(DragNumber *field=getField(index))
         field->setNumber(value, doEvents);
     // a set with no events is not seen by onFieldChanged()
-    m_seen=getValues();
+    seeValues();
 }
 
 double VectorField::getValue(int index) const
@@ -291,7 +291,7 @@ void VectorField::setValues(const std::array<double, 4> &values, bool doEvents)
 {
     for(int i=0; i < m_count; ++i)
         m_fields[i]->setNumber(values[i], doEvents);
-    m_seen=getValues();
+    seeValues();
 }
 
 std::array<double, 4> VectorField::getValues() const
@@ -501,7 +501,7 @@ bool VectorField::resetComponent(int index)
 
     syncMixed();
     m_edits.discrete(m_fields[index]);
-    m_seen=getValues();
+    seeValues();
     return true;
 }
 
@@ -519,7 +519,7 @@ bool VectorField::resetAll()
 
     syncMixed();
     m_edits.discrete();
-    m_seen=getValues();
+    seeValues();
     return true;
 }
 
@@ -589,6 +589,13 @@ void VectorField::onMenuResetAll(event::Info)
     resetAll();
 }
 
+void VectorField::seeValues()
+{
+    m_seen=getValues();
+    // a change seen before is no edit's start any more
+    m_changedIndex=-1;
+}
+
 void VectorField::onFieldChanged(event::Info info)
 {
     for(int i=0; i < m_count; ++i)
@@ -627,6 +634,9 @@ void VectorField::onFieldEdit(event::Info info)
         // a discrete edit (a key step) has changed the value already
         if((index >= 0) && m_fields[index]->asValueEditor()->inDiscrete() && (m_changedIndex == index))
             m_linkStart[index]=m_changedFrom;
+        // only a change of this edit's own: one that changed nothing (a step at
+        // a limit unmixing, a paste of the value beneath) links from its values
+        m_changedIndex=-1;
         m_edits.begin(field);
         break;
     case EditPhase::Update:
@@ -650,7 +660,7 @@ void VectorField::onFieldEdit(event::Info info)
     case EditPhase::Commit:
         syncMixed();
         m_edits.commit();
-        m_seen=getValues();
+        seeValues();
         break;
     case EditPhase::Cancel:
         // the edited component is back: the ones it set go back too
@@ -667,7 +677,7 @@ void VectorField::onFieldEdit(event::Info info)
         // a cancelled drag puts the component's mixed state back
         syncMixed();
         m_edits.cancel();
-        m_seen=getValues();
+        seeValues();
         break;
     }
 }
