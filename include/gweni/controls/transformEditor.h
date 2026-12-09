@@ -92,7 +92,8 @@ public:
     RotationMode getRotationMode() const { return m_mode; }
 
     //! The coordinate spaces' names, a segment each (none hides the row); the
-    //! selection kept on its index where it still is, else the first.
+    //! selection kept on its index where it still is, else on the last one
+    //! (the first segment when there was none).
     void setSpaces(const std::vector<String> &names);
     std::vector<String> getSpaces() const { return m_spaceNames; }
     //! The selected space, -1 with none; setSpace() fires nothing.
