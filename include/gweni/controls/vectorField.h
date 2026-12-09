@@ -101,7 +101,7 @@ public:
 //! component (a drag, a key step, typed entry) sets the others from the
 //! values its Begin found, by linkedValues(): in proportion, a zero component
 //! staying 0, and every other component taking the edited one's value when
-//! it began at 0. The others are set through their fields (clamped and
+//! it began at 0 (or at a float residue its field shows as 0). The others are set through their fields (clamped and
 //! rounded as ever, onChanged firing for each), inside the edited component's
 //! lifecycle, so the row reports one edit; a cancelled edit puts them back.
 //! The app's sets (setValue(), setValues()) link nothing, and mixed

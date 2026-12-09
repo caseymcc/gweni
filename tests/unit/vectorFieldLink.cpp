@@ -20,7 +20,9 @@
  *  value it replaced, and one that changes no
  *  value (a mixed component at its limit unmixed, one the app's setRange()
  *  clamped) from the values it found, never from an older change;
- *  typed entry from 0 gives every component the typed value;
+ *  typed entry from 0 gives every component the typed value, and a key step
+ *  or a drag from a float residue the field shows as 0 links as from 0 (the
+ *  others taking its value, and their starts back at that shown 0);
  *  the app's setValue() links nothing, and unlinked a drag moves its own
  *  component alone. The link toggle sits before the fields, widens the row's
  *  preferred width by LinkWidth and a Gap, follows setLinked() firing
@@ -401,6 +403,55 @@ TEST_CASE("VectorField link: a key step links from the value the field stepped f
     scene.key(keys::Up);
     CHECK_FALSE(row->isComponentMixed(2));
     checkValues(row, {1.0, 2.0, 5.0});
+}
+
+TEST_CASE("VectorField link: a component its field shows as 0 links as one that began at 0")
+{
+    Scene scene;
+    VectorField *row=scene.row(3);
+
+    // unlinked, three Downs of 0.1 from 0.3 leave X a float residue the
+    // field shows as 0
+    row->setValues({0.3, 2.0, 4.0, 0.0});
+    scene.frame();
+    scene.click(row->getField(0));
+    REQUIRE(KeyboardFocus == row->getField(0));
+    for(int i=0; i < 3; ++i)
+        scene.key(keys::Down);
+    REQUIRE(row->getValue(0) != 0.0);
+    REQUIRE(row->getField(0)->formatNumber(row->getValue(0)) == "-0.000");
+    checkValues(row, {0.0, 2.0, 4.0});
+
+    // linked, Up from that shown 0: the others take its value
+    row->setLinked(true);
+    scene.key(keys::Up);
+    checkValues(row, {0.1, 0.1, 0.1});
+
+    // the drag version: seven units at 0.1 left of 0.7, then linked, two right
+    row->setLinked(false);
+    row->setValues({0.7, 2.0, 4.0, 0.0});
+    scene.frame();
+    Point at=scene.press(row->getField(0));
+    scene.move(at.x-7, at.y);
+    scene.frame();
+    scene.release();
+    scene.frame();
+    REQUIRE(row->getValue(0) != 0.0);
+    checkValues(row, {0.0, 2.0, 4.0});
+    row->setLinked(true);
+    at=scene.press(row->getField(0));
+    scene.move(at.x+2, at.y);
+    scene.frame();
+    checkValues(row, {0.2, 0.2, 0.2});
+    // back to the shown 0 in the same drag: the others keep their starts
+    scene.move(at.x, at.y);
+    scene.frame();
+    checkValues(row, {0.0, 2.0, 4.0});
+    scene.move(at.x+2, at.y);
+    scene.frame();
+    scene.release();
+    scene.frame();
+    checkValues(row, {0.2, 0.2, 0.2});
 }
 
 TEST_CASE("VectorField link: the toggle sits before the fields, follows setLinked and links on a click")

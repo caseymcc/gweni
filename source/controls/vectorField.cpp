@@ -598,6 +598,19 @@ void VectorField::onFieldChanged(event::Info info)
     }
 }
 
+namespace
+{
+
+//! Whether \p field shows \p value as it shows 0.
+bool showsZero(const DragNumber *field, double value)
+{
+    const String shown=field->formatNumber(value);
+
+    return (shown == field->formatNumber(0.0)) || (shown == field->formatNumber(-0.0));
+}
+
+}
+
 void VectorField::onFieldEdit(event::Info info)
 {
     Base *field=info.controlCaller;
@@ -617,6 +630,10 @@ void VectorField::onFieldEdit(event::Info info)
         // the field knows what it began from, whatever the app set meanwhile
         if((index >= 0) && m_fields[index]->asValueEditor()->inDiscrete())
             m_linkStart[index]=m_fields[index]->discreteStart();
+        // a start its field shows as 0 (a step's or a drag's float residue,
+        // 1e-16 from 0) began at 0: scaled by it, the others would go to 1e15
+        if((index >= 0) && showsZero(m_fields[index], m_linkStart[index]))
+            m_linkStart[index]=0.0;
         m_edits.begin(field);
         break;
     case EditPhase::Update:
@@ -624,8 +641,9 @@ void VectorField::onFieldEdit(event::Info info)
         syncMixed();
         if(m_linked && !m_linking && (index >= 0))
         {
+            const double value=m_fields[index]->getNumber();
             const std::array<double, 4> values=linkedValues(m_linkStart, m_count, index,
-                m_fields[index]->getNumber());
+                showsZero(m_fields[index], value)?0.0:value);
 
             m_linking=true;
             for(int i=0; i < m_count; ++i)

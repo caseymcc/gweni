@@ -5794,7 +5794,10 @@ two programs and the draws. What follows describes both together:
   component's start is the value its field changed from (`DragNumber::discreteStart()`,
   kept by the step and the paste's parse), whatever the app set from `onChanged`
   meanwhile; one that changed no value (a mixed component unmixed at its limit) links
-  nothing. A cancelled edit puts the others
+  nothing. A start, or a value, its field shows as 0 (`formatNumber`, e.g. `-0.000`) is
+  taken as 0: steps and drags do not round, so a component brought to "0" holds a float
+  residue (1 less ten steps of 0.1 is 1.39e-16), which as a divisor would send the
+  others to 1e15. A cancelled edit puts the others
   back; the app's `setValue`/`setValues` link nothing, and mixed components are left as
   they are. It all happens inside the edited component's lifecycle, so the row reports
   one edit. `setShowLinkToggle(true)` adds an `internal::VectorFieldLinkToggle` (a
