@@ -24,7 +24,7 @@ namespace internal
 
 GWENI_CONTROL_CONSTRUCTOR(FilePathBrowseButton)
 {
-    // a press leaves the focus where it is, and Tab passes it
+    // a press focuses the field, not the button, and Tab passes it
     setKeyboardInputEnabled(false);
     setTabable(false);
     // the width asked for (no text to fit); the dock's height, the field's

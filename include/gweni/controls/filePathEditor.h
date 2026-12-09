@@ -24,9 +24,9 @@ namespace internal
 
 //! A FilePathEditor's browse button, docked at the field's right inside it:
 //! a press asks the field's browse handler for a path. It takes no keyboard
-//! input, so a press on it leaves the focus where it is (on the field, when
-//! it had it), and it is no Tab stop. Drawn as an ellipsis, with the field
-//! button surfaces of a DateEdit's calendar button.
+//! input, so a press on it focuses the field, not the button (as a DateEdit's
+//! calendar button does), and it is no Tab stop. Drawn as an ellipsis, with
+//! the field button surfaces of a DateEdit's calendar button.
 class GWENI_EXPORT FilePathBrowseButton: public Button
 {
 public:

@@ -6537,7 +6537,7 @@ two programs and the draws. What follows describes both together:
   whose text is a file or folder path, with an `internal::FilePathBrowseButton` docked
   Right inside it (DateEdit's calendar button pattern: no keyboard input, no Tab stop,
   drawn as three dots over the `DateEditButtonHover`/`Down` surfaces, so a press
-  leaves the focus on the field).
+  focuses the field, not the button).
   - *Browsing is the app's.* gweni's `platform::fileOpen`, `fileSave` and
     `folderOpen` are stubs that return cancelled, so the field shows no dialog:
     `setBrowseHandler((current, mode, filters, reply))` gives the app's, the button is
