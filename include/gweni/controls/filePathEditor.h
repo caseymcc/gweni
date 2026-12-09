@@ -183,11 +183,11 @@ public:
     void setDisabled(bool disabled) override;
     void setEditable(bool editable) override;
 
-protected:
-
-    //! The button's room, while it shows: the text is clipped and scrolled
-    //! left of it.
+    //! The button's room, while it shows: the text, its selection and caret
+    //! are clipped and scrolled left of it.
     int textClipRightInset() const override;
+
+protected:
 
     void updateButton();
     //! A browse reply's or a drop's path, taken as the user's pick (see the

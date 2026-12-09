@@ -8422,6 +8422,9 @@ static void paintTextBoxMarks(renderer::Base *renderer, std::vector<size_t> &pri
     Rect bounds=box->getRenderBounds();
 
     bounds.h=box->getFieldHeight();
+    // and less a part the text does not draw under (a FilePathEditor's browse
+    // button): the selection and caret are cut where the text is
+    bounds.w=std::max(0, bounds.w-box->textClipRightInset());
 
     if(!blinkOnly)
     {

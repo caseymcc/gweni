@@ -195,6 +195,13 @@ public:
     //! (label.cpp says what it was measured from).
     static int inkMargin(float size);
 
+    //! How far in from the Label's right edge its Text is cut, in units: a
+    //! part of the Label the text must not draw under (a FilePathEditor's
+    //! browse button), which a skin cuts a box's selection and caret at too. 0, the default, cuts it at the bounds (widened by
+    //! inkMargin() while it fits); more cuts it there whether it fits or
+    //! not. A subclass whose inset changes calls refreshChildClipRects().
+    virtual int textClipRightInset() const { return 0; }
+
 protected:
 
     void onChildBoundsChanged(gweni::Rect oldChildBounds, Base *child) override;
@@ -215,13 +222,6 @@ protected:
     bool m_textAlignmentSet=false;
     Alignment m_textAlignment=Alignment::Left|Alignment::CenterV;
 //    Alignment m_align;
-
-    //! How far in from the Label's right edge its Text is cut, in units: a
-    //! part of the Label the text must not draw under (a FilePathEditor's
-    //! browse button). 0, the default, cuts it at the bounds (widened by
-    //! inkMargin() while it fits); more cuts it there whether it fits or
-    //! not. A subclass whose inset changes calls refreshChildClipRects().
-    virtual int textClipRightInset() const { return 0; }
 
     //! Works the clip rects out again from the Label's size, its Text's
     //! bounds and font, and marks (StateChange_Geometry) the subtree of

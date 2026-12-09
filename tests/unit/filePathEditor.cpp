@@ -11,7 +11,8 @@
  *  clipped left of it while it shows (and at the bounds when it is hidden);
  *  disabled with the field and while it is read-only, when a click asks
  *  nothing and a pending reply is dropped. A click asking the handler with
- *  the field's text, mode and filters. The reply-by-id rule: a reply at once
+ *  the field's text, mode and filters, as values a reply or a change of the
+ *  filters in the call leaves as they were. The reply-by-id rule: a reply at once
  *  and one later each set the path and commit it (onEdit Begin, Update,
  *  Commit, one onTextChanged); a reply for a field deleted meanwhile, a
  *  second reply, one superseded by a later browse() or by a new handler, and
@@ -25,7 +26,7 @@
  *  message on the focus leaving. Drag and drop through the input handler: a
  *  path package (setPathPackage) over the field draws it in the drop target
  *  look until the drag leaves it, and dropped on it sets the path and commits
- *  it, the look gone; a package of another name, one with no text, and any
+ *  it, the look gone, the source Button not left pressed; a package of another name, one with no text, and any
  *  package over a disabled or read-only field are not taken (no look, no
  *  drop, the text kept).
  */
@@ -283,6 +284,31 @@ TEST_CASE("FilePathEditor: a reply at once sets the path and commits it")
     CHECK(scene.events.textChanges == 0);
 }
 
+TEST_CASE("FilePathEditor: the handler gets the text and filters as they were, whatever it does to the field")
+{
+    Scene scene;
+    FilePathEditor *field=scene.field;
+    String after;
+    size_t filtersAfter=0;
+
+    field->setFilters({{"Images", {"*.png"}}});
+    field->setText("/old/path.png");
+    field->setBrowseHandler([&](const String &current, FilePathEditor::Mode,
+        const std::vector<FilePathEditor::Filter> &filters, FilePathEditor::BrowseReply reply) {
+        // a reply at once, then the app changing the filters, in the call
+        reply("/new/path.png");
+        field->setFilters({});
+        after=current;
+        filtersAfter=filters.size();
+    });
+    scene.frame();
+
+    scene.clickOn(field->getButton());
+    CHECK(field->getText() == "/new/path.png");
+    CHECK(after == "/old/path.png");
+    CHECK(filtersAfter == 1);
+}
+
 TEST_CASE("FilePathEditor: a later reply sets the path, and a second, a superseded or an empty one does nothing")
 {
     Scene scene;
@@ -495,6 +521,8 @@ TEST_CASE("FilePathEditor: a path package dragged over the field highlights it, 
     scene.startDrag(source);
     REQUIRE(draganddrop::isDragging());
     CHECK_FALSE(field->isDropHighlighted());
+    // the drag took the press from the source Button: it is no longer pressed
+    CHECK_FALSE(source->isDepressed());
 
     scene.move(Scene::centre(field));
     CHECK((draganddrop::HoveredControl == field));
@@ -516,6 +544,8 @@ TEST_CASE("FilePathEditor: a path package dragged over the field highlights it, 
     CHECK(scene.events.textChanges == 1);
     // the source stays where it was: the field takes the path, not the control
     CHECK((source->getParent() == scene.canvas));
+    // and is not left looking pressed, its release having gone nowhere
+    CHECK_FALSE(source->isDepressed());
 }
 
 TEST_CASE("FilePathEditor: another package, an empty path or a field taking no edit is no drop target")

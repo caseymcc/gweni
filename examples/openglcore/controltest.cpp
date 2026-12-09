@@ -1451,17 +1451,21 @@
  *
  *    file-path    FilePathDemo, the clock frozen and stepped by hand for the
  *                 export field's timed reply (file-path.png, -reply, -error,
- *                 -drop-hover, -dropped): the texture field's button (its
+ *                 -drop-hover, -dropped, -selected): the texture field's button (its
  *                 dialog answers at once), the export field's (it answers
  *                 FilePathDemo::ReplyDelay later), "a.txt" typed into the
  *                 config field and its extension retyped as "json", a source
  *                 button's path package dragged onto the config field and
- *                 dropped, the property grid's path row's button, and the
- *                 export field asking again and deleted before its answer.
+ *                 dropped (the source button not left pressed), the property
+ *                 grid's path row's button, a long path in the texture field
+ *                 selected with Shift+Home (no pixel under its browse button
+ *                 changed), and the export field asking again and deleted
+ *                 before its answer.
  *                 One line
  *                   file-path settled_start=yes|no reply_at_once=yes|no
  *                   reply_later=yes|no validator=yes|no drop=yes|no
- *                   grid_row=yes|no late_reply=yes|no settled=yes|no
+ *                   grid_row=yes|no selection_clipped=yes|no
+ *                   late_reply=yes|no settled=yes|no
  *                   ids_back=yes|no
  *                 reports the checks: each reply sets the path and commits
  *                 it (onEdit Begin, Update, Commit) in a frame writing the
@@ -19003,8 +19007,9 @@ static bool runKeyBindingScenario(Session &s, const std::string &shotDir, bool &
 // reply for a field deleted meanwhile changes nothing; the config field's
 // validator shows its message and clears it; a path package dragged from a
 // source button highlights the field it is over, in a frame writing that
-// field's ids alone, and its drop sets the path; the property grid's path
-// row browses as the fields do.
+// field's ids alone, and its drop sets the path, the source Button not left
+// pressed; the property grid's path row browses as the fields do; a field's
+// selection is cut at its browse button.
 //-----------------------------------------------------------------------------
 
 namespace
@@ -19237,12 +19242,15 @@ static bool runFilePathScenario(Session &s, const std::string &shotDir, bool &pa
         const CodeEditorFrame dropped=codeEditorFrame(s);
         const bool taken=config->getText() == "config/editor.json" && !config->isDropHighlighted()
             && !config->hasError() && recorder.phases == g_filePathWholeEdit && !gweni::draganddrop::isDragging();
+        // the drag took the source Button's press: it is not left pressed
+        const bool released=!source->isDepressed();
 
         checks.check("drop", highlighted && !hover.primitives.empty() && filePathFrameWithin(hover, ids)
-            && hover.passes == 0 && outside == 0 && taken,
+            && hover.passes == 0 && outside == 0 && taken && released,
             std::string("highlighted: ")+(highlighted?"yes":"no")+", the hover frame "
             +filePathFrameText(hover, ids)+", "+std::to_string(outside)+" pixels changed outside the field; "
-            +"after the drop the text is \""+config->getText()+"\", onEdit "+filePathPhasesText(recorder.phases));
+            +"after the drop the text is \""+config->getText()+"\", onEdit "+filePathPhasesText(recorder.phases)
+            +", the source "+(released?"released":"still pressed"));
         (void)dropped;
         ok=shoot(s, shotDir+"/file-path-dropped.png") && ok;
         moveMouse(s, off.x, off.y);
@@ -19286,7 +19294,40 @@ static bool runFilePathScenario(Session &s, const std::string &shotDir, bool &pa
     for(FilePathEditor *field : {texture, exportField, config, demo->gridField()})
         field->asValueEditor()->onEdit.removeHandler(&recorder);
 
-    // (6) a late reply: the export field asks again and is deleted before the
+    // (6) the selection is cut at the browse button as the text is: the
+    // texture field focused with a path wider than its text room, its caret
+    // at the end, then Shift+Home (the text scrolled back to its start, the
+    // selection running on past the button to the text's end), changes none
+    // of the button's pixels (the button draws nothing at rest, so a
+    // selection under it would show)
+    {
+        std::vector<uint8_t> before;
+
+        texture->setText("assets/textures/environment/sky/overcast_evening_horizon_4k_hdr_v2.png");
+        texture->focus();
+        texture->moveCaretToend();
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+
+        glfwKey(s, GLFW_KEY_HOME, GLFW_PRESS, GLFW_MOD_SHIFT);
+        glfwKey(s, GLFW_KEY_HOME, GLFW_RELEASE, GLFW_MOD_SHIFT);
+
+        const CodeEditorFrame selected=codeEditorFrame(s);
+        const gweni::Rect button=texture->getButton()->getCanvasBounds();
+        const size_t underButton=differencesInsideRect(s, before, selected.pixels, button);
+        const size_t inField=differencesInsideRect(s, before, selected.pixels, texture->getCanvasBounds());
+        const bool all=texture->hasSelection();
+
+        checks.check("selection_clipped", all && inField > 0 && underButton == 0,
+            std::string("selected: ")+(all?"yes":"no")+", "+std::to_string(inField)
+            +" pixels changed in the field, "+std::to_string(underButton)+" of them under the button");
+        ok=shoot(s, shotDir+"/file-path-selected.png") && ok;
+        texture->unfocus();
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+    }
+
+    // (7) a late reply: the export field asks again and is deleted before the
     // demo's timer answers; the reply finds no field and changes nothing
     {
         std::vector<uint8_t> before;

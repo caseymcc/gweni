@@ -6571,18 +6571,24 @@ two programs and the draws. What follows describes both together:
     enabled, editable field accepts one with a path, and while it is over the field
     the field is drawn in the `TextBoxDropTarget` surface (`TextBox::isDropHighlighted()`,
     false for every other box; the hover enter and leave `redraw()` the field alone,
-    one slot); the drop is a `takePath`, never a reparent of the source. OS file drops
-    are not in-app drags, and gweni has no input for them.
+    one slot); the drop is a `takePath`, never a reparent of the source. The drag
+    core takes the press from the Button holding it as any drag starts (an item
+    drag's or a source's own), so a Button made a source is not left looking pressed
+    once its release goes nowhere. OS file drops are not in-app drags, and gweni has
+    no input for them.
   - *Text left of the button.* `Label::textClipRightInset()` (0 by default, so every
     other Label is as before) cuts the field's Text left of the button whether it fits
     or not, and TextBox's caret scroll keeps the caret and the text's end left of it,
-    so a long path scrolls under nothing.
+    so a long path scrolls under nothing; the textured TextBox renderer cuts the
+    selection and the caret at the same inset (the button draws nothing at rest, so
+    a selection under it would show).
   - *In the property grid.* The registry's `"path"` type is a FilePathEditor whose
     Escape cancels its edit, its mode (`PropertyEditorHints::pathMode`: "open",
     "save", "folder") and exists-validator (`pathMustExist`) from the hints; its
     filters and browse handler are set on the row's editor.
   `tests/unit/filePathEditor.cpp` pins the button, the reply-by-id rule, the
-  validators and the drop headless; `--scenario file-path` holds the costs and pixels
+  validators and the drop headless (the handler gets the text and filters as
+  values, which a reply in the call leaves as they were); `--scenario file-path` holds the costs and pixels
   on FilePathDemo (ControlTest's `--list`), whose handlers answer from a list at once
   and on a canvas timer, beside a validated field, path package sources and a
   PropertyGrid with a path row.

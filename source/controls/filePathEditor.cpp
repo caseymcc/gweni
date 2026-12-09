@@ -79,10 +79,14 @@ void FilePathEditor::browse()
 
     m_browseSerial=serial;
 
-    // copied: the handler may replace itself, or delete the field, in the call
+    // copied: the handler may replace itself, or delete the field, in the
+    // call, and a reply given in it rewrites the text: it gets values, never
+    // references into the field
     const BrowseHandler handler=m_browseHandler;
+    const String current=getText();
+    const std::vector<Filter> filters=m_filters;
 
-    handler(getText(), m_mode, m_filters, [id, serial](const String &path) {
+    handler(current, m_mode, filters, [id, serial](const String &path) {
         // by id: a reply for a field deleted meanwhile finds none
         FilePathEditor *field=dynamic_cast<FilePathEditor *>(Base::getControlById(id));
 
