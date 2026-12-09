@@ -35,6 +35,7 @@
 #include <gweni/controls/button.h>
 #include <gweni/controls/canvas.h>
 #include <gweni/controls/filePathEditor.h>
+#include <gweni/controls/tabControl.h>
 #include <gweni/dragAndDrop.h>
 #include <gweni/inputHandler.h>
 #include <gweni/platforms/platform.h>
@@ -546,6 +547,36 @@ TEST_CASE("FilePathEditor: a path package dragged over the field highlights it, 
     CHECK((source->getParent() == scene.canvas));
     // and is not left looking pressed, its release having gone nowhere
     CHECK_FALSE(source->isDepressed());
+}
+
+// The drag core takes the press from a Button only for a drag that starts: a
+// tab of a TabControl that allows no reorder offers a package but refuses the
+// drag, and a click on it that moves a few units before its release must still
+// select it (the press is left to the tab).
+TEST_CASE("FilePathEditor: a refused control drag leaves the press to its Button, so a tab clicked with a wobble is selected")
+{
+    Scene scene;
+    controls::TabControl *tabs=scene.canvas->newChild<controls::TabControl>();
+    tabs->setPos(20, 100);
+    tabs->setSize(400, 200);
+    tabs->addPage("First");
+    controls::TabButton *second=tabs->addPage("Second tab here");
+    scene.frame();
+    scene.frame();
+    REQUIRE(tabs->getCurrentButton() != second);
+
+    const Point from=Scene::centre(second);
+    scene.clock+=1.0;
+    scene.move(from);
+    input::onMouseClicked(scene.canvas, 0, true);
+    scene.frame();
+    // 6 units: past the drag threshold, still on the tab
+    scene.move(Point(from.x+6, from.y));
+    CHECK((gweni::HoveredControl == second));
+    CHECK(gweni::draganddrop::CurrentPackage == nullptr);
+    scene.release();
+    CHECK((tabs->getCurrentButton() == second));
+    CHECK_FALSE(second->isDepressed());
 }
 
 TEST_CASE("FilePathEditor: another package, an empty path or a field taking no edit is no drop target")

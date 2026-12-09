@@ -6572,9 +6572,12 @@ two programs and the draws. What follows describes both together:
     the field is drawn in the `TextBoxDropTarget` surface (`TextBox::isDropHighlighted()`,
     false for every other box; the hover enter and leave `redraw()` the field alone,
     one slot); the drop is a `takePath`, never a reparent of the source. The drag
-    core takes the press from the Button holding it as any drag starts (an item
-    drag's or a source's own), so a Button made a source is not left looking pressed
-    once its release goes nowhere. OS file drops are not in-app drags, and gweni has
+    core takes the press from the Button holding it as a drag starts (an item
+    drag's at once, a control drag's once its source's `dragAndDrop_shouldStartDrag()`
+    has said yes), so a Button made a source is not left looking pressed once its
+    release goes nowhere, while a press on a tab that refuses its drag (a TabControl
+    allowing no reorder) stays the tab's and a release after a small move still
+    selects it. OS file drops are not in-app drags, and gweni has
     no input for them.
   - *Text left of the button.* `Label::textClipRightInset()` (0 by default, so every
     other Label is as before) cuts the field's Text left of the button whether it fits

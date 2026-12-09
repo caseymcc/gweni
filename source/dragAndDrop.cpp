@@ -353,14 +353,20 @@ static bool ShouldStartDraggingControl(int x, int y)
     SourceControl=SourceList ? SourceList : LastPressedControl;
     DragCanvas=LastPressedControl->getCanvas();
 
-    // A drag takes the press from the control holding it (a card's Button, a
+    // A drag takes the press from the Button holding it (a card's Button, a
     // row, a Button that is itself the source): it is let go without a click,
     // as a pooled row given another item is (VirtualList::releaseRow), so it
-    // does not keep its pressed look once its release goes nowhere.
-    if(gweni::MouseFocus)
+    // does not keep its pressed look once its release goes nowhere. An item
+    // drag takes it now; a control drag only once its source has said it
+    // starts (below), so a press on a tab that refuses the drag stays the
+    // tab's and its release still clicks it.
+    gweni::controls::Button *pressedButton=gweni::MouseFocus
+        ? gweni_cast<gweni::controls::Button>(gweni::MouseFocus) : nullptr;
+
+    if(CurrentPackage->sourceList && pressedButton)
     {
-        if(gweni::controls::Button *button=gweni_cast<gweni::controls::Button>(gweni::MouseFocus))
-            button->setDepressed(false);
+        pressedButton->setDepressed(false);
+        pressedButton=nullptr;
     }
 
     gweni::MouseFocus=nullptr;
@@ -386,6 +392,9 @@ static bool ShouldStartDraggingControl(int x, int y)
         clear();
         return false;
     }
+
+    if(pressedButton)
+        pressedButton->setDepressed(false);
 
     SourceControl->dragAndDrop_startDragging(CurrentPackage,
         LastPressedPos.x, LastPressedPos.y);
