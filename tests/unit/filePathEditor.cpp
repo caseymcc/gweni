@@ -26,9 +26,12 @@
  *  message on the focus leaving. Drag and drop through the input handler: a
  *  path package (setPathPackage) over the field draws it in the drop target
  *  look until the drag leaves it, and dropped on it sets the path and commits
- *  it, the look gone, the source Button not left pressed; a package of another name, one with no text, and any
- *  package over a disabled or read-only field are not taken (no look, no
- *  drop, the text kept).
+ *  it, the look gone, the source Button not left pressed; a package of
+ *  another name, one with no text, and any package over a disabled or
+ *  read-only field are not taken (no look, no drop, the text kept). The drag
+ *  core takes the press from a Button only for a drag that starts: a tab of a
+ *  TabControl that allows no reorder, pressed and moved 6 units before its
+ *  release on it, starts no drag and is selected, not left pressed.
  */
 #include "headlessFixture.h"
 
