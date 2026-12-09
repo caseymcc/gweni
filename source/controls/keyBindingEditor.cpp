@@ -106,10 +106,11 @@ void KeyBindingEditor::checkConflict()
 }
 
 // A capture or a clear: a change (or a mixed field given its value) is one
-// discrete edit, after onBindingChanged.
+// discrete edit, after onBindingChanged, unless the handler turned it back.
 void KeyBindingEditor::userSet(const KeyBinding &binding)
 {
     const bool mixed=m_bindingEdits.isMixed();
+    const KeyBinding before=m_binding;
     const bool changed=(binding != m_binding);
 
     m_capturing=false;
@@ -122,7 +123,10 @@ void KeyBindingEditor::userSet(const KeyBinding &binding)
 
     checkConflict();
     onBindingChanged.call(this);
-    m_bindingEdits.discrete();
+    // a handler refusing the change (setBinding() of the old binding, or
+    // setMixed(true) again) leaves no edit to report
+    if((m_binding != before) || (mixed && !m_bindingEdits.isMixed()))
+        m_bindingEdits.discrete();
 }
 
 bool KeyBindingEditor::parseText(const String &text)
@@ -241,6 +245,13 @@ bool KeyBindingEditor::onKeyBackspace(bool down)
 bool KeyBindingEditor::onKeyDelete(bool down)
 {
     return onKeyBackspace(down);
+}
+
+void KeyBindingEditor::setDisabled(bool active)
+{
+    if(active)
+        cancelCapture();
+    ParentClass::setDisabled(active);
 }
 
 void KeyBindingEditor::onLostKeyboardFocus()

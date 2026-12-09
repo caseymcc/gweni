@@ -25,8 +25,8 @@
  *  CheckBox,
  *  CheckBoxWithLabel, SegmentedButtons, ComboBox, SearchComboBox, ColorEdit,
  *  HSVColorPicker, ColorPicker, GradientEditor, CurveEditor, DateEdit,
- *  TimeEdit). Each row's scripts are what a user does to it (a press with no
- *  motion, a drag, a drag Escape cancels, a key step, typed entry, a paste, a
+ *  TimeEdit, KeyBindingEditor). Each row's scripts are what a user does to
+ *  it (a press with no motion, a drag, a drag Escape cancels, a key step, typed entry, a paste, a
  *  click), each on a fresh canvas, with the phases they must give (Begin, one
  *  Update per real change of the value, Commit or Cancel; a press with no
  *  motion none), the part they are on for a composite, whether the value
@@ -140,6 +140,7 @@
 #include <gweni/controls/gradientEditor.h>
 #include <gweni/controls/horizontalSlider.h>
 #include <gweni/controls/hsvColorPicker.h>
+#include <gweni/controls/keyBindingEditor.h>
 #include <gweni/controls/knob.h>
 #include <gweni/controls/menuItem.h>
 #include <gweni/controls/numericUpDown.h>
@@ -159,6 +160,7 @@
 #include <gweni/date.h>
 #include <gweni/gradient.h>
 #include <gweni/inputHandler.h>
+#include <gweni/keyBinding.h>
 #include <gweni/platforms/inputEvent.h>
 #include <gweni/platforms/platform.h>
 #include <gweni/skins/textured/texturedSkin.h>
@@ -1540,6 +1542,58 @@ Row timeEditRow()
     return row;
 }
 
+//! A raw key's press and release, as the GLFW translator offers them.
+void rawKey(Scene &scene, int key)
+{
+    scene.canvas->inputRawKey(key, 0, true);
+    scene.canvas->inputRawKey(key, 0, false);
+    scene.frame();
+}
+
+Row keyBindingRow()
+{
+    using controls::KeyBindingEditor;
+    Row row;
+
+    row.make=[](Scene &scene) -> Base * {
+        KeyBindingEditor *field=scene.canvas->newChild<KeyBindingEditor>();
+
+        field->setBounds(20, 20, 200, 20);
+        field->setBinding(KeyBinding::ofKey(rawkeys::F5));
+        return field;
+    };
+    row.changed=[](Base *e) -> event::Caller & { return as<KeyBindingEditor>(e)->onBindingChanged; };
+    auto text=[](Base *e) { return as<KeyBindingEditor>(e)->getBinding().toText(); };
+    row.scripts={
+        {"a click, then F6", [](Scene &s, Base *e) {
+                s.click(Scene::centreOf(e));
+                rawKey(s, rawkeys::F6);
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(text(e) == "F6"); }},
+        {"Backspace", [](Scene &s, Base *e) { focusAndKey(s, e, keys::Backspace); }, Discrete, Outcome::Changed,
+            false, nullptr, [=](Base *e) { CHECK(text(e) == "None"); }},
+        {"a click, then Escape", [](Scene &s, Base *e) {
+                s.click(Scene::centreOf(e));
+                rawKey(s, rawkeys::Escape);
+            }, None, Outcome::Unchanged, false, nullptr, [=](Base *e) { CHECK(text(e) == "F5"); }},
+    };
+    row.pastes={
+        {"a paste", [](Scene &s, Base *e) {
+                e->focus();
+                s.paste("Ctrl+Shift+P");
+            }, Discrete, Outcome::Changed, false, nullptr, [=](Base *e) { CHECK(text(e) == "Ctrl+Shift+P"); }},
+        {"a paste of no binding", [](Scene &s, Base *e) {
+                e->focus();
+                s.paste("Ctrl+");
+            }, None, Outcome::Unchanged},
+    };
+    // a newer control's setters fire nothing
+    row.setters={
+        {"setBinding", [](Base *e) { as<KeyBindingEditor>(e)->setBinding(KeyBinding::ofKey(rawkeys::F7)); }, 0},
+        {"setValueText", [](Base *e) { CHECK(setText(e, "Alt+X")); }, 0},
+    };
+    return row;
+}
+
 }//namespace
 
 TEST_CASE("ValueEditor: begin, update, commit, cancel and discrete fire the phases once each, in order")
@@ -2877,6 +2931,7 @@ TEST_CASE("Edit lifecycle: GradientEditor") { runRow(gradientEditorRow()); }
 TEST_CASE("Edit lifecycle: CurveEditor") { runRow(curveEditorRow()); }
 TEST_CASE("Edit lifecycle: DateEdit") { runRow(dateEditRow()); }
 TEST_CASE("Edit lifecycle: TimeEdit") { runRow(timeEditRow()); }
+TEST_CASE("Edit lifecycle: KeyBindingEditor") { runRow(keyBindingRow()); }
 
 // Ctrl+V: a paste is one discrete edit, text that is no value changes nothing.
 TEST_CASE("Edit lifecycle paste: DragNumber") { runPastes(dragNumberRow()); }
@@ -2886,6 +2941,7 @@ TEST_CASE("Edit lifecycle paste: Knob") { runPastes(knobRow()); }
 TEST_CASE("Edit lifecycle paste: Switch") { runPastes(switchRow()); }
 TEST_CASE("Edit lifecycle paste: MultiStateButton") { runPastes(multiStateRow()); }
 TEST_CASE("Edit lifecycle paste: ColorEdit") { runPastes(colorEditRow()); }
+TEST_CASE("Edit lifecycle paste: KeyBindingEditor") { runPastes(keyBindingRow()); }
 
 namespace
 {
@@ -3276,7 +3332,7 @@ TEST_CASE("Edit lifecycle review R9: a step or pick its own change handler turns
         {"SearchComboBox multi-select", searchComboMultiRow()},
         {"ColorEdit", colorEditRow()}, {"HSVColorPicker", hsvPickerRow()},
         {"GradientEditor", gradientEditorRow()}, {"CurveEditor", curveEditorRow()},
-        {"DateEdit", dateEditRow()}, {"TimeEdit", timeEditRow()},
+        {"DateEdit", dateEditRow()}, {"TimeEdit", timeEditRow()}, {"KeyBindingEditor", keyBindingRow()},
     };
     // puts the value from before the script back from the change event
     struct TurnBack: public event::Handler

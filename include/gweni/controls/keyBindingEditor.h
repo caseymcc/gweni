@@ -110,6 +110,8 @@ public:
     bool onChar(gweni::UnicodeChar /*c*/) override { return true; }
 
     void onLostKeyboardFocus() override;
+    //! Disabled, a capture under way is cancelled: a disabled field binds nothing.
+    void setDisabled(bool active) override;
 
     //! Ctrl+C and Ctrl+V are the value's, and only while focused.
     bool AccelOnlyFocus() override { return true; }

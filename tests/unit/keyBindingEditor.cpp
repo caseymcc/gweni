@@ -13,7 +13,9 @@
  *    accelerators and typing nothing;
  *  - a completed capture of another binding fires onBindingChanged once and
  *    one discrete onEdit (Begin, Update, Commit); one of the binding it holds
- *    fires nothing;
+ *    fires nothing, and one (or a clear) onBindingChanged turns back with
+ *    setBinding() reports no onEdit;
+ *  - disabled mid-capture, the capture ends: the next key binds nothing;
  *  - Escape and a lost focus cancel it, the binding and its text as before,
  *    firing nothing;
  *  - outside a capture Backspace and Delete clear to None, one edit each, and
@@ -259,6 +261,55 @@ TEST_CASE("KeyBindingEditor: a capture of the binding it holds changes nothing")
     scene.startByClick();
     scene.chord(GLFW_KEY_F5);
     CHECK(!scene.field->isCapturing());
+    CHECK(scene.field->getText() == "F5");
+    CHECK(scene.recorder.changes == 0);
+    CHECK(scene.recorder.phases.empty());
+}
+
+TEST_CASE("KeyBindingEditor: a capture or a clear onBindingChanged turns back is no edit")
+{
+    // the app refusing the change from its handler
+    struct Refuse: public event::Handler
+    {
+        KeyBinding keep;
+        void changed(event::Info info)
+        {
+            static_cast<KeyBindingEditor *>(info.controlCaller)->setBinding(keep);
+        }
+    } refuse;
+
+    Scene scene;
+
+    refuse.keep=KeyBinding::ofKey(rawkeys::F5);
+    scene.field->setBinding(refuse.keep);
+    scene.field->onBindingChanged.add(&refuse, &Refuse::changed);
+
+    scene.startByClick();
+    scene.chord(GLFW_KEY_F6);
+    CHECK(scene.field->getText() == "F5");
+    CHECK(scene.recorder.changes == 1);
+    CHECK(scene.recorder.phases.empty());
+
+    scene.chord(GLFW_KEY_BACKSPACE);
+    CHECK(scene.field->getText() == "F5");
+    CHECK(scene.recorder.changes == 2);
+    CHECK(scene.recorder.phases.empty());
+}
+
+TEST_CASE("KeyBindingEditor: disabled mid-capture, the capture ends and no key binds")
+{
+    Scene scene;
+
+    scene.field->setBinding(KeyBinding::ofKey(rawkeys::F5));
+    scene.startByClick();
+    scene.field->setDisabled(true);
+    scene.frame();
+    CHECK(!scene.field->isCapturing());
+    CHECK(!scene.field->wantsRawKeys());
+    CHECK(scene.field->getText() == "F5");
+
+    scene.chord(GLFW_KEY_F6);
+    scene.chord(GLFW_KEY_BACKSPACE);
     CHECK(scene.field->getText() == "F5");
     CHECK(scene.recorder.changes == 0);
     CHECK(scene.recorder.phases.empty());

@@ -9958,8 +9958,9 @@ arrows (a plot unit). GradientEditor's handle nudge is 0.01, 0.1 with Shift and 
 with Alt.
 
 **Copy and paste.** On a focused editor Ctrl+C copies `valueText()` and Ctrl+V pastes it
-(`ValueEditor::addClipboardAccelerators`, with the control's `AccelOnlyFocus()` true, since
-the accelerator walk reaches every control): a numeric editor's text at full precision
+(`ValueEditor::addClipboardAccelerators`, which deletes a Ctrl+C or Ctrl+V caller already
+there, a TextBox's own, before it puts its own in, with the control's `AccelOnlyFocus()`
+true, since the accelerator walk reaches every control): a numeric editor's text at full precision
 (`ValueEditor::numberText`), a check's or a switch's "1" or "0" (`boolText`, `parseBool`), a
 colour's "#RRGGBBAA", a gradient's stops, a curve editor's keys a line a curve, a date's ISO
 form. A paste is one discrete edit, and the user's change: it fires the change event a user's
@@ -10328,8 +10329,10 @@ field also keeps taking the right press that completed one until its release
 
 **Changes and conflicts.** `setBinding()` fires nothing and ends a capture under way. A
 user's change (a capture of another binding, a clear, a paste) fires `onBindingChanged`,
-then one discrete `onEdit` (Begin, Update, Commit); a capture of the binding it holds
-fires nothing. The conflict check (`setConflictCheck(binding -> message)`) is asked after
+then one discrete `onEdit` (Begin, Update, Commit), unless the handler turned it back
+(`setBinding()` of the binding before, the way an app refuses it), which is no edit; a
+capture of the binding it holds fires nothing. `setDisabled(true)` cancels a capture under
+way, so a disabled field binds nothing. The conflict check (`setConflictCheck(binding -> message)`) is asked after
 every change of the binding, the app's or the user's, and when it is set; its message goes
 on the validation line (`setError`; empty clears it). The binding is kept whatever it
 says: what a conflict means is the app's (refuse it, swap the two, unbind the other).

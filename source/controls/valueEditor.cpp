@@ -332,8 +332,15 @@ void ValueEditor::addClipboardAccelerators(Base *on, Base *part)
 
     copy->addCallback(on, [this](event::Handler &, event::Info) { copyValue(); });
     paste->addCallback(on, [this, part](event::Handler &, event::Info) { pasteValue(part); });
-    on->m_accelerators[Base::acceleratorKey("Ctrl + C")]=copy;
-    on->m_accelerators[Base::acceleratorKey("Ctrl + V")]=paste;
+    // a Caller already there (a TextBox's own Ctrl+C and Ctrl+V) is replaced,
+    // and ~Base deletes only what the map holds
+    for(auto entry : {std::make_pair("Ctrl + C", copy), std::make_pair("Ctrl + V", paste)})
+    {
+        event::Caller *&slot=on->m_accelerators[Base::acceleratorKey(entry.first)];
+
+        delete slot;
+        slot=entry.second;
+    }
 }
 
 void ValueEditor::fire(EditPhase phase)
