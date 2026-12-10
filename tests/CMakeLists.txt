@@ -372,6 +372,15 @@ if(TARGET ControlTest AND NOT EMSCRIPTEN)
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/interaction@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
+    # Coloured table glyphs compared with independent literal-colour Labels
+    # over the same backgrounds, plus source-mode local writes, no interaction
+    # layout/binding, pooled colour resets and idle zero uploads.
+    gweni_whole_app_test(controltest_row_text_colours 120
+        COMMAND $<TARGET_FILE:ControlTest> --headless --scenario row-text-colours
+            --size 760x260 --scale 1 --frames 3 --require-one-pass
+            --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/row_text_colours@VARIANT@
+        WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
+
     # the canvas's tooltip on ButtonDemo, on the stepped clock: it waits for
     # its delay, shows below the button above every other control (an open
     # Menu included), writes nothing once settled or for a move inside the

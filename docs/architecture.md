@@ -9397,6 +9397,19 @@ lines inherit the parent's resolved colour without acquiring application sources
 Resolving to the same colour marks no text change; an actual change marks only
 `StateChange_Text` and does no layout work.
 
+`ControlTest --scenario row-text-colours` checks actual table glyphs against
+independent Labels in the same positions and fonts with the expected literal
+RGBA, over the same current background. Hiding only the original glyph runs keeps
+layout and colour sources unchanged; a blank frame proves the references contain
+ink. Whole-frame equality therefore accounts for glyph coverage and alpha on
+normal, hovered and selected fills. Its source-mode phase checks cell/row clears,
+a live role theme edit and
+physical-row reuse, and inspects each interaction frame: only the involved rows'
+backgrounds and changed-colour text ids may write, with no layout or model binds.
+A fully custom row's hover/selection writes no text slots or text changes; settled
+frames change no control, write no slot and upload nothing. CTest runs the same
+assertions on GL and validated Vulkan (`controltest_row_text_colours`).
+
 Legacy `layout::TableRow::setTextColor()` (also used by ListBox rows) broadcasts an
 application RGBA choice into its existing cell Labels. Clear a cell with
 `getCellContents(i)->clearTextColor()` or give it a role with `setSkinTextColor()`.

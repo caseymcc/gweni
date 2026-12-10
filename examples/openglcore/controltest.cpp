@@ -32225,9 +32225,116 @@ static bool runTerminalScenario(Session &s, const std::string &shotDir, bool &pa
 // Two cells have independent RGBA choices, a third follows LabelHighlight,
 // and the fourth keeps the row's default state colour. Colours are applied
 // after the initial layout, as an application updating a populated table does.
-// This currently captures evidence only; rendered-glyph and retained-work
-// assertions will accompany the colour-lifetime implementation.
+// Independent reference Labels pin actual glyph colours including coverage
+// and alpha over each background. A source-mode phase pins per-row/per-cell
+// ownership, local hover/selection/edit writes, zero interaction layout/binding,
+// pooled resets, and idle zero uploads. Both backends run the same assertions.
 //-----------------------------------------------------------------------------
+
+// Replace each cell's glyphs with an independent Label, in the same place and
+// font, using literal expected RGBA. Both render over the *current* background:
+// equality includes glyph coverage and alpha, rather than comparing foreground
+// RGB across different hover/selection fills. A blank render proves ink exists.
+static void checkRowTextPixels(Session &s, InteractionChecks &checks, const std::string &name,
+    gweni::controls::DataTableRow *row, const std::vector<gweni::Color> &colors)
+{
+    using namespace gweni;
+    using namespace gweni::controls;
+    const std::vector<uint8_t> actual=framePixels(s);
+    std::set<size_t> ignored, originalTexts;
+    std::vector<Label *> references;
+    std::vector<Rect> inkBounds;
+    for(int column=0; column < row->getCellCount(); ++column)
+    {
+        Label *cell=row->getCell(column);
+        Base *text=nullptr;
+        for(Base *child : cell->getActualChildren())
+            if(child == cell->getTextControl())
+                text=child;
+        if(!text)
+        {
+            checks.check(name, false, "cell has no drawn Text");
+            return;
+        }
+        subtreeIds(text, ignored, originalTexts);
+        inkBounds.push_back(text->getCanvasBounds());
+        Label *reference=cell->newChild<Label>();
+        reference->setPlacement(Placement::Owner);
+        reference->setBounds(text->getBounds());
+        reference->setTextAlignment(Alignment::Left|Alignment::Top);
+        reference->setFont(cell->getFont());
+        reference->setText(cell->getText());
+        reference->setTextColor(colors.at(column));
+        reference->hide();
+        references.push_back(reference);
+    }
+    // Hide only the glyph runs: controls still measure normally, with their
+    // sources and temporary state colours untouched.
+    for(size_t id : originalTexts)
+        s.renderer->hideText(id);
+    renderFrames(s, s.frames);
+    const std::vector<uint8_t> blank=framePixels(s);
+    for(Label *reference : references)
+        reference->show();
+    renderFrames(s, s.frames);
+    const std::vector<uint8_t> expected=framePixels(s);
+    size_t differences=differencesOutsideRects(s, actual, expected, {});
+    size_t minimumInk=static_cast<size_t>(-1);
+    for(const Rect &bounds : inkBounds)
+        minimumInk=std::min(minimumInk, differencesInsideRect(s, blank, expected, bounds));
+    checks.check(name, minimumInk >= 12 && differences == 0,
+        "expected literal-colour glyphs over the same background: differing_pixels="
+        +std::to_string(differences)+" minimum_ink="+std::to_string(minimumInk));
+    for(Label *reference : references)
+        reference->delayedDelete();
+    for(size_t id : originalTexts)
+        s.renderer->showText(id);
+    renderFrames(s, s.frames);
+    checks.check(name+"_restored", framePixels(s) == actual,
+        "removing the reference labels did not restore the original frame");
+}
+
+// One interaction frame in a source-mode table: pending controls, pixel changes
+// and written primitive ids stay in the involved rows; glyph ids must belong
+// only to cells whose resolved colour changed. No layout or binder is allowed.
+static void checkRowTextFrame(Session &s, InteractionChecks &checks, const std::string &name,
+    const std::vector<gweni::controls::Base *> &rows,
+    const std::vector<gweni::controls::Base *> &changedCells, size_t &binds,
+    size_t beforeBinds, bool textChanges)
+{
+    const std::vector<uint8_t> before=framePixels(s);
+    const DialogFrame frame=dialogFrame(s, rows);
+    const auto layout=s.canvas->getLayoutStats();
+    const auto stats=s.renderer->frameStats();
+    std::set<size_t> ignored, allowedText;
+    std::vector<gweni::Rect> bounds;
+    for(auto *row : rows)
+        bounds.push_back(row->getCanvasBounds());
+    for(auto *cell : changedCells)
+        subtreeIds(cell, ignored, allowedText);
+    bool textLocal=true;
+    for(size_t id : frame.texts)
+        textLocal=textLocal && allowedText.count(id) != 0;
+    const size_t outsidePixels=differencesOutsideRects(s, before, frame.pixels, bounds);
+    const std::string outside=writtenOutside(frame, rows);
+    checks.check(name, outside.empty() && outsidePixels == 0 && textLocal
+            && (textChanges?stats.textSlotsWritten > 0:stats.textSlotsWritten == 0)
+            && (textChanges || gweni::controls::getChangeStats().text == 0)
+            && layout.visited == 0 && layout.passes == 0 && !layout.renderLayout
+            && binds == beforeBinds && stats.primitiveSlotsWritten+stats.textSlotsWritten > 0,
+        "outside="+outside+" outside_pixels="+std::to_string(outsidePixels)
+        +" text_local="+std::to_string(textLocal)+" text_slots="+std::to_string(stats.textSlotsWritten)
+        +" text_changes="+std::to_string(gweni::controls::getChangeStats().text)
+        +" layout_visited="+std::to_string(layout.visited)+" binder_calls="+std::to_string(binds-beforeBinds));
+    std::cout<<"row-text-frame name="<<name<<" prim_slots="<<stats.primitiveSlotsWritten
+        <<" text_slots="<<stats.textSlotsWritten<<" layout_visited="<<layout.visited
+        <<" binder_calls="<<binds-beforeBinds<<" outside_pixels="<<outsidePixels<<"\n";
+    checkSteady(s, checks, name+"_idle");
+    const auto idle=s.renderer->frameStats();
+    checks.check(name+"_idle_work", idle.uploadCalls == 0 && s.canvas->getLayoutStats().visited == 0,
+        "idle upload_calls="+std::to_string(idle.uploadCalls)
+        +" layout_visited="+std::to_string(s.canvas->getLayoutStats().visited));
+}
 
 static bool runRowTextColoursScenario(Session &s, const std::string &shotDir)
 {
@@ -32236,6 +32343,9 @@ static bool runRowTextColoursScenario(Session &s, const std::string &shotDir)
 
     s.freezeClock=true;
     s.label="RowTextColours";
+    InteractionChecks checks;
+    checks.scenario="row-text-colours";
+    const Color green(121, 202, 87, 233), red(227, 91, 103, 197);
     g_clockSteps=0;
     forgetMouse(s);
     Base *scene=s.canvas->newChild<Base>();
@@ -32279,20 +32389,123 @@ static bool runRowTextColoursScenario(Session &s, const std::string &shotDir)
     row->getCell(2)->setSkinTextColor(internal::SkinTextColor::LabelHighlight);
     renderFrames(s, s.frames);
     bool ok=shoot(s, shotDir+"/row-text-colours-normal.png");
+    checkRowTextPixels(s, checks, "normal_glyphs", row,
+        {green, red, row->getSkin()->Colors.Label.Highlight, row->getSkin()->Colors.Selectable.Normal});
 
     const Point on=centreOf(row);
     moveMouse(s, on.x, on.y);
     renderFrames(s, s.frames);
     ok=shoot(s, shotDir+"/row-text-colours-hovered.png") && ok;
+    checkRowTextPixels(s, checks, "hover_glyphs", row,
+        {green, red, row->getSkin()->Colors.Label.Highlight, row->getSkin()->Colors.Selectable.Hover});
 
     clickMouse(s, on.x, on.y);
     forgetMouse(s);
     renderFrames(s, s.frames);
     ok=shoot(s, shotDir+"/row-text-colours-selected.png") && ok;
+    checkRowTextPixels(s, checks, "selected_glyphs", row,
+        {green, red, row->getSkin()->Colors.Label.Highlight, row->getSkin()->Colors.Selectable.Selected});
 
+    // The evidence scene above stays fixed. Source mode below uses the same
+    // geometry with actual binder calls counted, and a distinct default hover
+    // colour so changed and unchanged glyph writes are both exercised.
+    auto *skin=table->getSkin();
+    const auto savedColors=skin->Colors;
+    skin->Colors.Selectable.Hover=Color(182, 163, 218);
+    size_t binds=0;
+    int style=0;
+    table->setRowBinder([&](DataTableRow *bound, size_t item)
+    {
+        ++binds;
+        bound->clearTextColor();
+        for(int column=0; column<4; ++column)
+        {
+            bound->getCell(column)->clearTextColor();
+            bound->setCellText(column, values[item%3][column]);
+        }
+        if(style == 0 && item == 0)
+        {
+            bound->setTextColor(green);
+            bound->getCell(0)->setTextColor(green);
+            bound->getCell(1)->setTextColor(red);
+            bound->getCell(2)->setSkinTextColor(internal::SkinTextColor::LabelHighlight);
+        }
+        else if(style == 2)
+            bound->setSkinTextColor(internal::SkinTextColor::LabelHighlight);
+    });
+    table->setItemCount(200);
+    renderFrames(s, s.frames);
+    row=table->rowForItem(0);
+    DataTableRow *plain=table->rowForItem(1);
+    checks.check("pooled_fixture", row && plain && binds > 0, "source rows were not bound");
+    if(row && plain)
+    {
+        const size_t initialBinds=binds;
+        for(int cycle=0; cycle<2; ++cycle)
+        {
+            Point at=centreOf(row);
+            moveMouse(s, at.x, at.y);
+            checkRowTextFrame(s, checks, "custom_hover_"+std::to_string(cycle), {row}, {}, binds, initialBinds, false);
+            at=centreOf(plain);
+            moveMouse(s, at.x, at.y);
+            checkRowTextFrame(s, checks, "between_rows_"+std::to_string(cycle), {row, plain},
+                {plain->getCell(0), plain->getCell(1), plain->getCell(2), plain->getCell(3)}, binds, initialBinds, true);
+            forgetMouse(s);
+            checkRowTextFrame(s, checks, "default_leave_"+std::to_string(cycle), {plain},
+                {plain->getCell(0), plain->getCell(1), plain->getCell(2), plain->getCell(3)}, binds, initialBinds, true);
+        }
+        table->setSelection({0});
+        checkRowTextFrame(s, checks, "custom_selected", {row}, {}, binds, initialBinds, false);
+        const Color edited(98, 173, 219, 209);
+        row->setTextColor(edited);
+        checkRowTextFrame(s, checks, "row_edit", {row}, {row->getCell(3)}, binds, initialBinds, true);
+        row->getCell(1)->clearTextColor();
+        checkRowTextFrame(s, checks, "cell_clear", {row}, {row->getCell(1)}, binds, initialBinds, true);
+        checkRowTextPixels(s, checks, "selected_edit_glyphs", row,
+            {green, edited, skin->Colors.Label.Highlight, edited});
+        row->clearTextColor();
+        checkRowTextFrame(s, checks, "row_clear", {row}, {row->getCell(1), row->getCell(3)}, binds, initialBinds, true);
+        checks.check("stored_sources", row->getTextColorSource() == internal::TextColorSource::Inherited
+            && row->getCell(0)->getTextColorSource() == internal::TextColorSource::Rgba
+            && row->getCell(1)->getTextColorSource() == internal::TextColorSource::Inherited
+            && row->getCell(2)->getTextControl()->getSkinTextColor() == internal::SkinTextColor::LabelHighlight,
+            "interaction or clearing replaced an application source");
+        skin->Colors.Label.Highlight=Color(221, 162, 78, 213);
+        tools::ThemeEditor::applyToCanvas(s.canvas);
+        renderFrames(s, s.frames);
+        checkRowTextPixels(s, checks, "selected_theme_glyphs", row,
+            {green, skin->Colors.Selectable.Selected, skin->Colors.Label.Highlight, skin->Colors.Selectable.Selected});
+        // Reuse the same physical row for an uncoloured item, then a role item.
+        auto *body=table->getVirtualBody();
+        const auto pool=body->getRows();
+        for(style=1; style<=2; ++style)
+        {
+            const size_t previousItem=body->itemForRow(row);
+            body->scrollToItem(style*60);
+            renderFrames(s, s.frames);
+            const size_t item=body->itemForRow(row);
+            checks.check("pooled_reuse_"+std::to_string(style), item != VirtualList::NoItem
+                && item != previousItem && body->getRows() == pool,
+                "the physical row was not reused for another item");
+            table->setSelection({item});
+            const Point at=centreOf(row);
+            moveMouse(s, at.x, at.y);
+            renderFrames(s, s.frames);
+            const Color expected=style == 1?skin->Colors.Selectable.Selected:skin->Colors.Label.Highlight;
+            checkRowTextPixels(s, checks, "pooled_glyphs_"+std::to_string(style), row,
+                {expected, expected, expected, expected});
+            checkSteady(s, checks, "pooled_idle_"+std::to_string(style));
+        }
+    }
+    skin->Colors=savedColors;
+    forgetMouse(s);
     dropControl(s, scene);
     renderFrames(s, 1);
-    return ok;
+    std::cout<<"row-text-colours";
+    for(const auto &result : checks.results)
+        std::cout<<" "<<result.first<<"="<<(result.second?"yes":"no");
+    std::cout<<" binder_total="<<binds<<"\n";
+    return ok && checks.allPassed();
 }
 
 //-----------------------------------------------------------------------------
