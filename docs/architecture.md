@@ -4955,6 +4955,17 @@ two programs and the draws. What follows describes both together:
   leaves the table too. `setCellContents` puts a control in a cell; the cell takes no
   mouse, the control as its own flag says, so a Button there takes its click and
   selects nothing, while a click on a Label or elsewhere on the cell selects the row.
+  **Text colour sources:** for enabled cells, an explicit cell RGBA or skin role
+  wins over the row's explicit source; remaining cells inherit the row's source,
+  or the current Selectable Normal/Hover/Selected colour when the row has none.
+  Newly created cells use the same precedence. Hover and selection still draw
+  their existing backgrounds. `row->setTextColor()` and `setSkinTextColor()`
+  immediately update inheriting cells without changing cell sources.
+  `cell->clearTextColor()` reveals the row's latest source; `row->clearTextColor()`
+  restores state colours underneath without removing cell overrides.
+  Disabled rows temporarily use the disabled text colour and retain both sources.
+  Explicit RGBA survives a theme change, even when it originally equalled a theme
+  colour; an explicit skin role follows that role during interaction.
   **Source mode** is the virtualised body, for tables of any length: `setItemCount(n)`
   and `setRowBinder((row, item))` (the first of either turns it on for good) drop the
   row-mode body and the rows `addRow` made (their selection with its event), and the
@@ -4963,7 +4974,31 @@ two programs and the draws. What follows describes both together:
   row's at the default skin's text). So 100 000 items cost the controls, ids and slots of
   the rows on screen plus one, and a frame's counters are the same at any count. The
   binder fills a row for an item (its cells' text or contents) as the list binds it; a
-  row still showing its item is not bound again. The body scrolls sideways too: its rows
+  row still showing its item is not bound again. **Binder ownership:** sources stay
+  on the physical pooled controls. A binder that owns per-item colours must assign
+  or clear every source it owns on every bind, including an uncoloured item.
+  Clearing the row alone leaves explicit cell colours intact. For example:
+
+  ```cpp
+  table->setRowBinder([&records](controls::DataTableRow *row, size_t item) {
+      const auto &record=records[item];
+      row->clearTextColor();
+      for(int c=0; c<row->getCellCount(); ++c)
+          row->getCell(c)->clearTextColor();
+      row->setCellText(0, record.name);
+      row->setCellText(1, record.status);
+      if(record.failed)
+          row->setTextColor(Color(230, 90, 100));
+      if(record.needsAttention)
+          row->getCell(1)->setSkinTextColor(controls::internal::SkinTextColor::LabelHighlight);
+  });
+  ```
+
+  A shared row style installed by an application outside the binder may deliberately
+  persist across items; reset only the sources the binder owns. `setSkinTextColor(None)`
+  freezes a colour, so it is not an inheritance reset. Hover and selection never call
+  the binder, and colour resolution does no layout work.
+  The body scrolls sideways too: its rows
   are owner-placed, which do not count in the inner panel's preferred size, so it gives
   the columns' width as its content through `ScrollControl::contentSize()`, the hook the
   bars and the inner panel are sized from, and the header follows it exactly as in row
@@ -5183,6 +5218,12 @@ two programs and the draws. What follows describes both together:
   other cells empty, in the skin's `TreeTable.Placeholder` colour (the theme's
   `TreeTablePlaceholderText`) and never calls the app's binder; a press on it selects
   nothing and the row keys pass over it (down to the row after it, else up to its node).
+  The tree cell's dimming is temporary: row and cell application sources survive
+  placeholder/node reuse and theme changes underneath it. Each cell receives only
+  its final resolved colour, so a placeholder whose colour stays the same marks no
+  text change. The node binder has the same source-reset contract as DataTable's:
+  assign or clear its per-node styles on every node bind. Placeholders retain
+  sources until that binder resumes, without acquiring an application colour.
   The answer is the first `insertNodes`/`insertNode`/`addNode` under it, in this frame or
   any later one: its children take the placeholder's place in one splice; an empty
   `insertNodes` or `setHasChildren(id, false)` takes the placeholder and the expander away

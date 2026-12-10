@@ -364,8 +364,8 @@ void DataTableRow::setCellCount(int count)
         cell->setPlacement(Placement::Owner);
         cell->setPadding(Padding(CellPaddingX, CellPaddingY, CellPaddingX, CellPaddingY));
         cell->setTextAlignment(Alignment::Left|Alignment::CenterV);
-        cell->setTextColor(getTextColor());
         m_cells.push_back(cell);
+        updateCellTextColor(static_cast<int>(m_cells.size())-1);
     }
 
     invalidate();
@@ -534,14 +534,35 @@ bool DataTableRow::onKeyReturn(bool down)
     return ParentClass::onKeyReturn(down);
 }
 
+void DataTableRow::setTextColor(const Color &color)
+{
+    ParentClass::setTextColor(color);
+    updateColors();
+}
+
+void DataTableRow::setSkinTextColor(internal::SkinTextColor role)
+{
+    ParentClass::setSkinTextColor(role);
+    updateColors();
+}
+
+void DataTableRow::clearTextColor()
+{
+    ParentClass::clearTextColor();
+    updateColors();
+}
+
 void DataTableRow::updateColors()
 {
     ParentClass::updateColors();
 
-    const Color &color=getTextColor();
+    for(int column=0; column<getCellCount(); ++column)
+        updateCellTextColor(column);
+}
 
-    for(Label *cell : m_cells)
-        cell->setTextColor(color);
+void DataTableRow::updateCellTextColor(int column)
+{
+    getCell(column)->setTextColorFromState(getTextColor(), isDisabled());
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -1969,7 +1990,8 @@ DataTableRow *DataTable::newSourceRow(Base *parent)
 }
 
 // The row takes the stripe and the selection of its item, as the row-mode
-// rows have them by their place, before the app fills its cells.
+// rows have them by their place, before the app fills its cells. The binder
+// assigns or clears item-owned colour sources; interaction never rebinds.
 void DataTable::bindRow(Base *control, size_t item)
 {
     DataTableRow *row=gweni_cast<DataTableRow>(control);

@@ -78,15 +78,16 @@ public:
     //! A double-click toggles a parent and activates a leaf (onNodeActivated).
     void onMouseDoubleClickLeft(int x, int y) override;
     void onPress(event::Info info) override;
-    //! A placeholder's tree cell in the skin's TreeTable.Placeholder colour.
-    void updateColors() override;
-
     //! The expander is drawn and hit-tested inside the tree cell only; the
     //! other children get Label's rects. The row marks the expander itself
     //! when its rect changes, so a new row size marks no cell.
     const Rect *getChildClipRect(const Base *child) const override;
 
 protected:
+    //! A placeholder's tree cell temporarily uses TreeTable.Placeholder,
+    //! preserving its application source until it shows a node again.
+    void updateCellTextColor(int column) override;
+
     void arrangeHorizontal(skin::Base *skin) override;
     void arrangeVertical(skin::Base *skin) override;
 
@@ -156,6 +157,9 @@ public:
 
     //! Fills the cells of a pooled row for an app id and its tree depth.
     //! As with DataTable's binder, do not move or resize the row.
+    //! Assign or clear item-owned row/cell colour sources on every bind.
+    //! Placeholders do not call this binder and keep the sources underneath
+    //! their temporary dimming; node binding resumes with those sources intact.
     using NodeBinder=std::function<void(DataTableRow *row, NodeId id, size_t depth)>;
 
     //! Adds a node at the end of its parent's children (Root: another root).

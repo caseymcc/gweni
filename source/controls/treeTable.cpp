@@ -142,20 +142,13 @@ void TreeTableRow::setPlaceholder(bool placeholder)
     updateColors();
 }
 
-// DataTableRow's cell colours, with a placeholder's tree cell dimmer: set once
-// per cell, so a colour that stays marks nothing.
-void TreeTableRow::updateColors()
+// One resolved colour per cell, so an unchanged placeholder marks no text.
+void TreeTableRow::updateCellTextColor(int column)
 {
-    Selectable::updateColors();
-
-    const Color &color=getTextColor();
-
-    for(int column=0; column < getCellCount(); ++column)
-    {
-        const bool dim=m_placeholder && column == m_treeColumn && getSkin();
-
-        getCell(column)->setTextColor(dim?getSkin()->Colors.TreeTable.Placeholder:color);
-    }
+    if(m_placeholder && column == m_treeColumn)
+        getCell(column)->setTextColorFromState(getSkin()->Colors.TreeTable.Placeholder, true);
+    else
+        ParentClass::updateCellTextColor(column);
 }
 
 void TreeTableRow::onPress(event::Info info)

@@ -233,13 +233,21 @@ public:
     Label *getCell(int column) const;
     int getCellCount() const { return static_cast<int>(m_cells.size()); }
 
+    //! Application row source, inherited by cells without their own source.
+    //! Cell RGBA/roles take precedence. Clearing the row leaves cell choices
+    //! intact and immediately restores current skin state colours underneath.
+    void setTextColor(const Color &color) override;
+    void setSkinTextColor(internal::SkinTextColor role) override;
+    void clearTextColor() override;
+
     //! Whether the row is filled as an odd row of a striped table.
     bool isStriped() const { return m_striped; }
     //! The table the row belongs to, null once it is removed.
     DataTable *getTable() const { return m_table; }
 
     void calculateSize(skin::Base *skin, Dim dim) override;
-    //! The row's colours, and its cells' text colours with them.
+    //! Resolves cell source > row source > skin state, with temporary disabled
+    //! styling. Unchanged resolved colours mark no text change.
     void updateColors() override;
 
     //! In a source-mode table a press selects the item the row shows (through
@@ -259,6 +267,10 @@ public:
     int getFocusedCell() const { return m_focusedCell; }
 
 protected:
+    //! Applies this cell's inherited colour/treatment once. TreeTable adds its
+    //! placeholder treatment here, without first applying a different colour.
+    virtual void updateCellTextColor(int column);
+
     void arrangeHorizontal(skin::Base *skin) override;
     void arrangeVertical(skin::Base *skin) override;
     //! The last double-click opened a cell's editor (a TreeTableRow then
@@ -472,7 +484,11 @@ public:
     //! The item count in source mode, the row count in row mode.
     size_t getItemCount() const;
     //! Source mode: the binder that fills a pooled row for an item. Every row
-    //! on screen is bound again.
+    //! on screen is bound again. Item-owned styles must be assigned or cleared
+    //! on every bind: row->clearTextColor() clears the row source only;
+    //! row->getCell(c)->clearTextColor() clears an individual cell source.
+    //! Sources belong to the physical row until the binder changes them.
+    //! Selection/hover never run this binder.
     void setRowBinder(RowBinder binder);
     bool isSourceMode() const { return m_virtualBody != nullptr; }
 
