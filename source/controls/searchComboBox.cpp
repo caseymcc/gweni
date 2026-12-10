@@ -216,13 +216,13 @@ void SearchComboBoxRow::updateColors()
     const auto &colors=getSkin()->Colors.Button;
 
     if(m_header)
-        setTextColor(getSkin()->Colors.SearchComboHeaderText);
+        setTextColorFromState(getSkin()->Colors.SearchComboHeaderText);
     else if(isDisabled())
-        setTextColor(colors.Disabled);
+        setTextColorFromState(colors.Disabled, true);
     else if(m_highlighted)
-        setTextColor(colors.Hover);
+        setTextColorFromState(colors.Hover);
     else
-        setTextColor(colors.Normal);
+        setTextColorFromState(colors.Normal);
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -973,7 +973,7 @@ void SearchComboBox::setRefused(bool refused)
     m_refused=refused;
 
     if(m_field)
-        m_field->setSkinTextColor(refused?internal::SkinTextColor::SearchComboRefused:
+        m_field->setDefaultSkinTextColor(refused?internal::SkinTextColor::SearchComboRefused:
             internal::SkinTextColor::LabelDefault);
 }
 
@@ -2301,11 +2301,11 @@ int SearchComboBox::optionsTextWidth()
 void SearchComboBox::updateColors()
 {
     if(!shouldDrawBackground())
-        return setTextColor(getSkin()->Colors.Button.Normal);
+        return setTextColorFromState(getSkin()->Colors.Button.Normal);
 
     ParentClass::updateColors();
     if(m_edits.isInherited() && !isDisabled())
-        setTextColor(getSkin()->Colors.ComboBoxInheritedText);
+        setTextColorFromState(getSkin()->Colors.ComboBoxInheritedText);
 }
 
 }//namespace controls

@@ -19,11 +19,8 @@ namespace controls
 namespace internal
 {
 
-//! Which of the skin's text colours a Text shows, so that a theme changed at
-//! run time (tools::ThemeEditor) can give it the colour's new value: a Text
-//! follows one until something sets it a colour of its own (setTextColor).
-//! The colours a control picks for its state in updateColors() (a Button's,
-//! a Selectable's) need none: updateColors() reads the skin again.
+//! A skin text colour followed across theme changes. A control's default role
+//! is separate from an application-selected role and from its state colours.
 enum class SkinTextColor
 {
     None,           //!< a colour of its own: nothing to follow
@@ -39,6 +36,15 @@ enum class SkinTextColor
     CommandPaletteCategory, //!< Colors.CommandPaletteCategoryText, a palette row's category
     CommandPaletteShortcut, //!< Colors.CommandPaletteShortcutText, a palette row's shortcut
     TextBoxInherited        //!< Colors.TextBoxInheritedText, an inherited TextBox's text
+};
+
+//! The persistent application choice, independent of the colour drawn now.
+//! A new Text inherits its control's defaults, initially LabelDefault.
+enum class TextColorSource
+{
+    Inherited,
+    Rgba,
+    SkinRole
 };
 
 class GWENI_EXPORT Text: public controls::Base
@@ -104,21 +110,34 @@ public:
         return static_cast<int>(m_string.size());
     }
 
-    //! Wrapped, the lines take the colour too: they draw the string. A colour
-    //! set here is the Text's own: it no longer follows a skin colour.
-    virtual void setTextColor(const gweni::Color &col)
-    {
-        m_skinColor=SkinTextColor::None;
-        applyTextColor(col);
-    }
+    //! An application RGBA choice, retained through temporary state styling.
+    //! Wrapped lines draw the resolved colour without acquiring their own source.
+    virtual void setTextColor(const gweni::Color &col);
 
     //! Shows the skin's colour \p which and follows it: refreshSkinTextColor()
-    //! reads it again. None only stops following, keeping the colour.
+    //! reads it again. None freezes the current colour as explicit RGBA;
+    //! clearTextColor(), instead, returns to inheritance.
     void setSkinTextColor(SkinTextColor which);
-    SkinTextColor getSkinTextColor() const { return m_skinColor; }
-    //! Takes the current value of the skin colour it follows, if it follows
-    //! one (marking StateChange_Text only if that is a new colour).
+    SkinTextColor getSkinTextColor() const;
+    void clearTextColor();
+    TextColorSource getTextColorSource() const { return m_colorSource; }
+    //! Resolves the persistent source, or \p inherited when it has none.
+    //! Temporary disabled/placeholder treatments are deliberately left out.
+    gweni::Color resolveTextColor(const gweni::Color &inherited);
+
+    //! Internal control styling, never an application choice. An enabled row
+    //! uses this as its fallback; a temporary treatment (disabled, placeholder)
+    //! may force it over the source without replacing that source.
+    void setTextColorFromState(const gweni::Color &color, bool force=false);
+    //! A control constructor's default role, followed only while inheriting.
+    //! Unlike the application setter this preserves the source underneath.
+    void setDefaultSkinTextColor(SkinTextColor which);
+
+    //! Re-resolves the source and current treatment. A theme walk may call this
+    //! after the owning control chose its state colour; that treatment stays.
+    //! Only an actual colour change marks StateChange_Text.
     void refreshSkinTextColor();
+    void onSkinChanged(gweni::skin::Base *newSkin) override;
 
     virtual const gweni::Color &getTextColor()
     {
@@ -279,11 +298,19 @@ private:
     const gweni::Font *m_font;
     gweni::Color m_color;
     gweni::Color m_colorOverride;
-    //! The skin colour m_color follows (setSkinTextColor), None for its own.
-    SkinTextColor m_skinColor=SkinTextColor::LabelDefault;
+    TextColorSource m_colorSource=TextColorSource::Inherited;
+    gweni::Color m_sourceColor;
+    SkinTextColor m_skinColor=SkinTextColor::None;
+    SkinTextColor m_defaultSkinColor=SkinTextColor::LabelDefault;
+    //! A parent's resolved colour or a control's state fallback, separate from
+    //! both the persistent choice and m_color (the final drawn colour).
+    gweni::Color m_stateColor;
+    bool m_hasStateColor=false;
+    bool m_forceStateColor=false;
 
-    //! Sets m_color and the lines' colour, marking StateChange_Text for a new
-    //! one; which skin colour it follows is the caller's.
+    gweni::Color skinTextColor(SkinTextColor which);
+    //! Applies the final colour, propagating it as inherited styling to lines.
+    //! Unchanged colours mark nothing.
     void applyTextColor(const gweni::Color &col);
 
     // Initialised here: the constructor's setWrap(false) reads m_wrap.

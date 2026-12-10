@@ -75,6 +75,39 @@ public:
         m_text->setTextColor(col);
     }
 
+    //! Removes the application's RGBA or skin-role choice and immediately
+    //! reveals the current inherited/control-state colour. None passed to
+    //! setSkinTextColor() keeps its existing freeze-the-colour contract.
+    virtual void clearTextColor()
+    {
+        m_text->clearTextColor();
+    }
+
+    virtual internal::TextColorSource getTextColorSource() const
+    {
+        return m_text->getTextColorSource();
+    }
+
+    //! The application source over \p inherited, without temporary treatments.
+    virtual gweni::Color resolveTextColor(const gweni::Color &inherited) const
+    {
+        return m_text->resolveTextColor(inherited);
+    }
+
+    //! Internal control styling: provides an inherited/state fallback, or a
+    //! forced temporary treatment, without claiming an application source.
+    virtual void setTextColorFromState(const gweni::Color &color, bool force=false)
+    {
+        m_text->setTextColorFromState(color, force);
+    }
+
+    //! Internal constructor/default styling. Application roles are selected
+    //! with setSkinTextColor(); this default is used only while inheriting.
+    virtual void setDefaultSkinTextColor(internal::SkinTextColor which)
+    {
+        m_text->setDefaultSkinTextColor(which);
+    }
+
     virtual void setTextColorOverride(const gweni::Color &col)
     {
         m_text->setTextColorOverride(col);

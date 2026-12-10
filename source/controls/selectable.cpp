@@ -90,13 +90,13 @@ void Selectable::updateColors()
     const auto &colors=getSkin()->Colors.Selectable;
 
     if(isDisabled())
-        setTextColor(colors.Disabled);
+        setTextColorFromState(colors.Disabled, true);
     else if(m_selected)
-        setTextColor(colors.Selected);
+        setTextColorFromState(colors.Selected);
     else if(isHovered())
-        setTextColor(colors.Hover);
+        setTextColorFromState(colors.Hover);
     else
-        setTextColor(colors.Normal);
+        setTextColorFromState(colors.Normal);
 }
 
 

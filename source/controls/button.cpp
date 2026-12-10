@@ -217,15 +217,15 @@ void Button::acceleratePressed()
 void Button::updateColors()
 {
     if(isDisabled())
-        return setTextColor(getSkin()->Colors.Button.Disabled);
+        return setTextColorFromState(getSkin()->Colors.Button.Disabled, true);
 
     if(isDepressed() || getToggleState())
-        return setTextColor(getSkin()->Colors.Button.Down);
+        return setTextColorFromState(getSkin()->Colors.Button.Down);
 
     if(isHovered())
-        return setTextColor(getSkin()->Colors.Button.Hover);
+        return setTextColorFromState(getSkin()->Colors.Button.Hover);
 
-    setTextColor(getSkin()->Colors.Button.Normal);
+    setTextColorFromState(getSkin()->Colors.Button.Normal);
 }
 
 // The image's alignment is set with the image (setImage).

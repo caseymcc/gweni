@@ -216,29 +216,29 @@ void TabButton::updateColors()
         setImageAlpha(0.5);
 
         if(isDisabled())
-            return setTextColor(getSkin()->Colors.Tab.Inactive.Disabled);
+            return setTextColorFromState(getSkin()->Colors.Tab.Inactive.Disabled, true);
 
         if(isDepressed())
-            return setTextColor(getSkin()->Colors.Tab.Inactive.Down);
+            return setTextColorFromState(getSkin()->Colors.Tab.Inactive.Down);
 
         if(hovered)
-            return setTextColor(getSkin()->Colors.Tab.Inactive.Hover);
+            return setTextColorFromState(getSkin()->Colors.Tab.Inactive.Hover);
 
-        return setTextColor(getSkin()->Colors.Tab.Inactive.Normal);
+        return setTextColorFromState(getSkin()->Colors.Tab.Inactive.Normal);
     }
 
     setImageAlpha(1.0);
 
     if(isDisabled())
-        return setTextColor(getSkin()->Colors.Tab.Active.Disabled);
+        return setTextColorFromState(getSkin()->Colors.Tab.Active.Disabled, true);
 
     if(isDepressed())
-        return setTextColor(getSkin()->Colors.Tab.Active.Down);
+        return setTextColorFromState(getSkin()->Colors.Tab.Active.Down);
 
     if(hovered)
-        return setTextColor(getSkin()->Colors.Tab.Active.Hover);
+        return setTextColorFromState(getSkin()->Colors.Tab.Active.Hover);
 
-    setTextColor(getSkin()->Colors.Tab.Active.Normal);
+    setTextColorFromState(getSkin()->Colors.Tab.Active.Normal);
 }
 
 }//namespace controls

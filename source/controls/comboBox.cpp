@@ -242,11 +242,11 @@ int ComboBox::itemsTextWidth()
 void ComboBox::updateColors()
 {
     if(!shouldDrawBackground())
-        return setTextColor(getSkin()->Colors.Button.Normal);
+        return setTextColorFromState(getSkin()->Colors.Button.Normal);
 
     ParentClass::updateColors();
     if(m_edits.isInherited() && !isDisabled())
-        setTextColor(getSkin()->Colors.ComboBoxInheritedText);
+        setTextColorFromState(getSkin()->Colors.ComboBoxInheritedText);
 }
 
 void ComboBox::onPress(event::Info)
@@ -400,13 +400,13 @@ void ComboBox::selectItemByName(const gweni::String &name, bool fireChangeEvents
 
 void ComboBox::onLostKeyboardFocus()
 {
-    setTextColor(Color(0, 0, 0, 255));
+    setTextColorFromState(Color(0, 0, 0, 255));
 }
 
 void ComboBox::onKeyboardFocus()
 {
     // Until we add the blue highlighting again
-    setTextColor(Color(0, 0, 0, 255));
+    setTextColorFromState(Color(0, 0, 0, 255));
     // m_selectedText->SetTextColor( Color( 255, 255, 255, 255 ) );
 }
 

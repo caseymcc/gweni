@@ -767,7 +767,7 @@ void ChartLegendRow::updateColors()
     m_drawnColorIndex=getColorIndex();
     if(!m_drawnShown && !isDisabled())
     {
-        setTextColor(getSkin()->Colors.Selectable.Disabled);
+        setTextColorFromState(getSkin()->Colors.Selectable.Disabled, true);
         return;
     }
     ParentClass::updateColors();

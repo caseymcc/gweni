@@ -113,13 +113,13 @@ GWENI_CONTROL_CONSTRUCTOR(CommandPaletteRow)
     m_category=newChild<Label>();
     m_category->setDock(DockPosition::Left);
     m_category->setMargin(Margin(0, 0, CommandPalette::CategoryGap, 0));
-    m_category->setSkinTextColor(SkinTextColor::CommandPaletteCategory);
+    m_category->setDefaultSkinTextColor(SkinTextColor::CommandPaletteCategory);
     m_category->setMouseInputEnabled(false);
 
     m_shortcut=newChild<Label>();
     m_shortcut->setDock(DockPosition::Right);
     m_shortcut->setMargin(Margin(CommandPalette::CategoryGap, 0, 0, 0));
-    m_shortcut->setSkinTextColor(SkinTextColor::CommandPaletteShortcut);
+    m_shortcut->setDefaultSkinTextColor(SkinTextColor::CommandPaletteShortcut);
     m_shortcut->setMouseInputEnabled(false);
 
     m_label=newChild<Label>();
@@ -166,7 +166,7 @@ void CommandPaletteRow::updateColors()
     ParentClass::updateColors();
 
     if(m_label)
-        m_label->setTextColor(getTextColor());
+        m_label->setTextColorFromState(getTextColor(), isDisabled());
 }
 
 ///////////////////////////////////////////////////////////////////////////

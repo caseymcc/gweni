@@ -9301,14 +9301,38 @@ value a field already has redraws nothing. The surfaces are shared by every text
 skin in the process, but only the editor's canvas is redrawn: another canvas shows the
 new values as its controls redraw, or at once if the app calls `applyToCanvas()` on it.
 
-**Which Text follows which colour.** A text colour is copied into the control that shows
-it, so a Label cannot tell the skin's default colour from one the app gave it. Each
-`internal::Text` records it (`internal::SkinTextColor`): a new one follows
-`Colors.Label.Default`, `Label::makeColorNormal/Bright/Dark/Highlight` and
-`Label::setSkinTextColor` make it follow that colour, a TextBox's text the label colour
-and its placeholder `PlaceholderText`, and any `setTextColor()` gives it a colour of its
-own, which it keeps. A control that picks its colour in `updateColors()` needs no
-record. So a theme change recolours what the skin coloured and nothing the app did.
+**Which Text follows which colour.** `internal::Text` keeps its application source
+separate from the colour it currently draws (`internal::TextColorSource`):
+
+- A new Text inherits its control's defaults. For a Label or TextBox this is
+  `Colors.Label.Default`; a Selectable uses its current Normal, Hover or Selected
+  skin colour. Constructor defaults do not count as application choices.
+- `Label::setTextColor(rgba)` stores an explicit RGBA source, including alpha. It is
+  explicit even when its value equals a skin colour, and survives theme changes.
+- `Label::setSkinTextColor(role)` and `makeColorNormal/Bright/Dark/Highlight()` store
+  an explicit skin role. Theme changes update that role's colour; Selectable hover
+  and selection keep showing it.
+
+`Label::clearTextColor()` removes either application choice and immediately reveals
+the current inherited/state colour. `setSkinTextColor(SkinTextColor::None)` retains
+its existing, different contract: stop following a role and keep the current colour
+as explicit RGBA.
+
+```cpp
+row->setTextColor(Color(230, 90, 100)); // application's status colour
+row->setSkinTextColor(controls::internal::SkinTextColor::LabelHighlight); // follows this role
+row->clearTextColor(); // current Normal, Hover or Selected colour again
+```
+
+Disabled text may temporarily show the control's disabled colour. Source edits
+made while disabled remain underneath and appear on re-enabling. Control code uses
+`setTextColorFromState(color, force)` to supply a fallback or force a temporary
+treatment, without calling the application setter. `setDefaultSkinTextColor(role)`
+supplies a constructor's default role without claiming a source. A theme refresh
+of Text children preserves the treatment chosen by their parent, and wrapped Text
+lines inherit the parent's resolved colour without acquiring application sources.
+Resolving to the same colour marks no text change; an actual change marks only
+`StateChange_Text` and does no layout work.
 
 **Revert, Save and Load.** The editor keeps the values it was opened with
 (`TexturedSkin::captureTheme()`, a `ThemeValues` of every surface, text colour and

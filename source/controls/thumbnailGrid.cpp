@@ -92,6 +92,13 @@ void ThumbnailCell::setTextColor(const Color &color)
         m_label->setTextColor(color);
 }
 
+void ThumbnailCell::setTextColorFromState(const Color &color, bool force)
+{
+    ParentClass::setTextColorFromState(color, force);
+    if(m_label)
+        m_label->setTextColorFromState(getTextColor(), force);
+}
+
 void ThumbnailCell::setImageHandle(std::shared_ptr<ImageHandle> handle)
 {
     if(handle == m_watch.handle())

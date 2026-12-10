@@ -76,38 +76,105 @@ void Text::applyTextColor(const gweni::Color &col)
     addStateChange(controls::StateChange_Text);
 
     for(auto &&line : m_lines)
-        line->setTextColor(col);
+        line->setTextColorFromState(col, true);
+}
+
+void Text::setTextColor(const gweni::Color &col)
+{
+    // Ownership changes even when col is numerically the current colour.
+    m_colorSource=TextColorSource::Rgba;
+    m_sourceColor=col;
+    m_skinColor=SkinTextColor::None;
+    refreshSkinTextColor();
 }
 
 void Text::setSkinTextColor(SkinTextColor which)
 {
+    if(which == SkinTextColor::None)
+        return setTextColor(m_color);
+
+    m_colorSource=TextColorSource::SkinRole;
     m_skinColor=which;
     refreshSkinTextColor();
 }
 
-void Text::refreshSkinTextColor()
+SkinTextColor Text::getSkinTextColor() const
+{
+    if(m_colorSource == TextColorSource::Inherited)
+        return m_hasStateColor?SkinTextColor::None:m_defaultSkinColor;
+    return m_skinColor;
+}
+
+void Text::clearTextColor()
+{
+    m_colorSource=TextColorSource::Inherited;
+    m_skinColor=SkinTextColor::None;
+    refreshSkinTextColor();
+}
+
+void Text::setTextColorFromState(const gweni::Color &color, bool force)
+{
+    m_stateColor=color;
+    m_hasStateColor=true;
+    m_forceStateColor=force;
+    refreshSkinTextColor();
+}
+
+void Text::setDefaultSkinTextColor(SkinTextColor which)
+{
+    m_defaultSkinColor=which;
+    m_hasStateColor=false;
+    m_forceStateColor=false;
+    refreshSkinTextColor();
+}
+
+gweni::Color Text::resolveTextColor(const gweni::Color &inherited)
+{
+    switch(m_colorSource)
+    {
+    case TextColorSource::Rgba:      return m_sourceColor;
+    case TextColorSource::SkinRole:  return skinTextColor(m_skinColor);
+    case TextColorSource::Inherited: return inherited;
+    }
+    return inherited;
+}
+
+gweni::Color Text::skinTextColor(SkinTextColor which)
 {
     const skin::Base *skin=getSkin();
 
     if(!skin)
-        return;
+        return m_color;
 
-    switch(m_skinColor)
+    switch(which)
     {
-    case SkinTextColor::None:           return;
-    case SkinTextColor::LabelDefault:   return applyTextColor(skin->Colors.Label.Default);
-    case SkinTextColor::LabelBright:    return applyTextColor(skin->Colors.Label.Bright);
-    case SkinTextColor::LabelDark:      return applyTextColor(skin->Colors.Label.Dark);
-    case SkinTextColor::LabelHighlight: return applyTextColor(skin->Colors.Label.Highlight);
-    case SkinTextColor::Placeholder:    return applyTextColor(skin->Colors.PlaceholderText);
-    case SkinTextColor::ErrorText:      return applyTextColor(skin->Colors.ErrorText);
-    case SkinTextColor::HelperText:     return applyTextColor(skin->Colors.HelperText);
-    case SkinTextColor::CodePlain:      return applyTextColor(skin->Colors.CodeEditor.Tokens[static_cast<size_t>(text::TokenKind::Plain)]);
-    case SkinTextColor::SearchComboRefused: return applyTextColor(skin->Colors.SearchComboRefusedText);
-    case SkinTextColor::CommandPaletteCategory: return applyTextColor(skin->Colors.CommandPaletteCategoryText);
-    case SkinTextColor::CommandPaletteShortcut: return applyTextColor(skin->Colors.CommandPaletteShortcutText);
-    case SkinTextColor::TextBoxInherited: return applyTextColor(skin->Colors.TextBoxInheritedText);
+    case SkinTextColor::None:           return m_color;
+    case SkinTextColor::LabelDefault:   return skin->Colors.Label.Default;
+    case SkinTextColor::LabelBright:    return skin->Colors.Label.Bright;
+    case SkinTextColor::LabelDark:      return skin->Colors.Label.Dark;
+    case SkinTextColor::LabelHighlight: return skin->Colors.Label.Highlight;
+    case SkinTextColor::Placeholder:    return skin->Colors.PlaceholderText;
+    case SkinTextColor::ErrorText:      return skin->Colors.ErrorText;
+    case SkinTextColor::HelperText:     return skin->Colors.HelperText;
+    case SkinTextColor::CodePlain:      return skin->Colors.CodeEditor.Tokens[static_cast<size_t>(text::TokenKind::Plain)];
+    case SkinTextColor::SearchComboRefused: return skin->Colors.SearchComboRefusedText;
+    case SkinTextColor::CommandPaletteCategory: return skin->Colors.CommandPaletteCategoryText;
+    case SkinTextColor::CommandPaletteShortcut: return skin->Colors.CommandPaletteShortcutText;
+    case SkinTextColor::TextBoxInherited: return skin->Colors.TextBoxInheritedText;
     }
+    return m_color;
+}
+
+void Text::refreshSkinTextColor()
+{
+    const Color inherited=m_hasStateColor?m_stateColor:skinTextColor(m_defaultSkinColor);
+
+    applyTextColor(m_forceStateColor?inherited:resolveTextColor(inherited));
+}
+
+void Text::onSkinChanged(gweni::skin::Base *)
+{
+    refreshSkinTextColor();
 }
 
 // A Text is the size of its string: calculateSize measures it, and the parent
@@ -956,7 +1023,7 @@ Text *Text::insertLine(size_t index)
     Text *t=newChild<Text>();
     t->setPlacement(Placement::Owner);
     t->setFont(getFont());
-    t->setTextColor(TextColor());
+    t->setTextColorFromState(TextColor(), true);
     t->setTextColorOverride(m_colorOverride);
 
     // among the children in the lines' order, so they are numbered top to

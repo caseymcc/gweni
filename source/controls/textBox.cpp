@@ -55,7 +55,7 @@ GWENI_CONTROL_CONSTRUCTOR(TextBox)
     m_editable=true;
     m_selectAll=false;
     m_maxTextLength=NO_MAX_LENGTH;
-    setSkinTextColor(internal::SkinTextColor::LabelDefault);
+    setDefaultSkinTextColor(internal::SkinTextColor::LabelDefault);
     setTabable(true);
     addAccelerator("Ctrl + C", &TextBox::onCopy);
     addAccelerator("Ctrl + X", &TextBox::onCut);
@@ -71,7 +71,7 @@ GWENI_CONTROL_CONSTRUCTOR(TextBox)
             setEditable(!m_edits.isReadOnly());
         // inherited, its text in TextBoxInheritedText
         else
-            setSkinTextColor(m_edits.isInherited()?internal::SkinTextColor::TextBoxInherited:
+            setDefaultSkinTextColor(m_edits.isInherited()?internal::SkinTextColor::TextBoxInherited:
                 internal::SkinTextColor::LabelDefault);
     });
 }
@@ -542,7 +542,7 @@ void TextBox::showPlaceholderText(const String &str)
         m_placeholder->setFont(m_text->getFont());
         m_placeholder->setPadding(m_text->getPadding());
         m_placeholder->setAlignment(getTextAlignment());
-        m_placeholder->setSkinTextColor(internal::SkinTextColor::Placeholder);
+        m_placeholder->setDefaultSkinTextColor(internal::SkinTextColor::Placeholder);
     }
 
     m_placeholder->setText(str);
@@ -589,7 +589,7 @@ TextBox::MessageLine &TextBox::messageLine()
         text->doNotIncludeInSize();
         text->setPlacement(Placement::Owner);
         text->setFont(*m_message->font);
-        text->setSkinTextColor(internal::SkinTextColor::HelperText);
+        text->setDefaultSkinTextColor(internal::SkinTextColor::HelperText);
         m_message->text=text;
     }
 
@@ -761,7 +761,7 @@ void TextBox::refreshMessage()
 {
     internal::Text *text=m_message->text;
 
-    text->setSkinTextColor(hasError()?internal::SkinTextColor::ErrorText:internal::SkinTextColor::HelperText);
+    text->setDefaultSkinTextColor(hasError()?internal::SkinTextColor::ErrorText:internal::SkinTextColor::HelperText);
     text->setText(getMessage());
     redraw();
 }

@@ -98,6 +98,7 @@ public:
     void arrange(skin::Base *skin, Dim dim) override;
 
     void setTextColor(const Color &color) override;
+    void setTextColorFromState(const Color &color, bool force=false) override;
     //! Button's press (the highlight), then the grid's cellPressed().
     void onPress(event::Info info) override;
     //! Button's double-click, then the grid's cellActivated().

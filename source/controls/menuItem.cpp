@@ -94,7 +94,7 @@ void MenuItem::updateColors()
     Menu *menu=parentMenu();
 
     if(menu && menu->isKeyboardNavigating() && !isDisabled() && !isDepressed() && !getToggleState())
-        setTextColor((menu->getHighlightedItem() == this) ? getSkin()->Colors.Button.Hover
+        setTextColorFromState((menu->getHighlightedItem() == this) ? getSkin()->Colors.Button.Hover
             : getSkin()->Colors.Button.Normal);
     else
         ParentClass::updateColors();

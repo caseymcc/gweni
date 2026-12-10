@@ -57,7 +57,7 @@ GWENI_CONTROL_CONSTRUCTOR(CodeLine)
     m_text=newChild<internal::CodeLineText>();
     m_text->setPlacement(Placement::Owner);
     m_text->setMouseInputEnabled(false);
-    m_text->setSkinTextColor(internal::SkinTextColor::CodePlain);
+    m_text->setDefaultSkinTextColor(internal::SkinTextColor::CodePlain);
 }
 
 // Unwrapped, the row is its one Text. Wrapped, it is a Text per visual row,
@@ -89,7 +89,7 @@ void CodeLine::bind(size_t line, const String &text, size_t wrapCells)
         }
         piece->setPlacement(Placement::Owner);
         piece->setMouseInputEnabled(false);
-        piece->setSkinTextColor(internal::SkinTextColor::CodePlain);
+        piece->setDefaultSkinTextColor(internal::SkinTextColor::CodePlain);
         if(m_editor)
             piece->setFont(m_editor->getFont());
         m_pieces.push_back(piece);
