@@ -88,8 +88,19 @@ const String &ThumbnailCell::getText() const
 void ThumbnailCell::setTextColor(const Color &color)
 {
     ParentClass::setTextColor(color);
-    if(m_label)
-        m_label->setTextColor(color);
+    updateColors();
+}
+
+void ThumbnailCell::setSkinTextColor(internal::SkinTextColor role)
+{
+    ParentClass::setSkinTextColor(role);
+    updateColors();
+}
+
+void ThumbnailCell::clearTextColor()
+{
+    ParentClass::clearTextColor();
+    updateColors();
 }
 
 void ThumbnailCell::setTextColorFromState(const Color &color, bool force)

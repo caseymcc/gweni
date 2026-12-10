@@ -97,7 +97,12 @@ public:
     //! as the last X and Y arrange placed it.
     void arrange(skin::Base *skin, Dim dim) override;
 
+    //! The caption inherits the cell's source and current interaction colour.
+    //! An explicit source on getLabel() takes precedence; clearing it reveals
+    //! the cell's latest colour. Disabled styling temporarily covers both.
     void setTextColor(const Color &color) override;
+    void setSkinTextColor(internal::SkinTextColor role) override;
+    void clearTextColor() override;
     void setTextColorFromState(const Color &color, bool force=false) override;
     //! Button's press (the highlight), then the grid's cellPressed().
     void onPress(event::Info info) override;
@@ -186,7 +191,10 @@ public:
     //! Makes one pooled cell as a child of the given parent (the grid's inner
     //! panel) and returns it. The grid places it (owner-placed).
     using CellFactory=std::function<Base *(Base *parent)>;
-    //! Fills a cell for the item at the given index.
+    //! Fills a pooled cell for the item at the given index. Assign or clear
+    //! every per-item text source the binder owns on each bind, including
+    //! getLabel()'s source if styled directly. Selection is applied first;
+    //! hover and selection changes do not call the binder.
     using CellBinder=std::function<void(Base *cell, size_t index)>;
 
     static constexpr size_t NoItem=static_cast<size_t>(-1);

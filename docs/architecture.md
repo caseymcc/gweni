@@ -3606,8 +3606,11 @@ two programs and the draws. What follows describes both together:
   (`onDownCaller`), so there is no pressed look. The fill is the label's bounds, from
   its 16-unit margin past the toggle to the tree's right edge; the connector lines and
   the chevron are the `TreeNode`'s and the toggle's, and the text colours are
-  `TreeNodeText::updateColors`' (`Colors.Tree`). Hover and selection go through
-  `redraw()`, so moving the selection marks the two labels and the newly selected
+  `TreeNodeText::updateColors`' (`Colors.Tree`). An application RGBA or skin role
+  on `TreeNode::GetButton()` survives hover and selection; `clearTextColor()` restores
+  those state colours. Disabled text temporarily uses `Colors.Button.Disabled` and
+  resolves the latest application source again when enabled. Hover and selection go
+  through `redraw()`, so moving the selection marks the two labels and the newly selected
   `TreeNode` (its own `redraw()` in `setSelected`, whose lines are rewritten with the
   same bytes), and writes the two labels' slots alone. (A `PropertyTree`'s categories
   are `PropertyGroup`s now, "The property grid"; the `PropertyTreeNode` that took this
@@ -3973,9 +3976,28 @@ two programs and the draws. What follows describes both together:
   changes binds only the rows that came into view, keeping the offset inside the new
   content. Rows made during the pass are made under a `Base::PartScope`, so their
   constructors' defaults are not counted as layout requests. The binder must only set a
-  row's content. **A row's interaction state is its item's:** a row given another item
-  gives up the mouse it holds (a press on its old item is cancelled, its depressed look
-  dropped) and the keyboard focus, so neither acts on the item it shows now; and when a
+  row's content. It must assign or clear every per-item text source it owns on
+  **every bind**, since the physical row retains its previous sources. Selection is
+  applied before the binder; hover and selection changes never rebind. For example:
+
+  ```cpp
+  list->setRowBinder([&items](controls::Base *control, size_t index) {
+      auto *row=gweni_cast<controls::Selectable>(control); // default row factory
+      const auto &item=items[index];
+      row->clearTextColor(); // this item inherits unless it supplies a source below
+      row->setText(item.title);
+      if(item.failed)
+          row->setTextColor(Color(230, 90, 100));
+      else if(item.highlight)
+          row->setSkinTextColor(controls::internal::SkinTextColor::LabelHighlight);
+  });
+  ```
+
+  A style deliberately shared by all physical rows can instead be set in the
+  factory and left alone by the binder. **A row's interaction state is its item's:**
+  a row given another item gives up the mouse it holds (a press on its old item is
+  cancelled, its depressed look dropped) and the keyboard focus, so neither acts on
+  the item it shows now; and when a
   shown row moved, was bound again or was shown or hidden, the list calls
   `Canvas::hoverMayHaveMoved()`, and `input::onCanvasThink`, which runs after the
   frame's layout, hit-tests the hover again at the resting mouse (on the canvas the
@@ -9375,6 +9397,13 @@ lines inherit the parent's resolved colour without acquiring application sources
 Resolving to the same colour marks no text change; an actual change marks only
 `StateChange_Text` and does no layout work.
 
+Legacy `layout::TableRow::setTextColor()` (also used by ListBox rows) broadcasts an
+application RGBA choice into its existing cell Labels. Clear a cell with
+`getCellContents(i)->clearTextColor()` or give it a role with `setSkinTextColor()`.
+ListBox selection retains its white/black default treatment for inheriting cells;
+new, untouched cells keep their Label default until a selection transition. These
+state treatments preserve application sources on each cell.
+
 **Revert, Save and Load.** The editor keeps the values it was opened with
 (`TexturedSkin::captureTheme()`, a `ThemeValues` of every surface, text colour and
 metric by name), and Revert gives them all back (`applyTheme()`), shows them in the made
@@ -10943,6 +10972,16 @@ it never selects itself) holding an `ImagePanel` in `Fit` above a one-line capti
 `Badge` on the image's top-right corner made on the first `setBadgeCount` that is not
 0 (attached `Badge::DotSize` inside it, so the cell does not cut it). Its press goes
 to `cellPressed`, its double-click to `cellActivated`.
+
+The drawn caption inherits the cell's RGBA, skin role or current Selectable state
+colour. A source assigned directly to `getLabel()` takes precedence over the cell;
+clearing the caption reveals the cell's latest source, and clearing the cell restores
+state colours without removing a direct caption choice. Disabled styling temporarily
+covers both sources. In a pooled grid's binder, assign or clear every per-item source
+the binder owns on each bind: `cell->clearTextColor()` and, if the binder styles the
+caption directly, `cell->getLabel()->clearTextColor()` before applying the new item's
+choices. A shared factory style may deliberately remain. Selection is applied before
+the binder; interaction alone never binds the cell again.
 
 **Images.** `setImageResolver(index -> std::shared_ptr<ImageHandle>)` is asked for an
 item's handle as a cell comes into view to show it (`getImageHandle(index)` resolves

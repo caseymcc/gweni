@@ -50,10 +50,8 @@ public:
         m_selected=b;
 
         // TODO: Get these values from the skin.
-        if(b)
-            setTextColor(gweni::colors::White);
-        else
-            setTextColor(gweni::colors::Black);
+        setTextColorFromState(b?gweni::colors::White:gweni::colors::Black);
+        redraw();
     }
 
 private:

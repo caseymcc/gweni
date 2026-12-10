@@ -29,15 +29,15 @@ public:
     void updateColors() override
     {
         if(isDisabled())
-            return setTextColor(getSkin()->Colors.Button.Disabled);
+            return setTextColorFromState(getSkin()->Colors.Button.Disabled, true);
 
         if(isDepressed() || getToggleState())
-            return setTextColor(getSkin()->Colors.Tree.Selected);
+            return setTextColorFromState(getSkin()->Colors.Tree.Selected);
 
         if(isHovered())
-            return setTextColor(getSkin()->Colors.Tree.Hover);
+            return setTextColorFromState(getSkin()->Colors.Tree.Hover);
 
-        setTextColor(getSkin()->Colors.Tree.Normal);
+        setTextColorFromState(getSkin()->Colors.Tree.Normal);
     }
 
 };

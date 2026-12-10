@@ -139,6 +139,8 @@ public:
         return m_columns[i];
     }
 
+    //! Broadcasts an application RGBA source to every existing cell. Use
+    //! getCellContents(i)->clearTextColor() to restore a cell's inheritance.
     void setTextColor(const gweni::Color &color)
     {
         for(int i=0; i < m_columnCount; i++)
@@ -149,6 +151,9 @@ public:
             m_columns[i]->setTextColor(color);
         }
     }
+
+    //! Internal state styling: retains each cell's application source.
+    void setTextColorFromState(const Color &color, bool force=false);
 
     // You might hate this. Actually I know you will
     virtual const String &getText(int i)

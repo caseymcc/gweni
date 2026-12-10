@@ -114,7 +114,10 @@ public:
     //! Makes one pooled row as a child of the given parent (the list's inner
     //! panel) and returns it. The list places it (it is made owner-placed).
     using RowFactory=std::function<Base *(Base *parent)>;
-    //! Fills a row for the item at the given index.
+    //! Fills a pooled row for the item at the given index. Assign or clear
+    //! every per-item text source the binder owns on each bind (for example,
+    //! Label::clearTextColor() for an item without a status colour).
+    //! Selection is applied first; hover and selection do not rebind a row.
     using RowBinder=std::function<void(Base *row, size_t index)>;
     //! The height of the item at the given index for a row of the given
     //! width, in units (at least 1 is used). The measurer must give the

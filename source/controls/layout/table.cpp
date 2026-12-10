@@ -17,6 +17,15 @@ namespace controls
 namespace layout
 {
 
+void TableRow::setTextColorFromState(const Color &color, bool force)
+{
+    for(int i=0; i < m_columnCount; ++i)
+    {
+        if(m_columns[i])
+            m_columns[i]->setTextColorFromState(color, force);
+    }
+}
+
 bool Table::hitRowsSearchable()
 {
     if(!m_hitRowsStale)
