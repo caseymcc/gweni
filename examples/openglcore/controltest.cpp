@@ -2830,7 +2830,7 @@ static void printUsage(std::ostream &out)
          "                     | context-menu | popup | dialog | toast\n"
          "                     | virtual-list | hex-view\n"
          "                     | virtual-list-variable\n"
-         "                     | data-table-virtual | data-table-edit\n"
+         "                     | data-table-virtual | data-table-edit | row-text-colours\n"
          "                     | tree-table | tree-table-live\n"
          "                     | tree-table-dnd | tree-table-filter\n"
          "                     | multi-select\n"
@@ -3837,7 +3837,7 @@ enum class Scenario { None, PerControl, Resize, Docked, Scroll, Interaction, Typ
     ChipBadge, NavigationRail, Flow, Board, Switch, CollapsiblePanel, OverlayPanel, Drawer, Spinner, FieldValidation, ImageGrid, ThumbnailGrid, Segmented, SplitButton, ToolBar,
     Breadcrumb, RangeSlider, Stepper, CodeView, RichText, Markdown, MarkdownImages, SearchCombo, CommandPalette, Reorder, Calendar, DateTime, Translucency,
     OpacityRoundTrip, Opacity, HexView, GradientEditor, ColorEdit, CurveEditor, Sequencer, Touch, Ime, LazyPages, SplitContainer, PropertySlider, Dock, EditorStates, MultiStateButton, KeyBinding, FilePath, PropertyGrid,
-    TransformEditor };
+    TransformEditor, RowTextColours };
 
 static bool parseScenario(const std::string &name, Scenario &scenario)
 {
@@ -3860,6 +3860,7 @@ static bool parseScenario(const std::string &name, Scenario &scenario)
     else if(name == "virtual-list-variable") scenario=Scenario::VirtualListVariable;
     else if(name == "data-table-virtual") scenario=Scenario::DataTableVirtual;
     else if(name == "data-table-edit") scenario=Scenario::DataTableEdit;
+    else if(name == "row-text-colours") scenario=Scenario::RowTextColours;
     else if(name == "tree-table") scenario=Scenario::TreeTable;
     else if(name == "tree-table-live") scenario=Scenario::TreeTableLive;
     else if(name == "tree-table-dnd") scenario=Scenario::TreeTableDnd;
@@ -32218,6 +32219,83 @@ static bool runTerminalScenario(Session &s, const std::string &shotDir, bool &pa
 }
 
 //-----------------------------------------------------------------------------
+// --scenario row-text-colours: a fixed existing-API capture fixture for #1037.
+//
+// Keep the scene, data and input unchanged for the before/after comparison.
+// Two cells have independent RGBA choices, a third follows LabelHighlight,
+// and the fourth keeps the row's default state colour. Colours are applied
+// after the initial layout, as an application updating a populated table does.
+// This currently captures evidence only; rendered-glyph and retained-work
+// assertions will accompany the colour-lifetime implementation.
+//-----------------------------------------------------------------------------
+
+static bool runRowTextColoursScenario(Session &s, const std::string &shotDir)
+{
+    using namespace gweni;
+    using namespace gweni::controls;
+
+    s.freezeClock=true;
+    s.label="RowTextColours";
+    g_clockSteps=0;
+    forgetMouse(s);
+    Base *scene=s.canvas->newChild<Base>();
+    scene->setBounds(0, 0, s.size.x, s.size.y);
+
+    Label *title=scene->newChild<Label>();
+    title->setBounds(20, 16, s.size.x-40, 26);
+    title->setText("Application text colours");
+    Label *legend=scene->newChild<Label>();
+    legend->setBounds(20, 46, s.size.x-40, 24);
+    legend->setText("The first row: green RGBA, red RGBA, skin highlight role, default text.");
+
+    DataTable *table=scene->newChild<DataTable>();
+    table->setBounds(20, 82, s.size.x-40, 142);
+    table->setColumnCount(4);
+    table->setRowHeight(36);
+    const char *captions[]={"Service", "Status", "Review", "Owner"};
+    for(int column=0; column < 4; ++column)
+    {
+        table->setColumnCaption(column, captions[column]);
+        table->setColumnWidth(column, 180);
+    }
+    const char *values[][4]={
+        {"api-service", "Failed checks", "Needs review", "Team A"},
+        {"background-worker", "Healthy", "Approved", "Team B"},
+        {"archive-service", "Waiting", "No changes", "Team C"}
+    };
+    DataTableRow *row=nullptr;
+    for(const auto &cells : values)
+    {
+        DataTableRow *added=table->addRow();
+        if(!row)
+            row=added;
+        for(int column=0; column < 4; ++column)
+            added->setCellText(column, cells[column]);
+    }
+    renderFrames(s, s.frames);
+
+    row->getCell(0)->setTextColor(Color(121, 202, 87, 233));
+    row->getCell(1)->setTextColor(Color(227, 91, 103, 197));
+    row->getCell(2)->setSkinTextColor(internal::SkinTextColor::LabelHighlight);
+    renderFrames(s, s.frames);
+    bool ok=shoot(s, shotDir+"/row-text-colours-normal.png");
+
+    const Point on=centreOf(row);
+    moveMouse(s, on.x, on.y);
+    renderFrames(s, s.frames);
+    ok=shoot(s, shotDir+"/row-text-colours-hovered.png") && ok;
+
+    clickMouse(s, on.x, on.y);
+    forgetMouse(s);
+    renderFrames(s, s.frames);
+    ok=shoot(s, shotDir+"/row-text-colours-selected.png") && ok;
+
+    dropControl(s, scene);
+    renderFrames(s, 1);
+    return ok;
+}
+
+//-----------------------------------------------------------------------------
 // --scenario data-table-virtual: DataTableVirtualDemo at 1 000 and 100 000
 // records
 //
@@ -37829,6 +37907,10 @@ int main(int argc, char *argv[])
                 ok=false;   // something did not repaint: a failing assertion
             break;
         }
+
+        case Scenario::RowTextColours:
+            ok=runRowTextColoursScenario(session, shotDir);
+            break;
 
         case Scenario::Typing:
         {
