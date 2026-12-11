@@ -379,3 +379,32 @@ TEST_CASE("Bullet: the circle sits in its column, centred on the text's line, in
     CHECK(first->textX() == 20+first->columnGap());
     CHECK(first->bulletRect().w == 8);
 }
+
+// Clear must refresh the retained circle, as the other colour setters do.
+TEST_CASE("Bullet: clearing a source refreshes its retained circle")
+{
+    Scene scene;
+    scene.skin.Colors.Label.Default=Color(41, 52, 63, 224);
+    auto *bullet=scene.canvas->newChild<controls::Bullet>();
+    bullet->setText("Status");
+    bullet->setTextColor(Color(227, 91, 103, 197));
+    scene.frame();
+    const size_t id=Scene::ids(bullet).at(0);
+    auto drawn=scene.renderer.drawsInto(id);
+    REQUIRE(drawn.size() == 1);
+    Color retained=drawn[0].color;
+    CHECK(int(retained.r) == 227);
+    scene.frame();
+    REQUIRE(scene.renderer.draws.empty());
+    bullet->clearTextColor();
+    CHECK(int(bullet->getTextColor().r) == 41);
+    CHECK((bullet->getStateChange()&controls::StateChange_Background) != 0);
+    scene.frame();
+    drawn=scene.renderer.drawsInto(id);
+    if(!drawn.empty())
+        retained=drawn.back().color;
+    CHECK(int(retained.r) == int(bullet->getTextColor().r));
+    CHECK(int(retained.g) == int(bullet->getTextColor().g));
+    CHECK(int(retained.b) == int(bullet->getTextColor().b));
+    CHECK(int(retained.a) == int(bullet->getTextColor().a));
+}

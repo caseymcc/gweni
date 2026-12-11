@@ -9374,12 +9374,14 @@ separate from the colour it currently draws (`internal::TextColorSource`):
   explicit even when its value equals a skin colour, and survives theme changes.
 - `Label::setSkinTextColor(role)` and `makeColorNormal/Bright/Dark/Highlight()` store
   an explicit skin role. Theme changes update that role's colour; Selectable hover
-  and selection keep showing it.
+  and selection keep showing it. Replacing the skin with `Base::setSkin()` also
+  refreshes inheriting table cells and thumbnail captions during that update.
 
 `Label::clearTextColor()` removes either application choice and immediately reveals
 the current inherited/state colour. `setSkinTextColor(SkinTextColor::None)` retains
 its existing, different contract: stop following a role and keep the current colour
-as explicit RGBA.
+as explicit RGBA. `Bullet::clearTextColor()` refreshes its retained circle along
+with its caption, so both show the inherited colour.
 
 ```cpp
 row->setTextColor(Color(230, 90, 100)); // application's status colour

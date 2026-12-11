@@ -32,6 +32,7 @@ public:
     void setFont(const gweni::Font &font) override;
 
     void setTextColor(const gweni::Color &col) override;
+    void clearTextColor() override;
     void setTextColorOverride(const gweni::Color &col) override;
     void setSkinTextColor(internal::SkinTextColor which) override;
 

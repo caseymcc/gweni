@@ -12,6 +12,7 @@
  */
 #include "headlessFixture.h"
 
+#include <gweni/controls/thumbnailGrid.h>
 #include <gweni/controls/treeTable.h>
 #include <gweni/tools/themeEditor.h>
 
@@ -440,4 +441,58 @@ TEST_CASE("TreeTable text sources: item styles reset after pooled placeholders")
             style == 1?Source::Inherited:Source::Rgba));
         scene.leave();
     }
+}
+
+// Skin replacement visits each owner before its Text: inherited dependent
+// colours must follow once that Text receives the new skin.
+TEST_CASE("Text sources: inherited row roles follow a replacement skin")
+{
+    test::StubRenderer renderer;
+    test::StubSkin first{&renderer}, second{&renderer};
+    first.Colors.Label.Highlight=Color(31, 42, 53, 194);
+    second.Colors.Label.Highlight=Color(211, 172, 93, 224);
+    controls::Canvas canvas{&first};
+    canvas.setSize(600, 300);
+    auto frame=[&] { canvas.updateCanvas(); canvas.renderCanvas(); };
+
+    SUBCASE("DataTable cell inherits the row's role")
+    {
+        auto *table=canvas.newChild<controls::DataTable>();
+        table->setBounds(10, 10, 420, 150);
+        table->setColumnCount(2);
+        auto *row=table->addRow();
+        row->setCellText(0, "inherits row role");
+        row->setSkinTextColor(Role::LabelHighlight);
+        row->setSelected(true, false);
+        frame(); frame();
+        color(row->getCell(0)->getTextColor(), first.Colors.Label.Highlight);
+        canvas.setSkin(&second);
+        frame(); frame();
+        CHECK(row->getTextColorSource() == Source::SkinRole);
+        color(row->getTextColor(), second.Colors.Label.Highlight);
+        color(row->getCell(0)->getTextColor(), second.Colors.Label.Highlight);
+    }
+    SUBCASE("Thumbnail caption inherits the cell's role")
+    {
+        auto *grid=canvas.newChild<controls::ThumbnailGrid>();
+        grid->setBounds(10, 10, 300, 150);
+        grid->setCellSize(120, 100);
+        grid->setItemCount(1);
+        frame(); frame();
+        auto *cell=gweni_cast<controls::ThumbnailCell>(grid->cellForItem(0));
+        REQUIRE(cell != nullptr);
+        cell->setText("inherits cell role");
+        cell->setSkinTextColor(Role::LabelHighlight);
+        cell->setSelected(true, false);
+        frame(); frame();
+        color(cell->getLabel()->getTextColor(), first.Colors.Label.Highlight);
+        canvas.setSkin(&second);
+        frame(); frame();
+        CHECK(cell->getTextColorSource() == Source::SkinRole);
+        color(cell->getTextColor(), second.Colors.Label.Highlight);
+        color(cell->getLabel()->getTextColor(), second.Colors.Label.Highlight);
+    }
+    HoveredControl=nullptr;
+    KeyboardFocus=nullptr;
+    MouseFocus=nullptr;
 }

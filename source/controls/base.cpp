@@ -3384,6 +3384,9 @@ void Base::setSkin(skin::Base *skin, bool doChildren)
         {
             child->setSkin(skin, true);
         }
+        // An owner's colour propagation may read a child Text's skin role.
+        // Resolve it again once those children also have the replacement skin.
+        updateColors();
     }
 
 //    //need to set prefered size
