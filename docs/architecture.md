@@ -9229,8 +9229,15 @@ overlay read `-` and 0. Nothing in the repository uses a `WindowCanvas`.
 After an app change it converges in two frames: frame k writes the app's slots; frame
 k+1 shows them and writes its own labels' (taken out); frame k+2 shows 0 again and
 writes those; frame k+3 changes no string and writes nothing.
-`tests/unit/inspector.cpp` pins the tree, the details, the settling and the ids given
-back on close; `--scenario inspector` does the same over the whole Demo.
+`tests/unit/inspector.cpp` pins the tree, details, settling and ids given back on
+close. `inspectorPicking.cpp` covers geometry policy, invalidation and lifetime;
+`inspectorCapture.cpp` covers activation conflicts and complete gesture draining;
+`inspectorInteraction.cpp` connects the visible action to highlight, selection,
+row reveal and embedded use. `--scenario inspector` exercises the same workflow
+over the whole Demo on GL and Vulkan, including zero slot writes and unchanged
+lookup visits while settled. `tests/web/inspector.mjs`, shared by the interactive
+and hosted-page harnesses, drives actual browser mouse/key input through the
+visible shell and gallery entry points. See `docs/building.md` for focused commands.
 
 ## Skin renderers: registration, names and an app's own
 

@@ -96,8 +96,14 @@ private:
 //! its own (excluded too), and sets a label only when its string changes, so
 //! over a settled app it settles: it shows 0, and the frames after write 0.
 //!
-//! The library binds no key: an app opens and closes it (open(), close(),
-//! toggle()). Its close button deletes it.
+//! Inspection is opt-in: the library binds no key, and an app opens and closes
+//! it (open(), close(), toggle()). The visible Pick control action temporarily
+//! intercepts input: hover highlights visible geometry, left press selects and
+//! reveals its existing hierarchy row, and Escape retains the prior selection.
+//! Selection consumes its release too. Another capture or application gesture
+//! prevents arming; the status line explains the conflict. Closing/hiding or
+//! deleting it cancels and drains held input before releasing interception.
+//! Details are read-only; runtime ids do not persist across runs.
 //!
 //! Its counters need Canvas::updateCanvas() and renderCanvas(), which record
 //! previousFrameStats(): on a controls::WindowCanvas, which runs neither, they
@@ -140,11 +146,12 @@ public:
 
     //! The frontmost visible application control at a logical canvas point,
     //! or null over empty space. Call after updateCanvas() has laid out and
-    //! numbered the controls. Uses actual children,
-    //! their clips and transformed spaces, including disabled, mouse-disabled
+    //! numbered the controls. Uses actual children, their clips and transformed
+    //! spaces, including disabled, mouse-disabled
     //! and attached controls. Inspector windows block targets beneath their
-    //! visible bounds; their highlights take no part. Skips pending deletions. The canvas's modal policy still applies. This is geometry,
-    //! not a pixel/alpha test, and never dispatches application input.
+    //! visible bounds; their highlights take no part. Skips pending deletions.
+    //! The canvas's modal policy still applies. This is geometry, not a
+    //! pixel/alpha test, and never dispatches application input.
     //!
     //! Explicit queries and active picking only: opening an inspector schedules
     //! no target lookup. Active picking refreshes after layout and z ordering.
@@ -248,8 +255,8 @@ private:
     void refreshTree();
     void refreshCounters();
     void refreshDetails();
-    //! Points the highlight box at the hovered node's control, else the
-    //! selected one, and moves it to that control's rect.
+    //! Points the highlight at the picker target, or outside picking at the
+    //! hovered node's control, else the selected one, and updates its rect.
     void refreshHighlight();
     //! Brings the tree's nodes in line with the canvas's tree.
     void syncTree();

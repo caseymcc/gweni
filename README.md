@@ -212,10 +212,13 @@ Each row is a real control, and an edit writes that row's slots alone.
 
 [![The inspector beside a few controls](docs/images/InspectorDemo.png)](https://caseymcc.github.io/gweni/controltest.html?control=InspectorDemo)
 
-**Inspector**: `gweni::tools::Inspector`, the library's live view of the change tracking (F12 in the
-examples): the control tree, the selected control's bounds, z, ids and pending state changes, and the
-last frame's counters, the app's alone. Over a settled UI it shows 0 slots written, and the frames
-after it write nothing, its own included. The selected Save button is framed by its highlight box.
+**Inspector**: `gweni::tools::Inspector`, the library's opt-in, read-only view of the control tree,
+selected control's bounds, z, runtime ids and pending state changes, and the last frame's counters,
+the app's alone. Open it with the demo's visible **Inspector** action (or F12); the web gallery has
+the same access in its header. **Pick control** highlights a visible control under the pointer;
+left-click selects and reveals its hierarchy row without activating it, and Escape cancels. The
+status line explains capture or gesture conflicts. Over a settled UI it shows 0 slots written,
+and the frames after write nothing, its own included. The selected Save button is framed in the sample.
 
 [![The theme editor beside a few controls](docs/images/ThemeEditorDemo.png)](https://caseymcc.github.io/gweni/controltest.html?control=ThemeEditorDemo)
 

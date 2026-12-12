@@ -901,7 +901,10 @@ Every test in the web tree has the label `web` and needs no GPU lock:
   resize and with `?scale=1.5` (its layout the same as a capture's at that size
   and scale), an unknown argument, a click in the demo list, the shell's Stats
   button closing and opening the stats overlay, and its Depth button opening
-  the depth view, which Escape closes, the button following;
+  the depth view, which Escape closes, the button following. The shell's visible
+  Inspector action is tested with hover/pick/reveal, empty clicks, held
+  Escape/F12 cancellation, subsequent ordinary input and stationary lookup
+  inactivity measured separately from renderer writes;
 - `web_controltest_determinism`: two page loads of `ControlTest --shot-all
   --dump-bounds` write the same bytes;
 - `web_bounds_native*`, `web_stats_native` and `web_pixels_native*`, which hold
@@ -950,7 +953,28 @@ activating it, and Escape cancels. InspectorDemo shows the same workflow embedde
 beside Settings. The status line explains waiting for activation or a conflict with
 another capture, drag or touch gesture.
 
-It holds three pages, their files and nothing else:
+For focused picker verification after building the native and release web trees:
+
+```bash
+# Headless geometry, capture/lifetime and hierarchy checks: no render lock.
+build_linux_x64_debug/tests/gweni_unit_tests \
+  '-sf=*inspectorPicking.cpp,*inspectorCapture.cpp,*inspectorInteraction.cpp,*inspector.cpp,*inputCapture.cpp'
+# The existing scenario on GL and validated Vulkan, including settling and ID reclamation.
+mm run --lock render -- ctest --test-dir build_linux_x64_debug -L gpu \
+  -R '^controltest_inspector(_vulkan)?$' --output-on-failure
+# Actual browser input through visible shell and gallery actions (SwiftShader, no lock).
+node tests/web/interactive.mjs --only inspector build_web_wasm32_release/examples/openglcore
+node tests/web/site.mjs --only inspector site
+```
+
+The last command uses the directory staged by `tools/build_site.sh`. Both browser
+checks click visible controls and send real mouse/key gestures; exports only read
+state and geometry. The native scenario writes `inspector-pick-hover.png` and
+`inspector-picked.png` alongside its existing captures. To check teardown with
+AddressSanitizer, configure/build the ASAN tree as described above and run the same
+headless file selection using its `tests/gweni_unit_tests` executable.
+
+The staged site holds three pages, their files and nothing else:
 
 - `index.html`, the landing page: what gweni is, links to the demo, the gallery
   and the GitHub repo, and the hero sample (`docs/images/demo.png`) as a preview;
