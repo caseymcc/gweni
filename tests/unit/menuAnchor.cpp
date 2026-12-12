@@ -37,7 +37,11 @@
  *  its submenu with it. A context menu flipped to the cursor's left and a
  *  strip menu right-aligned at the right edge open their submenus on the
  *  left, and a canvas grown wide enough puts both back on the right in one
- *  pass.
+ *  pass. Directly reopening a context menu at a flipped or genuinely clamped
+ *  cursor, or retargeting a shown anchored menu with openNextTo(), closes
+ *  its own descendant chain immediately, drops each hidden follower on the
+ *  next update, and leaves unrelated menus open. The parent and a reopened
+ *  chain settle at their new placements with no work on the unchanged frame.
  *
  *  openMenu() anchors the menu to its item (Menu::openNextTo, self-placed on
  *  the canvas at the size the canvas gives a menu it places) until the menu
@@ -736,7 +740,204 @@ bool followed(Scene &scene, controls::Menu *menu)
     return std::find(menus.begin(), menus.end(), menu) != menus.end();
 }
 
+//! A context menu with one or two descendants, opened without hover or
+//! keyboard selection, and an unrelated menu that must stay open.
+struct ReopeningScene: Scene
+{
+    controls::Base *box=nullptr;
+    controls::Menu *menu=nullptr;
+    controls::Menu *unrelated=nullptr;
+    std::vector<controls::MenuItem *> owners;
+    std::vector<controls::Menu *> descendants;
+
+    explicit ReopeningScene(int depth=1)
+    {
+        canvas->setSize(1200, 400);
+        box=canvas->newChild<controls::Base>();
+        box->setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
+        box->setBounds(10, 100, 80, 30);
+        menu=box->createContextMenu();
+
+        controls::Menu *parent=menu;
+
+        for(int i=0; i < depth; ++i)
+        {
+            controls::MenuItem *item=parent->addItem(i == 0 ? "a much longer item name here" : "Deeper");
+
+            owners.push_back(item);
+            parent=item->getMenu();
+            descendants.push_back(parent);
+        }
+        parent->addItem("Leaf");
+        unrelated=canvas->newChild<controls::Menu>();
+        unrelated->addItem("Unrelated");
+        canvas->inputMouseMoved(1190, 390, 0, 0);
+        settle();
+    }
+
+    void openDescendants()
+    {
+        for(controls::MenuItem *item : owners)
+            item->openMenu();
+        settle();
+
+        for(size_t i=0; i < owners.size(); ++i)
+        {
+            REQUIRE(descendants[i]->visible());
+            REQUIRE(owners[i]->isMenuOpen());
+            REQUIRE_FALSE(owners[i]->isHovered());
+            REQUIRE_FALSE(menu->isKeyboardNavigating());
+            REQUIRE(owners[i]->isHighlighted());
+            REQUIRE(followed(*this, descendants[i]));
+        }
+        checkSettled(*this);
+    }
+
+    void checkClosed()
+    {
+        REQUIRE(menu->visible());
+        CHECK(unrelated->visible());
+
+        for(size_t i=0; i < owners.size(); ++i)
+        {
+            CAPTURE(i);
+            CHECK(descendants[i]->hidden());
+            CHECK_FALSE(owners[i]->isMenuOpen());
+            CHECK_FALSE(owners[i]->isHighlighted());
+        }
+        frame();
+        CHECK(canvas->getLayoutStats().passes <= 1);
+
+        for(controls::Menu *descendant : descendants)
+            CHECK_FALSE(followed(*this, descendant));
+        settle();
+        checkSettled(*this);
+    }
+
+    void checkReopened()
+    {
+        openDescendants();
+        controls::Menu *parent=menu;
+        const Rect area(0, 0, canvas->getWidth(), canvas->getHeight());
+
+        for(size_t i=0; i < owners.size(); ++i)
+        {
+            CAPTURE(i);
+            controls::Menu *child=descendants[i];
+            const auto side=parent->isLeftward() ? controls::PopupPlacement::Left
+                : controls::PopupPlacement::Right;
+            const Point at=controls::Popup::placement(canvasRect(owners[i]),
+                Point(child->getWidth(), child->getHeight()), area, side, 0);
+
+            CHECK_AT(child, at);
+            parent=child;
+        }
+        checkSettled(*this);
+    }
+};
+
+void checkContextReopening(bool clamp, int depth)
+{
+    ReopeningScene scene(depth);
+
+    scene.menu->openAt(Point(10, 100));
+    scene.settle();
+    scene.openDescendants();
+    scene.unrelated->openAt(Point(10, 300));
+    scene.settle();
+
+    const Point size(scene.menu->getWidth(), scene.menu->getHeight());
+    const Rect area(0, 0, scene.canvas->getWidth(), scene.canvas->getHeight());
+    const Point cursor(clamp ? -25 : area.w-1, 100);
+    const Point expected=controls::Menu::placement(cursor, size, area);
+
+    if(clamp)
+    {
+        // It fits on the cursor's right: keepInside must actually clamp x,
+        // rather than this being another right-edge flip.
+        REQUIRE(cursor.x+size.x <= area.w);
+        REQUIRE(cursor.x < area.x);
+        REQUIRE(expected.x == area.x);
+        REQUIRE(expected.x != cursor.x);
+        REQUIRE(expected.x != cursor.x-size.x);
+    }
+    else
+    {
+        REQUIRE(cursor.x+size.x > area.w);
+        REQUIRE(expected.x == cursor.x-size.x);
+    }
+
+    // Direct application call: deliberately no canvas->closeMenus().
+    scene.menu->openAt(cursor);
+    scene.checkClosed();
+    CHECK_AT(scene.menu, expected);
+    CHECK(scene.menu->isLeftward() == !clamp);
+    scene.checkReopened();
+}
+
 }//namespace
+
+TEST_CASE("Menu anchor: reopening a context menu at a flipped cursor closes its submenu")
+{
+    checkContextReopening(false, 1);
+}
+
+TEST_CASE("Menu anchor: reopening a context menu at a clamped cursor closes its submenu")
+{
+    checkContextReopening(true, 1);
+}
+
+TEST_CASE("Menu anchor: reopening a context menu closes every descendant in its submenu chain")
+{
+    checkContextReopening(false, 2);
+}
+
+TEST_CASE("Menu anchor: reopening an anchored menu next to a different anchor closes its descendants")
+{
+    ReopeningScene scene(2);
+    controls::Base *destination=scene.canvas->newChild<controls::Base>();
+
+    destination->setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
+    destination->setBounds(1100, 160, 60, 30);
+    scene.menu->openNextTo(scene.box, controls::PopupPlacement::Below, 3);
+    scene.settle();
+    scene.openDescendants();
+    scene.unrelated->openAt(Point(10, 300));
+    scene.settle();
+
+    // An invalid destination preserves the entire open chain.
+    controls::Base detached;
+
+    scene.menu->openNextTo(&detached, controls::PopupPlacement::Below, 3);
+    CHECK(scene.menu->getAnchor() == scene.box);
+    for(controls::Menu *descendant : scene.descendants)
+        CHECK(descendant->visible());
+    checkSettled(scene);
+
+    scene.menu->openNextTo(destination, controls::PopupPlacement::Below, 7);
+    scene.checkClosed();
+    CHECK(scene.menu->getAnchor() == destination);
+    CHECK(followed(scene, scene.menu));
+    CHECK(scene.canvas->anchoredMenus().size() == 1);
+
+    auto checkPlacement=[&]()
+    {
+        const Rect area(0, 0, scene.canvas->getWidth(), scene.canvas->getHeight());
+        const Point at=controls::Popup::placement(canvasRect(destination),
+            Point(scene.menu->getWidth(), scene.menu->getHeight()), area,
+            controls::PopupPlacement::Below, 7);
+
+        CHECK_AT(scene.menu, at);
+    };
+
+    checkPlacement();
+    // The reopened menu still follows its new anchor.
+    destination->setPos(1000, 180);
+    scene.settle();
+    checkPlacement();
+    checkSettled(scene);
+    scene.checkReopened();
+}
 
 TEST_CASE("Menu anchor: the canvas follows only the open anchored menus")
 {
