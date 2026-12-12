@@ -9,7 +9,9 @@
  *  before rest). A bar that does not draw its background has its slot hidden
  *  in every state, hovered and pressed included, and turning background
  *  drawing off and on at runtime hides and shows it again. A press and a
- *  release each mark the bar (Dragger repaints on both). A CrossSplitter's
+ *  release each mark the bar (Dragger repaints on both). Disabling cancels
+ *  depression, so re-enabling before release restores the hovered surface,
+ *  and a fresh press still draws and releases normally. A CrossSplitter's
  *  three bars start off; setSplittersVisible() turns all three on and off,
  *  splittersVisible() reads it back, and the setter asks the canvas for a
  *  frame. A bar draws by default. No frame writes a slot the bars do not own,
@@ -230,6 +232,17 @@ TEST_CASE("SplitterBar: one slot over its bounds, the surface of its state")
         scene.frame();
         CHECK((scene.slot(bar).top == tokyonight::SplitterBarDisabled.top));
         bar->setDisabled(false);
+        scene.frame();
+        CHECK_FALSE(bar->isDepressed());
+        CHECK(MouseFocus == bar);
+        CHECK((scene.slot(bar).top == tokyonight::SplitterBarHover.top));
+        scene.mouseButton(false);
+        CHECK(MouseFocus == nullptr);
+        scene.frame();
+        CHECK(scene.renderer.written.empty());
+
+        // a fresh press still draws depressed and releases normally
+        scene.mouseButton(true);
         scene.frame();
         CHECK((scene.slot(bar).top == tokyonight::SplitterBarDown.top));
 

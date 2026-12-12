@@ -368,6 +368,29 @@ control from one off it: `Button` tests the release point against its own bounds
 (`containsCanvasPoint`), so a press let go off the button is no click.
 `tests/unit/mouseCapture.cpp` pins it.
 
+`Base::mousePressCancelled()` resets only a holder's local press state: Button
+clears depression, Dragger clears its drag state, and DataTableColumnGrip stops
+resizing. It retains `MouseFocus` and emits no synthetic up, click or drag-end
+event. When `Base::setDisabled(true)` changes a control, it checks the captured
+holder's ancestor chain; if the changed control contains the holder and the
+holder's own virtual `isDisabled()` is now true, it calls this hook immediately.
+Thus disabling a SegmentedButtons row cancels its held segment, while disabling
+an ordinary panel leaves an otherwise enabled child Button's press intact.
+Re-enabling does not revive a cancelled press. The physical release still reaches
+the original holder, records the button going up and ends capture; a Button sends
+its `onUpCaller` once, but cannot click, toggle or select from that cancelled press.
+Disabled controls refuse new presses.
+
+If the holder becomes invisible, `onCanvasThink` calls the same hook before
+dropping capture and refreshing hover. Hiding and showing entirely between updates
+preserves capture. VirtualList row recycling and Chip becoming non-clickable also
+use the hook, then release capture immediately as before. Controls with existing
+immediate cancellation paths keep them: for example, disabling a Slider commits
+its value edit and releases its thumb's capture immediately. Cancellation is
+input/update work, redrawing only controls whose local state changes; rendering
+does no press cleanup. `tests/unit/mouseCapture.cpp` and
+`tests/unit/segmentedButtons.cpp` cover these lifetimes.
+
 The hit test itself is `Base::getControlAt`: the control's own hidden and bounds
 checks, then every child in reverse child order (the last one holding the point wins),
 then the control itself. That is one call per child of every control under the point,
