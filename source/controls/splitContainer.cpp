@@ -146,11 +146,11 @@ void SplitContainerBar::onMouseClickLeft(int x, int y, bool down)
 {
     SplitContainer *container=getContainer();
 
-    if(!container || isDisabled())
-        return;
-
     if(down)
     {
+        if(!container || isDisabled())
+            return;
+
         if(!m_depressed)
         {
             m_depressed=true;
@@ -164,12 +164,18 @@ void SplitContainerBar::onMouseClickLeft(int x, int y, bool down)
         return;
     }
 
-    // a release after Escape ended the drag has nothing to end
-    if(!m_depressed)
-        return;
-
     releasePress();
-    container->endDrag();
+    if(container)
+        container->endDrag();
+}
+
+void SplitContainerBar::mousePressCancelled()
+{
+    ParentClass::mousePressCancelled();
+    // Cancellation stops movement without a release event or an Escape's
+    // rollback. The holder keeps capture for the physical up.
+    if(SplitContainer *container=getContainer())
+        container->m_dragging=false;
 }
 
 void SplitContainerBar::onMouseMoved(int x, int y, int /*deltaX*/, int /*deltaY*/)
@@ -240,12 +246,13 @@ bool SplitContainerBar::onKeyDown(bool down)
 
 void SplitContainerBar::releasePress()
 {
+    if(gweni::MouseFocus == this)
+        gweni::MouseFocus=nullptr;
+
     if(!m_depressed)
         return;
 
     m_depressed=false;
-    if(gweni::MouseFocus == this)
-        gweni::MouseFocus=nullptr;
     redraw();
 }
 

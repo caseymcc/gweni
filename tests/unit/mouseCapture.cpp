@@ -23,7 +23,8 @@
  *  hiding across an update and recycling a row cancel stale holder state.
  *  Re-enabling cannot revive a cancelled press. Existing Slider immediate
  *  release, disabled down guards and enabled children of disabled panels stay
- *  intact.
+ *  intact. A SplitContainer bar also cancels its owner's drag and releases
+ *  capture on physical up after disable, re-enable or hide.
  */
 #include "headlessFixture.h"
 
@@ -31,6 +32,7 @@
 #include <gweni/controls/dataTable.h>
 #include <gweni/controls/dragger.h>
 #include <gweni/controls/horizontalSlider.h>
+#include <gweni/controls/splitContainer.h>
 #include <gweni/controls/switch.h>
 #include <gweni/controls/virtualList.h>
 #include <gweni/inputHandler.h>
@@ -159,6 +161,60 @@ struct Scene
 };
 
 } // namespace
+
+TEST_CASE("Mouse capture: a cancelled SplitContainer bar ends its owner's drag and releases")
+{
+    for(int mode=0; mode < 3; ++mode)
+    {
+        CAPTURE(mode); // disabled, disabled then enabled, hidden across an update
+        Scene scene;
+        auto *split=scene.place<controls::SplitContainer>(scene.canvas, 10, 10, 300, 200);
+        auto *next=scene.place<controls::Button>(scene.canvas, 320, 10, 70, 30);
+        Counter clicks, changes;
+        clicks.listen(next->onPressCaller);
+        changes.listen(split->onSplitChanged);
+        scene.frame();
+        auto *bar=split->getBar();
+        const Point at=bar->localPosToCanvas();
+        const int x=at.x+bar->getWidth()/2;
+        const int y=at.y+bar->getHeight()/2;
+        scene.moveTo(x, y);
+        scene.press();
+        REQUIRE(MouseFocus == bar);
+        REQUIRE(split->isDragging());
+        scene.moveTo(x+20, y);
+        const int stopped=split->getSplitPosition();
+
+        if(mode < 2)
+            bar->setDisabled(true);
+        else
+        {
+            bar->setHidden(true);
+            scene.frame();
+        }
+        CHECK_FALSE(bar->isDepressed());
+        CHECK_FALSE(split->isDragging());
+        CHECK(changes.calls == 0);
+        CHECK(MouseFocus == (mode < 2 ? bar : nullptr));
+        if(mode == 1)
+            bar->setDisabled(false);
+        else if(mode == 2)
+            bar->setHidden(false);
+        scene.moveTo(x+30, y);
+        CHECK(split->getSplitPosition() == stopped);
+        scene.release();
+        CHECK(MouseFocus == nullptr);
+        CHECK_FALSE(input::isLeftMouseDown());
+        CHECK_FALSE(split->isDragging());
+        CHECK(changes.calls == 0);
+        bar->setDisabled(false);
+        scene.moveTo(330, 20);
+        CHECK(HoveredControl == next);
+        scene.press();
+        scene.release();
+        CHECK(clicks.calls == 1);
+    }
+}
 
 TEST_CASE("Mouse capture: a drag sends no hover leave or enter and marks no other control")
 {

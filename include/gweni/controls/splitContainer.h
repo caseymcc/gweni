@@ -104,6 +104,9 @@ public:
 
 public:
     void onMouseClickLeft(int x, int y, bool down) override;
+    //! Stops the container's drag silently, keeping its current split and
+    //! retaining capture until physical release.
+    void mousePressCancelled() override;
     void onMouseMoved(int x, int y, int deltaX, int deltaY) override;
     void onMouseDoubleClickLeft(int x, int y) override;
     //! Cancels a drag; otherwise not taken, so it goes on up (a dialog's).
