@@ -20,6 +20,8 @@
  *  one's, all the tallest one's height, each one starting Joint units left of
  *  the previous one's right edge; the row is their width and height. A
  *  disabled row disables every segment and gives each its own state back.
+ *  Disabling a held segment's row cancels its press without selecting it,
+ *  including after re-enabling; the physical release ends retained capture.
  *  Removing a segment gives its ids back and moves the exclusive selection to
  *  the next enabled segment, else the previous one, as does a segment the app
  *  deletes itself; a segment removed from its own click's onSelectionChange
@@ -1005,4 +1007,44 @@ TEST_CASE("SegmentedButtons: a handler adding or removing a segment during setMo
         delete row;
     }
     scene.frame();
+}
+
+TEST_CASE("SegmentedButtons: disabling a held segment row cancels selection through enable and release")
+{
+    for(bool reenable : {false, true})
+    {
+        CAPTURE(reenable);
+        Scene scene;
+        auto *row=scene.row({"A", "B", "C"});
+        auto *segment=row->getSegment(1);
+        Changes changes;
+        row->onSelectionChange.add(&changes, &Changes::changed);
+        auto *next=scene.canvas->newChild<controls::Button>();
+        next->setSizeFlags({SizeFlag::Fixed, SizeFlag::Fixed});
+        next->setBounds(20, 100, 100, 30);
+        next->setIsToggle(true);
+        scene.frame();
+        const Point at=segment->localPosToCanvas();
+        scene.clock+=1;
+        scene.canvas->inputMouseMoved(at.x+segment->getWidth()/2, at.y+segment->getHeight()/2, 0, 0);
+        scene.canvas->inputMouseButton(0, true);
+        REQUIRE(MouseFocus == segment);
+        REQUIRE(segment->isDepressed());
+        row->setDisabled(true);
+        CHECK_FALSE(segment->isDepressed());
+        CHECK(MouseFocus == segment);
+        CHECK(row->getSelectedIndex() == 0);
+        CHECK(changes.segments.empty());
+        if(reenable) row->setDisabled(false);
+        scene.canvas->inputMouseButton(0, false);
+        scene.frame();
+        CHECK(MouseFocus == nullptr);
+        CHECK_FALSE(segment->isDepressed());
+        CHECK_FALSE(input::isLeftMouseDown());
+        CHECK(row->getSelectedIndex() == 0);
+        CHECK(changes.segments.empty());
+        scene.click(next);
+        CHECK(next->getToggleState());
+        CHECK(HoveredControl == next);
+    }
 }
