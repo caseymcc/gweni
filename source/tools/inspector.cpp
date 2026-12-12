@@ -485,6 +485,83 @@ void Inspector::select(controls::Base *control)
         refreshDetails();
 }
 
+controls::Base *Inspector::targetAt(const Point &canvasPoint)
+{
+    controls::Canvas *canvas=getCanvas();
+
+    if(!canvas)
+    {
+        m_targetCached=false;
+        return nullptr;
+    }
+    const uint64_t geometry=canvas->inspectionSerial();
+    const unsigned tree=canvas->treeSerial();
+
+    if(m_targetCached && (m_targetCanvasId == canvas->getControlId())
+        && (m_targetGeometrySerial == geometry) && (m_targetTreeSerial == tree)
+        && (m_targetPoint.x == canvasPoint.x) && (m_targetPoint.y == canvasPoint.y))
+        return controls::Base::getControlById(m_targetId);
+
+    controls::Base *target=nullptr;
+    int frontZ=-1;
+    const auto contains=[](const PointF &point, const Rect &rect)
+        {
+            return (point.x >= rect.x) && (point.y >= rect.y)
+                && (point.x < rect.x+rect.w) && (point.y < rect.y+rect.h);
+        };
+    // incoming says the point is in the region this control renders in
+    // before its own shouldClip(). Attached children use precisely that
+    // region; ordinary children also inherit the control's own clip.
+    const auto walk=[&](const auto &self, controls::Base *control,
+        const PointF &local, bool incoming) -> void
+        {
+            ++m_targetLookupVisits;
+            if(!incoming || control->hidden() || canvas->isPendingDelete(control)
+                || gweni_cast<Inspector>(control) || gweni_cast<InspectorHighlight>(control))
+                return;
+
+            const bool inside=contains(local, Rect(0, 0, control->getWidth(), control->getHeight()));
+
+            // An attached control may draw above its anchor's later siblings
+            // at a reserved overlay z. Child order alone cannot decide this.
+            if(inside && (control != canvas) && (control->getAttachedZIndex() >= frontZ))
+            {
+                target=control;
+                frontZ=control->getAttachedZIndex();
+            }
+            const bool childrenClip=incoming && (!control->shouldClip() || inside);
+            const PointF childPoint=control->transformsChildren()?control->toChildSpace(local):local;
+
+            for(controls::Base *child : control->getActualChildren())
+            {
+                if((control == canvas) && !canvas->modalAllows(child))
+                    continue;
+
+                const bool attached=child->isAttached() && !control->transformsChildren();
+                bool childClip=attached?incoming:childrenClip;
+
+                if(!attached)
+                {
+                    if(const Rect *clip=control->getChildClipRect(child))
+                        childClip=childClip && contains(childPoint, *clip);
+                }
+                if(childClip)
+                    self(self, child, PointF(childPoint.x-child->getX(), childPoint.y-child->getY()),
+                        childClip);
+            }
+        };
+
+    walk(walk, canvas, PointF(canvasPoint),
+        contains(PointF(canvasPoint), Rect(0, 0, canvas->getWidth(), canvas->getHeight())));
+    m_targetCanvasId=canvas->getControlId();
+    m_targetGeometrySerial=geometry;
+    m_targetTreeSerial=tree;
+    m_targetPoint=canvasPoint;
+    m_targetCached=true;
+    m_targetId=target?target->getControlId():size_t(-1);
+    return target;
+}
+
 InspectorNode *Inspector::nodeFor(const controls::Base *control) const
 {
     std::vector<controls::TreeNode *> stack={m_tree};

@@ -9072,6 +9072,21 @@ the selected one: four edge slots (a style 4 rect with a transparent fill would 
 depth over what it frames), an overlay on the canvas (`Canvas::addOverlay`), moved, and
 so drawn, only when its target's rect or visibility changes.
 
+**Inspection geometry.** `Inspector::targetAt(point)` explicitly queries a logical
+canvas point after `Canvas::updateCanvas()` has laid out and numbered the controls.
+It walks actual children and their clipping and transformed coordinate spaces,
+including attached children at their reserved overlay z. Disabled controls and
+controls that take no mouse input remain eligible; Inspector windows and highlights,
+hidden subtrees and pending deletions do not. The canvas's popup order and modal
+eligibility apply. This is a bounds query, so transparent pixels and decorative
+shapes are not tested. Hidden, clipped and occluded controls remain in the hierarchy.
+The cached result uses the process's runtime control id, never a retained target
+pointer; these identities do not persist across runs. Geometry/visibility changes,
+tree/order changes and explicit resting-pointer invalidation invalidate the cache
+without consuming ordinary hover's stale flag. Opening an inspector schedules no
+target queries. Repeating an unchanged query visits no geometry nodes, independently
+observable through `targetLookupVisits()`.
+
 **Its own work is not the app's.** It refreshes once a frame, at the start of the update
 phase, from an animation of its own, reading the frame before, and sets a label only
 when its string changes. Two things keep what it shows the app's alone:

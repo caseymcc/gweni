@@ -351,7 +351,7 @@ public:
     /// its rows, or bound one to another item): the hovered control is
     /// hit-tested again at the end of this update phase, once the frame's
     /// layout is done (input::onCanvasThink), as when a capture ends.
-    void hoverMayHaveMoved() { m_hoverStale=true; }
+    void hoverMayHaveMoved() { m_hoverStale=true; ++m_inspectionSerial; }
     /// Whether hoverMayHaveMoved() was called since the last call, and clears it.
     bool takeHoverStale()
     {
@@ -471,6 +471,10 @@ public:
     /// setExcludedFromStats() change on a control on the canvas: a tool showing
     /// the tree rebuilds its view when it changes.
     unsigned treeSerial() const { return m_treeSerial; }
+    //! A non-consuming revision for inspection geometry, visibility and
+    //! explicit resting-pointer invalidation. Read together with treeSerial()
+    //! after layout. Reading it neither schedules work nor clears hover state.
+    uint64_t inspectionSerial() const { return m_inspectionSerial; }
     /// Who wrote the last flush, for a tool reading the renderer's written ids
     /// of the last frame: a snapshot taken as renderCanvas() ends, after the
     /// renderer's end(). A slot written in it is a tool's if its id was held
@@ -1148,6 +1152,7 @@ protected:
     /// This frame's times, kept for previousFrameStats() like m_renderChange.
     FrameTimes m_frameTimes;
     unsigned m_treeSerial=0;
+    uint64_t m_inspectionSerial=0;
     /// See addOverlay().
     std::vector<Base *> m_overlays;
     std::vector<Base *> m_floatingPanels;

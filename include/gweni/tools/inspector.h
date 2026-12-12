@@ -128,6 +128,22 @@ public:
     void select(controls::Base *control);
     controls::Base *selected() const { return m_selected; }
 
+    //! The frontmost visible application control at a logical canvas point,
+    //! or null over empty space. Call after updateCanvas() has laid out and
+    //! numbered the controls. Uses actual children,
+    //! their clips and transformed spaces, including disabled, mouse-disabled
+    //! and attached controls; skips Inspector windows, highlights and pending
+    //! deletions. The canvas's modal policy still applies. This is geometry,
+    //! not a pixel/alpha test, and never dispatches application input.
+    //!
+    //! Explicit queries only: no lookup is scheduled by opening an inspector.
+    //! An unchanged point and canvas revisions reuse a runtime control id;
+    //! ids are never reused. No cached control pointer is followed.
+    controls::Base *targetAt(const Point &canvasPoint);
+    //! Geometry nodes visited by targetAt(), for checking lookup inactivity
+    //! independently of renderer writes.
+    size_t targetLookupVisits() const { return m_targetLookupVisits; }
+
     //! Reads the previous frame's counters and the selected control's state
     //! and sets what changed. Its animation calls it once a frame, at the start
     //! of the canvas's update phase; without GWENI_ANIMATE the app calls it.
@@ -217,6 +233,13 @@ private:
     unsigned m_treeSerial=0;
     bool m_treeBuilt=false;
     size_t m_textSets=0;
+    size_t m_targetCanvasId=0;
+    size_t m_targetId=size_t(-1);
+    Point m_targetPoint;
+    uint64_t m_targetGeometrySerial=0;
+    unsigned m_targetTreeSerial=0;
+    bool m_targetCached=false;
+    size_t m_targetLookupVisits=0;
 };
 
 }//namespace tools

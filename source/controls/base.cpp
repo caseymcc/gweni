@@ -1676,6 +1676,12 @@ void Base::addStateChangeRecursive(int stateChange)
     addStateChange(stateChange);
 }
 
+void Base::inspectionGeometryChanged()
+{
+    if(Canvas *canvas=getCanvas())
+        ++canvas->m_inspectionSerial;
+}
+
 void Base::removeAllChildren()
 {
     while(m_children.size() > 0)
@@ -2678,6 +2684,7 @@ void Base::zOrderChanged()
     if(Canvas *canvas=getCanvas())
     {
         canvas->m_zOrderDirty=true;
+        ++canvas->m_inspectionSerial;
         if(!statsExcluded())
             ++canvas->m_treeSerial;
     }
@@ -2699,6 +2706,7 @@ void Base::zChildRemoved()
     if(Canvas *canvas=getCanvas())
     {
         canvas->m_zOrderDirty=true;
+        ++canvas->m_inspectionSerial;
         if(!statsExcluded())
             ++canvas->m_treeSerial;
     }

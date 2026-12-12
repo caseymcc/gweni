@@ -1009,6 +1009,7 @@ void Canvas::addDelayedDelete(controls::Base *control)
 {
     if(m_deleteSet.insert(control).second)
     {
+        ++m_inspectionSerial;
         m_deleteList.push_back(control);
         control->m_deleteQueuedOn=this;
     }

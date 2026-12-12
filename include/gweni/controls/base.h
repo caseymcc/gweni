@@ -435,6 +435,8 @@ public:
     void addStateChange(int stateChange)
     {
         m_stateChange|=stateChange;
+        if(stateChange&(StateChange_Geometry|StateChange_Visibility))
+            inspectionGeometryChanged();
         if(stateChange != StateChange_Nothing)
             queueForRender();
     }
@@ -1367,6 +1369,9 @@ protected:
     Base *m_actualParent;
 
 private:
+    //! Advances the canvas's non-consuming inspection geometry revision.
+    void inspectionGeometryChanged();
+
     //! This control's index in the pending-render queue, or -1 when it is not
     //! queued. addStateChange() queues it once; the render phase's drain
     //! clears it with the state change, after the control's hooks have
