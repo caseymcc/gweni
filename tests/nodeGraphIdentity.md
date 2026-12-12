@@ -168,5 +168,64 @@ exactly one matching `unit:` registration, with no `gpu` label. Evidence:
 `restored-build.*`, `restored-{single,file}.log` and
 `regression-registration.json` under `$MM_TASK_DIR/step2/`.
 
-The focused context and full context/headless verification remain for step 3.
 This harness-only change has no visible UI or sample-image change.
+
+## Final verification
+
+Recorded on 2026-12-12 against implementation commit
+`db8674e2` on `mm/1044-fix-nodegraph-controltest-identity-check`.
+The working tree was clean before verification. Inside the build container
+(`VCPKG_ROOT=/opt/vcpkg`), `./generate.sh linux` and
+`cmake --build build_linux_x64_debug -j 8` both exited 0 without locks.
+The unit and ControlTest compiler flags still contain `-g` without `NDEBUG`;
+Vulkan remains ON. The Vulkan scenario registration enables validation
+and pins lavapipe. The new unit registration has no `gpu` label.
+
+The restored single-case and containing-file commands in the falsification
+section each exited 0 again, executing exactly 1 case and 9/9 assertions.
+The classifier header also matches the exact saved pre-mutation bytes and
+SHA-256 recorded above.
+
+These commands then ran in order, with the full context and headless suites
+in separate runs:
+
+```sh
+mm run --lock render -- ctest --test-dir build_linux_x64_debug \
+  -R '^(controltest_verify_layout_node_graph|controltest_node_graph(_vulkan)?)$' \
+  --output-on-failure
+mm run --lock render -- ctest --test-dir build_linux_x64_debug \
+  -L gpu --output-on-failure
+ctest --test-dir build_linux_x64_debug -LE gpu --output-on-failure
+```
+
+| Run | Exit | Executed/passed | Real time |
+| --- | --- | --- | --- |
+| Focused context | 0 | 3/3 | 4.92 s |
+| Full context | 0 | 335/335 | 2001.45 s |
+| Full headless, without a lock | 0 | 3000/3000 | 131.26 s |
+
+No failures, exclusions added, skipped checks, or weakened assertions.
+The context suite includes 126 Vulkan-labelled tests, both NodeGraph
+scenarios and its layout check, teardown and settled/locality checks,
+backend counters and pixel comparisons at scales 1 and 2, and `docs_samples`.
+The latter passed byte for byte; no samples were regenerated.
+All 2,986 unit cases passed, including the new regression as CTest test
+`unit:NodeGraph scenario identifies a new node at a reused address`.
+As in the baseline, `mm` reported that `render` was unmanaged on this host
+and continued; both context commands requested the prescribed lock.
+
+Final logs, exact command arrays, exit-status files, compiler flags,
+registration/environment, restoration recheck and CTest `LastTest.log`
+copies are under `$MM_TASK_DIR/step3/`, especially
+`restored-{single,file}.log`, `focused-context.log`, `full-context.log`
+and `full-headless.log`. Portable evidence:
+
+```sh
+mm ref get r5994-nodegraph-final-verification
+```
+
+The review contains only the internal example helper, its three scenario
+call sites, the deterministic headless regression, and this evidence record.
+No production source, public API, update/render work, or UI behaviour changed.
+The earlier evidence-store retrieval issue remains tracked separately as
+master-mind #1045; it did not prevent baseline, falsification or final checks.
