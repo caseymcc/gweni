@@ -9055,7 +9055,8 @@ after it write nothing, its own slots included (`controltest_inspector`).
 **What it shows.** The tree is a `TreeControl` of `InspectorNode`s, one per control
 (type, name, id), each node's children made only when it is first opened (a `...`
 placeholder shows the toggle until then), so a tree of thousands of controls costs the
-rows opened. It is brought in line with the canvas when `Canvas::treeSerial()` moves,
+rows opened. It is brought in line when its canvas identity changes (including
+an embedded ancestor moving between canvases) or `Canvas::treeSerial()` moves,
 which every tree-order change Base reports raises (what makes the z renumber run) unless
 it happened inside an excluded subtree, so its own nodes do not move it: a level whose
 targets differ is made again, the nodes that were open opened again. The selected
@@ -9119,7 +9120,10 @@ activation gesture belonging to the inspector may finish before arming. The canv
 read-only `inputInProgress()` and `touchInProgress()` queries do not change input
 routing or the existing `InputCapture` contract.
 
-`cancelPicking()` and Escape retain selection. Hiding, closing, removing or deleting
+`cancelPicking()` and Escape retain selection. Escape also cancels while activation
+is pending, including a press and release between updates: the request compares
+the canvas's Escape press revision before arming, without taking the unfinished
+activation gesture's capture. Hiding, closing, removing or deleting
 the inspector also cancels. A drawing-free, excluded capture holder belongs to the
 canvas, identified by runtime id rather than a pointer into the inspector. It consumes
 buttons, keys and touch contacts begun under picking through their releases, then

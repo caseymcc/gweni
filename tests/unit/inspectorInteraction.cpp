@@ -6,8 +6,9 @@
  * Inspector's visible picker on a headless Canvas: real button activation,
  * hover and selection without application input, lazy ancestor expansion and
  * row reveal, empty targets/Escape, post-layout stationary retargeting and
- * lookup settling, runtime selection lifetimes, embedded use and existing row
- * interactions. Stub drawing counts changed slots; no GL context is used.
+ * lookup settling, runtime selection lifetimes, embedded use, canvas transfers
+ * and existing row interactions. Stub drawing counts changed slots; no GL
+ * context is used.
  */
 #include "headlessFixture.h"
 #include <gweni/controls/button.h>
@@ -247,6 +248,60 @@ TEST_CASE("Inspector interaction: embedded highlight uses its actual parent coor
     CHECK(frame.y == targetRect.y-tools::InspectorHighlight::Edge);
     CHECK(frame.w == targetRect.w+2*tools::InspectorHighlight::Edge);
     CHECK(frame.h == targetRect.h+2*tools::InspectorHighlight::Edge);
+}
+
+TEST_CASE("Inspector interaction: canvas transfer rebuilds rows despite equal tree revisions")
+{
+    auto verify=[](bool embedded, bool immediate)
+    {
+        Scene s;
+        controls::Canvas destination(&s.skin);
+        destination.setSize(1024, 768);
+        controls::Base *moving=s.inspector;
+        unsigned transferChanges=2; // inspector and sibling highlight added
+        if(embedded)
+        {
+            moving=s.add<controls::Base>(s.canvas, Rect(0, 0, 1024, 768));
+            s.inspector->setParent(moving);
+            transferChanges=1;
+        }
+        // Put a lazy child below the viewport to require expansion and scrolling.
+        for(int i=0; i < 45; ++i)
+            s.add<controls::Base>(&destination, Rect(0, 0, 1, 1));
+        auto *parent=s.add<controls::Base>(&destination, Rect(10, 10, 100, 25));
+        auto *target=s.add<controls::Base>(parent, Rect(0, 0, 20, 20));
+        while(s.canvas->treeSerial() < destination.treeSerial()+transferChanges)
+            s.canvas->invalidateZOrder();
+        s.inspector->select(s.button);
+        s.frames();
+        const unsigned cachedSerial=s.canvas->treeSerial();
+        // Make the canvas-local revisions coincide after the transfer.
+        while(destination.treeSerial()+transferChanges < cachedSerial)
+            destination.invalidateZOrder();
+        moving->setParent(&destination);
+        REQUIRE(destination.treeSerial() == cachedSerial);
+        if(!immediate)
+        {
+            for(int i=0; i < 8; ++i) { destination.updateCanvas(); destination.renderCanvas(); }
+        }
+        s.inspector->select(target);
+        for(int i=0; i < 8; ++i) { destination.updateCanvas(); destination.renderCanvas(); }
+        CHECK(s.inspector->selected() == target);
+        CHECK(s.inspector->nodeFor(s.button) == nullptr);
+        auto *node=s.inspector->nodeFor(target);
+        CHECK(node != nullptr);
+        if(!node) return;
+        CHECK(node->isSelected());
+        const Rect row=node->GetButton()->getCanvasBounds();
+        const Rect view=s.inspector->tree()->scroller()->getCanvasBounds();
+        CHECK(row.y >= view.y);
+        CHECK(row.y+row.h <= view.y+view.h);
+        CHECK(s.inspector->highlightTarget() == target);
+    };
+    SUBCASE("direct immediate") { verify(false, true); }
+    SUBCASE("direct after updates") { verify(false, false); }
+    SUBCASE("embedded immediate") { verify(true, true); }
+    SUBCASE("embedded after updates") { verify(true, false); }
 }
 
 TEST_CASE("Inspector interaction: ending picking restores the resting pointer for ordinary input")

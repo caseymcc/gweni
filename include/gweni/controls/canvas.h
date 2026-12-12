@@ -784,6 +784,10 @@ public:
     //! Tools that must consume a whole gesture can wait for this to become
     //! false before taking capture. Does not change capture or input state.
     bool inputInProgress() const;
+    //! Escape presses delivered to this canvas, including a tap between
+    //! updates. A tool awaiting an activation release can detect cancellation
+    //! without taking capture from that unfinished gesture.
+    uint64_t escapePressSerial() const { return m_escapePressSerial; }
     //! A finger owns routing until its Up/Cancel, even if it uses mouse input.
     bool touchInProgress() const { return m_touchId >= 0; }
     /// \}
@@ -1226,6 +1230,7 @@ protected:
     float m_toolTipDelay=0.5f;
     //! setInputCapture's, or null
     InputCapture *m_inputCapture=nullptr;
+    uint64_t m_escapePressSerial=0;
     /// The touch point inputTouch() tracks (-1: none), what it is, the
     /// canvas's gesture (made on the first touch) and the last point a mouse
     /// drag of the finger was moved to.

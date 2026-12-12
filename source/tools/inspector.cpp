@@ -440,6 +440,7 @@ bool Inspector::beginPicking()
     m_pickFeedback.clear();
     m_pickRequested=true;
     m_pickCanvasId=canvas->getControlId();
+    m_pickEscapeSerial=canvas->escapePressSerial();
     return true;
 }
 
@@ -511,7 +512,8 @@ void Inspector::refreshPicking()
         capture->refresh();
     if(!m_pickRequested) return;
     if(!canvas || (canvas->getControlId() != m_pickCanvasId) || !visible()
-        || canvas->isPendingDelete(this) || canvas->inputCapture())
+        || canvas->isPendingDelete(this) || canvas->inputCapture()
+        || (canvas->escapePressSerial() != m_pickEscapeSerial))
     {
         m_pickRequested=false;
         return;
@@ -621,12 +623,15 @@ void Inspector::revealSelection()
 
 void Inspector::refreshTree()
 {
-    if(!m_canvas)
-        m_canvas=getCanvas();
+    m_canvas=getCanvas();
     if(!m_canvas)
         return;
-    if(!m_treeBuilt || (m_canvas->treeSerial() != m_treeSerial))
+    // Revisions are canvas-local. An embedded ancestor can move without
+    // calling Inspector::setParent(), and select() may run before refresh().
+    if(!m_treeBuilt || (m_treeCanvasId != m_canvas->getControlId())
+        || (m_canvas->treeSerial() != m_treeSerial))
     {
+        m_treeCanvasId=m_canvas->getControlId();
         m_treeSerial=m_canvas->treeSerial();
         syncTree();
         m_treeBuilt=true;

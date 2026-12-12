@@ -4,7 +4,8 @@
  *  MIT License, see LICENSE
  *
  *  Inspector's temporary capture on a real, headless Canvas: deferred arming
- *  after mouse/keyboard activation; refusal of application presses, drags,
+ *  after mouse/keyboard activation, pending translated/raw Escape cancellation;
+ *  refusal of application presses, drags,
  *  touch and another capture; complete event interception; cancellation and
  *  draining through Escape, hiding, queued/immediate deletion and reparenting;
  *  canvas teardown and replacement-owner safety. No GL context is used.
@@ -83,6 +84,14 @@ struct Scene: event::Handler
     }
 };
 class OtherCapture: public controls::InputCapture {};
+class RawKeyControl: public controls::Base
+{
+public:
+    GWENI_CONTROL_INLINE(RawKeyControl, controls::Base) {}
+    GWENI_DRAWS_NOTHING
+    bool wantsRawKeys() const override { return true; }
+    bool onRawKey(const RawKeyEvent &) override { return true; }
+};
 }
 
 TEST_CASE("Inspector capture: activation waits for the whole inspector gesture")
@@ -113,6 +122,47 @@ TEST_CASE("Inspector capture: activation waits for the whole inspector gesture")
     s.canvas->inputModifierKey(keys::Space, false);
     s.frame();
     CHECK(s.inspector->picking());
+}
+
+TEST_CASE("Inspector capture: Escape cancels activation before capture is armed")
+{
+    Scene s;
+    s.inspector->select(s.button);
+    s.activate->focus();
+    s.canvas->inputModifierKey(keys::Space, true);
+    REQUIRE(s.inspector->pickingPending());
+    s.frame();
+    REQUIRE(s.canvas->inputCapture() == nullptr);
+    bool raw=false;
+    bool held=false;
+    SUBCASE("held Escape") { held=true; }
+    SUBCASE("Escape tap between updates") {}
+    SUBCASE("raw Escape taken before translation") { raw=true; }
+    if(raw)
+    {
+        // A keyboard-disabled Pick button can leave focus on an application's
+        // raw-key consumer. Its accepted Escape has no translated key event.
+        auto *focus=s.add<RawKeyControl>(s.canvas, Rect(10, 120, 100, 25));
+        focus->focus();
+        REQUIRE(s.canvas->inputRawKey(rawkeys::Escape, 0, true));
+        s.canvas->inputRawKey(rawkeys::Escape, 0, false);
+    }
+    else
+    {
+        s.canvas->inputModifierKey(keys::Escape, true);
+        if(held) s.frame();
+        s.canvas->inputModifierKey(keys::Escape, false);
+    }
+    s.canvas->inputModifierKey(keys::Space, false);
+    s.frame();
+    CHECK_FALSE(s.inspector->pickingPending());
+    CHECK_FALSE(s.inspector->picking());
+    CHECK(s.canvas->inputCapture() == nullptr);
+    CHECK(s.inspector->selected() == s.button);
+    CHECK_FALSE(input::isKeyDown(keys::Space));
+    CHECK_FALSE(input::isKeyDown(keys::Escape));
+    s.click();
+    CHECK(s.presses == 1);
 }
 
 TEST_CASE("Inspector capture: application holds drag touch and other capture refuse activation")

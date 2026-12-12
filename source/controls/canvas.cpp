@@ -2492,6 +2492,8 @@ void Canvas::updateToasts()
 
 bool Canvas::inputModifierKey(int key, bool down)
 {
+    if(down && (key == keys::Escape))
+        ++m_escapePressSerial;
     if(keyboardCaptured())
     {
         // As for a press: a key the canvas has down goes up there, so it does
@@ -2523,6 +2525,10 @@ bool Canvas::inputModifierKey(int key, bool down)
 
 bool Canvas::inputRawKey(int key, int mods, bool down)
 {
+    // An application's raw-key handler may take Escape before its translated
+    // inputModifierKey event. Pending tools must observe that press too.
+    if(down && (key == rawkeys::Escape))
+        ++m_escapePressSerial;
     // a release is its press's, under a capture too, so nothing stays held
     // and repeats once the capture is gone
     if(!down)

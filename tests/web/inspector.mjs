@@ -1,7 +1,8 @@
 // Real mouse/key inspector workflow, shared by web_input and web_site_smoke.
 // Exports only read state/geometry; every action goes through visible UI or
 // browser keys. Includes full gestures, reveal, empty targets, Escape/close
-// while held, subsequent normal input and independent target-visit inactivity.
+// while held or awaiting activation, subsequent normal input and independent
+// target-visit inactivity.
 export const inspectorState = page => page.evaluate(() =>
     JSON.parse(Module.ccall('gweni_web_inspector', 'string', ['number'], [-1])));
 
@@ -37,6 +38,21 @@ export async function inspectorWorkflow(page, { openVisible, settle, shot, follo
         await settle();
         check((await inspectorState(page)).picking, 'Pick control did not arm after activation release');
     };
+    const initialSelectionBeforePending = state.selected;
+    // Hold a modifier across the visible action so no update can arm the
+    // picker before Escape; all input is real browser mouse/key input.
+    await page.keyboard.down('Shift');
+    await click(state.pick);
+    await settle();
+    state = await inspectorState(page);
+    check(state.pending && !state.picking && !state.capture, 'held activation did not wait before arming');
+    await page.keyboard.press('Escape');
+    await page.keyboard.up('Shift');
+    await settle();
+    state = await inspectorState(page);
+    await shot('pending-escape');
+    check(!state.pending && !state.picking && !state.capture && state.selected === initialSelectionBeforePending,
+        `pending Escape did not cancel activation: pending=${state.pending}, picking=${state.picking}, capture=${state.capture}, selected=${state.selected}`);
     await pick();
     const initialSelection = state.selected;
     await click((await inspectorState(page)).pick); // the tool is an empty target

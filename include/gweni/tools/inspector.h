@@ -165,7 +165,8 @@ public:
     //! Requests temporary input interception, armed in a later update only
     //! after the activation gesture has finished. Returns false for another
     //! capture, a drag/touch or an unfinished application gesture. A gesture
-    //! on this inspector may finish normally before arming. No capture owner
+    //! on this inspector may finish normally before arming; Escape during
+    //! that wait cancels the request too. No capture owner
     //! is replaced. Embedded inspectors use the same canvas-local policy.
     bool beginPicking();
     //! Cancels a pending or active request, retaining selection. Held buttons,
@@ -248,10 +249,11 @@ private:
     void onVisibleChanged() override;
     bool m_pickRequested=false;
     size_t m_pickCanvasId=size_t(-1);
+    uint64_t m_pickEscapeSerial=0;
     size_t m_pickCaptureId=size_t(-1);
 
     void setLine(controls::Label *label, const String &text);
-    //! Brings the tree in line with the canvas's, when treeSerial() moved.
+    //! Brings the tree in line when the canvas identity or treeSerial() moved.
     void refreshTree();
     void refreshCounters();
     void refreshDetails();
@@ -285,6 +287,7 @@ private:
     InspectorHighlight *m_highlight=nullptr;
     size_t m_highlightTargetId=size_t(-1);
     unsigned m_treeSerial=0;
+    size_t m_treeCanvasId=size_t(-1);
     bool m_treeBuilt=false;
     size_t m_textSets=0;
     size_t m_targetCanvasId=0;

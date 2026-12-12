@@ -155,6 +155,7 @@ std::string inspectorState(controls::Canvas *canvas, int on)
     tools::InspectorNode *row=selected?inspector->nodeFor(selected):nullptr;
     auto *toggle=canvas?canvas->findChild<controls::Button>("demo-toggle", true):nullptr;
     return std::string("{\"open\":")+(inspector?"true":"false")
+        +",\"pending\":"+(inspector && inspector->pickingPending()?"true":"false")
         +",\"picking\":"+(inspector && inspector->picking()?"true":"false")
         +",\"selected\":"+std::to_string(selected?selected->getControlId():0)
         +",\"highlight\":"+std::to_string(inspector && inspector->highlightTarget()?inspector->highlightTarget()->getControlId():0)
