@@ -9063,7 +9063,9 @@ control's lines are its type, bounds (logical and on the canvas), z and `depthLa
 overlay z and `overlayLayers()`, its primitive and text ids (`skin::Control::appendIds`,
 which a Control taking text ids overrides: the textured `Text`), its pending
 `StateChange_*` flags by name, and hidden/visible/disabled/clips. Selecting a control
-whose node was never made opens the nodes down to it. The counters are
+whose node was never made opens the nodes down to it. Selection also opens an
+already populated but collapsed ancestor path and reveals the selected row in the
+existing scroller after layout. The counters are
 `Canvas::previousFrameStats()`, the last whole frame's `LayoutStats`, `UpdateStats` and
 the `ChangeStats` its render phase counted, kept as the next `updateCanvas()` starts,
 and the renderer's slots written and uploaded (`renderer::Base::frameStats()`, "not
@@ -9086,6 +9088,27 @@ tree/order changes and explicit resting-pointer invalidation invalidate the cach
 without consuming ordinary hover's stale flag. Opening an inspector schedules no
 target queries. Repeating an unchanged query visits no geometry nodes, independently
 observable through `targetLookupVisits()`.
+
+**Pick control.** The inspector's visible **Pick control** action starts temporary
+hover/click picking. The status line explains waiting for activation, a conflicting
+input owner, or "Click a control; Escape cancels". Hover frames the eligible application
+control with the existing persistent highlight; a left press selects it, opens its
+ancestor path and reveals its hierarchy row. Its release is consumed too. A press on
+empty space leaves selection unchanged and picking active. Escape cancels without
+changing selection. Outside picking, hierarchy hover and row selection work as before.
+Internal children (including Text) may be picked; their owning controls are in the
+ancestor path. Details remain read-only.
+
+While picking, the inspector subscribes to `Canvas::onUpdateComplete`, after layout
+and z numbering, so a resting pointer sees current clipped/transformed geometry.
+Its cached query performs no tree walk when the point and revisions are unchanged.
+The same subscription resolves a pending row reveal once layout has placed the rows;
+it is removed in the next refresh when neither operation is needed. This notification
+schedules no frames and installs no canvas polling loop. Embedded inspectors use their
+current canvas too; their persistent highlight remains a sibling owned and clipped by
+their page, and follows an inspector moved to a new parent.
+Selection, hierarchy targets and the highlighted identity use runtime ids, checked
+against actual canvas ancestry and queued deletion before following a control.
 
 **Temporary input ownership.** `beginPicking()` requests capture in a later update,
 after the activation button/key has been released; `pickingPending()` distinguishes

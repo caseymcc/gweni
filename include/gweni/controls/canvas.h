@@ -276,6 +276,11 @@ public:
     /// renumber if the tree order changed.
     virtual void updateCanvas();
 
+    //! Opt-in notification after update layout and z ordering, before render.
+    //! Subscribing schedules no frames. Callbacks may invalidate for the next
+    //! layout, but must not remove their own handler while being called.
+    event::Caller onUpdateComplete;
+
     /// Hands \p function to the UI thread, from any thread: it runs at the top
     /// of the next updateCanvas(), before doThink(), so after the input the
     /// loop has just delivered, in the order posted (gweni::PostQueue: FIFO per

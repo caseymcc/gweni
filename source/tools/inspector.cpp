@@ -139,11 +139,23 @@ public:
         point=Point(x, y);
         refresh();
     }
+    void captureMouseLeave() override { point=Point(-1, -1); }
     void captureMouseButton(int button, bool down) override
     {
         if(down) buttons.insert(button);
         else buttons.erase(button);
         refresh();
+        if(active && down && (button == 0))
+        {
+            if(Inspector *inspector=owner())
+            {
+                if(controls::Base *target=inspector->targetAt(point))
+                {
+                    inspector->select(target);
+                    inspector->cancelPicking();
+                }
+            }
+        }
         if(!active) cancel();
     }
     void captureKey(int key, bool down) override
@@ -181,7 +193,7 @@ GWENI_CONTROL_CONSTRUCTOR(InspectorNode)
 void InspectorNode::bind(Inspector *inspector, controls::Base *target)
 {
     m_inspector=inspector;
-    m_target=target;
+    m_targetId=target->getControlId();
     setText(caption(target));
 
     std::vector<controls::Base *> children;
@@ -194,11 +206,11 @@ void InspectorNode::bind(Inspector *inspector, controls::Base *target)
 
 void InspectorNode::open()
 {
-    if(!m_populated && m_inspector && m_inspector->onCanvas(m_target))
+    if(!m_populated && m_inspector && m_inspector->onCanvas(target()))
     {
         m_populated=true;
         m_inspector->deleteChildNodes(this);
-        m_inspector->populate(this, m_target, {});
+        m_inspector->populate(this, target(), {});
     }
     ParentClass::open();
 }
@@ -206,8 +218,8 @@ void InspectorNode::open()
 void InspectorNode::setSelected(bool b, bool fireEvents)
 {
     ParentClass::setSelected(b, fireEvents);
-    if(b && m_inspector && (m_inspector->m_selected != m_target) && m_inspector->onCanvas(m_target))
-        m_inspector->select(m_target);
+    if(b && m_inspector && (m_inspector->selected() != target()) && m_inspector->onCanvas(target()))
+        m_inspector->select(target());
 }
 
 ///////////////////////////////////////////////////////////////////////////
@@ -219,6 +231,21 @@ GWENI_CONTROL_CONSTRUCTOR(Inspector)
     setTitle("Inspector");
     setSize(560, 400);
     setDeleteOnClose(true);
+
+    controls::Base *actions=newChild<controls::Base>();
+    actions->setDock(DockPosition::Top);
+    actions->setHeight(30);
+    actions->setSizeFlags({SizeFlag::Expand, SizeFlag::Fixed});
+    m_pickButton=actions->newChild<controls::Button>("inspector-pick");
+    m_pickButton->setText("Pick control");
+    m_pickButton->setDock(DockPosition::Left);
+    m_pickButton->setWidth(100);
+    m_pickButton->setSizeFlags({SizeFlag::Fixed, SizeFlag::Expand});
+    m_pickButton->onPressCaller.add(this, &Inspector::pickPressed);
+    m_pickStatus=actions->newChild<controls::Label>();
+    m_pickStatus->setDock(DockPosition::Center);
+    m_pickStatus->setMargin(Margin(6, 0, 0, 0));
+    m_pickStatus->setText("Choose a visible application control");
 
     m_tree=newChild<controls::TreeControl>();
     m_tree->setDock(DockPosition::Left);
@@ -270,12 +297,19 @@ GWENI_CONTROL_CONSTRUCTOR(Inspector)
 Inspector::~Inspector()
 {
     cancelPicking();
+    if(auto *canvas=gweni_cast<controls::Canvas>(controls::Base::getControlById(m_updateCanvasId)))
+        canvas->onUpdateComplete.removeHandler(this);
     // a sibling: its parent may be deleting its children, so it goes later
     if(m_highlight)
     {
         m_highlight->m_inspector=nullptr;
         m_highlight->hide();
-        m_highlight->delayedDelete();
+        // A detached parent has no delayed-delete queue. If its destructor
+        // is already walking its children, leave this sibling to that walk:
+        // immediate deletion here would invalidate its next iterator.
+        controls::Base *parent=m_highlight->getActualParent();
+        if(!parent || (controls::Base::getControlById(parent->getControlId()) == parent))
+            m_highlight->delayedDelete();
     }
 }
 
@@ -296,7 +330,7 @@ InspectorHighlight::~InspectorHighlight()
     if(m_inspector)
     {
         m_inspector->m_highlight=nullptr;
-        m_inspector->m_highlightTarget=nullptr;
+        m_inspector->m_highlightTargetId=size_t(-1);
     }
 }
 
@@ -379,10 +413,13 @@ bool Inspector::beginPicking()
             return false;
         };
         const bool mouseHeld=input::isLeftMouseDown() || input::isRightMouseDown() || input::isMiddleMouseDown();
-        if((mouseHeld && !within(MouseFocus))
-            || (!mouseHeld && !within(KeyboardFocus)))
+        // A Button calls onPress during release: the global down bit is
+        // already clear but MouseFocus still identifies that activation.
+        if(((mouseHeld || MouseFocus) && !within(MouseFocus))
+            || (!mouseHeld && !MouseFocus && !within(KeyboardFocus)))
             return false;
     }
+    m_pickFeedback.clear();
     m_pickRequested=true;
     m_pickCanvasId=canvas->getControlId();
     return true;
@@ -400,12 +437,40 @@ void Inspector::cancelPicking()
     if(auto *capture=gweni_cast<InspectorPickCapture>(controls::Base::getControlById(m_pickCaptureId)))
         capture->cancel();
     m_pickCaptureId=size_t(-1);
+    m_pickTargetId=size_t(-1);
+    m_pickFeedback.clear();
+}
+
+void Inspector::setParent(controls::Base *parent)
+{
+    if(parent == getParent()) return;
+    cancelPicking();
+    ParentClass::setParent(parent);
+    m_revealSelection=false;
+    if(m_highlight)
+    {
+        m_highlight->hide();
+        m_highlightTargetId=size_t(-1);
+        if(parent)
+        {
+            if(auto *canvas=m_highlight->getCanvas())
+                canvas->removeOverlay(m_highlight);
+            m_highlight->setParent(parent);
+            if(auto *canvas=gweni_cast<controls::Canvas>(parent))
+                canvas->addOverlay(m_highlight);
+        }
+    }
+    syncUpdateSubscription();
 }
 
 void Inspector::onVisibleChanged()
 {
     ParentClass::onVisibleChanged();
-    if(!visible()) cancelPicking();
+    if(!visible())
+    {
+        cancelPicking();
+        if(m_highlight) m_highlight->hide();
+    }
 }
 
 void Inspector::refreshPicking()
@@ -437,10 +502,90 @@ void Inspector::refresh()
     if(!m_canvas)
         return;
 
+    if(!selected()) m_selectedId=size_t(-1);
     refreshTree();
     refreshCounters();
     refreshDetails();
     refreshHighlight();
+    refreshPickAction();
+    syncUpdateSubscription();
+}
+
+void Inspector::pickPressed(event::Info)
+{
+    if(!beginPicking())
+        m_pickFeedback="Finish the gesture or close the other input tool";
+    refreshPickAction();
+}
+
+void Inspector::refreshPickAction()
+{
+    const String text=picking()?"Click a control; Escape cancels":
+        m_pickRequested?"Waiting for activation to finish":
+        !m_pickFeedback.empty()?m_pickFeedback:
+        getCanvas() && getCanvas()->inputCapture()?"Close the other input tool before picking":
+        "Choose a visible application control";
+    setLine(m_pickStatus, text);
+}
+
+void Inspector::syncUpdateSubscription()
+{
+    controls::Canvas *canvas=getCanvas();
+    const bool needed=canvas && visible() && (picking() || m_revealSelection);
+    auto *subscribed=gweni_cast<controls::Canvas>(controls::Base::getControlById(m_updateCanvasId));
+    if(subscribed && (!needed || (subscribed != canvas)))
+    {
+        subscribed->onUpdateComplete.removeHandler(this);
+        m_updateCanvasId=size_t(-1);
+    }
+    if(needed && (m_updateCanvasId != canvas->getControlId()))
+    {
+        canvas->onUpdateComplete.add(this, &Inspector::afterUpdate);
+        m_updateCanvasId=canvas->getControlId();
+    }
+}
+
+void Inspector::afterUpdate(event::Info info)
+{
+    if(!visible() || (getCanvas() != controls::Base::getControlById(m_updateCanvasId)))
+    {
+        if(m_highlight) m_highlight->hide();
+        // An ancestor may have left this canvas, so this inspector's normal
+        // animation cannot disconnect it there. Never erase a Caller handler
+        // inside its callback: retire the subscription in the next update.
+        const size_t id=getControlId();
+        info.controlCaller->getCanvas()->post([id]()
+        {
+            if(auto *inspector=gweni_cast<Inspector>(controls::Base::getControlById(id)))
+                inspector->syncUpdateSubscription();
+        });
+        return;
+    }
+    if(picking())
+    {
+        auto *capture=gweni_cast<InspectorPickCapture>(controls::Base::getControlById(m_pickCaptureId));
+        controls::Base *target=targetAt(capture->point);
+        m_pickTargetId=target?target->getControlId():size_t(-1);
+    }
+    if(m_revealSelection) revealSelection();
+    refreshHighlight();
+}
+
+void Inspector::revealSelection()
+{
+    m_revealSelection=false;
+    if(auto *node=nodeFor(selected()))
+    {
+        auto *scroller=m_tree->scroller();
+        const Rect viewport=scroller->getViewport();
+        const Rect row=node->GetButton()->getCanvasBounds();
+        const Point top=scroller->canvasPosToLocal(Point(row.x, row.y));
+        int offset=scroller->getVerticalScrollOffset();
+        if(top.y < viewport.y) offset+=top.y-viewport.y;
+        else if(top.y+row.h > viewport.y+viewport.h)
+            offset+=top.y+row.h-viewport.y-viewport.h;
+        scroller->setVerticalScrollOffset(offset);
+    }
 }
 
 void Inspector::refreshTree()
@@ -452,8 +597,6 @@ void Inspector::refreshTree()
     if(!m_treeBuilt || (m_canvas->treeSerial() != m_treeSerial))
     {
         m_treeSerial=m_canvas->treeSerial();
-        if(m_selected && !onCanvas(m_selected))
-            m_selected=nullptr;
         syncTree();
         m_treeBuilt=true;
     }
@@ -467,7 +610,9 @@ void Inspector::refreshHighlight()
     // the row under the mouse, if it is one of this inspector's
     controls::Base *target=nullptr;
 
-    for(controls::Base *at=HoveredControl; at; at=at->getParent())
+    const bool pick=picking();
+    if(pick) target=controls::Base::getControlById(m_pickTargetId);
+    for(controls::Base *at=pick?nullptr:HoveredControl; at; at=at->getParent())
     {
         InspectorNode *node=gweni_cast<InspectorNode>(at);
 
@@ -477,26 +622,27 @@ void Inspector::refreshHighlight()
             break;
         }
     }
-    if(!target)
-        target=m_selected;
+    if(!target && !pick)
+        target=selected();
     // a node's target was on the canvas when the tree was last brought in
     // line; one deleted since moved treeSerial(), which refresh() checked
-    if((target != m_highlightTarget) && target && !onCanvas(target))
-        target=nullptr;
-    m_highlightTarget=target;
+    if(target && !onCanvas(target)) target=nullptr;
+    m_highlightTargetId=target?target->getControlId():size_t(-1);
 
-    if(!target || !target->visible() || hidden())
+    if(!target || !target->visible() || !visible())
     {
         if(!m_highlight->hidden())
             m_highlight->hide();
         return;
     }
 
-    controls::Base *parent=m_highlight->getParent();
+    controls::Base *parent=m_highlight->getActualParent();
     const Rect onCanvas=target->getCanvasBounds();
     const Point at=parent?parent->canvasPosToLocal(Point(onCanvas.x, onCanvas.y)):Point(onCanvas.x, onCanvas.y);
+    const Point end=parent?parent->canvasPosToLocal(Point(onCanvas.x+onCanvas.w, onCanvas.y+onCanvas.h)):
+        Point(onCanvas.x+onCanvas.w, onCanvas.y+onCanvas.h);
     const int edge=InspectorHighlight::Edge;
-    const Rect rect(at.x-edge, at.y-edge, onCanvas.w+2*edge, onCanvas.h+2*edge);
+    const Rect rect(at.x-edge, at.y-edge, end.x-at.x+2*edge, end.y-at.y+2*edge);
     const Rect &bounds=m_highlight->getBounds();
 
     if((bounds.x != rect.x) || (bounds.y != rect.y) || (bounds.w != rect.w) || (bounds.h != rect.h))
@@ -550,7 +696,7 @@ void Inspector::refreshCounters()
 
 void Inspector::refreshDetails()
 {
-    controls::Base *control=m_selected;
+    controls::Base *control=selected();
 
     if(!control)
     {
@@ -619,15 +765,20 @@ void Inspector::refreshDetails()
 
 void Inspector::select(controls::Base *control)
 {
-    if(m_selected == control)
-        return;
-    m_selected=control;
-    if(!m_canvas)
-        m_canvas=getCanvas();
+    m_canvas=getCanvas();
+    if(control && !onCanvas(control)) control=nullptr;
+    // A lazy row may be born selected below. Clear the old row first so
+    // that population cannot leave both rows selected.
+    if(controls::Base *previous=selected())
+        if(previous != control)
+            if(auto *node=nodeFor(previous))
+                node->setSelected(false, false);
+    m_selectedId=control?control->getControlId():size_t(-1);
+    refreshTree();
 
     InspectorNode *node=control?nodeFor(control):nullptr;
 
-    if(control && !node && m_canvas && onCanvas(control))
+    if(control && m_canvas && onCanvas(control))
     {
         // open the way down to it: its ancestors from the canvas's child on
         std::vector<controls::Base *> path;
@@ -658,8 +809,22 @@ void Inspector::select(controls::Base *control)
         if(node)
             node->setSelected(true);
     }
+    m_revealSelection=control != nullptr;
+    syncUpdateSubscription();
     if(m_canvas)
         refreshDetails();
+}
+
+controls::Base *Inspector::selected() const
+{
+    auto *control=controls::Base::getControlById(m_selectedId);
+    return onCanvas(control)?control:nullptr;
+}
+
+controls::Base *Inspector::highlightTarget() const
+{
+    auto *control=controls::Base::getControlById(m_highlightTargetId);
+    return onCanvas(control)?control:nullptr;
 }
 
 controls::Base *Inspector::targetAt(const Point &canvasPoint)
@@ -789,24 +954,12 @@ void Inspector::childrenOf(const controls::Base *parent, std::vector<controls::B
 
 bool Inspector::onCanvas(const controls::Base *control) const
 {
-    if(!control || !m_canvas)
-        return false;
-    if(control == m_canvas)
-        return true;
-
-    std::vector<const controls::Base *> stack={m_canvas};
-
-    while(!stack.empty())
+    const auto *canvas=const_cast<Inspector *>(this)->getCanvas();
+    if(!control || !canvas) return false;
+    for(const controls::Base *at=control; at; at=at->getActualParent())
     {
-        const controls::Base *parent=stack.back();
-
-        stack.pop_back();
-        for(const controls::Base *child : parent->getActualChildren())
-        {
-            if(child == control)
-                return true;
-            stack.push_back(child);
-        }
+        if(canvas->isPendingDelete(at)) return false;
+        if(at == canvas) return true;
     }
     return false;
 }
@@ -838,7 +991,7 @@ void Inspector::populate(controls::TreeNode *node, controls::Base *parent,
         childNode->setTreeControl(m_tree);
         m_tree->onNodeAdded(childNode);
         childNode->bind(this, child);
-        if(child == m_selected)
+        if(child == selected())
             childNode->ParentClass::setSelected(true);
         if(std::find(open.begin(), open.end(), child) != open.end())
         {

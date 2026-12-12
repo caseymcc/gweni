@@ -125,6 +125,7 @@ void Canvas::updateCanvas()
 
     doThink();
     renumberZOrder();
+    onUpdateComplete.call(this);
     m_frameTimes.updateMicros=platform::profileTimeMicros()-start;
 }
 

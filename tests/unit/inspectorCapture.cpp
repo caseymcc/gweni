@@ -196,7 +196,6 @@ TEST_CASE("Inspector capture: empty clicks and events never dispatch application
     s.inspector->select(s.button);
     s.start();
     const auto visits=input::hitTestVisits();
-    const auto lookups=s.inspector->targetLookupVisits();
     s.move(300, 700); // empty target
     for(int button: {0, 1, 2})
     {
@@ -214,6 +213,8 @@ TEST_CASE("Inspector capture: empty clicks and events never dispatch application
     s.canvas->inputTouch(2, TouchPhase::Up, 30, 20);
     CHECK(s.inspector->picking());
     for(int i=0; i < 8; ++i) s.frame();
+    const auto lookups=s.inspector->targetLookupVisits();
+    for(int i=0; i < 4; ++i) s.frame();
     CHECK(s.inspector->targetLookupVisits() == lookups);
     CHECK(s.renderer.frameStats().primitiveSlotsWritten == 0);
     CHECK(s.renderer.frameStats().textSlotsWritten == 0);
@@ -255,12 +256,15 @@ TEST_CASE("Inspector capture: Escape drains held buttons keys and touches before
 TEST_CASE("Inspector capture: hiding closing and deletion retain a held release sink")
 {
     Scene s;
-    s.start(); s.move(); s.canvas->inputMouseButton(0, true);
+    s.start(); s.move(300, 700); s.canvas->inputMouseButton(0, true);
     SUBCASE("hide") { s.inspector->hide(); }
     SUBCASE("hide ancestor of embedded inspector")
     {
         auto *parent=s.add<controls::Base>(s.canvas, Rect(0, 0, 1024, 768));
-        s.inspector->setParent(parent); parent->hide();
+        s.inspector->setParent(parent); // moving cancels and drains this gesture
+        s.canvas->inputMouseButton(0, false); s.frame();
+        s.start(); s.move(300, 700); s.canvas->inputMouseButton(0, true);
+        parent->hide();
     }
     SUBCASE("static close") { tools::Inspector::close(s.canvas); }
     SUBCASE("delayed deletion") { s.inspector->delayedDelete(); s.frame(); }
@@ -276,6 +280,16 @@ TEST_CASE("Inspector capture: hiding closing and deletion retain a held release 
 TEST_CASE("Inspector capture: detach reparent and canvas teardown retire ownership safely")
 {
     Scene s;
+    SUBCASE("detached ancestor")
+    {
+        auto *parent=s.add<controls::Base>(s.canvas, Rect(0, 0, 1024, 768));
+        s.inspector->setParent(parent);
+        s.start(); parent->setParent(nullptr); s.frame();
+        CHECK(s.canvas->inputCapture() == nullptr);
+        CHECK_FALSE(s.inspector->picking());
+        s.frame(); // retires the old canvas's update notification
+        delete parent;
+    }
     SUBCASE("detached inspector")
     {
         s.start(); s.inspector->setParent(nullptr); s.frame();
@@ -286,7 +300,7 @@ TEST_CASE("Inspector capture: detach reparent and canvas teardown retire ownersh
     SUBCASE("reparent to another canvas")
     {
         controls::Canvas other(&s.skin); other.setSize(1024, 768);
-        s.start(); s.move(); s.canvas->inputMouseButton(0, true);
+        s.start(); s.move(300, 700); s.canvas->inputMouseButton(0, true);
         s.inspector->setParent(&other); s.frame();
         REQUIRE(s.canvas->inputCapture() != nullptr);
         s.canvas->inputMouseButton(0, false);

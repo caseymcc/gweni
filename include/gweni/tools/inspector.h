@@ -31,9 +31,9 @@ public:
     GWENI_CONTROL(InspectorNode, controls::TreeNode);
 public:
 
-    //! The control this node shows. Only compared, never followed, until the
-    //! inspector has found it among its parent's children again.
-    controls::Base *target() const { return m_target; }
+    //! The live runtime identity this node shows, or null after deletion.
+    //! The inspector checks canvas ancestry and queued deletion before use.
+    controls::Base *target() const { return controls::Base::getControlById(m_targetId); }
     //! Its children's nodes are made (it was opened once).
     bool populated() const { return m_populated; }
 
@@ -47,12 +47,13 @@ private:
     void bind(Inspector *inspector, controls::Base *target);
 
     Inspector *m_inspector=nullptr;
-    controls::Base *m_target=nullptr;
+    size_t m_targetId=size_t(-1);
     bool m_populated=false;
 };
 
 //! The Inspector's highlight box: a frame drawn just outside the control the
-//! inspector points at (the hovered node's, else the selected one). On the
+//! inspector points at (the picker target, or outside picking the hovered
+//! node's, else the selected one). On the
 //! canvas it is an overlay (Canvas::addOverlay), numbered above every other
 //! control but the ToolTip box. It takes no input, and is excluded from the
 //! frame counts like the inspector. Its renderer draws its four edges; it
@@ -107,6 +108,9 @@ public:
     GWENI_CONTROL(Inspector, controls::WindowControl);
 public:
     ~Inspector() override;
+    //! Moving the inspector cancels picking and keeps its sibling highlight
+    //! with its new parent (hidden while detached).
+    void setParent(controls::Base *parent) override;
 
     //! The canvas's inspector, made and shown if it has none. Its tree is
     //! made at once; its counters are first set by its first refresh, in the
@@ -125,9 +129,10 @@ public:
     static Inspector *find(controls::Canvas *canvas);
 
     //! Shows control's details and selects its node, opening the nodes of its
-    //! ancestors so it has one; null selects nothing.
+    //! ancestors so it has one, then revealing its row after layout; null
+    //! selects nothing. Runtime identities last only for this process.
     void select(controls::Base *control);
-    controls::Base *selected() const { return m_selected; }
+    controls::Base *selected() const;
 
     //! The frontmost visible application control at a logical canvas point,
     //! or null over empty space. Call after updateCanvas() has laid out and
@@ -137,7 +142,8 @@ public:
     //! deletions. The canvas's modal policy still applies. This is geometry,
     //! not a pixel/alpha test, and never dispatches application input.
     //!
-    //! Explicit queries only: no lookup is scheduled by opening an inspector.
+    //! Explicit queries and active picking only: opening an inspector schedules
+    //! no target lookup. Active picking refreshes after layout and z ordering.
     //! An unchanged point and canvas revisions reuse a runtime control id;
     //! ids are never reused. No cached control pointer is followed.
     controls::Base *targetAt(const Point &canvasPoint);
@@ -157,6 +163,9 @@ public:
     void cancelPicking();
     bool picking() const;
     bool pickingPending() const { return m_pickRequested; }
+    //! Visible action, with status explaining activation conflicts or Escape.
+    controls::Button *pickButton() const { return m_pickButton; }
+    String pickStatus() const { return m_pickStatus->getText(); }
 
     //! Reads the previous frame's counters and the selected control's state
     //! and sets what changed. Its animation calls it once a frame, at the start
@@ -172,10 +181,11 @@ public:
     //! The Label setText() calls refresh() made since the inspector was opened.
     size_t textSets() const { return m_textSets; }
 
-    //! The highlight box, made with the inspector next to it (a child of its
-    //! parent), and the control it frames now, or null.
+    //! The persistent sibling highlight (an overlay for a canvas inspector;
+    //! an embedded inspector's parent clips it), and its live target on the
+    //! current canvas, or null.
     InspectorHighlight *highlight() const { return m_highlight; }
-    controls::Base *highlightTarget() const { return m_highlightTarget; }
+    controls::Base *highlightTarget() const;
 
     //! The primitive and text ids the inspector's own controls hold, its
     //! highlight box's included.
@@ -211,6 +221,17 @@ private:
     friend class InspectorHighlight;
     friend class InspectorPickCapture;
     void refreshPicking();
+    void pickPressed(event::Info);
+    void afterUpdate(event::Info);
+    void syncUpdateSubscription();
+    void refreshPickAction();
+    void revealSelection();
+    size_t m_updateCanvasId=size_t(-1);
+    bool m_revealSelection=false;
+    controls::Button *m_pickButton=nullptr;
+    controls::Label *m_pickStatus=nullptr;
+    String m_pickFeedback;
+    size_t m_pickTargetId=size_t(-1);
     void onVisibleChanged() override;
     bool m_pickRequested=false;
     size_t m_pickCanvasId=size_t(-1);
@@ -247,9 +268,9 @@ private:
     controls::Base *m_panel=nullptr;
     std::vector<controls::Label *> m_counters;
     std::vector<controls::Label *> m_details;
-    controls::Base *m_selected=nullptr;
+    size_t m_selectedId=size_t(-1);
     InspectorHighlight *m_highlight=nullptr;
-    controls::Base *m_highlightTarget=nullptr;
+    size_t m_highlightTargetId=size_t(-1);
     unsigned m_treeSerial=0;
     bool m_treeBuilt=false;
     size_t m_textSets=0;
