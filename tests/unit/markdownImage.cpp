@@ -40,13 +40,19 @@
  *    placed at its cell's padding, the row as tall as the tallest box; a copy
  *    of the table holds the alt text of an image not yet shown; setMarkdown
  *    keeps an unchanged image cell's control and handle, and a cell turned to
- *    text (and back) shows its text (and a new image) again.
+ *    text (and back) shows its text (and a new image) again;
+ *  - a click (a left press and release) on a shown image, in a paragraph or a
+ *    table cell, calls the document's onImageClicked once with its source and
+ *    its block, under a finger cursor; one on an image not shown yet (its box,
+ *    or its alt text) calls nothing, nor a press on the image let go off it.
  */
 #include "headlessFixture.h"
 
 #include <gweni/controls/markdownDocument.h>
 #include <gweni/controls/markdownView.h>
+#include <gweni/gweni.h>
 #include <gweni/imageHandle.h>
+#include <gweni/platforms/platform.h>
 
 #include <doctest/doctest.h>
 
@@ -626,4 +632,77 @@ TEST_CASE("Markdown image: setMarkdown keeps an image cell, and a cell turned to
     CHECK(table->getImage(1, 0)->getSource() == "attachment:3");
     CHECK_FALSE(table->getCell(1, 0)->visible());
     CHECK(resolver.asks["attachment:3"] == 1);
+}
+
+TEST_CASE("Markdown image: a click on a shown image calls onImageClicked with its source, any other click nothing")
+{
+    double clock=500.0;
+
+    // (a second apart: no click is another's double-click)
+    platform::setTimeSource([&clock]() { return clock; });
+    {
+        Scene scene;
+        Resolver resolver;
+        std::vector<std::pair<std::string, const controls::Base *>> clicked;
+        auto click=[&](controls::Base *control, int x, int y, int releaseY)
+        {
+            const Point at=control->localPosToCanvas(Point(x, y));
+
+            clock+=1.0;
+            scene.canvas->inputMouseMoved(at.x, at.y, 0, 0);
+            scene.frame();
+            scene.canvas->inputMouseButton(0, true);
+            scene.frame();
+            scene.canvas->inputMouseMoved(at.x, at.y+releaseY-y, 0, releaseY-y);
+            scene.frame();
+            scene.canvas->inputMouseButton(0, false);
+            scene.frame();
+        };
+
+        scene.document->setImageResolver(resolver.function());
+        scene.document->onImageClicked.addCallback(scene.document, [&](event::Handler &, event::Info info)
+        {
+            clicked.emplace_back(info.string, info.control);
+        });
+        scene.show("![shown](attachment:1)\n\n![waiting](attachment:2)\n\n![none](none)\n\n"
+            "| a | b |\n|---|---|\n| ![cell](attachment:3) | x |\n");
+
+        MarkdownImage *shown=scene.block<MarkdownImage>(0);
+        MarkdownImage *waiting=scene.block<MarkdownImage>(1);
+        MarkdownImage *none=scene.block<MarkdownImage>(2);
+        MarkdownImage *cell=scene.block<MarkdownTable>(3)->getImage(1, 0);
+
+        REQUIRE(cell);
+        resolver.handles["attachment:1"]->setBytes(pngHeader(200, 100));
+        resolver.handles["attachment:2"]->setSize(200, 100);
+        resolver.handles["attachment:3"]->setBytes(pngHeader(100, 50));
+        scene.settle();
+        REQUIRE((shown->getLook() == Look::Image));
+        REQUIRE((waiting->getLook() == Look::Box));
+        CHECK(shown->getCursor() == cursor::Finger);
+        CHECK(waiting->getCursor() == cursor::Normal);
+
+        // the image: once, its source and its block
+        click(shown, 50, 50, 50);
+        REQUIRE(clicked.size() == 1);
+        CHECK(clicked[0].first == "attachment:1");
+        CHECK((clicked[0].second == shown));
+        // a table cell's image too
+        click(cell, 10, 10, 10);
+        REQUIRE(clicked.size() == 2);
+        CHECK(clicked[1].first == "attachment:3");
+        CHECK((clicked[1].second == cell));
+        // not shown yet: its box, or its alt text, calls nothing
+        click(waiting, 50, 50, 50);
+        click(none, 5, 5, 5);
+        CHECK(clicked.size() == 2);
+        // pressed on the image and let go below it: nothing, and the mouse is let go
+        click(shown, 50, 50, 150);
+        CHECK(clicked.size() == 2);
+        CHECK((MouseFocus == nullptr));
+
+        HoveredControl=nullptr;
+        MouseFocus=nullptr;
+    }
+    platform::setTimeSource(nullptr);
 }

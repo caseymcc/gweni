@@ -205,6 +205,9 @@ protected:
 //! between frames) marks this block alone: invalidate() and its background,
 //! so a layout enters it, its ancestors and moves the blocks below it.
 //! An image link (`[![alt](src)](url)`) keeps its link on the alt text only.
+//! In the Image look the block takes the mouse over its box (the alt text
+//! none, the cursor a finger): a left press and release over the image calls
+//! the document's onImageClicked.
 class GWENI_EXPORT MarkdownImage: public Base, public MarkdownBlockControl
 {
 public:
@@ -258,6 +261,10 @@ public:
     void calculateSize(skin::Base *skin, Dim dim) override;
     void arrange(skin::Base *skin, Dim dim) override;
 
+    //! A press in the Image look holds the mouse; its release over the image's
+    //! box calls the document's onImageClicked (moved off first, nothing)
+    void onMouseClickLeft(int x, int y, bool down) override;
+
 protected:
     void handleChanged(ImageHandle &handle);
     //! The look the handle asks for, applied; marks the block when it moved
@@ -279,6 +286,8 @@ protected:
     bool m_resolved=false;
     MarkdownText *m_alt=nullptr;
     ImagePanel *m_image=nullptr;
+    //! a left press in the Image look waits for its release
+    bool m_pressed=false;
 };
 
 //! The ScrollControl a code block scrolls sideways in: horizontal only, and a
@@ -586,6 +595,11 @@ public:
     //! links is clicked (RichText::onLinkClicked), info.control the
     //! document; gweni opens nothing
     event::Caller onLinkClicked;
+    //! Called when an image the document shows is clicked (a left press and
+    //! release over it, its bytes shown: internal::MarkdownImage's Image look),
+    //! info.string its source and info.control its internal::MarkdownImage,
+    //! whose getHandle() holds its bytes; gweni opens nothing
+    event::Caller onImageClicked;
 
     //! \sect{Selection}
     //! The document holds one text::SelectionModel for every text it shows,

@@ -8152,6 +8152,11 @@ in, shared (`std::shared_ptr`) by every block and document showing it.
   `RenderWalkScope` is open is still applied, but `controls::noteRenderWalkCall` reports it
   as a tree change in the walk is (one stderr line, `ImageHandle <operation> (rendering
   <Type>)` in `renderWalkMutations()`), and ControlTest exits non-zero on it.
+- *A click:* in the `Image` look the block takes the mouse over its box (its alt text none, the
+  cursor `Finger`); a left press there holds the mouse (`MouseFocus`) and its release over the
+  box calls `MarkdownDocument::onImageClicked` with the source in `info.string` and the block in
+  `info.control` (its `getHandle()` the bytes, for an app's viewer); a release off the box, or a
+  press on an image not shown yet, calls nothing (`tests/unit/markdownImage.cpp`).
 - *In a table:* an image cell's `MarkdownImage` (`MarkdownTable::getImage`, and
   `getCellControl`, what a cell shows) is measured and placed as a text cell is: its
   natural width is the image's, so side by side images share the table's width as wide

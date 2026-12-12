@@ -618,7 +618,14 @@ void MarkdownImage::applyHandle(bool mark)
     m_imageHeight=height;
     m_shownSerial=serial;
     if(lookChanged)
+    {
         showAlt();
+        // over the image the block takes the click, not the (empty) alt text
+        m_alt->setMouseInputEnabled(look != Look::Image);
+        setCursor((look == Look::Image)?cursor::Finger:cursor::Normal);
+        if(look != Look::Image)
+            m_pressed=false;
+    }
 
     if(mark && (lookChanged || sizeChanged))
     {
@@ -694,6 +701,37 @@ void MarkdownImage::arrange(skin::Base *skin, Dim dim)
     }
 
     ParentClass::arrange(skin, dim);
+}
+
+void MarkdownImage::onMouseClickLeft(int x, int y, bool down)
+{
+    if(down)
+    {
+        m_pressed=(m_look == Look::Image);
+        if(m_pressed)
+            MouseFocus=this;
+        return;
+    }
+    if(!m_pressed)
+        return;
+    m_pressed=false;
+    if(MouseFocus == this)
+        MouseFocus=nullptr;
+
+    const Point local=canvasPosToLocal(Point(x, y));
+    const Size box=getBoxSize();
+
+    if((m_look != Look::Image) || (local.x < 0) || (local.y < 0) || (local.x >= box.width) ||
+        (local.y >= box.height))
+        return;
+    if(MarkdownDocument *document=documentOf(this))
+    {
+        event::Info info(this);
+
+        info.string=m_source;
+        info.control=this;
+        document->onImageClicked.call(document, info);
+    }
 }
 
 ///////////////////////////////////////////////////////////////////////////
