@@ -467,11 +467,12 @@ GWENI_CONTROL_CONSTRUCTOR(MarkdownImage)
     m_alt->setPlacement(Placement::Owner);
 }
 
-bool MarkdownImage::isImageParagraph(const text::MarkdownBlock &block)
+namespace
 {
-    if(block.type != text::MarkdownBlock::Type::Paragraph)
-        return false;
 
+//! One image span and nothing but spaces
+bool isOneImage(const text::MarkdownBlock &block)
+{
     int images=0;
 
     for(const text::MarkdownSpan &span:block.spans)
@@ -485,6 +486,18 @@ bool MarkdownImage::isImageParagraph(const text::MarkdownBlock &block)
             return false;
     }
     return images == 1;
+}
+
+}//namespace
+
+bool MarkdownImage::isImageParagraph(const text::MarkdownBlock &block)
+{
+    return (block.type == text::MarkdownBlock::Type::Paragraph) && isOneImage(block);
+}
+
+bool MarkdownImage::isImageCell(const text::MarkdownBlock &block)
+{
+    return (block.type == text::MarkdownBlock::Type::TableCell) && isOneImage(block);
 }
 
 Size MarkdownImage::boxSize(int width, int height, int available)
@@ -831,6 +844,20 @@ MarkdownText *MarkdownTable::getCell(size_t row, size_t column) const
     return m_cells[row][column];
 }
 
+MarkdownImage *MarkdownTable::getImage(size_t row, size_t column) const
+{
+    if((row >= m_images.size()) || (column >= m_images[row].size()))
+        return nullptr;
+    return m_images[row][column];
+}
+
+Base *MarkdownTable::getCellControl(size_t row, size_t column) const
+{
+    if(MarkdownImage *image=getImage(row, column))
+        return image;
+    return getCell(row, column);
+}
+
 void MarkdownTable::setBlock(const text::MarkdownBlock &block)
 {
     if(m_aligns != block.aligns)
@@ -841,43 +868,76 @@ void MarkdownTable::setBlock(const text::MarkdownBlock &block)
 
     const size_t columns=m_aligns.size();
     const size_t rows=block.children.size();
+    auto drop=[](Base *control)
+    {
+        if(control)
+        {
+            control->setHidden(true);
+            control->delayedDelete();
+        }
+    };
 
     // a cell keeps its control by its row and column
     while(m_cells.size() > rows)
     {
         for(MarkdownText *cell:m_cells.back())
-        {
-            cell->setHidden(true);
-            cell->delayedDelete();
-        }
+            drop(cell);
+        for(MarkdownImage *image:m_images.back())
+            drop(image);
         m_cells.pop_back();
+        m_images.pop_back();
     }
     m_cells.resize(rows);
+    m_images.resize(rows);
     for(size_t row=0; row < rows; ++row)
     {
         const text::MarkdownBlock &rowBlock=block.children[row];
         std::vector<MarkdownText *> &cells=m_cells[row];
+        std::vector<MarkdownImage *> &images=m_images[row];
 
         while(cells.size() > columns)
         {
-            cells.back()->setHidden(true);
-            cells.back()->delayedDelete();
+            drop(cells.back());
+            drop(images.back());
             cells.pop_back();
+            images.pop_back();
         }
         while(cells.size() < columns)
         {
             cells.push_back(newChild<MarkdownText>());
             cells.back()->setPlacement(Placement::Owner);
+            images.push_back(nullptr);
         }
         for(size_t column=0; column < columns; ++column)
         {
             MarkdownText *cell=cells[column];
+            MarkdownImage *&image=images[column];
+            const text::MarkdownBlock cellBlock=(column < rowBlock.children.size())?
+                rowBlock.children[column]:text::MarkdownBlock();
 
             cell->setHeader(rowBlock.header);
-            if(column < rowBlock.children.size())
-                cell->setBlock(rowBlock.children[column]);
-            else
+            if(MarkdownImage::isImageCell(cellBlock))
+            {
+                // the text holds nothing while the image shows: no slot, no copy
                 cell->setBlock(text::MarkdownBlock());
+                cell->setHidden(true);
+                if(!image)
+                {
+                    image=newChild<MarkdownImage>();
+                    image->setPlacement(Placement::Owner);
+                    invalidate();
+                }
+                image->setBlock(cellBlock);
+                continue;
+            }
+            if(image)
+            {
+                drop(image);
+                image=nullptr;
+                cell->setHidden(false);
+                invalidate();
+            }
+            cell->setBlock(cellBlock);
         }
     }
 }
@@ -970,10 +1030,11 @@ void MarkdownTable::calculateSize(skin::Base *skin, Dim dim)
         ParentClass::calculateSize(skin, dim);
 
         m_natural.assign(columns, 0);
-        for(const std::vector<MarkdownText *> &cells:m_cells)
+        for(size_t row=0; row < m_cells.size(); ++row)
         {
             for(size_t column=0; column < columns; ++column)
-                m_natural[column]=std::max(m_natural[column], cells[column]->getPreferredSize().width);
+                m_natural[column]=std::max(m_natural[column],
+                    getCellControl(row, column)->getPreferredSize().width);
         }
 
         int width=Border;
@@ -995,8 +1056,8 @@ void MarkdownTable::calculateSize(skin::Base *skin, Dim dim)
     {
         int tallest=0;
 
-        for(const MarkdownText *cell:m_cells[row])
-            tallest=std::max(tallest, cell->getPreferredSize().height);
+        for(size_t column=0; column < m_cells[row].size(); ++column)
+            tallest=std::max(tallest, getCellControl(row, column)->getPreferredSize().height);
         m_rowHeights[row]=tallest+2*CellPaddingY;
         height+=m_rowHeights[row]+Border;
     }
@@ -1025,11 +1086,11 @@ void MarkdownTable::arrange(skin::Base *skin, Dim dim)
         if(m_columnEdges != oldEdges)
             addStateChange(StateChange_Background);
 
-        for(const std::vector<MarkdownText *> &cells:m_cells)
+        for(size_t row=0; row < m_cells.size(); ++row)
         {
             for(size_t column=0; column < columns; ++column)
             {
-                MarkdownText *cell=cells[column];
+                Base *cell=getCellControl(row, column);
                 const int room=std::max(0, m_columnWidths[column]-2*CellPaddingX);
                 const int width=std::min(cell->getPreferredSize().width, room);
                 int x=m_columnEdges[column]+Border+CellPaddingX;
@@ -1052,9 +1113,13 @@ void MarkdownTable::arrange(skin::Base *skin, Dim dim)
             const int height=(row < m_rowHeights.size())?m_rowHeights[row]:0;
 
             m_rowEdges[row+1]=m_rowEdges[row]+Border+height;
-            for(MarkdownText *cell:m_cells[row])
+            for(size_t column=0; column < m_cells[row].size(); ++column)
+            {
+                Base *cell=getCellControl(row, column);
+
                 placeChild(cell, cell->getX(), m_rowEdges[row]+Border+CellPaddingY, cell->getWidth(),
                     cell->getPreferredSize().height);
+            }
         }
         if(m_rowEdges != oldEdges)
             addStateChange(StateChange_Background);
@@ -1318,7 +1383,10 @@ void MarkdownDocument::assignPaths()
 
                     cell.push_back(row);
                     cell.push_back(column);
-                    add(table->getCell(row, column), cell, Selectable::Kind::Cell, table, row);
+                    internal::MarkdownImage *image=table->getImage(row, column);
+
+                    add(image?image->getAltText():table->getCell(row, column), cell, Selectable::Kind::Cell,
+                        table, row);
                 }
             }
         }

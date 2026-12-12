@@ -184,8 +184,9 @@ protected:
 };
 
 //! A paragraph whose only content is one image (spaces aside: `![alt](src)` on
-//! a line of its own; an image among text keeps its alt text on a placeholder
-//! in its paragraph). Its source is given to the document's resolver
+//! a line of its own), or a table cell whose only content is one (a
+//! MarkdownTable's, isImageCell); an image among text keeps its alt text on a
+//! placeholder in its paragraph or cell. Its source is given to the document's resolver
 //! (MarkdownDocument::setImageResolver) when the block is built or its source
 //! changes, and the block watches the handle it gets (ImageHandle::Watch):
 //! - no resolver, a null handle, a handle with nothing known yet and a failed
@@ -223,6 +224,8 @@ public:
 
     //! A paragraph of one image span and nothing but spaces
     static bool isImageParagraph(const text::MarkdownBlock &block);
+    //! A table cell of one image span and nothing but spaces
+    static bool isImageCell(const text::MarkdownBlock &block);
 
     //! The longest side the bytes are loaded at, in image px: a larger image
     //! is reduced to it (the block scales it down to its width anyway), so a
@@ -341,7 +344,11 @@ protected:
 };
 
 //! A GFM table: a grid of MarkdownText cells, the header row's bold on the
-//! MarkdownTableHeader surface, a Border-unit line (MarkdownTableBorder)
+//! MarkdownTableHeader surface; a cell that is one image (spaces aside,
+//! MarkdownImage::isImageCell) shows a MarkdownImage (getImage) instead, its
+//! MarkdownText hidden and empty, measured and placed as a text cell is, so
+//! the image is scaled down to its column's width (side by side images share
+//! the table's width as wide text does), a Border-unit line (MarkdownTableBorder)
 //! round and between the cells, each cell CellPaddingX and CellPaddingY units
 //! in from its lines. A column is as wide as its widest cell on one line;
 //! when the columns are wider than the table they are narrowed
@@ -365,6 +372,10 @@ public:
     size_t getRowCount() const { return m_cells.size(); }
     size_t getColumnCount() const { return m_aligns.size(); }
     MarkdownText *getCell(size_t row, size_t column) const;
+    //! The image a cell that is one image shows, null for any other cell
+    MarkdownImage *getImage(size_t row, size_t column) const;
+    //! What a cell shows: its image, else its text (null past the grid)
+    Base *getCellControl(size_t row, size_t column) const;
     text::MarkdownBlock::Align getAlign(size_t column) const { return m_aligns[column]; }
 
     //! The x of each column's left line and, last, of the right line, from
@@ -389,6 +400,8 @@ public:
 
 protected:
     std::vector<std::vector<MarkdownText *>> m_cells;
+    //! by row and column as m_cells, null for a cell that is not one image
+    std::vector<std::vector<MarkdownImage *>> m_images;
     std::vector<text::MarkdownBlock::Align> m_aligns;
     //! each column's widest cell on one line, as the X measure gave it
     std::vector<int> m_natural;

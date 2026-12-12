@@ -32,7 +32,15 @@
  *    empty, and an alt text changed over a filled one too;
  *  - setImageResolver resolves the images already shown, and with a null
  *    one they show their alt text again;
- *  - deleting the document gives every texture back.
+ *  - deleting the document gives every texture back;
+ *  - a table cell that is one image (spaces aside) is a MarkdownImage asked of
+ *    the resolver, its cell's text hidden, one with text too keeps the alt
+ *    text in its MarkdownText; filled in, side by side images share the
+ *    table's width, each scaled down to its column keeping its aspect and
+ *    placed at its cell's padding, the row as tall as the tallest box; a copy
+ *    of the table holds the alt text of an image not yet shown; setMarkdown
+ *    keeps an unchanged image cell's control and handle, and a cell turned to
+ *    text (and back) shows its text (and a new image) again.
  */
 #include "headlessFixture.h"
 
@@ -50,6 +58,7 @@
 using namespace gweni;
 using controls::MarkdownDocument;
 using controls::internal::MarkdownImage;
+using controls::internal::MarkdownTable;
 using controls::internal::MarkdownText;
 using Look=MarkdownImage::Look;
 
@@ -510,4 +519,111 @@ TEST_CASE("Markdown image: a source resolved to no handle is not asked for again
     // a new resolver asks again
     scene.document->setImageResolver(resolver.function());
     CHECK(resolver.asks["none"] == 2);
+}
+
+TEST_CASE("Markdown image: a table cell that is one image is a MarkdownImage, scaled down to its column")
+{
+    Scene scene;
+    Resolver resolver;
+
+    scene.document->setImageResolver(resolver.function());
+    scene.show("| Before | After |\n|---|---|\n"
+        "| ![left](attachment:1) | ![right](attachment:2) |\n"
+        "| see ![inline](attachment:3) | plain |\n");
+
+    MarkdownTable *table=scene.block<MarkdownTable>(0);
+    MarkdownImage *left=table->getImage(1, 0);
+    MarkdownImage *right=table->getImage(1, 1);
+
+    REQUIRE(left);
+    REQUIRE(right);
+    CHECK(left->getSource() == "attachment:1");
+    CHECK(right->getAltText()->getText() == "right");
+    CHECK((table->getCellControl(1, 0) == left));
+    // the image's cell shows no text of its own
+    CHECK_FALSE(table->getCell(1, 0)->visible());
+    CHECK(table->getCell(1, 0)->getText().empty());
+    // an image among a cell's text is its alt text, not asked for; text and header cells have no image
+    CHECK((table->getImage(2, 0) == nullptr));
+    CHECK(table->getCell(2, 0)->getText() == "see inline");
+    CHECK((table->getImage(0, 0) == nullptr));
+    CHECK(resolver.asks["attachment:1"] == 1);
+    CHECK(resolver.asks["attachment:2"] == 1);
+    CHECK(resolver.asks.count("attachment:3") == 0);
+
+    // not yet shown: a copy of the table holds the alt texts
+    scene.document->selectAll();
+    const String copied=scene.document->getSelectedText();
+
+    CHECK(copied.find("left") != String::npos);
+    CHECK(copied.find("right") != String::npos);
+
+    // filled in: two wide images share the table's width, each its column's room keeping its aspect
+    resolver.handles["attachment:1"]->setBytes(pngHeader(1000, 500));
+    resolver.handles["attachment:2"]->setBytes(pngHeader(1000, 250));
+    scene.settle();
+    REQUIRE((left->getLook() == Look::Image));
+    REQUIRE((right->getLook() == Look::Image));
+
+    const std::vector<int> &columns=table->getColumnEdges();
+    const std::vector<int> &rows=table->getRowEdges();
+
+    REQUIRE(columns.size() == 3);
+    REQUIRE(rows.size() == 4);
+    CHECK(columns[2] <= table->getWidth());
+    for(int column=0; column < 2; ++column)
+    {
+        MarkdownImage *image=table->getImage(1, size_t(column));
+        const int room=columns[column+1]-columns[column]-MarkdownTable::Border-2*MarkdownTable::CellPaddingX;
+
+        CHECK(image->getWidth() == room);
+        CHECK(image->getBoxSize().width == room);
+        CHECK(image->getX() == columns[column]+MarkdownTable::Border+MarkdownTable::CellPaddingX);
+        CHECK(image->getY() == rows[1]+MarkdownTable::Border+MarkdownTable::CellPaddingY);
+        CHECK(image->getImage()->getWidth() == room);
+    }
+    CHECK(left->getBoxSize().height == MarkdownImage::boxSize(1000, 500, left->getWidth()).height);
+    CHECK(right->getBoxSize().height == MarkdownImage::boxSize(1000, 250, right->getWidth()).height);
+    CHECK(left->getWidth() < 1000);
+    // the row as tall as its tallest box
+    CHECK(rows[2]-rows[1] == MarkdownTable::Border+left->getBoxSize().height+2*MarkdownTable::CellPaddingY);
+    CHECK(left->getHeight() == left->getBoxSize().height);
+}
+
+TEST_CASE("Markdown image: setMarkdown keeps an image cell, and a cell turned to text and back shows each")
+{
+    Scene scene;
+    Resolver resolver;
+    const std::string head="| Before | After |\n|---|---|\n";
+
+    scene.document->setImageResolver(resolver.function());
+    scene.show(head+"| ![left](attachment:1) | ![right](attachment:2) |\n");
+
+    MarkdownTable *table=scene.block<MarkdownTable>(0);
+    MarkdownImage *right=table->getImage(1, 1);
+    std::shared_ptr<ImageHandle> handle=resolver.handles["attachment:2"];
+
+    handle->setBytes(pngHeader(300, 150));
+    scene.settle();
+    REQUIRE((right->getLook() == Look::Image));
+
+    // the left cell turned to text: its text again, the right cell's image kept, nothing asked
+    scene.show(head+"| words | ![right](attachment:2) |\n");
+    REQUIRE((scene.block<MarkdownTable>(0) == table));
+    CHECK((table->getImage(1, 0) == nullptr));
+    CHECK(table->getCell(1, 0)->visible());
+    CHECK(table->getCell(1, 0)->getText() == "words");
+    CHECK((table->getImage(1, 1) == right));
+    CHECK((right->getHandle() == handle));
+    CHECK((right->getLook() == Look::Image));
+    CHECK(resolver.asks["attachment:2"] == 1);
+    CHECK(table->getRowEdges()[2]-table->getRowEdges()[1] ==
+        MarkdownTable::Border+150+2*MarkdownTable::CellPaddingY);
+
+    // and back: a new image, asked for again
+    scene.show(head+"| ![again](attachment:3) | ![right](attachment:2) |\n");
+    REQUIRE(table->getImage(1, 0));
+    CHECK(table->getImage(1, 0)->getSource() == "attachment:3");
+    CHECK_FALSE(table->getCell(1, 0)->visible());
+    CHECK(resolver.asks["attachment:3"] == 1);
 }

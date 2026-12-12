@@ -8042,7 +8042,7 @@ nothing at all, and a text parsing to the same blocks lays out nothing. The bloc
   `RichText` of the block's spans (an image among a paragraph's text is its alt text, or
   "image", on a `RichSpan::Placeholder` span, drawn on the `MarkdownImagePlaceholder`
   surface); a paragraph that is one image is an `internal::MarkdownImage` ("Images whose
-  bytes arrive later", below); a heading is bold at `headingSize(level)`, the
+  bytes arrive later", below), and so is a table cell that is one image, in its cell; a heading is bold at `headingSize(level)`, the
   skin's `MarkdownHeading1..6` (24 to 12) scaled by the body font's size over 11, so the
   large ones are SDF text and the body coverage; inline code is drawn on `MarkdownCode`;
 - a rule an `internal::MarkdownRule` (an icon kind 6 rule, `MarkdownRule`'s colour);
@@ -8121,7 +8121,8 @@ in, shared (`std::shared_ptr`) by every block and document showing it.
   deletes every watch holding it (`tests/unit/imageHandle.cpp`).
 - *The resolver:* `MarkdownDocument::setImageResolver((url) -> handle)` (and
   `MarkdownView`'s) is asked for a paragraph that is one image (`![alt](src)`, spaces
-  aside; `internal::MarkdownImage::isImageParagraph`) when its block is built or its source
+  aside; `internal::MarkdownImage::isImageParagraph`), and for a table cell that is one
+  (`isImageCell`), when its block is built or its source
   changes, and for every image shown when a new resolver is set, once per source
   whatever it answers (a null answer is not asked for again on a Changed match or a new
   font). No resolver, or a null handle, keeps the alt text. A block the diff keeps keeps its handle, its look and its
@@ -8151,7 +8152,15 @@ in, shared (`std::shared_ptr`) by every block and document showing it.
   `RenderWalkScope` is open is still applied, but `controls::noteRenderWalkCall` reports it
   as a tree change in the walk is (one stderr line, `ImageHandle <operation> (rendering
   <Type>)` in `renderWalkMutations()`), and ControlTest exits non-zero on it.
-- *v1's limits:* an image among a paragraph's text keeps its alt text (drawing it inline
+- *In a table:* an image cell's `MarkdownImage` (`MarkdownTable::getImage`, and
+  `getCellControl`, what a cell shows) is measured and placed as a text cell is: its
+  natural width is the image's, so side by side images share the table's width as wide
+  text does (`splitColumns`), each scaled down to its column's room keeping its aspect,
+  the row as tall as its tallest box. The cell's `MarkdownText` is kept, hidden and empty
+  (no slot, nothing copied); a selection through the table copies the image's alt text in
+  its place. A cell turned to text gets its text back and its image deleted; one turned to
+  an image gets a new one (`tests/unit/markdownImage.cpp`).
+- *v1's limits:* an image among a paragraph's or a cell's text keeps its alt text (drawing it inline
   needs inline boxes in `text::RichLayout`), and an image link's url is on its alt text
   only.
 
