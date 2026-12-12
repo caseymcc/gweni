@@ -16,6 +16,7 @@
 #include "gweni/controls/layout/position.h"
 #include "gweni/platforms/platform.h"
 #include "gweni/tools/depthView.h"
+#include "gweni/tools/inspector.h"
 #include "gweni/tools/statsOverlay.h"
 
 #include "demo/button.h"
@@ -215,6 +216,17 @@ void Demo::init(const String &name)
     m_depthButton->onToggleOffCaller.add(this, &Demo::onDepthToggleOff);
     m_statusBar->addControl(m_depthButton, true);
     tools::DepthView::onOpenChangedCaller.add(this, &Demo::onDepthViewChanged);
+
+    m_inspectorButton=m_statusBar->newChild<controls::Button>("InspectorButton");
+    m_inspectorButton->setText("Inspector");
+    m_inspectorButton->setTextPadding(Padding(8, 0, 8, 0));
+    m_inspectorButton->setIsToggle(true);
+    m_inspectorButton->setToolTipText("Inspector (F12); Pick control, Escape cancels picking");
+    m_inspectorButton->setToggleState(tools::Inspector::find(m_statsCanvas) != nullptr);
+    m_inspectorButton->onToggleOnCaller.add(this, &Demo::onInspectorToggleOn);
+    m_inspectorButton->onToggleOffCaller.add(this, &Demo::onInspectorToggleOff);
+    m_statusBar->addControl(m_inspectorButton, true);
+    tools::Inspector::onOpenChangedCaller.add(this, &Demo::onInspectorChanged);
 
     // A link out of the app, at the bar's left end: platform::openUrl, so a
     // new tab on the web (the press is inside the browser's click event, which
@@ -441,6 +453,22 @@ void Demo::onDepthViewChanged(event::Info info)
     if(info.control != m_statsCanvas)
         return;
     m_depthButton->setToggleState(tools::DepthView::find(m_statsCanvas) != nullptr);
+}
+
+void Demo::onInspectorToggleOn(event::Info)
+{
+    if(!tools::Inspector::find(m_statsCanvas)) tools::Inspector::open(m_statsCanvas);
+}
+
+void Demo::onInspectorToggleOff(event::Info)
+{
+    if(tools::Inspector::find(m_statsCanvas)) tools::Inspector::close(m_statsCanvas);
+}
+
+void Demo::onInspectorChanged(event::Info info)
+{
+    if(info.control == m_statsCanvas)
+        m_inspectorButton->setToggleState(info.integer != 0);
 }
 
 void Demo::onLinkPress(event::Info /*info*/)

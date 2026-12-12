@@ -34,6 +34,10 @@ GWENI_CONTROL_CONSTRUCTOR(InspectorDemo)
     status->setText("Ready");
     status->setPos(10, 75);
 
+    controls::Label *help=newChild<controls::Label>();
+    help->setText("Pick control, then click Settings.\nEscape cancels; values stay unchanged.");
+    help->setPos(10, 155);
+
     m_inspector=newChild<tools::Inspector>();
     // placed in a demo not laid out yet, which a clamp to it would put at 0,0
     m_inspector->setClampMovement(false);

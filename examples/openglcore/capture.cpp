@@ -104,6 +104,15 @@ struct PageDepthViewNotice: public event::Handler
         }, (int)info.integer);
     }
 
+    void onInspectorChanged(event::Info info)
+    {
+        if(info.control != canvas) return;
+        EM_ASM({
+            if(Module['gweniInspectorChanged'])
+                Module['gweniInspectorChanged']($0 != 0);
+        }, (int)info.integer);
+    }
+
     void onSpacingChanged(event::Info info)
     {
         const tools::DepthView *view=(info.control == canvas)?tools::DepthView::find(canvas):nullptr;
@@ -126,6 +135,39 @@ void tellPageOfDepthView(controls::Canvas *canvas)
     notice->canvas=canvas;
     tools::DepthView::onOpenChangedCaller.add(notice, &PageDepthViewNotice::onOpenChanged);
     tools::DepthView::onSpacingChangedCaller.add(notice, &PageDepthViewNotice::onSpacingChanged);
+    tools::Inspector::onOpenChangedCaller.add(notice, &PageDepthViewNotice::onInspectorChanged);
+}
+
+std::string inspectorState(controls::Canvas *canvas, int on)
+{
+    using tools::Inspector;
+    if(on == 1) Inspector::open(canvas);
+    else if(on == 0) Inspector::close(canvas);
+    Inspector *inspector=Inspector::find(canvas);
+    auto rect=[](controls::Base *control)
+    {
+        if(!control) return std::string("null");
+        const Point at=control->localPosToCanvas();
+        return "{\"x\":"+std::to_string(at.x)+",\"y\":"+std::to_string(at.y)
+            +",\"width\":"+std::to_string(control->getWidth())+",\"height\":"+std::to_string(control->getHeight())+"}";
+    };
+    controls::Base *selected=inspector?inspector->selected():nullptr;
+    tools::InspectorNode *row=selected?inspector->nodeFor(selected):nullptr;
+    auto *toggle=canvas?canvas->findChild<controls::Button>("demo-toggle", true):nullptr;
+    return std::string("{\"open\":")+(inspector?"true":"false")
+        +",\"picking\":"+(inspector && inspector->picking()?"true":"false")
+        +",\"selected\":"+std::to_string(selected?selected->getControlId():0)
+        +",\"highlight\":"+std::to_string(inspector && inspector->highlightTarget()?inspector->highlightTarget()->getControlId():0)
+        +",\"visits\":"+std::to_string(inspector?inspector->targetLookupVisits():0)
+        +",\"capture\":"+(canvas && canvas->inputCapture()?"true":"false")
+        +",\"pick\":"+rect(inspector?inspector->pickButton():nullptr)
+        +",\"row\":"+rect(row?row->GetButton():nullptr)
+        +",\"tree\":"+rect(inspector?inspector->tree():nullptr)
+        +",\"window\":"+rect(inspector)
+        +",\"toggle\":"+rect(toggle)
+        +",\"toggled\":"+(toggle && toggle->getToggleState()?"true":"false")
+        +",\"rowSelected\":"+(row && row->isSelected()?"true":"false")
+        +",\"detailsMatch\":"+(selected && inspector->detailLines()[Inspector::NameLine].find("#"+std::to_string(selected->getControlId())) != std::string::npos?"true":"false")+"}";
 }
 
 std::string depthViewSpacing(controls::Canvas *canvas, double factor)

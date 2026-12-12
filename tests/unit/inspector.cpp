@@ -28,7 +28,9 @@
  *    the next update phase, which shows one frame: the canvas's previous
  *    frame with the renderer's writes of that same frame, each line set once;
  *  - a control selected whose node was never made opens the way down to it;
- *  - closed, it gives back every primitive and text id it took.
+ *  - closed, it gives back every primitive and text id it took;
+ *  - canvas-managed open/close notifications follow API, hide and deletion,
+ *    with no polling or notifications for an embedded inspector.
  */
 #include "headlessFixture.h"
 
@@ -459,4 +461,44 @@ TEST_CASE("Inspector: the highlight box frames the selected or the hovered contr
     scene.frames(2);
     for(controls::Base *child : scene.canvas->getActualChildren())
         CHECK_FALSE(gweni_cast<tools::InspectorHighlight>(child));
+}
+
+TEST_CASE("Inspector: application open notifications follow closure without polling")
+{
+    Scene s;
+    struct Notice: event::Handler
+    {
+        std::vector<int> states;
+        controls::Base *canvas=nullptr;
+        void changed(event::Info info)
+        {
+            CHECK(info.control == canvas);
+            CHECK((Inspector::find(dynamic_cast<controls::Canvas *>(canvas)) != nullptr) == (info.integer != 0));
+            states.push_back(info.integer);
+        }
+    } notice;
+    notice.canvas=s.canvas;
+    Inspector::onOpenChangedCaller.add(&notice, &Notice::changed);
+    auto *inspector=Inspector::open(s.canvas);
+    REQUIRE(inspector);
+    CHECK(notice.states == std::vector<int>{1});
+    CHECK(Inspector::open(s.canvas) == inspector);
+    s.frames(4);
+    CHECK(notice.states.size() == 1);
+    SUBCASE("API close") { Inspector::close(s.canvas); }
+    SUBCASE("close button hides") { inspector->hide(); inspector->delayedDelete(); }
+    SUBCASE("direct deletion") { delete inspector; }
+    CHECK(notice.states == std::vector<int>{1, 0});
+    CHECK(Inspector::find(s.canvas) == nullptr);
+    s.frames(2);
+    CHECK(notice.states.size() == 2);
+    auto *embedded=s.panel->newChild<Inspector>();
+    embedded->hide();
+    delete embedded;
+    CHECK(notice.states.size() == 2);
+    Inspector::open(s.canvas);
+    CHECK(notice.states == std::vector<int>{1, 0, 1});
+    Inspector::close(s.canvas);
+    s.frames(2);
+    CHECK(notice.states == std::vector<int>{1, 0, 1, 0});
 }

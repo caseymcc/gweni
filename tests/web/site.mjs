@@ -6,7 +6,7 @@
 //  web_site_smoke's browser half: loads the pages of a site staged by
 //  tools/build_site.sh in the image's headless Chromium, as a visitor would.
 //
-//      node tests/web/site.mjs [--out <dir>] <staged site dir>
+//      node tests/web/site.mjs [--out <dir>] [--only inspector] <staged site dir>
 //      node tests/web/site.mjs [--out <dir>] --url <base URL>
 //
 //  It serves the directory on a loopback port, as a static host serves it (or,
@@ -21,6 +21,9 @@
 //    demo.html?stats-overlay=off
 //                     the same window without it: the default and then
 //                     --stats-overlay off, and no such line
+//    controltest.html?control=ButtonDemo (inspector check): visible header
+//                     access and real hover/pick/reveal, empty clicks, held
+//                     Escape/F12 cancellation and subsequent normal input
 //    controltest.html?control=ButtonDemo, ?control=TextBoxDemo and
 //    ?control=ShowcaseButtonsDemo&scale=2
 //                     ControlTest's window; the picker shows the control the
@@ -86,6 +89,8 @@
 //  which web_site_smoke runs before this (tests/web/site.cmake).
 //
 
+import { inspectorWorkflow } from './inspector.mjs';
+
 import { createServer } from 'node:http';
 import { mkdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
@@ -94,7 +99,7 @@ import { settle } from './frames.mjs';
 import { isSwiftShader, launchOptions, loadPlaywright } from './probe.mjs';
 import { decodePng } from './png.mjs';
 
-const usage = 'usage: node site.mjs [--out <dir>] <staged site dir> | --url <where a server serves it>';
+const usage = 'usage: node site.mjs [--out <dir>] [--only inspector] <staged site dir> | --url <where a server serves it>';
 const viewport = { width: 1280, height: 800 };
 
 let failures = 0;
@@ -597,6 +602,29 @@ class Visit
         return visit;
     }
 
+    // Hosted ButtonDemo has no Demo status bar: its header must provide
+    // visible inspector access, follow F12 closure, and focus canvas keys.
+    async inspector()
+    {
+        const visit = await this.open('inspector', 'controltest.html?control=ButtonDemo');
+        const { page, context } = visit;
+        try
+        {
+            if(!await this.checkWindow(visit, 'inspector')) return;
+            await inspectorWorkflow(page, {
+                openVisible: () => page.locator('#inspector').click(),
+                followsOpen: async open => (await page.locator('#inspector').isChecked()) === open,
+                settle: () => settle(page, 8),
+                shot: async name => {
+                    if(this.out) await page.screenshot({ path: join(this.out, `inspector-${name}.png`) });
+                }
+            });
+            pass('inspector', 'gallery header access and real hover/pick/reveal/cancel/close workflow');
+        }
+        catch(e) { fail('inspector', e.message); }
+        finally { this.report(visit); await context.close(); }
+    }
+
     // The gallery at UnicodeTextDemo, whose CJK line shows: it fetches the lazy
     // CJK face from the site once (resources-lazy/), which arrives and is laid
     // out (ControlTest's gweni_web_glyph_fallback), and the face's license is
@@ -672,10 +700,12 @@ class Visit
 async function main()
 {
     const argv = process.argv.slice(2);
-    let out = null, dir = null, url = null;
+    let out = null, dir = null, url = null, only = null;
     for(let i = 0; i < argv.length; ++i)
     {
-        if(argv[i] === '--out' && i + 1 < argv.length)
+        if(argv[i] === '--only' && i + 1 < argv.length)
+            only = argv[++i];
+        else if(argv[i] === '--out' && i + 1 < argv.length)
             out = argv[++i];
         else if(argv[i] === '--url' && i + 1 < argv.length)
             url = argv[++i].replace(/\/+$/, '');
@@ -687,7 +717,7 @@ async function main()
             return 1;
         }
     }
-    if((dir === null) === (url === null))
+    if((dir === null) === (url === null) || (only !== null && only !== 'inspector'))
     {
         console.error(usage);
         return 1;
@@ -701,19 +731,23 @@ async function main()
     try
     {
         const s = new Visit(browser, url ?? `http://127.0.0.1:${server.address().port}`, out);
-        await s.landing();
-        await (await s.app('demo.html', 'demo', undefined, true)).context.close();
-        await (await s.app('demo.html?stats-overlay=off', 'demo-overlay-off', undefined, false)).context.close();
-        await (await s.app('controltest.html?control=ButtonDemo', 'ButtonDemo', 'ButtonDemo')).context.close();
-        await (await s.app('controltest.html?control=TextBoxDemo', 'TextBoxDemo', 'TextBoxDemo')).context.close();
-        const scaled = await s.app('controltest.html?control=ShowcaseButtonsDemo&scale=2', 'ShowcaseButtonsDemo-scale2', 'ShowcaseButtonsDemo');
-        await s.pick(scaled, 'SliderDemo', '?control=SliderDemo&scale=2');
-        await scaled.context.close();
-        await (await s.app('demo.html?depth-view', 'demo-depth-view', undefined, true, 'demo')).context.close();
-        const depth = await s.app('controltest.html?control=ButtonDemo&depth-view', 'ButtonDemo-depth-view', 'ButtonDemo', undefined, 'gallery');
-        await s.pick(depth, 'SliderDemo', '?control=SliderDemo&depth-view', true);
-        await depth.context.close();
-        await s.cjk();
+        await s.inspector();
+        if(only !== 'inspector')
+        {
+            await s.landing();
+            await (await s.app('demo.html', 'demo', undefined, true)).context.close();
+            await (await s.app('demo.html?stats-overlay=off', 'demo-overlay-off', undefined, false)).context.close();
+            await (await s.app('controltest.html?control=ButtonDemo', 'ButtonDemo', 'ButtonDemo')).context.close();
+            await (await s.app('controltest.html?control=TextBoxDemo', 'TextBoxDemo', 'TextBoxDemo')).context.close();
+            const scaled = await s.app('controltest.html?control=ShowcaseButtonsDemo&scale=2', 'ShowcaseButtonsDemo-scale2', 'ShowcaseButtonsDemo');
+            await s.pick(scaled, 'SliderDemo', '?control=SliderDemo&scale=2');
+            await scaled.context.close();
+            await (await s.app('demo.html?depth-view', 'demo-depth-view', undefined, true, 'demo')).context.close();
+            const depth = await s.app('controltest.html?control=ButtonDemo&depth-view', 'ButtonDemo-depth-view', 'ButtonDemo', undefined, 'gallery');
+            await s.pick(depth, 'SliderDemo', '?control=SliderDemo&depth-view', true);
+            await depth.context.close();
+            await s.cjk();
+        }
     }
     finally
     {

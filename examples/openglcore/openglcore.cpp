@@ -276,6 +276,25 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char *gweni_web_stats_overlay()
     return state.c_str();
 }
 
+extern "C" EMSCRIPTEN_KEEPALIVE const char *gweni_web_inspector_button()
+{
+    static std::string state;
+    auto *button=g_demo?g_demo->inspectorButton():nullptr;
+    if(!button) return "";
+    const gweni::Point at=button->localPosToCanvas();
+    state=std::to_string(at.x)+","+std::to_string(at.y)+","+std::to_string(button->getWidth())+","+std::to_string(button->getHeight())
+        +","+(button->getToggleState()?"on":"off");
+    return state.c_str();
+}
+
+//! Inspector header action and read-only browser assertions (capture::inspectorState).
+extern "C" EMSCRIPTEN_KEEPALIVE const char *gweni_web_inspector(int on)
+{
+    static std::string state;
+    state=gweni::capture::inspectorState(g_canvas, on);
+    return state.c_str();
+}
+
 //! The same for the depth view and the shell's Depth button, after opening the
 //! view (\p on 1) or closing it (0); any other value leaves it as it is:
 //! "view=open button=on rect=x,y,w,h".

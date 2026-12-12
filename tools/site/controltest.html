@@ -13,6 +13,11 @@
   gweni:controls comment is; choosing one loads the page again with that
   control, every other parameter (scale, depth-view) kept.
 
+  The Inspector checkbox opens the existing read-only inspector, follows its
+  close button and F12 through Module.gweniInspectorChanged, and returns key
+  focus to the canvas. Pick control starts temporary hover/click selection;
+  Escape cancels. It is unavailable until the app has started.
+
   The "Depth view" checkbox opens and closes ControlTest's depth view
   (gweni::tools::DepthView) live, through its gweni_web_depth_view(on) export,
   and keeps depth-view in the URL as it is. It starts as ?depth-view says
@@ -44,6 +49,7 @@
 <select id="control">
 <!-- gweni:controls -->
 </select>
+<label><input type="checkbox" id="inspector" disabled> Inspector</label>
 <label><input type="checkbox" id="depth-view"> Depth view</label>
 <label class="z-spacing" title="The depth view's spacing between layers, x0.1 to x20 of its reset spacing: +/- or Alt+wheel in the view, R resets">Z spacing <input type="range" id="z-spacing" min="-1" max="1.30103" step="any" value="0" disabled> <output id="z-spacing-value">&times;1.00</output></label>
 <nav>
@@ -61,6 +67,14 @@ var Module = {};
 (function()
 {
     var picker = document.getElementById('control');
+    var inspector = document.getElementById('inspector');
+    Module.postRun = [function() { inspector.disabled = false; }];
+    inspector.addEventListener('change', function()
+    {
+        Module.ccall('gweni_web_inspector', 'string', ['number'], [inspector.checked ? 1 : 0]);
+        canvas.focus();
+    });
+    Module.gweniInspectorChanged = function(open) { inspector.checked = open; };
     var depth = document.getElementById('depth-view');
     var canvas = document.getElementById('canvas');
     var params = new URLSearchParams(location.search);

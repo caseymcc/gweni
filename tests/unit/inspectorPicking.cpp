@@ -104,9 +104,13 @@ TEST_CASE("Inspector picking: frontmost visible geometry ignores input policy an
     back->bringToFront();
     s.frame();
     CHECK(s.at(40, 40) == back);
-    // Even another embedded inspector and its sibling highlight are not targets.
+    // An inspector occludes the app beneath it; its highlight alone does not.
     auto *embedded=s.add<tools::Inspector>(back, Rect(0, 0, 80, 80));
     embedded->highlight()->setBounds(0, 0, 90, 90);
+    embedded->highlight()->show();
+    s.frame();
+    CHECK(s.at(40, 40) == nullptr);
+    embedded->hide();
     embedded->highlight()->show();
     s.frame();
     CHECK(s.at(40, 40) == back);

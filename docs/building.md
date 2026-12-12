@@ -942,6 +942,14 @@ static server serves as it is:
 python3 -m http.server -d site 8000      # then http://localhost:8000/
 ```
 
+The shared demo shell's **Inspector** status toggle works in standalone and web
+windows; the gallery also has an **Inspector** checkbox in its header. F12 remains
+a shortcut. Inside the inspector, **Pick control** temporarily highlights a visible
+control under the pointer; left-click selects and reveals its hierarchy row without
+activating it, and Escape cancels. InspectorDemo shows the same workflow embedded
+beside Settings. The status line explains waiting for activation or a conflict with
+another capture, drag or touch gesture.
+
 It holds three pages, their files and nothing else:
 
 - `index.html`, the landing page: what gweni is, links to the demo, the gallery

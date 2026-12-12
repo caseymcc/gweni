@@ -1364,9 +1364,9 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/date_time@VARIANT@
         WORKING_DIRECTORY ${GWENI_SOURCE_DIR})
 
-    # gweni::tools::Inspector over the settled Demo, opened and closed by F12:
-    # it settles to 0 and a frame that writes nothing, its own slots included,
-    # shows a hover's slots on the next frame, and gives its ids back
+    # Inspector over Demo: visible open, hover/pick/reveal without application
+    # activation, empty clicks and held Escape/F12 draining, normal input after,
+    # lookup inactivity separately from zero writes, counters and id reclamation.
     gweni_whole_app_test(controltest_inspector 120
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario inspector --require-one-pass
             --shot-dir ${CMAKE_CURRENT_BINARY_DIR}/inspector@VARIANT@

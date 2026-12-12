@@ -40,7 +40,7 @@ GWENI_CONTROL_CONSTRUCTOR(ButtonDemo)
     buttonD->setSize(20, 20);
     //align::placeBelow(buttonD, buttonC, 10);
     // Toggle button
-    controls::Button *buttonE=newChild<controls::Button>();
+    controls::Button *buttonE=newChild<controls::Button>("demo-toggle");
     buttonE->setText("Toggle Me");
     buttonE->setIsToggle(true);
     buttonE->setToolTipText("Stays down until clicked again");

@@ -114,6 +114,8 @@ public:
     //! The status bar's "Depth" toggle, left of Stats, on exactly while the
     //! canvas's tools::DepthView is open.
     controls::Button *depthButton() const { return m_depthButton; }
+    //! Visible inspector access (F12 remains an application shortcut).
+    controls::Button *inspectorButton() const { return m_inspectorButton; }
     controls::StatusBar *statusBar() const { return m_statusBar; }
     //! The dock space holding the page area, the demo list and the Output pane.
     controls::DockSpace *dockSpace() const { return m_space; }
@@ -133,6 +135,9 @@ private:
     void onDepthToggleOn(event::Info info);
     void onDepthToggleOff(event::Info info);
     void onDepthViewChanged(event::Info info);
+    void onInspectorToggleOn(event::Info info);
+    void onInspectorToggleOff(event::Info info);
+    void onInspectorChanged(event::Info info);
     //! The status bar's link pressed: LinkUrl opened.
     void onLinkPress(event::Info info);
     //! The page area shown: a lazy shell keeps it hidden until it shows its
@@ -158,6 +163,7 @@ private:
     controls::StatusBar *m_statusBar;
     controls::Button *m_statsButton=nullptr;
     controls::Button *m_depthButton=nullptr;
+    controls::Button *m_inspectorButton=nullptr;
     controls::Button *m_link=nullptr;
     PageShownHandler m_pageShown;
     String m_shownDemo;

@@ -123,10 +123,14 @@ public:
     //! close() if find() finds one, else open(). Returns whether it is open.
     static bool toggle(controls::Canvas *canvas);
     //! The canvas's inspector, or null; one closed (close() or its close
-    //! button) and waiting for its delayed delete is not found
+    //! button), hidden, or waiting for its delayed delete is not found
     //! (Canvas::isPendingDelete()), so toggle() or open() after a close in
     //! one frame makes a new one.
     static Inspector *find(controls::Canvas *canvas);
+    //! Canvas-managed inspector opened/closed (including its close button).
+    //! info.control is the canvas, info.integer is 1 or 0. Embedded inspectors
+    //! do not send this notification. Applications can follow it without polling.
+    static event::Caller onOpenChangedCaller;
 
     //! Shows control's details and selects its node, opening the nodes of its
     //! ancestors so it has one, then revealing its row after layout; null
@@ -138,8 +142,8 @@ public:
     //! or null over empty space. Call after updateCanvas() has laid out and
     //! numbered the controls. Uses actual children,
     //! their clips and transformed spaces, including disabled, mouse-disabled
-    //! and attached controls; skips Inspector windows, highlights and pending
-    //! deletions. The canvas's modal policy still applies. This is geometry,
+    //! and attached controls. Inspector windows block targets beneath their
+    //! visible bounds; their highlights take no part. Skips pending deletions. The canvas's modal policy still applies. This is geometry,
     //! not a pixel/alpha test, and never dispatches application input.
     //!
     //! Explicit queries and active picking only: opening an inspector schedules
@@ -220,6 +224,8 @@ private:
     friend class InspectorNode;
     friend class InspectorHighlight;
     friend class InspectorPickCapture;
+    void notifyClosed();
+    size_t m_notifiedCanvasId=size_t(-1);
     void refreshPicking();
     void pickPressed(event::Info);
     void afterUpdate(event::Info);

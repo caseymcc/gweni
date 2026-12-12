@@ -637,18 +637,21 @@
  *                 back (timeline.png, timeline-scrolled.png). One line
  *                   timeline lanes=96 bars=1000 change_prim_slots=1 ... ids_back=yes
  *                 Exits non-zero if any check is no.
- *    inspector    Demo, the clock frozen, settled; F12 (scripted, through the
- *                 same key handler as the window's) opens the inspector
- *                 (gweni::tools::Inspector) over it. It has to settle within 6
- *                 frames to one that writes no primitive or glyph slot at all,
+ *    inspector    Demo, the clock frozen, settled; a mouse click on its visible
+ *                 Inspector status action opens gweni::tools::Inspector. Within 6
+ *                 frames it settles to one that writes no primitive or glyph slot at all,
  *                 its own included, while showing 0 slots written, 0 controls
  *                 rendered and 0 layout passes, and the frame after it must
  *                 write nothing either. The mouse onto a demo-list button: that
  *                 frame writes some slots, the next frame's inspector shows
  *                 exactly that frame's primitive and glyph slots, and within 4
- *                 frames it shows 0 again and a frame writes nothing. F12 again
- *                 closes it, giving back every primitive id it took
- *                 (inspector.png, with it open). One line
+ *                 frames it shows 0 again and a frame writes nothing. Pick control
+ *                 hovers and selects/reveals a list row without activating it,
+ *                 settles with no geometry visits or slot writes, consumes empty
+ *                 clicks, and drains held Escape/F12 cancellation. A subsequent
+ *                 ordinary toggle works. F12 still opens/closes the inspector;
+ *                 all its ids return (inspector.png, inspector-pick-hover.png,
+ *                 inspector-picked.png). One line
  *                   inspector settle_frames=2 settled_zero=yes ... ids_back=yes
  *                 Exits non-zero if any check is no.
  *    theme        Demo, the clock frozen: the textured skin's theme changed
@@ -4889,21 +4892,31 @@ static bool runInspectorScenario(Session &s, const std::string &shotDir, bool &p
     if(!control)
         return false;
     s.label="inspector";
+    auto *gestureButton=s.canvas->newChild<gweni::controls::Button>();
+    gestureButton->setText("Gesture check");
+    gestureButton->setIsToggle(true);
+    gestureButton->setBounds(10, 420, 125, 25);
     renderFrames(s, std::max(s.frames, 5));
 
     // Demo leaves canvas-level Menus behind when it goes: the inspector's ids
     // are counted from here to its close
     const size_t idsBefore=livePrimitiveIds();
 
-    // F12, as the window's key callback would deliver it
-    glfwKey(s, GLFW_KEY_F12, GLFW_PRESS, 0);
-    glfwKey(s, GLFW_KEY_F12, GLFW_RELEASE, 0);
+    // Visible application access, the same action as in the web demo shell.
+    gweni::Demo *demo=gweni::gweni_cast<gweni::Demo>(control);
+    if(!demo) return false;
+    auto clickControl=[&](gweni::controls::Base *target)
+    {
+        const auto at=target->localPosToCanvas();
+        clickMouse(s, at.x+target->getWidth()/2, at.y+target->getHeight()/2);
+    };
+    clickControl(demo->inspectorButton());
 
     Inspector *inspector=Inspector::find(s.canvas);
 
     if(!inspector)
     {
-        std::cerr<<"ControlTest: inspector: F12 opened no inspector\n";
+        std::cerr<<"ControlTest: inspector: visible action opened no inspector\n";
         return false;
     }
 
@@ -4960,7 +4973,71 @@ static bool runInspectorScenario(Session &s, const std::string &shotDir, bool &p
     const std::string expectHover="slots written: "+std::to_string(hoverPrim)+" primitive, "
         +std::to_string(hoverText)+" text";
 
-    // F12 again closes it
+    bool pickWorkflow=false;
+    bool lookupIdle=false;
+    bool cancelDrained=false;
+    bool pickShots=true;
+    if(button)
+    {
+        const gweni::String priorPage=demo->shownDemo();
+        const auto origin=button->localPosToCanvas();
+        const gweni::Point targetPoint(origin.x+button->getWidth()/2, origin.y+button->getHeight()/2);
+        clickControl(inspector->pickButton());
+        renderFrames(s, 3);
+        moveMouse(s, targetPoint.x, targetPoint.y);
+        settle(8);
+        auto *target=inspector->highlightTarget();
+        const size_t visits=inspector->targetLookupVisits();
+        renderFrames(s, 4);
+        lookupIdle=visits == inspector->targetLookupVisits()
+            && gpu.primitiveSlotsWritten+gpu.textSlotsWritten == 0;
+        pickShots=shoot(s, shotDir+"/inspector-pick-hover.png");
+        mouseDown(s, targetPoint.x, targetPoint.y, true);
+        const bool pressConsumed=target && inspector->selected() == target && !inspector->picking();
+        mouseUp(s, targetPoint.x, targetPoint.y);
+        settle(8);
+        auto *row=target?inspector->nodeFor(target):nullptr;
+        const auto rowAt=row?row->GetButton()->localPosToCanvas():gweni::Point();
+        const auto treeAt=inspector->tree()->localPosToCanvas();
+        pickWorkflow=pressConsumed && row && row->isSelected()
+            && rowAt.y >= treeAt.y && rowAt.y+row->GetButton()->getHeight() <= treeAt.y+inspector->tree()->getHeight()
+            && demo->shownDemo() == priorPage && !s.canvas->inputCapture();
+        pickShots=shoot(s, shotDir+"/inspector-picked.png") && pickShots;
+        const size_t selectedId=inspector->selected()?inspector->selected()->getControlId():0;
+        clickControl(inspector->pickButton());
+        renderFrames(s, 3);
+        // An empty/tool point consumes a complete press and stays armed.
+        const auto pickAt=inspector->pickButton()->localPosToCanvas();
+        clickMouse(s, pickAt.x+5, pickAt.y+5);
+        const bool emptyStays=inspector->picking();
+        mouseDown(s, pickAt.x+5, pickAt.y+5, true);
+        glfwKey(s, GLFW_KEY_ESCAPE, GLFW_PRESS, 0);
+        const bool draining=!inspector->picking() && s.canvas->inputCapture();
+        glfwKey(s, GLFW_KEY_ESCAPE, GLFW_RELEASE, 0);
+        mouseUp(s, targetPoint.x, targetPoint.y);
+        cancelDrained=emptyStays && draining && !s.canvas->inputCapture()
+            && inspector->selected() && inspector->selected()->getControlId() == selectedId;
+        // Next ordinary click works without allocating a new lazy demo page.
+        clickControl(gestureButton);
+        renderFrames(s, 3);
+        cancelDrained=cancelDrained && gestureButton->getToggleState();
+        // Close under a held picker gesture, F12 still reaching the tool.
+        clickControl(inspector->pickButton());
+        renderFrames(s, 3);
+        mouseDown(s, pickAt.x+5, pickAt.y+5, true);
+        glfwKey(s, GLFW_KEY_F12, GLFW_PRESS, 0);
+        glfwKey(s, GLFW_KEY_F12, GLFW_RELEASE, 0);
+        cancelDrained=cancelDrained && s.canvas->inputCapture();
+        mouseUp(s, targetPoint.x, targetPoint.y);
+        cancelDrained=cancelDrained && !s.canvas->inputCapture() && !demo->inspectorButton()->getToggleState();
+    }
+
+    // F12 remains the shortcut, also tested after the visible action.
+    if(!Inspector::find(s.canvas))
+    {
+        glfwKey(s, GLFW_KEY_F12, GLFW_PRESS, 0);
+        glfwKey(s, GLFW_KEY_F12, GLFW_RELEASE, 0);
+    }
     forgetMouse(s);
     glfwKey(s, GLFW_KEY_F12, GLFW_PRESS, 0);
     glfwKey(s, GLFW_KEY_F12, GLFW_RELEASE, 0);
@@ -4969,6 +5046,7 @@ static bool runInspectorScenario(Session &s, const std::string &shotDir, bool &p
     const bool closed=Inspector::find(s.canvas) == nullptr;
     const size_t idsLeft=livePrimitiveIds()-idsBefore;
 
+    delete gestureButton;
     dropControl(s, control);
     renderFrames(s, 1);
 
@@ -4977,12 +5055,14 @@ static bool runInspectorScenario(Session &s, const std::string &shotDir, bool &p
     const bool back=backFrames > 0 && backLine == zeroSlots;
     const bool idsBack=idsLeft == 0;
 
-    passed=settles && hoverShown && back && closed && idsBack;
+    passed=settles && hoverShown && back && closed && idsBack && pickWorkflow && lookupIdle && cancelDrained;
 
     std::cout<<"inspector settle_frames="<<settleFrames<<" settled_zero="<<(settledZero?"yes":"no")
              <<" after_slots="<<afterSlots<<" hover_prim_slots="<<hoverPrim<<" hover_text_slots="<<hoverText
              <<" hover_shown="<<(hoverShown?"yes":"no")<<" back_frames="<<backFrames
              <<" back_zero="<<(back?"yes":"no")<<" closed="<<(closed?"yes":"no")
+             <<" pick_workflow="<<(pickWorkflow?"yes":"no")<<" lookup_idle="<<(lookupIdle?"yes":"no")
+             <<" cancel_drained="<<(cancelDrained?"yes":"no")
              <<" ids_left="<<idsLeft<<" ids_back="<<(idsBack?"yes":"no")<<"\n";
     if(!passed)
         std::cerr<<"ControlTest: inspector: "
@@ -4991,9 +5071,12 @@ static bool runInspectorScenario(Session &s, const std::string &shotDir, bool &p
                      : !hoverShown ? "the hover frame's slots were not shown (expected \""+expectHover
                         +"\", shown \""+shownHover+"\")"
                      : !back ? "it did not come back to 0 after the hover (\""+backLine+"\")"
+                     : !pickWorkflow ? "pick did not select/reveal without activating the app"
+                     : !lookupIdle ? "stationary picker kept scanning or writing slots"
+                     : !cancelDrained ? "held Escape/close cancellation or subsequent ordinary click failed"
                      : !closed ? "F12 did not close it"
                      : "the inspector did not give its primitive ids back")<<"\n";
-    return shot;
+    return shot && pickShots;
 }
 
 //-----------------------------------------------------------------------------
@@ -36985,6 +37068,14 @@ extern "C" EMSCRIPTEN_KEEPALIVE const char *gweni_web_terminal(const char *query
     else
         result="?";
     return result.c_str();
+}
+
+//! Inspector header action and read-only browser assertions (capture::inspectorState).
+extern "C" EMSCRIPTEN_KEEPALIVE const char *gweni_web_inspector(int on)
+{
+    static std::string state;
+    state=gweni::capture::inspectorState(g_canvas, on);
+    return state.c_str();
 }
 
 //! Opens the window canvas's depth view (\p on 1) or closes it (0); any other

@@ -9078,8 +9078,9 @@ so drawn, only when its target's rect or visibility changes.
 canvas point after `Canvas::updateCanvas()` has laid out and numbered the controls.
 It walks actual children and their clipping and transformed coordinate spaces,
 including attached children at their reserved overlay z. Disabled controls and
-controls that take no mouse input remain eligible; Inspector windows and highlights,
-hidden subtrees and pending deletions do not. The canvas's popup order and modal
+controls that take no mouse input remain eligible. Inspector windows block targets
+beneath their visible bounds; the persistent highlight neither blocks nor becomes a
+target. Hidden subtrees and pending deletions are skipped. The canvas's popup order and modal
 eligibility apply. This is a bounds query, so transparent pixels and decorative
 shapes are not tested. Hidden, clipped and occluded controls remain in the hierarchy.
 The cached result uses the process's runtime control id, never a retained target
@@ -9122,7 +9123,10 @@ routing or the existing `InputCapture` contract.
 the inspector also cancels. A drawing-free, excluded capture holder belongs to the
 canvas, identified by runtime id rather than a pointer into the inspector. It consumes
 buttons, keys and touch contacts begun under picking through their releases, then
-clears its own capture and queues its deletion. Thus deleting the window mid-press
+clears its own capture and queues its deletion. At that point it restores the last
+pointer position and ordinary hover without sending an application mouse-move event,
+so the next click also works when the browser sends no intervening move.
+Thus deleting the window mid-press
 cannot leak a release to an application control. It never clears another owner's
 capture; canvas teardown detaches it before deleting children. No picker capture
 exists, and no picker target lookup runs, before an explicit request.
@@ -9195,6 +9199,14 @@ control deleted in a tool's teardown, a tool closed whole, a flag or tree change
 effect at the next flush, two tools reading one frame and the box as every tool's; and
 `--scenario stats-overlay` holds both tools open over the settled Demo ("The stats
 overlay").
+
+**Visible application access.** The shared Demo shell has an **Inspector** toggle in
+its status bar in native and web windows. The hosted control gallery has an
+**Inspector** checkbox in its header even for pages without that shell. F12 remains
+an application shortcut. `Inspector::onOpenChangedCaller` sends the canvas and an
+open/closed integer for canvas-managed inspectors, including hide, the close button
+and direct deletion. Both entry points follow that notification without polling;
+embedded inspectors such as InspectorDemo stay owned by their page.
 
 **Open, close, toggle.** `open()` makes the canvas's inspector and its tree at once, so
 nodes can be opened and selected straight away; its counter lines are first set by its

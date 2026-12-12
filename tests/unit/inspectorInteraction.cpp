@@ -248,3 +248,45 @@ TEST_CASE("Inspector interaction: embedded highlight uses its actual parent coor
     CHECK(frame.w == targetRect.w+2*tools::InspectorHighlight::Edge);
     CHECK(frame.h == targetRect.h+2*tools::InspectorHighlight::Edge);
 }
+
+TEST_CASE("Inspector interaction: ending picking restores the resting pointer for ordinary input")
+{
+    Scene s;
+    const Point action=s.inspector->pickButton()->localPosToCanvas(Point(5, 5));
+    s.move(action.x, action.y);
+    s.start();
+    SUBCASE("selection release")
+    {
+        s.move(20, 20);
+        s.click();
+    }
+    SUBCASE("Escape")
+    {
+        s.move(20, 20);
+        s.canvas->inputModifierKey(keys::Escape, true);
+        s.canvas->inputModifierKey(keys::Escape, false);
+    }
+    SUBCASE("close while held")
+    {
+        s.move(300, 700); s.canvas->inputMouseButton(0, true);
+        s.move(20, 20);
+        tools::Inspector::close(s.canvas);
+        s.frames();
+        s.canvas->inputMouseButton(0, false);
+    }
+    SUBCASE("delete while held")
+    {
+        s.move(300, 700); s.canvas->inputMouseButton(0, true);
+        s.move(20, 20);
+        delete s.inspector;
+        s.canvas->inputMouseButton(0, false);
+    }
+    REQUIRE(s.canvas->inputCapture() == nullptr);
+    CHECK(s.presses == 0);
+    CHECK(input::getMousePosition().x == 20);
+    CHECK(input::getMousePosition().y == 20);
+    CHECK(HoveredControl == s.button);
+    // A browser sends no new mousemove before a click at the same position.
+    s.click();
+    CHECK(s.presses == 1);
+}

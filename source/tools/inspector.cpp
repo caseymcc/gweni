@@ -125,7 +125,16 @@ public:
         if(buttons.empty() && keys.empty() && touches.empty())
         {
             if(canvas && (canvas->inputCapture() == this))
+            {
                 canvas->setInputCapture(nullptr);
+                // The browser need not send another move before the next
+                // click. Restore position/hover once interception has drained,
+                // without dispatching a synthetic application mouse move.
+                if(point.x >= 0 && point.y >= 0)
+                    input::onMouseMoved(canvas, point.x, point.y, 0, 0);
+                else
+                    input::onMouseLeft(canvas);
+            }
             if(!retiring)
             {
                 retiring=true;
@@ -294,10 +303,15 @@ GWENI_CONTROL_CONSTRUCTOR(Inspector)
 #endif
 }
 
+event::Caller Inspector::onOpenChangedCaller;
+
 Inspector::~Inspector()
 {
+    // Notification observers must already see a closed inspector.
+    hide();
+    notifyClosed();
     cancelPicking();
-    if(auto *canvas=gweni_cast<controls::Canvas>(controls::Base::getControlById(m_updateCanvasId)))
+    if(auto *canvas=dynamic_cast<controls::Canvas *>(controls::Base::getControlById(m_updateCanvasId)))
         canvas->onUpdateComplete.removeHandler(this);
     // a sibling: its parent may be deleting its children, so it goes later
     if(m_highlight)
@@ -344,7 +358,7 @@ Inspector *Inspector::find(controls::Canvas *canvas)
 
         // one closed (close() or its button) and left for its delayed delete
         // is gone already
-        if(inspector && !canvas->isPendingDelete(inspector))
+        if(inspector && inspector->visible() && !canvas->isPendingDelete(inspector))
             return inspector;
     }
     return nullptr;
@@ -364,6 +378,10 @@ Inspector *Inspector::open(controls::Canvas *canvas)
     // counters wait for the first refresh, in the next update phase, where
     // the previous frame's canvas and renderer counts are one frame's
     inspector->refreshTree();
+    inspector->m_notifiedCanvasId=canvas->getControlId();
+    event::Info info(canvas);
+    info.integer=1;
+    onOpenChangedCaller.call(canvas, info);
     return inspector;
 }
 
@@ -456,11 +474,23 @@ void Inspector::setParent(controls::Base *parent)
             if(auto *canvas=m_highlight->getCanvas())
                 canvas->removeOverlay(m_highlight);
             m_highlight->setParent(parent);
-            if(auto *canvas=gweni_cast<controls::Canvas>(parent))
+            if(auto *canvas=dynamic_cast<controls::Canvas *>(parent))
                 canvas->addOverlay(m_highlight);
         }
     }
     syncUpdateSubscription();
+}
+
+void Inspector::notifyClosed()
+{
+    const size_t id=m_notifiedCanvasId;
+    m_notifiedCanvasId=size_t(-1);
+    if(auto *canvas=dynamic_cast<controls::Canvas *>(controls::Base::getControlById(id)))
+    {
+        event::Info info(canvas);
+        info.integer=0;
+        onOpenChangedCaller.call(canvas, info);
+    }
 }
 
 void Inspector::onVisibleChanged()
@@ -468,6 +498,7 @@ void Inspector::onVisibleChanged()
     ParentClass::onVisibleChanged();
     if(!visible())
     {
+        notifyClosed();
         cancelPicking();
         if(m_highlight) m_highlight->hide();
     }
@@ -532,7 +563,7 @@ void Inspector::syncUpdateSubscription()
 {
     controls::Canvas *canvas=getCanvas();
     const bool needed=canvas && visible() && (picking() || m_revealSelection);
-    auto *subscribed=gweni_cast<controls::Canvas>(controls::Base::getControlById(m_updateCanvasId));
+    auto *subscribed=dynamic_cast<controls::Canvas *>(controls::Base::getControlById(m_updateCanvasId));
     if(subscribed && (!needed || (subscribed != canvas)))
     {
         subscribed->onUpdateComplete.removeHandler(this);
@@ -859,7 +890,7 @@ controls::Base *Inspector::targetAt(const Point &canvasPoint)
         {
             ++m_targetLookupVisits;
             if(!incoming || control->hidden() || canvas->isPendingDelete(control)
-                || gweni_cast<Inspector>(control) || gweni_cast<InspectorHighlight>(control)
+                || gweni_cast<InspectorHighlight>(control)
                 || gweni_cast<InspectorPickCapture>(control))
                 return;
 
@@ -869,9 +900,12 @@ controls::Base *Inspector::targetAt(const Point &canvasPoint)
             // at a reserved overlay z. Child order alone cannot decide this.
             if(inside && (control != canvas) && (control->getAttachedZIndex() >= frontZ))
             {
-                target=control;
+                // Inspector windows occlude the application beneath them but
+                // are never targets. Their sibling highlight is nonblocking.
+                target=gweni_cast<Inspector>(control)?nullptr:control;
                 frontZ=control->getAttachedZIndex();
             }
+            if(gweni_cast<Inspector>(control)) return;
             const bool childrenClip=incoming && (!control->shouldClip() || inside);
             const PointF childPoint=control->transformsChildren()?control->toChildSpace(local):local;
 

@@ -105,6 +105,9 @@
 //               closes it and turns the button off, changing the canvas, and a
 //               second click opens it and turns the button on again (read
 //               through OpenGLCore's gweni_web_stats_overlay export)
+//    inspector  OpenGLCore: visible Inspector access; real mouse/key picking,
+//               row reveal, complete gestures, empty clicks, held Escape/F12,
+//               subsequent normal input and independent lookup inactivity
 //    depth      OpenGLCore.html at 1024x768 CSS: the depth view is closed and
 //               the shell's Depth button off; a click on the button opens the
 //               view and turns the button on, changing the canvas, and Escape
@@ -177,6 +180,8 @@
 //  viewport less the shell's 96 CSS px #output panel (web/shell.html).
 //  --out keeps the screenshots of each check there.
 //
+
+import { inspectorWorkflow } from './inspector.mjs';
 
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
@@ -777,6 +782,30 @@ async function checkDepthButton(s)
     else
         pass('depth', `the Depth button at (${first.rect.x}, ${first.rect.y}) opens the view and Escape closes it, the button following`);
     await context.close();
+}
+
+// inspector: visible shell entry, temporary picking and complete input gestures.
+async function checkInspector(s)
+{
+    const opened = await s.open('inspector', 'OpenGLCore.html?demo=ButtonDemo', { width: 1280, height: 800 + outputPanel });
+    if(!opened) return;
+    const { page, context } = opened;
+    const buttonState = () => page.evaluate(() => Module.ccall('gweni_web_inspector_button', 'string', [], []).split(','));
+    try
+    {
+        await inspectorWorkflow(page, {
+            openVisible: async () => {
+                const [x, y, w, h] = (await buttonState()).slice(0, 4).map(Number);
+                await page.mouse.click(x+w/2, y+h/2);
+            },
+            followsOpen: async open => (await buttonState())[4] === (open ? 'on' : 'off'),
+            settle: () => s.frames(page, 8),
+            shot: name => s.shot(page, { x: 0, y: 0, width: 1280, height: 800 }, `inspector-${name}`)
+        });
+        pass('inspector', 'visible access, hover/pick/reveal, empty click, held Escape/F12, normal input and lookup inactivity');
+    }
+    catch(e) { fail('inspector', e.message); }
+    finally { await context.close(); }
 }
 
 // RawInputDemo: its pad asks for raw keys (docs/architecture.md -> "The raw
@@ -1700,6 +1729,7 @@ async function main()
         ['opengl', () => checkOpenGLCore(s)],
         ['stats', () => checkStatsButton(s)],
         ['depth', () => checkDepthButton(s)],
+        ['inspector', () => checkInspector(s)],
         ['image', () => checkImage(s)],
         ['cjk', () => checkCjk(s, controlPage)],
         ['cjkfail', () => checkCjkFail(s, controlPage)],

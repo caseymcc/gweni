@@ -72,9 +72,13 @@ void openDepthViewOnce(controls::Canvas &canvas);
 //! (F9, Escape, the shell's Depth button, --depth-view, an export), and
 //! Module.gweniDepthViewSpacingChanged(factor) as its spacing factor
 //! (DepthView::spacingFactor()) changes, R and the open included, so a page's
-//! controls follow the view. Call once per canvas; never undone (the window
+//! controls follow the view. Also sends Module.gweniInspectorChanged(open)
+//! for the canvas-managed inspector. Call once per canvas; never undone (the window
 //! loop does not return in the browser).
 void tellPageOfDepthView(controls::Canvas *canvas);
+//! Inspector state/geometry for browser assertions. No input is dispatched.
+//! on=0/1 closes/opens; other values only read. JSON, logical canvas units.
+std::string inspectorState(controls::Canvas *canvas, int on);
 //! gweni_web_depth_view_spacing's work, in both apps: \p factor > 0 sets the
 //! open view's spacing factor (clamped to x0.1..x20, the front layer kept),
 //! anything else only reads; returns "view=open factor=<f>" or
