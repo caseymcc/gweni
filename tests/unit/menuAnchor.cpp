@@ -72,6 +72,7 @@
 #include <doctest/doctest.h>
 
 #include <algorithm>
+#include <memory>
 #include <vector>
 
 using namespace gweni;
@@ -783,10 +784,12 @@ struct ReopeningScene: Scene
 
         for(size_t i=0; i < owners.size(); ++i)
         {
+            controls::Menu *parent=i == 0 ? menu : descendants[i-1];
+
             REQUIRE(descendants[i]->visible());
             REQUIRE(owners[i]->isMenuOpen());
             REQUIRE_FALSE(owners[i]->isHovered());
-            REQUIRE_FALSE(menu->isKeyboardNavigating());
+            REQUIRE_FALSE(parent->isKeyboardNavigating());
             REQUIRE(owners[i]->isHighlighted());
             REQUIRE(followed(*this, descendants[i]));
         }
@@ -801,6 +804,7 @@ struct ReopeningScene: Scene
         for(size_t i=0; i < owners.size(); ++i)
         {
             CAPTURE(i);
+            CHECK_FALSE(owners[i]->isHovered());
             CHECK(descendants[i]->hidden());
             CHECK_FALSE(owners[i]->isMenuOpen());
             CHECK_FALSE(owners[i]->isHighlighted());
@@ -906,9 +910,9 @@ TEST_CASE("Menu anchor: reopening an anchored menu next to a different anchor cl
     scene.settle();
 
     // An invalid destination preserves the entire open chain.
-    controls::Base detached;
+    const auto detached=std::unique_ptr<controls::Base>(controls::newControl<controls::Base>());
 
-    scene.menu->openNextTo(&detached, controls::PopupPlacement::Below, 3);
+    scene.menu->openNextTo(detached.get(), controls::PopupPlacement::Below, 3);
     CHECK(scene.menu->getAnchor() == scene.box);
     for(controls::Menu *descendant : scene.descendants)
         CHECK(descendant->visible());
