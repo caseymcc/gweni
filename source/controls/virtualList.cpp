@@ -1383,11 +1383,8 @@ void VirtualList::releaseRow(Base *control)
 {
     if(MouseFocus && inRow(MouseFocus, control))
     {
-        Base *held=MouseFocus;
-
+        MouseFocus->mousePressCancelled();
         MouseFocus=nullptr;
-        if(Button *button=gweni_cast<Button>(held))
-            button->setDepressed(false);
     }
 
     if(KeyboardFocus && inRow(KeyboardFocus, control))

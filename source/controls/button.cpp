@@ -68,7 +68,7 @@ bool Button::containsCanvasPoint(int x, int y)
 
 void Button::onMouseClickLeft(int x, int y, bool down)
 {
-    if(isDisabled())
+    if(down && isDisabled())
         return;
 
     if(down)
@@ -79,7 +79,7 @@ void Button::onMouseClickLeft(int x, int y, bool down)
     }
     else
     {
-        if(m_depressed && containsCanvasPoint(x, y))
+        if(m_depressed && !isDisabled() && containsCanvasPoint(x, y))
         {
             onPress(event::Info(this));
         }
@@ -92,7 +92,7 @@ void Button::onMouseClickLeft(int x, int y, bool down)
 
 void Button::onMouseClickRight(int x, int y, bool down)
 {
-    if(isDisabled())
+    if(down && isDisabled())
         return;
 
     if(down)
@@ -103,7 +103,7 @@ void Button::onMouseClickRight(int x, int y, bool down)
     }
     else
     {
-        if(m_depressed && containsCanvasPoint(x, y))
+        if(m_depressed && !isDisabled() && containsCanvasPoint(x, y))
         {
             onRightPress(event::Info(this));
         }
@@ -112,6 +112,11 @@ void Button::onMouseClickRight(int x, int y, bool down)
         MouseFocus=nullptr;
         onUpCaller.call(this);
     }
+}
+
+void Button::mousePressCancelled()
+{
+    setDepressed(false);
 }
 
 void Button::setDepressed(bool b)

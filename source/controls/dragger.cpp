@@ -24,7 +24,7 @@ GWENI_CONTROL_CONSTRUCTOR(Dragger)
 
 void Dragger::onMouseClickLeft(int x, int y, bool down)
 {
-    if(m_disabled)
+    if(down && isDisabled())
         return;
 
     const bool wasDepressed=m_depressed;
@@ -51,6 +51,15 @@ void Dragger::onMouseClickLeft(int x, int y, bool down)
     // splitter bar) shows it on the next frame.
     if(m_depressed != wasDepressed)
         redraw();
+}
+
+void Dragger::mousePressCancelled()
+{
+    if(!m_depressed)
+        return;
+
+    m_depressed=false;
+    redraw();
 }
 
 void Dragger::onMouseMoved(int x, int y, int deltaX, int deltaY)

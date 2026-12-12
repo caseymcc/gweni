@@ -63,7 +63,7 @@ GWENI_CONTROL_CONSTRUCTOR(DataTableColumnGrip)
 // is more than it asks for: its edge follows the mouse from where it is drawn.
 void DataTableColumnGrip::onMouseClickLeft(int x, int /*y*/, bool down)
 {
-    if(isDisabled() || !m_table)
+    if(down && (isDisabled() || !m_table))
         return;
 
     const bool wasDragging=m_dragging;
@@ -83,6 +83,15 @@ void DataTableColumnGrip::onMouseClickLeft(int x, int /*y*/, bool down)
 
     if(m_dragging != wasDragging)
         redraw();
+}
+
+void DataTableColumnGrip::mousePressCancelled()
+{
+    if(!m_dragging)
+        return;
+
+    m_dragging=false;
+    redraw();
 }
 
 void DataTableColumnGrip::onMouseMoved(int x, int /*y*/, int /*deltaX*/, int /*deltaY*/)

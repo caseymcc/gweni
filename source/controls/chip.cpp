@@ -62,7 +62,7 @@ void Chip::setClickable(bool clickable)
     {
         // a press it was holding is let go: the release, which a chip that
         // is not clickable no longer takes, would have given the mouse back
-        setDepressed(false);
+        mousePressCancelled();
         if(MouseFocus == this)
             MouseFocus=nullptr;
     }

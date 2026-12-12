@@ -60,6 +60,7 @@ public:
     static constexpr int Width=5;
 
     void onMouseClickLeft(int x, int y, bool down) override;
+    void mousePressCancelled() override;
     void onMouseMoved(int x, int y, int deltaX, int deltaY) override;
 
     bool isDragging() const { return m_dragging; }

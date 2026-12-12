@@ -959,6 +959,31 @@ double Base::nextCaretBlinkTime()
     return -std::numeric_limits<double>::infinity();
 }
 
+void Base::setDisabled(bool active)
+{
+    if(m_disabled == active)
+        return;
+
+    m_disabled=active;
+    if(active && MouseFocus)
+    {
+        // Only the captured holder can have a press to cancel. Its virtual
+        // disabled state may include this ancestor (a segment's row), but
+        // ordinary children do not inherit their parent's disabled flag.
+        Base *holder=MouseFocus;
+        for(Base *ancestor=holder; ancestor; ancestor=ancestor->getParent())
+        {
+            if(ancestor == this)
+            {
+                if(holder->isDisabled())
+                    holder->mousePressCancelled();
+                break;
+            }
+        }
+    }
+    redraw();
+}
+
 void Base::redraw()
 {
     updateColors();

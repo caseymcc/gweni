@@ -1165,14 +1165,13 @@ public:
     virtual void focus();
     virtual void unfocus();
 
-    virtual void setDisabled(bool active)
-    {
-        if(m_disabled == active)
-            return;
+    //! Cancels only this holder's local mouse press state, without firing
+    //! click/up events or releasing MouseFocus. The physical release still
+    //! goes to the holder and ends capture; owners that drop capture call
+    //! this first. No-op for controls without local press state.
+    virtual void mousePressCancelled() {}
 
-        m_disabled=active;
-        redraw();
-    }
+    virtual void setDisabled(bool active);
 
     virtual bool isDisabled()
     {

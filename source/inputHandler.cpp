@@ -234,6 +234,7 @@ void onCanvasThink(controls::Base *control)
     if(MouseFocus && !MouseFocus->visible())
     {
         const bool captured=(MouseFocus->getCanvas() == control);
+        MouseFocus->mousePressCancelled();
         MouseFocus=nullptr;
 
         // its holder hidden, the hover goes to what is under the mouse
