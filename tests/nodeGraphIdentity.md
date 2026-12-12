@@ -86,3 +86,87 @@ This leaves Base's never-reused IDs, delayed menu-target resolution, dying-node
 link protection, and every scenario assertion and locality budget intact.
 The test belongs in a new `tests/unit/*.cpp` with an opening coverage comment;
 the existing glob and doctest discovery need no registration change.
+
+## Shared classifier and deterministic regression
+
+`examples/openglcore/nodeGraphIdentity.h` now captures scalar control IDs
+while nodes are live and finds a current node whose ID is absent from that
+snapshot. `runNodeGraphScenario` uses these same functions for Add Math,
+Add Value after Delete and intervening frames, and Add Mix in Delete's input
+batch. All title, position, link, menu, locality, layout, settled-frame and
+teardown assertions and budgets are unchanged. No production code or public
+API changed; the header needs no GL, app or capture library.
+
+`tests/unit/nodeGraphIdentity.cpp` contains one case:
+`NodeGraph scenario identifies a new node at a reused address`.
+It initializes real Nodes with the headless skin, explicitly destroys one,
+then placement-constructs its replacement in the same aligned owned storage.
+RAII ends the placement lifetime without freeing that storage. It checks
+same address/different ID, replacement classification with a survivor first
+in the live list, unchanged-node and survivor-only null results, and a null
+result after capturing the replacement. It also verifies the original ID
+stays unresolvable while the replacement's ID resolves to the replacement.
+
+### Falsification
+
+Saved the exact ID-based header as
+`$MM_TASK_DIR/step2/nodeGraphIdentity.h.pre-mutation`. Temporarily changed
+both keys in `examples/openglcore/nodeGraphIdentity.h:24,32`:
+
+```cpp
+node->getControlId()  // before and restored
+reinterpret_cast<size_t>(node)  // temporary old address identity
+```
+
+This changes only snapshot capture and membership classification.
+`cmake --build build_linux_x64_debug --target gweni_unit_tests -j 8`
+exited 0 with the mutation active. Both commands below then exited 1,
+executing the intended case without a render lock:
+
+```sh
+build_linux_x64_debug/tests/gweni_unit_tests \
+  --test-case='NodeGraph scenario identifies a new node at a reused address'
+build_linux_x64_debug/tests/gweni_unit_tests \
+  --source-file='*nodeGraphIdentity.cpp'
+```
+
+Both reached `tests/unit/nodeGraphIdentity.cpp:67`,
+`CHECK(found == replacement)`: actual `found` was null, expected a nonnull
+replacement (doctest rendered the pointer comparison as `nullptr == 1`).
+The logged values were:
+
+| Run | Original address | Replacement address | Original ID | Replacement ID | Survivor ID |
+| --- | --- | --- | --- | --- | --- |
+| Single case | 140735877885808 | 140735877885808 | 8 | 16 | 0 |
+| Containing file | 140734224586672 | 140734224586672 | 8 | 16 | 0 |
+
+Each run executed 1 case and 9 assertions: 8 passed and only the replacement
+assertion failed. Other failing cases in the containing-file run: **none**;
+this focused file contains one case. Thus no-new and survivor-only checks
+also passed under the old rule.
+
+Restored the saved header bytes exactly, with equality checked before
+rebuilding. Saved and restored SHA-256:
+`d9b43c48a0a2c12a97ae335497854dc79e5575e13606c72c2b85980e9ce1928d`.
+Both selectors had passed before mutation after fixing the fixture's skin
+initialization order; the initial setup assertion is retained in logs and
+is not counted as falsification.
+
+Raw commands, outputs and statuses are in `$MM_TASK_DIR/step2/`:
+`configure.*`, `build.*`, `fixture-build.*`, `initial-{single,file}.log`,
+`fixed-fixture-{single,file}.log`, `mutated-build.*`,
+`mutated-{single,file}.log`, `mutation.log` and `restoration.log`.
+
+### Restored checks for step 2
+
+`./generate.sh linux` and the restored full
+`cmake --build build_linux_x64_debug -j 8` both exited 0, without locks.
+Debug assertions remain enabled (`-g`, no `NDEBUG`); Vulkan and tests remain
+ON. After exact restoration and rebuilding, both commands above exited 0:
+each executed 1 case and all 9 assertions passed. CTest discovery confirmed
+exactly one matching `unit:` registration, with no `gpu` label. Evidence:
+`restored-build.*`, `restored-{single,file}.log` and
+`regression-registration.json` under `$MM_TASK_DIR/step2/`.
+
+The focused context and full context/headless verification remain for step 3.
+This harness-only change has no visible UI or sample-image change.

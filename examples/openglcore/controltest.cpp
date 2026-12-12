@@ -2493,6 +2493,7 @@
 #include <GLFW/glfw3.h>
 #include <gweni/utils/filesystem.h>
 #include "capture.h"
+#include "nodeGraphIdentity.h"
 #include "terminalPty.h"
 #include <gweni/app/frameStats.h>
 #include <gweni/app/keys.h>
@@ -14846,12 +14847,6 @@ static bool runNodeGraphScenario(Session &s, const std::string &shotDir, bool &p
     // and no link reaches the dying pin.
     {
         Menu *menu=graph->getContextMenu();
-        auto newNode=[&](const std::vector<Node *> &before) -> Node * {
-            for(Node *node : graph->getNodes())
-                if(std::find(before.begin(), before.end(), node) == before.end())
-                    return node;
-            return nullptr;
-        };
         // a link dragged out of the pin and let go at the graph point, the
         // menu laid out after it
         auto dropAt=[&](Pin *pin, const gweni::PointF &point) {
@@ -14893,13 +14888,13 @@ static bool runNodeGraphScenario(Session &s, const std::string &shotDir, bool &p
         // no Delete: the new Math node's In is linked to the UV pin
         Pin *uv=findPin(coord, "UV");
         size_t links=graph->getLinks().size();
-        std::vector<Node *> before=graph->getNodes();
+        auto before=gweni::controltest::captureNodeIds(graph->getNodes());
 
         dropAt(uv, gweni::PointF(40.0f, 420.0f));
         pick("Add Math");
         renderFrames(s, 2);
 
-        Node *linked=newNode(before);
+        Node *linked=gweni::controltest::findNewNode(graph->getNodes(), before);
         const size_t linkedLinks=linkCount(linked);
 
         check(linked && (linked->getTitle() == "Math") && atDrop(linked), "Add Math made no Math node at the drop");
@@ -14913,7 +14908,7 @@ static bool runNodeGraphScenario(Session &s, const std::string &shotDir, bool &p
         clickMouse(s, titleOf(coord).x, titleOf(coord).y);
         renderFrames(s, 1);
         check(graph->getSelectedNodes() == std::vector<Node *>{coord}, "a click did not select Texture Coordinate");
-        before=graph->getNodes();
+        before=gweni::controltest::captureNodeIds(graph->getNodes());
         dropAt(uv, gweni::PointF(230.0f, 430.0f));
         key(GLFW_KEY_DELETE);
         renderFrames(s, 3);
@@ -14925,7 +14920,7 @@ static bool runNodeGraphScenario(Session &s, const std::string &shotDir, bool &p
         pick("Add Value");
         renderFrames(s, 2);
 
-        Node *afterDelete=newNode(before);
+        Node *afterDelete=gweni::controltest::findNewNode(graph->getNodes(), before);
         const size_t afterDeleteLinks=linkCount(afterDelete);
 
         check(afterDelete && (afterDelete->getTitle() == "Value") && atDrop(afterDelete),
@@ -14942,14 +14937,14 @@ static bool runNodeGraphScenario(Session &s, const std::string &shotDir, bool &p
         clickMouse(s, titleOf(rampNode).x, titleOf(rampNode).y);
         renderFrames(s, 1);
         check(graph->getSelectedNodes() == std::vector<Node *>{rampNode}, "a click did not select Color Ramp");
-        before=graph->getNodes();
+        before=gweni::controltest::captureNodeIds(graph->getNodes());
         dropAt(rampColor, gweni::PointF(560.0f, 470.0f));
         key(GLFW_KEY_DELETE);
         check(canvas->isPendingDelete(rampNode), "Delete did not remove Color Ramp");
         links=graph->getLinks().size();
         pick("Add Mix");
 
-        Node *sameBatch=newNode(before);
+        Node *sameBatch=gweni::controltest::findNewNode(graph->getNodes(), before);
         const size_t sameBatchLinks=linkCount(sameBatch);
 
         check(sameBatch && (sameBatch->getTitle() == "Mix") && atDrop(sameBatch),
