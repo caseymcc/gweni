@@ -8,12 +8,16 @@
 
 #include <gweni/anim.h>
 #include <gweni/gweni.h>
+#include <gweni/inputHandler.h>
+#include <gweni/dragAndDrop.h>
 #include <gweni/controls/separator.h>
 #include <gweni/platforms/baseRender.h>
 #include <gweni/skin.h>
 #include <gweni/utility.h>
 
 #include <algorithm>
+#include <cmath>
+#include <set>
 
 namespace gweni
 {
@@ -67,6 +71,106 @@ std::vector<InspectorNode *> childNodes(controls::TreeNode *node)
 }
 
 }//namespace
+
+// The canvas owns this small, drawing-free control, rather than the inspector:
+// cancelling/deleting the window must not let a held release reach the app.
+// Runtime ids let it outlive the inspector without following a stale pointer.
+class InspectorPickCapture: public controls::Base, public controls::InputCapture
+{
+public:
+    GWENI_CONTROL_INLINE(InspectorPickCapture, controls::Base)
+    {
+        setExcludedFromStats(true);
+        setMouseInputEnabled(false);
+        setKeyboardInputEnabled(false);
+        setTabable(false);
+#if GWENI_ANIMATE
+        anim::add(this, new RefreshAnimation<InspectorPickCapture>());
+#endif
+    }
+    GWENI_DRAWS_NOTHING
+
+    ~InspectorPickCapture() override
+    {
+        if(canvas && (canvas->inputCapture() == this))
+            canvas->setInputCapture(nullptr);
+    }
+
+    Inspector *owner() const
+    {
+        Inspector *inspector=gweni_cast<Inspector>(controls::Base::getControlById(inspectorId));
+        if(!inspector || !canvas || (inspector->getCanvas() != canvas) || !inspector->visible())
+            return nullptr;
+        for(controls::Base *at=inspector; at && (at != canvas); at=at->getActualParent())
+            if(canvas->isPendingDelete(at))
+                return nullptr;
+        return inspector;
+    }
+
+    void refresh()
+    {
+        if(!canvas || (canvas->inputCapture() != this))
+        {
+            buttons.clear(); keys.clear(); touches.clear();
+            cancel();
+        }
+        else if(!owner())
+            cancel();
+    }
+
+    void cancel()
+    {
+        active=false;
+        // Never clear a capture installed by somebody else.
+        if(buttons.empty() && keys.empty() && touches.empty())
+        {
+            if(canvas && (canvas->inputCapture() == this))
+                canvas->setInputCapture(nullptr);
+            if(!retiring)
+            {
+                retiring=true;
+                delayedDelete();
+            }
+        }
+    }
+
+    void captureMouseMoved(int x, int y, int, int) override
+    {
+        point=Point(x, y);
+        refresh();
+    }
+    void captureMouseButton(int button, bool down) override
+    {
+        if(down) buttons.insert(button);
+        else buttons.erase(button);
+        refresh();
+        if(!active) cancel();
+    }
+    void captureKey(int key, bool down) override
+    {
+        if(down) keys.insert(key);
+        else keys.erase(key);
+        refresh();
+        if(down && (key == gweni::keys::Escape)) cancel();
+        if(!active) cancel();
+    }
+    void captureTouch(int id, TouchPhase phase, float x, float y) override
+    {
+        point=Point(int(std::lround(x)), int(std::lround(y)));
+        if(phase == TouchPhase::Down) touches.insert(id);
+        if((phase == TouchPhase::Up) || (phase == TouchPhase::Cancel)) touches.erase(id);
+        refresh();
+        if(!active) cancel();
+    }
+    void captureCanvasDeleted(controls::Canvas *) override { canvas=nullptr; active=false; }
+
+    controls::Canvas *canvas=nullptr;
+    size_t inspectorId=size_t(-1);
+    bool active=true;
+    bool retiring=false;
+    Point point;
+    std::set<int> buttons, keys, touches;
+};
 
 ///////////////////////////////////////////////////////////////////////////
 // InspectorNode
@@ -165,6 +269,7 @@ GWENI_CONTROL_CONSTRUCTOR(Inspector)
 
 Inspector::~Inspector()
 {
+    cancelPicking();
     // a sibling: its parent may be deleting its children, so it goes later
     if(m_highlight)
     {
@@ -253,10 +358,82 @@ void Inspector::setLine(controls::Label *label, const String &text)
         ++m_textSets;
 }
 
+bool Inspector::beginPicking()
+{
+    controls::Canvas *canvas=getCanvas();
+    if(!canvas || !visible() || canvas->isPendingDelete(this))
+        return false;
+    if(picking() || m_pickRequested)
+        return true;
+    if(canvas->inputCapture() || canvas->touchInProgress()
+        || (draganddrop::isDragging() && (draganddrop::dragCanvas() == canvas)))
+        return false;
+    // Only an activation gesture belonging to this inspector may defer. A
+    // touch's canvas capture, or an application mouse/key hold, is refused.
+    if(canvas->inputInProgress())
+    {
+        const auto within=[this](controls::Base *control)
+        {
+            for(; control; control=control->getActualParent())
+                if(control == this) return true;
+            return false;
+        };
+        const bool mouseHeld=input::isLeftMouseDown() || input::isRightMouseDown() || input::isMiddleMouseDown();
+        if((mouseHeld && !within(MouseFocus))
+            || (!mouseHeld && !within(KeyboardFocus)))
+            return false;
+    }
+    m_pickRequested=true;
+    m_pickCanvasId=canvas->getControlId();
+    return true;
+}
+
+bool Inspector::picking() const
+{
+    auto *capture=gweni_cast<InspectorPickCapture>(controls::Base::getControlById(m_pickCaptureId));
+    return capture && capture->active && capture->canvas && (capture->canvas->inputCapture() == capture);
+}
+
+void Inspector::cancelPicking()
+{
+    m_pickRequested=false;
+    if(auto *capture=gweni_cast<InspectorPickCapture>(controls::Base::getControlById(m_pickCaptureId)))
+        capture->cancel();
+    m_pickCaptureId=size_t(-1);
+}
+
+void Inspector::onVisibleChanged()
+{
+    ParentClass::onVisibleChanged();
+    if(!visible()) cancelPicking();
+}
+
+void Inspector::refreshPicking()
+{
+    controls::Canvas *canvas=getCanvas();
+    if(auto *capture=gweni_cast<InspectorPickCapture>(controls::Base::getControlById(m_pickCaptureId)))
+        capture->refresh();
+    if(!m_pickRequested) return;
+    if(!canvas || (canvas->getControlId() != m_pickCanvasId) || !visible()
+        || canvas->isPendingDelete(this) || canvas->inputCapture())
+    {
+        m_pickRequested=false;
+        return;
+    }
+    if(canvas->inputInProgress()) return;
+    auto *capture=canvas->newChild<InspectorPickCapture>();
+    capture->canvas=canvas;
+    capture->inspectorId=getControlId();
+    capture->point=input::getMousePosition();
+    m_pickCaptureId=capture->getControlId();
+    m_pickRequested=false;
+    canvas->setInputCapture(capture);
+}
+
 void Inspector::refresh()
 {
-    if(!m_canvas)
-        m_canvas=getCanvas();
+    refreshPicking();
+    m_canvas=getCanvas();
     if(!m_canvas)
         return;
 
@@ -517,7 +694,8 @@ controls::Base *Inspector::targetAt(const Point &canvasPoint)
         {
             ++m_targetLookupVisits;
             if(!incoming || control->hidden() || canvas->isPendingDelete(control)
-                || gweni_cast<Inspector>(control) || gweni_cast<InspectorHighlight>(control))
+                || gweni_cast<Inspector>(control) || gweni_cast<InspectorHighlight>(control)
+                || gweni_cast<InspectorPickCapture>(control))
                 return;
 
             const bool inside=contains(local, Rect(0, 0, control->getWidth(), control->getHeight()));
@@ -604,7 +782,7 @@ void Inspector::childrenOf(const controls::Base *parent, std::vector<controls::B
     out.clear();
     for(controls::Base *child : parent->getActualChildren())
     {
-        if((child != this) && (child != m_highlight))
+        if((child != this) && (child != m_highlight) && !gweni_cast<InspectorPickCapture>(child))
             out.push_back(child);
     }
 }

@@ -775,6 +775,12 @@ public:
     /// A canvas deleted with a capture set tells it (captureCanvasDeleted).
     void setInputCapture(InputCapture *capture) { m_inputCapture=capture; }
     InputCapture *inputCapture() const { return m_inputCapture; }
+    //! Whether a pointer/touch gesture or held keyboard press is unfinished.
+    //! Tools that must consume a whole gesture can wait for this to become
+    //! false before taking capture. Does not change capture or input state.
+    bool inputInProgress() const;
+    //! A finger owns routing until its Up/Cancel, even if it uses mouse input.
+    bool touchInProgress() const { return m_touchId >= 0; }
     /// \}
 
     /// \sect{Input}

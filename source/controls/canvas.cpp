@@ -1172,6 +1172,22 @@ static uint32_t pressBit(int button)
     return ((button >= 0) && (button < 32)) ? (uint32_t(1) << button) : 0;
 }
 
+bool Canvas::inputInProgress() const
+{
+    if(m_scenePresses || m_uiPresses || (m_touchId >= 0)
+        || input::isLeftMouseDown() || input::isRightMouseDown() || input::isMiddleMouseDown()
+        || (MouseFocus && (MouseFocus->getCanvas() == this))
+        || (draganddrop::isDragging() && (draganddrop::dragCanvas() == this)))
+        return true;
+    for(int key=keys::Invalid+1; key < keys::KeysCount; ++key)
+        if(input::isKeyDown(key))
+            return true;
+    for(int key=rawkeys::Unknown+1; key < rawkeys::Count; ++key)
+        if(input::isRawKeyDown(key))
+            return true;
+    return false;
+}
+
 bool Canvas::inputMouseButton(int button, bool down)
 {
     const uint32_t bit=pressBit(button);

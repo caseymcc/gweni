@@ -9087,6 +9087,23 @@ without consuming ordinary hover's stale flag. Opening an inspector schedules no
 target queries. Repeating an unchanged query visits no geometry nodes, independently
 observable through `targetLookupVisits()`.
 
+**Temporary input ownership.** `beginPicking()` requests capture in a later update,
+after the activation button/key has been released; `pickingPending()` distinguishes
+that wait from `picking()`. Another capture (including DepthView), a live drag, a
+finger's gesture or an unfinished application press refuses the request. Only an
+activation gesture belonging to the inspector may finish before arming. The canvas's
+read-only `inputInProgress()` and `touchInProgress()` queries do not change input
+routing or the existing `InputCapture` contract.
+
+`cancelPicking()` and Escape retain selection. Hiding, closing, removing or deleting
+the inspector also cancels. A drawing-free, excluded capture holder belongs to the
+canvas, identified by runtime id rather than a pointer into the inspector. It consumes
+buttons, keys and touch contacts begun under picking through their releases, then
+clears its own capture and queues its deletion. Thus deleting the window mid-press
+cannot leak a release to an application control. It never clears another owner's
+capture; canvas teardown detaches it before deleting children. No picker capture
+exists, and no picker target lookup runs, before an explicit request.
+
 **Its own work is not the app's.** It refreshes once a frame, at the start of the update
 phase, from an animation of its own, reading the frame before, and sets a label only
 when its string changes. Two things keep what it shows the app's alone:

@@ -21,6 +21,7 @@ namespace tools
 {
 
 class Inspector;
+class InspectorPickCapture;
 
 //! A node of the Inspector's tree: one control, its children's nodes made only
 //! when it is first opened (a placeholder node until then shows its toggle).
@@ -144,6 +145,19 @@ public:
     //! independently of renderer writes.
     size_t targetLookupVisits() const { return m_targetLookupVisits; }
 
+    //! Requests temporary input interception, armed in a later update only
+    //! after the activation gesture has finished. Returns false for another
+    //! capture, a drag/touch or an unfinished application gesture. A gesture
+    //! on this inspector may finish normally before arming. No capture owner
+    //! is replaced. Embedded inspectors use the same canvas-local policy.
+    bool beginPicking();
+    //! Cancels a pending or active request, retaining selection. Held buttons,
+    //! keys and touch contacts begun under picking are consumed through their
+    //! release, even when this inspector is hidden, removed or deleted.
+    void cancelPicking();
+    bool picking() const;
+    bool pickingPending() const { return m_pickRequested; }
+
     //! Reads the previous frame's counters and the selected control's state
     //! and sets what changed. Its animation calls it once a frame, at the start
     //! of the canvas's update phase; without GWENI_ANIMATE the app calls it.
@@ -195,6 +209,12 @@ public:
 private:
     friend class InspectorNode;
     friend class InspectorHighlight;
+    friend class InspectorPickCapture;
+    void refreshPicking();
+    void onVisibleChanged() override;
+    bool m_pickRequested=false;
+    size_t m_pickCanvasId=size_t(-1);
+    size_t m_pickCaptureId=size_t(-1);
 
     void setLine(controls::Label *label, const String &text);
     //! Brings the tree in line with the canvas's, when treeSerial() moved.
