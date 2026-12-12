@@ -6738,14 +6738,22 @@ two programs and the draws. What follows describes both together:
   - *Browsing is the app's.* gweni's `platform::fileOpen`, `fileSave` and
     `folderOpen` are stubs that return cancelled, so the field shows no dialog:
     `setBrowseHandler((current, mode, filters, reply))` gives the app's, the button is
-    hidden without one, and a click (or `browse()`) calls it with the text,
-    `setMode(OpenFile|SaveFile|Folder)` and `setFilters` (a name and its patterns,
+    hidden without one, and a click, Alt+Down or F4 on the focused field (or
+    `browse()`) calls it with the text, `setMode(OpenFile|SaveFile|Folder)` and `setFilters` (a name and its patterns,
     which gweni does not match: they are the dialog's). The reply, called at once or
     later with the path chosen ("" for none), holds the field's control id and the
     request's serial, as ColorEdit's eyedropper reply does: one for a field deleted
     meanwhile finds none, and a second reply, one for a request a later `browse()` or
     a new handler superseded, and one after the field was disabled or made read-only
-    (which drop the pending request) are not taken (`takeReply`).
+    (which drop the pending request) are not taken (`takeReply`). Held browse
+    keys ask once per press, whether the reply is pending or immediate; release
+    (even Alt before Down) or losing focus rearms the field's local key state.
+    A new press supersedes a pending request, and asking commits no typed text
+    and invalidates nothing. The state is set before the handler is called,
+    since it can move focus, replace itself or delete the field synchronously.
+    Without a handler both shortcuts pass through as for a plain TextBox; with
+    one, disabled or read-only fields consume them without asking. Other keys,
+    including Ctrl+O, keep their inherited behavior.
   - *A path taken is the user's pick.* A reply and a drop go through one `takePath`:
     the whole text replaced as a paste (`setEditedText` and one Paste-kind undo step,
     so Ctrl+Z gives the text before it back and a mixed field is given its value),
@@ -6786,12 +6794,15 @@ two programs and the draws. What follows describes both together:
     Escape cancels its edit, its mode (`PropertyEditorHints::pathMode`: "open",
     "save", "folder") and exists-validator (`pathMustExist`) from the hints; its
     filters and browse handler are set on the row's editor.
-  `tests/unit/filePathEditor.cpp` pins the button, the reply-by-id rule, the
-  validators and the drop headless (the handler gets the text and filters as
-  values, which a reply in the call leaves as they were); `--scenario file-path` holds the costs and pixels
+  `tests/unit/filePathEditor.cpp` pins the button, keyboard browsing and held-key/focus
+  rearming, the reply-by-id rule, the validators and the drop headless (the handler
+  gets the text and filters as values, which a reply in the call leaves as they
+  were); `--scenario file-path` holds the costs and pixels
   on FilePathDemo (ControlTest's `--list`), whose handlers answer from a list at once
   and on a canvas timer, beside a validated field, path package sources and a
-  PropertyGrid with a path row.
+  PropertyGrid with a path row. Its F4 and Alt+Down checks settle focus first,
+  measure only the affected field's writes and pixels, and check the grid's
+  forwarded row, value and full edit lifecycle.
 - **The stepper.** `controls::Stepper` (`include/gweni/controls/stepper.h`) is a
   multi-step flow (Material's and MUI's Stepper, Qt's QWizard): numbered steps in a
   header and a page per step, one shown at a time. `addStep(title, subtitle)` returns

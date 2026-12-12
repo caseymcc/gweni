@@ -1457,14 +1457,19 @@
  *                 config field and its extension retyped as "json", a source
  *                 button's path package dragged onto the config field and
  *                 dropped (the source button not left pressed), the property
- *                 grid's path row's button, a long path in the texture field
+ *                 grid's path row's button, F4 on the focused texture field,
+ *                 Alt+Down on the grid field (checking grid onEdit row/value
+ *                 forwarding), a long path in the texture field
  *                 selected with Shift+Home (no pixel under its browse button
  *                 changed), and the export field asking again and deleted
  *                 before its answer.
+ *                 Both browse shortcuts ignore held repeats and pass through
+ *                 without a handler (the unit tests drive the repeat clock).
  *                 One line
  *                   file-path settled_start=yes|no reply_at_once=yes|no
  *                   reply_later=yes|no validator=yes|no drop=yes|no
- *                   grid_row=yes|no selection_clipped=yes|no
+ *                   grid_row=yes|no keyboard_f4=yes|no
+ *                   keyboard_alt_down_grid=yes|no selection_clipped=yes|no
  *                   late_reply=yes|no settled=yes|no
  *                   ids_back=yes|no
  *                 reports the checks: each reply sets the path and commits
@@ -19030,7 +19035,12 @@ static bool runKeyBindingScenario(Session &s, const std::string &shotDir, bool &
 // validator shows its message and clears it; a path package dragged from a
 // source button highlights the field it is over, in a frame writing that
 // field's ids alone, and its drop sets the path, the source Button not left
-// pressed; the property grid's path row browses as the fields do; a field's
+// pressed; the property grid's path row browses as the fields do. F4 on the
+// focused texture field and Alt+Down on the grid field commit through the same
+// lifecycle, forwarding the correct row/value through grid onEdit. With focus
+// settled, each key reply writes and changes pixels only inside its field, in
+// at most one pass. Held keys ask once per press; without a handler they pass
+// through. A field's
 // selection is cut at its browse button.
 //-----------------------------------------------------------------------------
 
@@ -19043,6 +19053,21 @@ struct FilePathPhases: public gweni::event::Handler
     void edited(gweni::event::Info info) { phases.push_back(static_cast<int>(info.integer)); }
 
     std::vector<int> phases;
+};
+
+// Records the grid's forwarding, including which row and the value at each phase.
+struct FilePathGridEdits: public gweni::event::Handler
+{
+    void edited(gweni::event::Info info)
+    {
+        phases.push_back(static_cast<int>(info.integer));
+        rows.push_back(info.control);
+        values.push_back(info.string);
+    }
+
+    std::vector<int> phases;
+    std::vector<gweni::controls::Base *> rows;
+    std::vector<gweni::String> values;
 };
 
 const std::vector<int> g_filePathWholeEdit{
@@ -19310,6 +19335,68 @@ static bool runFilePathScenario(Session &s, const std::string &shotDir, bool &pa
         if(gweni::KeyboardFocus)
             gweni::KeyboardFocus->unfocus();
         renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+    }
+
+    // Keyboard replies start with a different path and focus already settled:
+    // only the edited field may write or change pixels in the measured frame.
+    {
+        std::vector<uint8_t> before;
+        texture->setText("assets/textures/old.png");
+        texture->focus();
+        texture->moveCaretToend();
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+        recorder.phases.clear();
+        const std::set<size_t> ids=filePathIds({texture});
+        const size_t requests=demo->textureRequests();
+        const std::string want=gweni::FilePathDemo::texturePaths()[requests%gweni::FilePathDemo::texturePaths().size()];
+
+        glfwKey(s, GLFW_KEY_F4, GLFW_PRESS, 0);
+        glfwKey(s, GLFW_KEY_F4, GLFW_RELEASE, 0);
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        const size_t outside=differencesOutsideRects(s, before, frame.pixels, {texture->getCanvasBounds()});
+        const size_t inside=differencesInsideRect(s, before, frame.pixels, texture->getCanvasBounds());
+        checks.check("keyboard_f4", texture->getText() == want && recorder.phases == g_filePathWholeEdit
+            && demo->textureRequests() == requests+1 && !texture->isBrowsing() && inside > 0
+            && filePathFrameWithin(frame, ids) && frame.passes <= 1 && outside == 0,
+            "the text is \""+texture->getText()+"\" (wanted \""+want+"\"), onEdit "
+            +filePathPhasesText(recorder.phases)+", "+filePathFrameText(frame, ids)+", "
+            +std::to_string(inside)+" pixels changed inside, "+std::to_string(outside)+" outside the field");
+        idleWork+=settleCodeEditor(s, before);
+    }
+    {
+        std::vector<uint8_t> before;
+        FilePathEditor *field=demo->gridField();
+        gweni::controls::PropertyRow *row=nullptr;
+        for(auto *parent=field->getParent(); parent && !row; parent=parent->getParent())
+            row=gweni::gweni_cast<gweni::controls::PropertyRow>(parent);
+        field->setText("assets/meshes/old.obj");
+        field->focus();
+        field->moveCaretToend();
+        renderFrames(s, 1);
+        idleWork+=settleCodeEditor(s, before);
+        recorder.phases.clear();
+        FilePathGridEdits gridEdits;
+        demo->grid()->onEdit.add(&gridEdits, &FilePathGridEdits::edited);
+        const std::set<size_t> ids=filePathIds({field});
+        const std::string want="assets/meshes/lamp_hi.obj";
+
+        glfwKey(s, GLFW_KEY_DOWN, GLFW_PRESS, GLFW_MOD_ALT);
+        glfwKey(s, GLFW_KEY_DOWN, GLFW_RELEASE, GLFW_MOD_ALT);
+        const CodeEditorFrame frame=codeEditorFrame(s);
+        const size_t outside=differencesOutsideRects(s, before, frame.pixels, {field->getCanvasBounds()});
+        const size_t inside=differencesInsideRect(s, before, frame.pixels, field->getCanvasBounds());
+        const bool forwarded=row && gridEdits.phases == g_filePathWholeEdit
+            && gridEdits.rows == std::vector<gweni::controls::Base *>{row, row, row}
+            && gridEdits.values == std::vector<gweni::String>{"assets/meshes/old.obj", want, want};
+        checks.check("keyboard_alt_down_grid", field->getText() == want && recorder.phases == g_filePathWholeEdit
+            && forwarded && inside > 0 && filePathFrameWithin(frame, ids) && frame.passes <= 1 && outside == 0,
+            "the text is \""+field->getText()+"\", field onEdit "+filePathPhasesText(recorder.phases)
+            +", grid onEdit "+filePathPhasesText(gridEdits.phases)+", row/value forwarded: "+(forwarded?"yes":"no")
+            +", "+filePathFrameText(frame, ids)+", "+std::to_string(inside)+" pixels changed inside, "
+            +std::to_string(outside)+" outside the field");
+        demo->grid()->onEdit.removeHandler(&gridEdits);
         idleWork+=settleCodeEditor(s, before);
     }
 

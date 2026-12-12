@@ -7,6 +7,7 @@
 
 #include <gweni/gweni.h>
 #include <gweni/controls/filePathEditor.h>
+#include <gweni/inputHandler.h>
 
 #if !defined(__EMSCRIPTEN__)
 #include <gweni/utils/filesystem.h>
@@ -189,6 +190,48 @@ void FilePathEditor::setDropHover(bool hover)
 void FilePathEditor::onButtonPressed(event::Info)
 {
     browse();
+}
+
+bool FilePathEditor::onKeyDown(bool down)
+{
+    // Alt may already be up when Down is released.
+    const bool held=m_browseDownHeld;
+    if(!down)
+        m_browseDownHeld=false;
+    if(!hasBrowseHandler() || (!held && !input::isKeyDown(keys::Alt)))
+        return ParentClass::onKeyDown(down);
+
+    if(down && !held)
+    {
+        m_browseDownHeld=true;
+        // The handler may move focus, replace itself or delete this field.
+        browse();
+    }
+    return true;
+}
+
+bool FilePathEditor::onKeyF4(bool down)
+{
+    const bool held=m_browseF4Held;
+    if(!down)
+        m_browseF4Held=false;
+    if(!hasBrowseHandler())
+        return ParentClass::onKeyF4(down);
+
+    if(down && !held)
+    {
+        m_browseF4Held=true;
+        browse();
+    }
+    return true;
+}
+
+void FilePathEditor::onLostKeyboardFocus()
+{
+    // The input dispatcher can discard releases after the press loses focus.
+    m_browseDownHeld=false;
+    m_browseF4Held=false;
+    ParentClass::onLostKeyboardFocus();
 }
 
 bool FilePathEditor::existsCheckAvailable()

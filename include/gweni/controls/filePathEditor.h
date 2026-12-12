@@ -44,14 +44,19 @@ public:
 //! **Browsing.** gweni shows no file dialog of its own (the platform's
 //! fileOpen, fileSave and folderOpen are stubs), so the browse action is the
 //! app's: setBrowseHandler() gives it, and without one the button is hidden.
-//! A click on the button (or browse()) calls the handler with the field's
-//! text, its mode, its filters and a BrowseReply. The app shows its own
+//! A click on the button, Alt+Down or F4 while focused (or browse()) calls
+//! the handler with the field's text, its mode, its filters and a
+//! BrowseReply. The app shows its own
 //! dialog and calls the reply, at once or later, with the path chosen, or an
 //! empty one for none. The reply holds the field's control id and the
 //! request's serial, not a pointer: a reply for a field deleted meanwhile, a
 //! second reply, and one for a request a later browse() or a new handler
 //! superseded do nothing. Disabling the field or making it read-only drops
 //! the request pending, so its reply does nothing either.
+//! Held browse keys ask only once per press, even after an immediate reply;
+//! release or losing focus rearms them. Asking does not commit typed text.
+//! Without a handler the keys pass through as for a plain TextBox; with one
+//! a disabled or read-only field consumes them without asking.
 //!
 //! A path replied is the user's pick: it replaces the text as a paste does
 //! (an undo step, a mixed field given its value), the validator runs on it,
@@ -187,6 +192,10 @@ public:
     //! are clipped and scrolled left of it.
     int textClipRightInset() const override;
 
+    bool onKeyDown(bool down) override;
+    bool onKeyF4(bool down) override;
+    void onLostKeyboardFocus() override;
+
 protected:
 
     void updateButton();
@@ -203,6 +212,9 @@ protected:
     //! The request a reply must name to be taken; 0 for none pending.
     unsigned m_browseSerial=0;
     unsigned m_lastBrowseSerial=0;
+    //! Rearmed by release or focus loss, independently of pending replies.
+    bool m_browseDownHeld=false;
+    bool m_browseF4Held=false;
 
     internal::FilePathBrowseButton *m_button=nullptr;
     //! A path package is over the field.

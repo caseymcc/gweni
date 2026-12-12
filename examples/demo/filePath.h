@@ -25,7 +25,8 @@ class PropertyGrid;
 //! canvas timer (the demo's, so a reply for a field deleted meanwhile finds
 //! none), a folder, a config path whose validator wants a .json file, two
 //! buttons that are drag sources of path packages, and a PropertyGrid with a
-//! "path" row.
+//! "path" row. Focused fields browse with Alt+Down or F4, once per press
+//! (held repeats ignored); without a handler these keys pass through.
 class FilePathDemo: public controls::Base
 {
 public:

@@ -1145,8 +1145,11 @@ Erm, and I think it comes down to a choice between "The League Against Salivatin
     # config field's validator shows its message and clears it; a source
     # button's path package dragged over the field gives it the drop look in
     # a frame writing its ids alone, and the drop sets the path; the property
-    # grid's path row browses within the row; a reply for a field deleted
-    # meanwhile writes and changes nothing; settled frames write nothing and
+    # grid's path row browses within the row; F4 on the focused texture field
+    # and Alt+Down on the grid field reply within the field alone after focus
+    # settles, forwarding the correct row/value and lifecycle through grid onEdit;
+    # a reply for a field deleted meanwhile writes and changes nothing;
+    # settled frames write nothing and
     # the demo gives its ids back
     gweni_whole_app_test(controltest_file_path 60
         COMMAND $<TARGET_FILE:ControlTest> --headless --scenario file-path --require-one-pass

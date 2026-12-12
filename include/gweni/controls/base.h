@@ -1113,7 +1113,7 @@ public:
     virtual bool onKeyEscape(bool /*down*/) { return false; }
     virtual bool onKeyPageUp(bool /*down*/) { return false; }
     virtual bool onKeyPageDown(bool /*down*/) { return false; }
-    //! F4, which opens a drop-down (DropDownButton, SplitButton) as Alt+Down does.
+    //! F4 opens a drop-down/calendar or a FilePathEditor's browse action, as Alt+Down does.
     virtual bool onKeyF4(bool /*down*/) { return false; }
     //! F2, which opens an in-place editor (a DataTable's cell editor).
     virtual bool onKeyF2(bool /*down*/) { return false; }
