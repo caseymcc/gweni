@@ -297,6 +297,7 @@ void Menu::open(Alignment /*pos*/)
 void Menu::openAt(const Point &cursor, MenuFocus focus)
 {
     setHidden(false);
+    closeAll();
     bringToFront();
     m_anchor=nullptr;
     m_atCursor=true;
@@ -319,6 +320,7 @@ void Menu::openNextTo(Base *anchor, PopupPlacement side, int gap, MenuFocus focu
 
     setPlacement(Placement::Owner);
     setHidden(false);
+    closeAll();
     bringToFront();
     m_atCursor=false;
     m_anchor=anchor;

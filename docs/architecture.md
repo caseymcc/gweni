@@ -674,8 +674,13 @@ the update phase finds its owner hidden or disabled (`Canvas::updatePopup`, one 
 check in `doThink()`, before the tooltip step), when a Popup opens, and when the owner is
 deleted.
 
+`Menu::openAt()` and `Menu::openNextTo()` close the menu's own submenu chain
+recursively through `closeAll()` before bringing it to the front, including when
+it is already shown. Unrelated menus stay open. An `openNextTo()` anchor with no
+canvas leaves the menu and its submenus unchanged.
+
 **Placement waits for the size.** A menu that has been hidden has not been laid out, so
-its size is not known when it opens. `openAt` only shows it, brings it to the front and
+its size is not known when it opens. `openAt` shows it, brings it to the front and
 records the cursor; `Menu::layout` places it, in the layout pass of that frame, with the
 pure `Menu::placement(cursor, size, canvas)`: at the cursor, on the cursor's left where
 it would run past the right edge, above it where it would run past the bottom, then

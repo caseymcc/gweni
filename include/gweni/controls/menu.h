@@ -70,6 +70,7 @@ public:
     //! (canvas coordinates), flipped and kept inside the canvas by placement()
     //! once its size is known (in layout()). A setPos()/setBounds() after it
     //! places it there instead, kept inside the canvas.
+    //! Opening or reopening closes its own submenus recursively.
     //! \p focus FirstItem or Menu starts keyboard navigation once it is
     //! shown (startKeyboardNavigation()).
     virtual void openAt(const Point &cursor, MenuFocus focus=MenuFocus::None);
@@ -86,6 +87,8 @@ public:
     //! anchor is in a menu that isLeftward() is placed as Left instead, so a
     //! submenu chain that flipped left goes on opening left. \p focus
     //! FirstItem or Menu starts keyboard navigation once it is shown.
+    //! Opening or reopening closes its own submenus recursively; an anchor
+    //! with no canvas leaves the menu and its submenus unchanged.
     virtual void openNextTo(Base *anchor, PopupPlacement side, int gap,
         MenuFocus focus=MenuFocus::None);
 
