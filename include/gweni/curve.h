@@ -51,6 +51,11 @@ struct CurveSpanChange
 //! key's as the slopes of the chords to its neighbours (so a Hermite span
 //! runs straight into it) and a Constant key's as 0.
 //!
+//! A curve made with SmoothInterpolation::Smoothstep draws a Smooth key's span
+//! as the smoothstep between its two keys, flat at both ends whatever the
+//! next key's mode (an app's own playback that eases each span on its own),
+//! and gives its Smooth keys 0 tangents; Free keys keep theirs.
+//!
 //! Times and values are never NaN (a NaN is 0). Keys at an equal time keep
 //! the order they were given in; at such a time evaluate() is the later one's
 //! value.
@@ -63,6 +68,14 @@ public:
         Constant, //!< the value holds until the next key
         Smooth,   //!< automatic tangents from the neighbours
         Free      //!< tangents set by the user, joined unless broken
+    };
+
+    //! How a Smooth key's span is drawn: Automatic, the Hermite on the
+    //! tangents above (Unity's); Smoothstep, flat at both ends.
+    enum class SmoothInterpolation
+    {
+        Automatic,
+        Smoothstep
     };
 
     struct Key
@@ -95,7 +108,10 @@ public:
     Curve()=default;
     //! The keys sorted (stably) by time, as setKeys takes them.
     Curve(std::initializer_list<Key> keys);
-    explicit Curve(std::vector<Key> keys);
+    explicit Curve(std::vector<Key> keys, SmoothInterpolation smooth=SmoothInterpolation::Automatic);
+
+    //! Kept through every edit and copy.
+    SmoothInterpolation smoothInterpolation() const { return m_smooth; }
 
     size_t keyCount() const { return m_keys.size(); }
     const Key &key(size_t index) const { return m_keys[index]; }
@@ -160,7 +176,7 @@ public:
     //! an empty change, as is a refused one.
     const CurveSpanChange &lastChange() const { return m_lastChange; }
 
-    bool operator==(const Curve &other) const { return m_keys == other.m_keys; }
+    bool operator==(const Curve &other) const { return (m_smooth == other.m_smooth) && (m_keys == other.m_keys); }
     bool operator!=(const Curve &other) const { return !(*this == other); }
 
     //! A time or value as the curve keeps it: a NaN is 0.
@@ -187,6 +203,7 @@ private:
     Window begin(size_t keyLo, size_t keyHi) const;
     void finish(const Window &window, size_t newKeyLo, size_t newKeyHi);
 
+    SmoothInterpolation m_smooth=SmoothInterpolation::Automatic;
     std::vector<Key> m_keys;
     CurveSpanChange m_lastChange;
 };

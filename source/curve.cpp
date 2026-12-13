@@ -34,10 +34,19 @@ Curve::SpanShape shapeOf(Curve::TangentMode mode)
     }
 }
 
+// The tangents span (a, b) is drawn with: a Smooth span under smoothstep is
+// the Hermite flat at both ends.
+std::pair<double, double> spanTangents(const Curve::Key &a, const Curve::Key &b, bool smoothstep)
+{
+    if(smoothstep && (a.mode == Curve::TangentMode::Smooth))
+        return {0.0, 0.0};
+    return {a.outTangent, b.inTangent};
+}
+
 // Whether span (a, b) and span (c, d) draw the same: a Constant or Linear span
-// reads its keys' points alone, a Hermite one of some width a's out and b's
-// in tangent too.
-bool sameSpan(const Curve::Key &a, const Curve::Key &b, const Curve::Key &c, const Curve::Key &d)
+// reads its keys' points alone, a Hermite one of some width the tangents it
+// is drawn with too.
+bool sameSpan(const Curve::Key &a, const Curve::Key &b, const Curve::Key &c, const Curve::Key &d, bool smoothstep)
 {
     Curve::SpanShape shape=shapeOf(a.mode);
 
@@ -48,7 +57,7 @@ bool sameSpan(const Curve::Key &a, const Curve::Key &b, const Curve::Key &c, con
     // A span of no width is its two points whatever its tangents.
     if((shape != Curve::SpanShape::Hermite) || !(b.time > a.time))
         return true;
-    return (a.outTangent == c.outTangent) && (b.inTangent == d.inTangent);
+    return spanTangents(a, b, smoothstep) == spanTangents(c, d, smoothstep);
 }
 
 // The slope of the chord from a to b; 0 for two keys at one time.
@@ -84,7 +93,8 @@ Curve::Curve(std::initializer_list<Key> keys)
     setKeys(std::vector<Key>(keys));
 }
 
-Curve::Curve(std::vector<Key> keys)
+Curve::Curve(std::vector<Key> keys, SmoothInterpolation smooth):
+    m_smooth(smooth)
 {
     setKeys(std::move(keys));
 }
@@ -124,7 +134,8 @@ void Curve::updateTangents(size_t index)
     {
         // Catmull-Rom: the slope of the chord between the neighbours, flat at
         // the ends.
-        double slope=(first || last)?0.0:chord(m_keys[index-1], m_keys[index+1]);
+        double slope=(first || last || (m_smooth == SmoothInterpolation::Smoothstep))?0.0:
+            chord(m_keys[index-1], m_keys[index+1]);
 
         key.inTangent=slope;
         key.outTangent=slope;
@@ -169,7 +180,7 @@ void Curve::finish(const Window &window, size_t newKeyLo, size_t newKeyHi)
         const Key &a=window.old[oldSpan-window.spanLo];
         const Key &b=window.old[oldSpan-window.spanLo+1];
 
-        return sameSpan(a, b, m_keys[newSpan], m_keys[newSpan+1]);
+        return sameSpan(a, b, m_keys[newSpan], m_keys[newSpan+1], m_smooth == SmoothInterpolation::Smoothstep);
     };
 
     while((first < oldHi) && (first < newHi) && oldSpanSame(first, first))
@@ -393,6 +404,16 @@ double Curve::evaluateSpan(size_t span, double x) const
     case SpanShape::Hermite:
         break;
     }
+    if((m_smooth == SmoothInterpolation::Smoothstep) && (a.mode == TangentMode::Smooth))
+    {
+        // Smoothstep: the Hermite flat at both ends.
+        Key flatA=a;
+        Key flatB=b;
+
+        flatA.outTangent=0.0;
+        flatB.inTangent=0.0;
+        return hermite(flatA, flatB, x);
+    }
     return hermite(a, b, x);
 }
 
@@ -443,7 +464,7 @@ void Curve::tessellate(size_t span, int segments, std::vector<CurvePoint> &point
     {
         double x=a.time+(b.time-a.time)*((double)i/(double)segments);
 
-        points.push_back({x, hermite(a, b, x)});
+        points.push_back({x, evaluateSpan(span, x)});
     }
     points.push_back({b.time, b.value});
 }

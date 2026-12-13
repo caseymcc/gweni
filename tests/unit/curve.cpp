@@ -14,7 +14,10 @@
  *  as few keys as it must, one moved within its neighbours keeps its index);
  *  tessellate()'s points; and lastChange(), the spans an edit changed as a
  *  splice, exact for each edit and, over seeded random edits, every span
- *  outside the splice drawing as it did and the splice's ends differing.
+ *  outside the splice drawing as it did and the splice's ends differing; and
+ *  the Smoothstep policy: a Smooth key's span flat at both ends whatever the
+ *  next key's mode, its tangents 0, kept through edits and copies, equal
+ *  only to a curve of the same policy, and lastChange() exact under it too.
  */
 #include <gweni/curve.h>
 
@@ -374,7 +377,10 @@ TEST_CASE("Curve: lastChange is the spans an edit changed")
     }
 }
 
-TEST_CASE("Curve: over random edits every span outside the change draws as it did")
+namespace
+{
+
+void randomEdits(Curve::SmoothInterpolation smooth)
 {
     uint32_t seed=12345;
     auto next=[&seed](uint32_t range)
@@ -382,7 +388,7 @@ TEST_CASE("Curve: over random edits every span outside the change draws as it di
         seed=seed*1664525u+1013904223u;
         return (seed >> 8)%range;
     };
-    Curve curve;
+    Curve curve({}, smooth);
 
     for(int i=0; i < 12; ++i)
         curve.addKey((double)next(40)/4.0, (double)next(9), (Mode)next(4));
@@ -440,4 +446,90 @@ TEST_CASE("Curve: over random edits every span outside the change draws as it di
         for(size_t k=1; k < curve.keyCount(); ++k)
             REQUIRE(curve.key(k-1).time <= curve.key(k).time);
     }
+}
+
+}//namespace
+
+TEST_CASE("Curve: over random edits every span outside the change draws as it did")
+{
+    randomEdits(Curve::SmoothInterpolation::Automatic);
+}
+
+TEST_CASE("Curve: over random edits of a Smoothstep curve every span outside the change draws as it did")
+{
+    randomEdits(Curve::SmoothInterpolation::Smoothstep);
+}
+
+TEST_CASE("Curve: a Smoothstep curve's Smooth span is flat at both ends whatever the next key's mode")
+{
+    using Smooth=Curve::SmoothInterpolation;
+    auto smoothstep=[](double a, double b, double u) { return a+(b-a)*u*u*(3.0-2.0*u); };
+    std::vector<Curve::Key> keys={key(0, 0, Mode::Smooth), key(1, 1, Mode::Linear), key(2, 3, Mode::Smooth),
+        key(4, 0, Mode::Smooth), key(5, 2, Mode::Constant), key(6, 1, Mode::Smooth), freeKey(8, 5, 3, 3, false),
+        key(9, 4, Mode::Smooth)};
+    Curve automatic(keys);
+    Curve curve(keys, Smooth::Smoothstep);
+
+    CHECK(automatic.smoothInterpolation() == Smooth::Automatic);
+    CHECK(curve.smoothInterpolation() == Smooth::Smoothstep);
+    // The default is Unity's: into a Linear key at its chord slope.
+    CHECK(automatic.evaluate(0.5) == doctest::Approx(0.375));
+
+    // Smooth into Linear, Smooth into Smooth, Smooth into Constant, Smooth
+    // into Free: each the smoothstep between its two keys.
+    CHECK(curve.evaluate(0.5) == doctest::Approx(0.5));
+    CHECK(curve.evaluate(0.25) == doctest::Approx(smoothstep(0, 1, 0.25)));
+    CHECK(curve.evaluate(3.0) == doctest::Approx(smoothstep(3, 0, 0.5)));
+    CHECK(curve.evaluate(2.5) == doctest::Approx(smoothstep(3, 0, 0.25)));
+    CHECK(curve.evaluate(4.5) == doctest::Approx(smoothstep(0, 2, 0.5)));
+    CHECK(curve.evaluate(6.5) == doctest::Approx(smoothstep(1, 5, 0.25)));
+    CHECK(curve.evaluate(7.5) == doctest::Approx(smoothstep(1, 5, 0.75)));
+    // Linear, Constant and Free spans as before.
+    CHECK(curve.evaluate(1.5) == doctest::Approx(2.0));
+    CHECK(curve.evaluate(5.5) == doctest::Approx(2.0));
+    CHECK(curve.evaluate(8.5) == doctest::Approx(automatic.evaluate(8.5)));
+    CHECK(curve.spanShape(0) == Curve::SpanShape::Hermite);
+
+    // A Smooth key's tangents are its spans': flat.
+    for(size_t k=0; k < curve.keyCount(); ++k)
+    {
+        if(curve.key(k).mode != Mode::Smooth)
+            continue;
+        INFO("key " << k);
+        CHECK(curve.key(k).inTangent == 0.0);
+        CHECK(curve.key(k).outTangent == 0.0);
+    }
+
+    // tessellate draws what evaluate gives.
+    for(size_t span=0; span < curve.spanCount(); ++span)
+    {
+        std::vector<CurvePoint> points;
+
+        curve.tessellate(span, 8, points);
+        for(const CurvePoint &p:points)
+        {
+            INFO("span " << span << " x " << p.x);
+            if((p.x > curve.key(span).time) && (p.x < curve.key(span+1).time))
+                CHECK(p.y == doctest::Approx(curve.evaluate(p.x)));
+        }
+    }
+}
+
+TEST_CASE("Curve: the Smoothstep policy is kept through edits and copies and is part of equality")
+{
+    using Smooth=Curve::SmoothInterpolation;
+    Curve curve({key(0, 0, Mode::Smooth), key(2, 2, Mode::Linear)}, Smooth::Smoothstep);
+
+    curve.addKey(4, 0);
+    curve.moveKey(0, 0, 1);
+    curve.setKeys({key(0, 0, Mode::Smooth), key(1, 1, Mode::Linear)});
+    CHECK(curve.smoothInterpolation() == Smooth::Smoothstep);
+    CHECK(curve.evaluate(0.5) == doctest::Approx(0.5));
+
+    Curve copy=curve;
+
+    CHECK(copy.smoothInterpolation() == Smooth::Smoothstep);
+    CHECK(copy == curve);
+    CHECK(Curve(curve.keys()) != curve);
+    CHECK(Curve(curve.keys(), Smooth::Smoothstep) == curve);
 }

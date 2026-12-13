@@ -7647,20 +7647,28 @@ k's value where key k is the last key at or before x. `moveKey` keeps a key's in
 it stays between its neighbours and otherwise passes as few keys as it must, as a
 Gradient's stop does. NaN times and values are 0.
 
+A curve made with `Curve(keys, SmoothInterpolation::Smoothstep)` (the default is
+`Automatic`, the above) draws each Smooth key's span as the smoothstep between its two
+keys, the Hermite flat at both ends whatever the next key's mode, and gives its Smooth
+keys 0 tangents; Linear, Constant and Free spans are unchanged. It is for an app whose own
+playback eases each span on its own (desire's user keys, #3470), so the editor draws what
+plays. The policy is kept through every edit and copy, `smoothInterpolation()` reads it,
+and two curves are equal only with the same policy.
+
 **`lastChange()`** is what the last edit changed, as a splice of span indices: the old
 spans [first, first+removed) replaced by the new [first, first+inserted), every span
 before them and after them (shifted by inserted-removed) drawing as it did. An edit of
 keys [lo, hi) can change those keys and the tangents of the keys beside them, so the
 spans [lo-2, hi+1); the curve copies the old keys of that window before the edit and
 trims, from both ends, the spans that draw as their counterparts did (the same points,
-shape and, for a Hermite span of some width, tangents), so a Smooth key's move reports
+shape and, for a Hermite span of some width, the tangents it is drawn with), so a Smooth key's move reports
 its two spans and its neighbours' outer ones, a Linear key's its two alone, a mode change
 that keeps the shape nothing. The work is the window's, not the curve's: a reorder's
 window reaches from the key's old place to its new one. `tessellate(span, segments,
 points)` gives a span's points: a Linear span's two, a Constant one's three (the step's
 corner between them), a Hermite one's at equal steps of time. `tests/unit/curve.cpp` pins
-the model, the splices by hand and over 2000 seeded random edits (every span outside the
-splice drawing as before, the splice's ends differing).
+the model, the splices by hand and over 2000 seeded random edits under each policy (every
+span outside the splice drawing as before, the splice's ends differing).
 
 `controls::CurveEditor` (`include/gweni/controls/curveEditor.h`) edits one or more curves
 the app owns (`addCurve(curve, surface)`, drawn in `CurveCurve<i%4>` by default, x, y and
