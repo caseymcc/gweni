@@ -119,6 +119,11 @@ GWENI_EXPORT void setClipboardBackend(std::function<String()> get,
 //! navigator.clipboard's, a task later, for a paste with no such event).
 //! input::GLFW3::useSystemClipboard calls it there. Does nothing outside a
 //! browser page, under node included.
+//! A paste event that carries files (a screenshot, a picture or document
+//! copied) pastes no text when the page has set Module.gweniPasteFiles to a
+//! function: the paste is answered empty, then that function is called with
+//! the event's File objects while the box that asked still has the keyboard
+//! focus (KeyboardFocus), so the page can put what it makes of them there.
 GWENI_EXPORT void useBrowserClipboard(bool on);
 
 //

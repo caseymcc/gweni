@@ -124,7 +124,11 @@
 //               (Module.gweniClipboard.answers: the headless shell fires a
 //               native paste event for Playwright's Ctrl+V, so no synthetic
 //               ClipboardEvent is dispatched; without one the check fails,
-//               saying so); Ctrl+A and Ctrl+X empty the box and put its text
+//               saying so); a PNG the page put on the clipboard
+//               (navigator.clipboard.write), pasted with Ctrl+V while the page
+//               has Module.gweniPasteFiles, is answered 'files', gives that
+//               function the one image/png File and leaves the box's text as
+//               it was; Ctrl+A and Ctrl+X empty the box and put its text
 //               on the clipboard, written in the cut event; and a click on the demo's Copy button
 //               (platform::setClipboardText from its press, written through
 //               navigator.clipboard.writeText) puts the first box's text there.
@@ -1025,6 +1029,29 @@ async function checkClipboard(s)
     if(after !== pasted)
         return fail('clipboard', `Ctrl+V of ${JSON.stringify(pasted)} left ${JSON.stringify(after)} in the box`);
 
+    // a picture pasted: no text, its File given to the page's Module.gweniPasteFiles
+    await page.evaluate(async () => {
+        window.gweniPastedFiles = [];
+        Module.gweniPasteFiles = files => window.gweniPastedFiles.push(files.map(f => f.type));
+        const canvas = document.createElement('canvas');
+        canvas.width = 3;
+        canvas.height = 2;
+        const png = await new Promise(done => canvas.toBlob(done, 'image/png'));
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    });
+    const beforeFiles = (await answers()).length;
+    await page.keyboard.press('Control+V');
+    await s.frames(page);
+    const filesHow = (await answers()).slice(beforeFiles);
+    const given = await page.evaluate(() => window.gweniPastedFiles);
+    const afterFiles = await focusedText(page);
+    await page.evaluate(() => { delete Module.gweniPasteFiles; });
+    if(JSON.stringify(filesHow) !== '["files"]' || JSON.stringify(given) !== '[["image/png"]]')
+        return fail('clipboard', `a PNG pasted was answered by ${JSON.stringify(filesHow)} and gave `
+            + `Module.gweniPasteFiles ${JSON.stringify(given)}, not one image/png File`);
+    if(afterFiles !== pasted)
+        return fail('clipboard', `pasting a PNG changed the box from ${JSON.stringify(pasted)} to ${JSON.stringify(afterFiles)}`);
+
     // cut
     await writeClipboard('not cut');
     await page.keyboard.press('Control+A');
@@ -1050,7 +1077,7 @@ async function checkClipboard(s)
     const output = await page.evaluate(() => window.gweniRun.output.filter(line => line.stream !== 'stdout').map(line => line.text));
     if(output.length)
         return fail('clipboard', `the page wrote to stderr: ${JSON.stringify(output)}`);
-    pass('clipboard', `copied ${JSON.stringify(copied)}, pasted ${JSON.stringify(after)} from the paste event, cut, and the Copy button copied`);
+    pass('clipboard', `copied ${JSON.stringify(copied)}, pasted ${JSON.stringify(after)} from the paste event, a PNG given to Module.gweniPasteFiles, cut, and the Copy button copied`);
     await context.close();
 }
 

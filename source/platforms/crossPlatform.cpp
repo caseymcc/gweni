@@ -230,7 +230,7 @@ EM_JS(void, gweni_js_clipboard_listen, (int on), {
     {
         // what web_input reads: writes, the copy and cut events gweni wrote
         // in ('copy', 'cut'); answers, how each paste was answered ('paste',
-        // 'readText' or 'none')
+        // 'files', 'readText' or 'none')
         state = Module['gweniClipboard'] = { copy: null, pasteWanted: false, pasted: '', writes: [], answers: [] };
         var forPage = function()
         {
@@ -267,7 +267,19 @@ EM_JS(void, gweni_js_clipboard_listen, (int on), {
             state.pasteWanted = false;
             e.preventDefault();
             e.stopImmediatePropagation();
-            state.answer((e.clipboardData || window.clipboardData).getData('text/plain'), 'paste');
+            var data = e.clipboardData || window.clipboardData;
+            // files (a screenshot, a copied picture or document) go to the
+            // page's Module.gweniPasteFiles, if it set one, after the box's
+            // paste is answered with no text, so the box still has the focus
+            var files = (data && data.files) ? Array.prototype.slice.call(data.files) : [];
+            var take = Module['gweniPasteFiles'];
+            if(files.length && typeof take === 'function')
+            {
+                state.answer('', 'files');
+                take(files);
+                return;
+            }
+            state.answer(data.getData('text/plain'), 'paste');
         };
         window.addEventListener('copy', state.onCopy, true);
         window.addEventListener('cut', state.onCopy, true);
