@@ -1577,7 +1577,8 @@ TEST_CASE("CardReorder: the wheel during a drag scrolls the column under the poi
     REQUIRE(scene.running.reorder->gap() == 3);
     REQUIRE(HoveredControl == nullptr);
 
-    CHECK(scene.canvas->inputMouseWheel(-120));
+    // half a notch: half the 60-unit wheel step, a card
+    CHECK(scene.canvas->inputMouseWheel(-30));
     const controls::CanvasFrameStats stats=scene.inputFrame();
     CHECK(scene.running.list->getVerticalScrollOffset() > 0);
     CHECK(scene.todo.list->getVerticalScrollOffset() == 0);
@@ -1700,7 +1701,7 @@ struct PageScene
     {
         for(int i=0; i < notches; ++i)
         {
-            CHECK(canvas->inputMouseWheel(-120));
+            CHECK(canvas->inputMouseWheel(-60));
             frame();
             // the target is found again in the next frame: an idle loop
             // draws it
@@ -1743,9 +1744,10 @@ TEST_CASE("CardReorder: a wheel that scrolls the page under a resting drag moves
 
     scene.startDrag(scene.upper.cards[0]);
     REQUIRE(draganddrop::isDragging());
-    const Point cursor=Scene::on(scene.upper.cards[2], 20);
+    // (a card up: the notch moves the page its 60-unit step, two cards, and the cursor stays over the column)
+    const Point cursor=Scene::on(scene.upper.cards[1], 10);
     scene.move(cursor);
-    REQUIRE(scene.upper.reorder->gap() == 3);
+    REQUIRE(scene.upper.reorder->gap() == 1);
     const int columnTop=upper->localPosToCanvas(Point(0, 0)).y;
 
     scene.wheel(1);
@@ -1753,7 +1755,7 @@ TEST_CASE("CardReorder: a wheel that scrolls the page under a resting drag moves
     REQUIRE(upper->localPosToCanvas(Point(0, 0)).y < columnTop);
     CHECK(Reorderable::dropTarget() == scene.upper.reorder);
     const size_t expected=gapAt(scene.upper, cursor.y);
-    REQUIRE(expected == 4);
+    REQUIRE(expected == 3);
     CHECK(scene.upper.reorder->gap() == expected);
     CHECK(scene.upper.reorder->indicatorShown());
     CHECK(HoveredControl == nullptr);
@@ -1761,7 +1763,7 @@ TEST_CASE("CardReorder: a wheel that scrolls the page under a resting drag moves
     scene.release();
     REQUIRE(scene.upper.drops.size() == 1);
     CHECK(scene.upper.drops[0].sourceIndex == 0);
-    CHECK(scene.upper.drops[0].targetIndex == 3);
+    CHECK(scene.upper.drops[0].targetIndex == 2);
 }
 
 TEST_CASE("CardReorder: wheels that carry the column from under the cursor leave no target")

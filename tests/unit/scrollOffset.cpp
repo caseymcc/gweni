@@ -21,14 +21,16 @@
  *  public (get/set*ScrollOffset, getMax*ScrollOffset) for non-virtual content
  *  too: one set before any layout is clamped by the first pass, a set after
  *  a scrollTo*() cancels it (one that keeps the offset too), and an axis that
- *  cannot scroll has none. On content that overflows by a few units, arrow
- *  nudges and wheel notches of under half a unit each add up rather than
- *  being put back, both ways, to both ends, by their own pass or a later
- *  one at the same content. A VirtualList's scrollToBottom
+ *  cannot scroll has none. On content that overflows by a few units, an
+ *  arrow nudge or a wheel notch moves its whole step and so reaches the end,
+ *  and moves of the bar of under half a unit each add up rather than being
+ *  put back, by their own pass or a later one at the same content. A VirtualList's scrollToBottom
  *  followed by a new item count lands on the new end, and a count that
  *  shrinks under the offset clamps it.
  */
 #include "headlessFixture.h"
+
+#include <algorithm>
 
 #include <gweni/controls/scrollControl.h>
 #include <gweni/controls/listBox.h>
@@ -457,10 +459,10 @@ TEST_CASE("ScrollControl offset: a bar the user moves sets the offset at the con
     }
 }
 
-TEST_CASE("ScrollControl offset: moves under half a unit add up on content that overflows by a few units")
+TEST_CASE("ScrollControl offset: on content that overflows by a few units a nudge or a notch reaches its end, "
+          "and moves of the bar under half a unit add up")
 {
-    // 294 tall in the 290 viewport: a range of 4, so a nudge (30 of 294) or
-    // a wheel notch moves the bar by under half a unit of it
+    // 294 tall in the 290 viewport: a range of 4, under one nudge (30 units) or wheel notch
     Scene scene;
     scene.scroll->setScroll(false, true);
     Block *row=scene.addRow(10, 294);
@@ -468,60 +470,40 @@ TEST_CASE("ScrollControl offset: moves under half a unit add up on content that 
     REQUIRE(scene.scroll->getMaxVerticalScrollOffset() == 4);
     REQUIRE(scene.offsetY() == 0);
 
+    // a move of the bar by a tenth of the range, 0.4 of a unit (as a thumb dragged a little gives)
+    auto *vertical=gweni_cast<controls::VerticalScrollBar>(scene.verticalBar);
+    REQUIRE(vertical != nullptr);
+    auto nudgeALittle=[vertical]()
+    {
+        vertical->setScrolledAmount(std::min(vertical->getScrolledAmount()+0.1f, 1.0f), true);
+    };
+
     SUBCASE("the arrow buttons")
     {
-        auto *vertical=gweni_cast<controls::VerticalScrollBar>(scene.verticalBar);
-
-        REQUIRE(vertical != nullptr);
-
-        int last=0;
-        bool moved=false;
-
-        for(int i=0; i < 20 && scene.offsetY() < 4; ++i)
-        {
-            vertical->nudgeDown(vertical);
-            scene.settle();
-            CHECK(scene.offsetY() >= last);
-            moved=moved || scene.offsetY() > last;
-            last=scene.offsetY();
-            CHECK(scene.scroll->getVerticalScrollOffset() == last);
-        }
-        CHECK(moved);
+        vertical->nudgeDown(vertical);
+        scene.settle();
         CHECK(scene.offsetY() == 4);
+        CHECK(scene.scroll->getVerticalScrollOffset() == 4);
 
-        for(int i=0; i < 20 && scene.offsetY() > 0; ++i)
-        {
-            vertical->nudgeUp(vertical);
-            scene.settle();
-            CHECK(scene.offsetY() <= last);
-            last=scene.offsetY();
-        }
+        vertical->nudgeUp(vertical);
+        scene.settle();
         CHECK(scene.offsetY() == 0);
     }
 
     SUBCASE("the wheel")
     {
-        for(int i=0; i < 20 && scene.offsetY() < 4; ++i)
-        {
-            REQUIRE(row->onMouseWheeled(-60));
-            scene.settle();
-        }
+        REQUIRE(row->onMouseWheeled(-60));
+        scene.settle();
         CHECK(scene.offsetY() == 4);
 
-        for(int i=0; i < 20 && scene.offsetY() > 0; ++i)
-        {
-            REQUIRE(row->onMouseWheeled(60));
-            scene.settle();
-        }
+        REQUIRE(row->onMouseWheeled(60));
+        scene.settle();
         CHECK(scene.offsetY() == 0);
     }
 
     SUBCASE("a bar left between two units keeps its amount through a pass it did not cause")
     {
-        auto *vertical=gweni_cast<controls::VerticalScrollBar>(scene.verticalBar);
-
-        REQUIRE(vertical != nullptr);
-        vertical->nudgeDown(vertical);
+        nudgeALittle();
         scene.settle();
 
         const float nudged=scene.verticalBar->getScrolledAmount();
@@ -535,17 +517,14 @@ TEST_CASE("ScrollControl offset: moves under half a unit add up on content that 
         CHECK(scene.verticalBar->getScrolledAmount() == nudged);
         CHECK(scene.offsetY() == 0);
 
-        vertical->nudgeDown(vertical);
+        nudgeALittle();
         scene.settle();
         CHECK(scene.offsetY() > 0);
     }
 
     SUBCASE("a bar left between two units still follows the content")
     {
-        auto *vertical=gweni_cast<controls::VerticalScrollBar>(scene.verticalBar);
-
-        REQUIRE(vertical != nullptr);
-        vertical->nudgeDown(vertical);
+        nudgeALittle();
         scene.settle();
 
         const int nudged=scene.offsetY();

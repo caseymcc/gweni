@@ -503,6 +503,36 @@ TEST_CASE("a wheel past the end of a ScrollControl goes on to the one around it"
     CHECK_FALSE(tall->onMouseWheeled(60));
 }
 
+TEST_CASE("a wheel notch moves content that overflows by a little as far as long content, reaching its end sooner")
+{
+    // the offset after notches down over content that overflows its 300-unit canvas by `extra`
+    auto notched=[](int extra, int notches)
+    {
+        Scene scene;
+        scene.scroll->setScroll(false, true);
+        Block *row=scene.addRow(50, 300+extra);
+        scene.settle();
+        REQUIRE_FALSE(scene.verticalBar->hidden());
+        for(int i=0; i<notches; ++i)
+        {
+            row->onMouseWheeled(-60);
+            scene.settle();
+        }
+        return scene.scroll->getVerticalScrollOffset();
+    };
+
+    // a notch is the same distance (the wheel step, 60 units) on both
+    const int longContent=notched(3000, 1);
+    CHECK(longContent == 60);
+    CHECK(notched(150, 1) == longContent);
+    // two notches on the short one take it most of the way, a third reaches its end, and more stay there
+    CHECK(notched(150, 2) == 120);
+    const int end=notched(150, 10);
+    CHECK(end >= 150);
+    CHECK(end < 180);
+    CHECK(notched(150, 3) == end);
+}
+
 // The viewport: the control less its padding, the bars that show and the inner
 // panel's margin. The bars are decided against it, the inner panel sits at its
 // origin unscrolled and at least fills it, and scrolled to the end the

@@ -152,9 +152,16 @@ public:
     virtual void onVeritcalBarMoved(event::Info);
     virtual void onHorizontalBarMoved(event::Info);
 
+    //! A wheel notch (60 of \p iDelta) moves the content wheelStep() units,
+    //! however long it is (content that overflows by less reaches its end).
     bool onMouseWheeled(int iDelta) override;
     //! Uses the horizontal bar alone; bubbles when it cannot move.
     bool onMouseWheeledH(int iDelta) override;
+
+    //! How far a wheel notch moves the content, in units (60, about three
+    //! lines of text, by default).
+    float wheelStep() const { return m_wheelStep; }
+    void setWheelStep(float units) { m_wheelStep=units; }
     //! A finger's drag scrolls it along each axis whose bar is shown and
     //! enabled, in whole units, the content following the finger, up to the
     //! range's ends (Base::touchPan()).
@@ -229,6 +236,7 @@ protected:
 
     bool m_canScrollHorizontal;
     bool m_canScrollVertical;
+    float m_wheelStep=60.0f;
 
     bool m_autoHideBars;
 

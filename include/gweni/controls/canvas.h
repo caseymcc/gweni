@@ -908,13 +908,20 @@ public:
     /// A fling's speed is the finger's over its last FlingWindowSeconds
     /// before the lift, and it flings only at MinFlingSpeed logical units a
     /// second or more (at most MaxFlingSpeed on each axis). Its speed falls
-    /// by e every FlingTimeConstant seconds, so it goes speed*FlingTimeConstant
-    /// units in all, and it stops under StopFlingSpeed.
+    /// by e every FlingTimeConstant seconds (a phone's usual deceleration),
+    /// so it goes speed*FlingTimeConstant units in all, and it stops under
+    /// StopFlingSpeed. A flick whose finger went down on a moving fling, and
+    /// that lifts within FlingCarrySeconds the same way along an axis on the
+    /// same control, flings at its own speed plus what the stopped one still
+    /// had there (at most MaxFlingSpeed), so flick after flick goes faster
+    /// down long content; a finger held, or turned the other way, starts from
+    /// its own speed alone.
     static constexpr double FlingWindowSeconds=0.1;
     static constexpr float MinFlingSpeed=50.0f;
     static constexpr float MaxFlingSpeed=8000.0f;
-    static constexpr double FlingTimeConstant=0.325;
+    static constexpr double FlingTimeConstant=0.5;
     static constexpr float StopFlingSpeed=10.0f;
+    static constexpr double FlingCarrySeconds=0.5;
     bool inputQuit() override
     {
         return false;

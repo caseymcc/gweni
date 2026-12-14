@@ -49,7 +49,8 @@ public:
     //! down stopped a fling, so its lift is no tap.
     void start(Base *target, const PointF &at, bool stoppedFling);
 
-    //! Stops every fling on \p canvas; returns how many there were.
+    //! Stops every fling on \p canvas; returns how many there were. What each
+    //! still had is kept for the next start() (Canvas::FlingCarrySeconds).
     static size_t stopFlings(Canvas *canvas);
 
     bool active() const { return m_canvas && (m_canvas->inputCapture() == this); }
@@ -95,6 +96,7 @@ private:
     Canvas *m_canvas;
     size_t m_target=NoControl;
     PointF m_down;
+    double m_downTime=0.0;  //!< when it went down, on platform::getTimeInSeconds()
     PointF m_last;
     bool m_panning=false;
     //! the down stopped a fling, or the long press opened a menu: no tap
@@ -117,6 +119,14 @@ private:
     float m_extreme[2]={0.0f, 0.0f};
     double m_extremeTime[2]={0.0, 0.0};
     Axis m_axes[2];
+    //! The speed (canvas units a second, per axis) of the fling this finger
+    //! stopped going down, and its control: a quick flick the same way adds it.
+    struct Carry
+    {
+        size_t control=NoControl;
+        float velocity[2]={0.0f, 0.0f};
+    };
+    Carry m_carry;
 };
 
 }//namespace internal

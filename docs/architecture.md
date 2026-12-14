@@ -3731,9 +3731,12 @@ two programs and the draws. What follows describes both together:
   the user (its thumb, its buttons, the wheel, a ListBox's arrow keys), and its amount is
   converted at the range of the last pass (`m_scrollRange`), the content it was moved
   against, rounded to a whole unit; a bar moved to between two units keeps its amount
-  while it rounds to that offset at the same content, so nudges and wheel notches of
-  under half a unit (content overflowing by a few units) add up instead of being put
-  back. `scrollToTop/Bottom/Left/Right` are a pending edge per axis, resolved to 0 or
+  while it rounds to that offset at the same content, so moves of under half a unit (a
+  thumb dragged a little over content overflowing by a few units) add up instead of
+  being put back. A nudge (an arrow button, `setNudgeAmount`'s units) and a wheel notch
+  (`ScrollControl::wheelStep()`, 60 units) are converted at the range, not the content's
+  length, so each moves the content the same distance however long it is, and content
+  that overflows by less than one reaches its end with it. `scrollToTop/Bottom/Left/Right` are a pending edge per axis, resolved to 0 or
   the range by the next pass, so an `addItem` then `scrollToBottom` before any layout
   (`Demo::printText`) ends on the new last row; any `set*ScrollOffset` on the axis
   cancels it, even one that keeps the offset, while a new virtual content height
@@ -4086,7 +4089,7 @@ two programs and the draws. What follows describes both together:
   An edit between two layouts anchors such a scroll first, a bar the user moved (its
   amount no longer the one the list last showed) included, so the edit keeps it. A bar
   moved to between two units keeps its amount while it rounds to the offset at the same
-  range, as a ScrollControl's does (#512), so nudges of under half a unit add up.
+  range, as a ScrollControl's does (#512), so moves of the bar of under half a unit add up.
   `scrollToItem` measures the items from the anchor down to its item, or down to the
   viewport's bottom when it is further, before it decides whether the item is in view:
   estimates would say an item shows that does not. An item at least as tall as the
@@ -10832,11 +10835,15 @@ Native touchscreens have no feeder yet: desktop GLFW has no touch API.
     turned back `TouchSlop` or more along an axis (so a flick back after a drag the
     other way flings the new way, while a finger rolling back a unit or two as it
     lifts, or wobbling sideways, turns nothing), from `MinFlingSpeed` (50 units/s) up to
-    `MaxFlingSpeed` per axis, falling by e every `FlingTimeConstant` (0.325 s) on the
-    canvas clock, one `anim::` animation per flinging control calling its `touchPan`,
-    each axis stopping under `StopFlingSpeed` (10 units/s) or at its range's end, so a
-    settled UI runs nothing; the next finger down anywhere on the canvas stops every
-    fling and is no tap;
+    `MaxFlingSpeed` per axis, falling by e every `FlingTimeConstant` (0.5 s, a phone's
+    usual deceleration) on the canvas clock, one `anim::` animation per flinging control
+    calling its `touchPan`, each axis stopping under `StopFlingSpeed` (10 units/s) or at
+    its range's end, so a settled UI runs nothing; the next finger down anywhere on the
+    canvas stops every fling and is no tap, and what the fling still had is kept: a
+    flick from that finger that lifts within `FlingCarrySeconds` (0.5 s) going the same
+    way along an axis of the same control flings at its own speed plus that (to
+    `MaxFlingSpeed`), so flick after flick speeds down long content, while a finger held
+    longer or turned the other way starts from its own speed;
   - held still within the slop for `LongPressSeconds` (0.5 s, a canvas timer) it is a
     **long press**: the context menu of the control under it
     (`Canvas::contextMenuOwnerFor`) opens at the finger (`showContextMenu`, placed by

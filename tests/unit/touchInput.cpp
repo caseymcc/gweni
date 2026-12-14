@@ -34,7 +34,9 @@
  *  a unit's sideways wobble flings as far as a straight flick; a finger
  *  held still before the lift flings nothing; a finger put down stops a
  *  fling, and its lift is no tap, and it is the scroller's even over a
- *  control that keeps the drag (it presses nothing there, and pans). Held still for Canvas::LongPressSeconds,
+ *  control that keeps the drag (it presses nothing there, and pans); a
+ *  quick flick the same way on a moving fling adds that fling's speed, one
+ *  the other way starts from its own. Held still for Canvas::LongPressSeconds,
  *  and not before, a finger opens the context menu of the control under it
  *  with its corner at the finger, and the lift chooses nothing (nothing is
  *  even hit-tested); one moved past the slop is no long press, nor one
@@ -565,7 +567,7 @@ TEST_CASE("Touch: a drag lifted while moving flings on, slowing to a stop with n
     const int travelled=last-lifted;
 
     CHECK(slowing);
-    CHECK(frames < 120);
+    CHECK(frames < 150);  // (under StopFlingSpeed after FlingTimeConstant*ln(60), about 2 s)
     CHECK(travelled >= 180);
     CHECK(travelled <= int(600*controls::Canvas::FlingTimeConstant));
     CHECK(anim::activeCount(scene.scroll) == 0);
@@ -605,6 +607,47 @@ TEST_CASE("Touch: a finger put down stops a fling, and its lift is no tap")
     canvas->inputTouch(0, TouchPhase::Down, at.x, at.y);
     canvas->inputTouch(0, TouchPhase::Up, at.x, at.y);
     CHECK(scene.rowPresses == 1);
+}
+
+TEST_CASE("Touch: a quick flick on a moving fling the same way goes on faster, and one the other way does not")
+{
+    // how far a scroll goes after the lift of a flick (5 units a 60th, up the list), settled
+    auto thrown=[](Scene &scene)
+    {
+        const int lifted=scene.scroll->getVerticalScrollOffset();
+
+        for(int frames=0; anim::activeCount(scene.scroll) && frames < 600; ++frames)
+            scene.step(1.0/60.0);
+        return scene.scroll->getVerticalScrollOffset()-lifted;
+    };
+    const PointF up(0.0f, -5.0f);
+
+    Scene alone;
+    alone.flick(alone.inScroll(60.0f, 100.0f), up, 6);
+    const int once=thrown(alone);
+
+    REQUIRE(once > 60);
+
+    // a second flick the same way, a few frames into the first one's fling, carries that fling's speed
+    Scene twice;
+    twice.flick(twice.inScroll(60.0f, 100.0f), up, 6);
+    twice.step(1.0/60.0);
+    twice.step(1.0/60.0);
+    REQUIRE(anim::activeCount(twice.scroll) == 1);
+    twice.flick(twice.inScroll(60.0f, 100.0f), up, 6);
+    CHECK(thrown(twice) > once*3/2);
+
+    // one back down the list after it starts from its own speed
+    Scene back;
+    back.flick(back.inScroll(60.0f, 100.0f), up, 6);
+    thrown(back);
+    back.flick(back.inScroll(60.0f, 100.0f), up, 6);
+    back.step(1.0/60.0);
+    back.flick(back.inScroll(60.0f, 60.0f), PointF(0.0f, 5.0f), 6);
+    const int returned=-thrown(back);
+
+    CHECK(returned > 0);
+    CHECK(returned <= once+1);
 }
 
 TEST_CASE("Touch: a finger that stops a fling over a control that keeps the drag presses nothing and pans")

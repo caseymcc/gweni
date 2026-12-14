@@ -35,6 +35,8 @@
  */
 #include "headlessFixture.h"
 
+#include <algorithm>
+
 #include <gweni/controls/verticalScrollBar.h>
 #include <gweni/anim.h>
 #include <gweni/controls/text.h>
@@ -1347,9 +1349,10 @@ TEST_CASE("VirtualList variable: two scrollByRows before a layout move two items
 
 TEST_CASE("VirtualList variable: moves of the bar under half a unit add up")
 {
-    // eight items, 255 high, in a viewport 3 shorter: a nudge of the bar's
-    // arrow is under half a unit of the range, and the layout keeps the
-    // bar's amount while it rounds to the offset, as a ScrollControl does
+    // eight items, 255 high, in a viewport 3 shorter: a tenth of the bar
+    // (as a thumb dragged a little gives) is under half a unit of the range,
+    // and the layout keeps the bar's amount while it rounds to the offset, as
+    // a ScrollControl does
     Scene s(8);
     int content=0;
 
@@ -1364,7 +1367,10 @@ TEST_CASE("VirtualList variable: moves of the bar under half a unit add up")
     controls::VerticalScrollBar *bar=s.bar();
 
     REQUIRE(bar != nullptr);
-    REQUIRE(bar->getNudgeAmount()*3 < 0.5f);
+    auto move=[bar](float by)
+    {
+        bar->setScrolledAmount(std::clamp(bar->getScrolledAmount()+by, 0.0f, 1.0f), true);
+    };
     s.requests=0;
     s.maxPasses=0;
 
@@ -1373,7 +1379,7 @@ TEST_CASE("VirtualList variable: moves of the bar under half a unit add up")
 
     for(int i=0; i < 40 && s.list->getVerticalScrollOffset() < 3; ++i)
     {
-        bar->nudgeDown(bar);
+        move(0.1f);
         s.frame();
         CHECK(s.list->getVerticalScrollOffset() >= last);
         moved=moved || s.list->getVerticalScrollOffset() > last;
@@ -1385,7 +1391,7 @@ TEST_CASE("VirtualList variable: moves of the bar under half a unit add up")
 
     for(int i=0; i < 40 && s.list->getVerticalScrollOffset() > 0; ++i)
     {
-        bar->nudgeUp(bar);
+        move(-0.1f);
         s.frame();
         CHECK(s.list->getVerticalScrollOffset() <= last);
         last=s.list->getVerticalScrollOffset();

@@ -8,6 +8,8 @@
 #ifndef _gweni_controls_scrollbar_h_
 #define _gweni_controls_scrollbar_h_
 
+#include <algorithm>
+
 #include <gweni/controls/base.h>
 #include <gweni/controls/scrollBarBar.h>
 #include <gweni/controls/scrollBarButton.h>
@@ -46,9 +48,22 @@ public:
     virtual void scrollToTop() {}
     virtual void scrollToBottom() {}
 
+    //! A nudge (a button, a wheel notch's share) as a share of how far the
+    //! content scrolls, which the scrolled amount is: it moves the content the
+    //! nudge's units whatever the content's length, so content that overflows
+    //! by a little moves as far a notch as long content does, and reaches its
+    //! end sooner.
     virtual float getNudgeAmount()
     {
-        return m_nudgeAmount/m_contentSize;
+        return shareOfRange(m_nudgeAmount);
+    }
+
+    //! \a units of content as a share of how far it scrolls (at most all of it).
+    float shareOfRange(float units) const
+    {
+        const float range=m_contentSize-m_viewableContentSize;
+
+        return (range > 0.0f)?std::min(units/range, 1.0f):1.0f;
     }
 
     virtual void setNudgeAmount(float nudge)

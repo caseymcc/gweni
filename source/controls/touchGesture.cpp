@@ -109,6 +109,9 @@ public:
 
     bool finished() override { return !m_moving[0] && !m_moving[1]; }
 
+    //! what it still has along \p axis (0 once it stopped there)
+    float velocity(int axis) const { return m_moving[axis]?m_velocity[axis]:0.0f; }
+
 private:
     float m_velocity[2];
     float m_scale[2];
@@ -116,6 +119,19 @@ private:
     bool m_moving[2];
     double m_last;
 };
+
+//! the flings the last stopFlings() stopped: their control's id and speeds
+struct Stopped
+{
+    size_t control;
+    float velocity[2];
+};
+
+std::vector<Stopped> &lastStopped()
+{
+    static std::vector<Stopped> stopped;
+    return stopped;
+}
 
 }//namespace
 
@@ -129,12 +145,14 @@ size_t TouchGesture::stopFlings(Canvas *canvas)
     // cancelling deletes, and a deleted fling leaves the list
     const std::vector<Fling *> flings=liveFlings();
 
+    lastStopped().clear();
     for(Fling *fling : flings)
     {
         if(fling->m_removed || !fling->m_control || (fling->m_control->getCanvas() != canvas))
             continue;
 
         ++stopped;
+        lastStopped().push_back({fling->m_control->getControlId(), {fling->velocity(0), fling->velocity(1)}});
         anim::cancel(fling->m_control, fling);
     }
 #else
@@ -153,8 +171,22 @@ void TouchGesture::start(Base *target, const PointF &at, bool stoppedFling)
     m_longPressed=false;
     m_axes[0]=Axis();
     m_axes[1]=Axis();
+    m_carry=Carry();
+#if GWENI_ANIMATE
+    // (one fling a control, so the first stopped is the one a flick here goes on)
+    if(stoppedFling && !lastStopped().empty())
+    {
+        const Stopped &was=lastStopped().front();
+
+        m_carry.control=was.control;
+        m_carry.velocity[0]=was.velocity[0];
+        m_carry.velocity[1]=was.velocity[1];
+    }
+    lastStopped().clear();
+#endif
     m_samples.clear();
     m_samples.push_back({platform::getTimeInSeconds(), at});
+    m_downTime=m_samples.back().time;
     m_direction[0]=m_direction[1]=0;
     m_extreme[0]=at.x;
     m_extreme[1]=at.y;
@@ -447,6 +479,19 @@ void TouchGesture::fling()
 
     if(std::sqrt(velocity[0]*velocity[0]+velocity[1]*velocity[1]) < Canvas::MinFlingSpeed)
         return;
+
+    // a quick flick down on a moving fling goes on with that fling's speed added, on each axis it
+    // went the same way along on the same control
+    const bool quick=(last.time-m_downTime) <= Canvas::FlingCarrySeconds;
+
+    for(int axis=0; axis < 2; ++axis)
+    {
+        const float carried=m_carry.velocity[axis];
+
+        if(quick && (m_carry.control != NoControl) && (m_axes[axis].control == m_carry.control)
+            && (carried*velocity[axis] > 0.0f))
+            velocity[axis]+=carried;
+    }
 
     for(float &speed : velocity)
         speed=std::min(std::max(speed, -Canvas::MaxFlingSpeed), Canvas::MaxFlingSpeed);

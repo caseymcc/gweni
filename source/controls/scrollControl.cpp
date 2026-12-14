@@ -275,12 +275,14 @@ void ScrollControl::onChildBoundsChanged(gweni::Rect /*oldChildBounds*/, Base * 
 namespace
 {
 
-// Moves a bar by a wheel delta if that changes where it is; a bar at the end
-// the wheel pushes towards stays there and the wheel is not used.
-bool wheelBar(BaseScrollBar *bar, int iDelta)
+// Moves a bar by a wheel delta, \p step units a notch (60 of the delta), if
+// that changes where it is; a bar at the end the wheel pushes towards stays
+// there and the wheel is not used.
+bool wheelBar(BaseScrollBar *bar, int iDelta, float step)
 {
     const float amount=bar->getScrolledAmount();
-    const float moved=gweni::clamp(amount-bar->getNudgeAmount()*iDelta/60.0f, 0.f, 1.f);
+    const float moved=gweni::clamp(amount-bar->shareOfRange(step*std::abs(iDelta)/60.0f)*(iDelta > 0?1.f:-1.f),
+        0.f, 1.f);
 
     if(moved == amount)
         return false;
@@ -297,11 +299,11 @@ bool wheelBar(BaseScrollBar *bar, int iDelta)
 bool ScrollControl::onMouseWheeled(int iDelta)
 {
     if(canScrollVertical() && m_verticalScrollBar->visible()
-        && !m_verticalScrollBar->isDisabled() && wheelBar(m_verticalScrollBar, iDelta))
+        && !m_verticalScrollBar->isDisabled() && wheelBar(m_verticalScrollBar, iDelta, m_wheelStep))
         return true;
 
     if(canScrollHorizontal() && m_horizontalScrollBar->visible()
-        && !m_horizontalScrollBar->isDisabled() && wheelBar(m_horizontalScrollBar, iDelta))
+        && !m_horizontalScrollBar->isDisabled() && wheelBar(m_horizontalScrollBar, iDelta, m_wheelStep))
         return true;
 
     return ParentClass::onMouseWheeled(iDelta);
@@ -310,7 +312,7 @@ bool ScrollControl::onMouseWheeled(int iDelta)
 bool ScrollControl::onMouseWheeledH(int iDelta)
 {
     if(canScrollHorizontal() && m_horizontalScrollBar->visible()
-        && !m_horizontalScrollBar->isDisabled() && wheelBar(m_horizontalScrollBar, iDelta))
+        && !m_horizontalScrollBar->isDisabled() && wheelBar(m_horizontalScrollBar, iDelta, m_wheelStep))
         return true;
 
     return ParentClass::onMouseWheeledH(iDelta);

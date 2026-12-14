@@ -88,8 +88,8 @@ void VerticalScrollBar::nudgeDown(event::Info)
 
 float VerticalScrollBar::getNudgeAmount()
 {
-    if(m_depressed)
-        return m_viewableContentSize/m_contentSize;
+    if(m_depressed)  // a click on the track: a page, the view's length
+        return shareOfRange(m_viewableContentSize);
     else
         return ParentClass::getNudgeAmount();
 }
