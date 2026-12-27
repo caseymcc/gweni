@@ -40,7 +40,8 @@ void HorizontalScrollBar::layout(skin::Base *skin)
     // Its padding keeps a dragged thumb on the track.
     m_bar->setPadding(Padding(thickness, 0, thickness, 0));
 
-    float barWidth=(m_viewableContentSize/m_contentSize)*track;
+    // No content yet (0/0) shows it all: a NaN would reach placeChildSize's int.
+    float barWidth=m_contentSize > 0 ? (m_viewableContentSize/m_contentSize)*track : track;
 
     if(barWidth < thickness/2)
         barWidth=thickness/2;

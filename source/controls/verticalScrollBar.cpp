@@ -40,7 +40,8 @@ void VerticalScrollBar::layout(skin::Base *skin)
     // Its padding keeps a dragged thumb on the track.
     m_bar->setPadding(Padding(0, thickness, 0, thickness));
 
-    float barHeight=(m_viewableContentSize/m_contentSize)*track;
+    // No content yet (0/0) shows it all: a NaN would reach placeChildSize's int.
+    float barHeight=m_contentSize > 0 ? (m_viewableContentSize/m_contentSize)*track : track;
 
     if(barHeight < thickness/2)
         barHeight=thickness/2;
