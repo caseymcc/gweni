@@ -11,12 +11,12 @@ size_t
 utf8_surrogate_len( const char* character )
 {
     size_t result = 0;
-    char test_char;
+    unsigned char test_char;
 
     if (!character)
         return 0;
 
-    test_char = character[0];
+    test_char = (unsigned char) character[0];
 
     if ((test_char & 0x80) == 0)
         return 1;

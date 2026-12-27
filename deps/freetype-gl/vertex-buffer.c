@@ -28,7 +28,7 @@ vertex_buffer_new( const char *format )
 {
     size_t i, index = 0, stride = 0;
     const char *start = 0, *end = 0;
-    ftgl_char *pointer = 0;
+    size_t offset = 0;
 
     vertex_buffer_t *self = (vertex_buffer_t *) malloc (sizeof(vertex_buffer_t));
     if( !self )
@@ -60,9 +60,10 @@ vertex_buffer_new( const char *format )
             desc = strndup( start, end-start );
         }
         attribute = vertex_attribute_parse( desc );
-        start = end+1;
+        if (end)
+            start = end+1;
         free(desc);
-        attribute->pointer = pointer;
+        attribute->pointer = (void *) offset;
 
         switch( attribute->type )
         {
@@ -77,7 +78,7 @@ vertex_buffer_new( const char *format )
         default:                attribute_size = 0;
         }
         stride  += attribute->size*attribute_size;
-        pointer += attribute->size*attribute_size;
+        offset  += attribute->size*attribute_size;
         self->attributes[index] = attribute;
         index++;
     } while ( end && (index < MAX_VERTEX_ATTRIBUTE) );
