@@ -1617,7 +1617,8 @@ protected:
     bool m_needsLayout;
     bool m_cacheTextureDirty;
     bool m_cacheToTexture;
-    bool m_updateLayout;
+    //! Read by the first invalidate() in init(), before init() sets it.
+    bool m_updateLayout=false;
     //! m_updateLayout was set from outside every setExcludedFromStats()
     //! subtree (or the control is new): see layoutEntryCounted().
     bool m_layoutDirtyCounted=true;
